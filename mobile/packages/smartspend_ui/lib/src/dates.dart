@@ -128,6 +128,20 @@ final class DateWords {
     final index = int.parse(match.group(1)!) - 1;
     return index < 0 || index > 11 ? monthKey : months[index];
   }
+
+  /// «25 نوفمبر» for an ISO day key "2026-11-25"; the key itself when it is not one.
+  String dayMonth(String isoDay) {
+    final match = RegExp(r'^\d{4}-(\d{2})-(\d{2})$').firstMatch(isoDay);
+    if (match == null) return isoDay;
+    final monthIndex = int.parse(match.group(1)!) - 1;
+    final dayNumber = int.parse(match.group(2)!);
+    if (monthIndex < 0 || monthIndex > 11) return isoDay;
+    return '$dayNumber ${months[monthIndex]}';
+  }
+
+  /// «25 نوفمبر – 24 ديسمبر» for a salary-day cycle range.
+  String cycleRange(String startDay, String endDay) =>
+      '${dayMonth(startDay)} – ${dayMonth(endDay)}';
 }
 
 /// Days since 1970 of a calendar date, counted on UTC so a daylight-saving change cannot make a day 23 hours long.

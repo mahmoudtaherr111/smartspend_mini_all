@@ -2,8 +2,9 @@ import type { SmartUserProfile } from "./user-profile-service";
 import { recordProfileLearningEvent } from "./user-profile-service";
 import { getDb } from "../queries/connection";
 import { expenses, monthlyBehaviorSnapshots } from "../../db/schema";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { DISCRETIONARY_CATEGORIES } from "../../contracts/categories";
+import { financialBucket } from "../../contracts/ledger-movement";
 import { businessDateKey, businessWeekday } from "../lib/app-time";
 import { calculateSpendingBehavior } from "../lib/spending-behavior";
 
@@ -14,6 +15,14 @@ export interface TransactionLike {
   subCategory?: string | null;
   description?: string | null;
   date: Date | string;
+  parsedMetadata?: unknown;
+  businessId?: number | null;
+  status?: string | null;
+}
+
+export interface BehaviorSnapshotOptions {
+  /** False when the previous period was not recorded whole (e.g. a newcomer's second month). */
+  comparePrevious?: boolean;
 }
 
 export interface BehaviorSnapshotResult {
@@ -48,13 +57,21 @@ function percentage(amount: number, total: number): number {
   return total > 0 ? Math.round((amount / total) * 100) : 0;
 }
 
+function isPersonalConfirmed(item: TransactionLike): boolean {
+  if (item.businessId != null && item.businessId !== 0) return false;
+  if (item.status != null && item.status !== "confirmed") return false;
+  return true;
+}
+
 export function buildBehaviorSnapshot(
   items: TransactionLike[],
   previousItems: TransactionLike[] = [],
   profile?: SmartUserProfile,
+  options: BehaviorSnapshotOptions = {},
 ): BehaviorSnapshotResult {
-  const expenses = items.filter((item) => item.type === "expense");
-  const income = items.filter((item) => item.type === "income");
+  const confirmed = items.filter(isPersonalConfirmed);
+  const expenses = confirmed.filter((item) => financialBucket(item) === "expense");
+  const income = confirmed.filter((item) => financialBucket(item) === "income");
   const totalExpense = expenses.reduce((sum, item) => sum + amountOf(item), 0);
   const totalIncome = income.reduce((sum, item) => sum + amountOf(item), 0);
 
@@ -127,10 +144,10 @@ export function buildBehaviorSnapshot(
   const flexPercent = percentage(flexSpend, totalExpense);
 
   const previousTotalExpense = previousItems
-    .filter((item) => item.type === "expense")
+    .filter((item) => isPersonalConfirmed(item) && financialBucket(item) === "expense")
     .reduce((sum, item) => sum + amountOf(item), 0);
   const monthOverMonthChange =
-    previousTotalExpense > 0
+    options.comparePrevious !== false && previousTotalExpense > 0
       ? Math.round(
           ((totalExpense - previousTotalExpense) / previousTotalExpense) * 100,
         )
@@ -225,6 +242,8 @@ export async function analyzeAndLogBehavior(
       and(
         eq(expenses.userId, userId),
         eq(expenses.userType, userType),
+        or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+        eq(expenses.status, "confirmed"),
         gte(expenses.date, currentStart),
         lte(expenses.date, currentEnd)
       )
@@ -233,6 +252,8 @@ export async function analyzeAndLogBehavior(
       and(
         eq(expenses.userId, userId),
         eq(expenses.userType, userType),
+        or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+        eq(expenses.status, "confirmed"),
         gte(expenses.date, prevStart),
         lte(expenses.date, prevEnd)
       )

@@ -3,6 +3,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
+import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
 import '../ledger/ledger_providers.dart';
 import '../stats/stats_models.dart';
@@ -98,8 +99,11 @@ final calendarMonthStatsProvider = FutureProvider<MonthStats>((ref) async {
     offset,
   );
 
+  final businessId = ref.watch(activeBusinessIdProvider);
   try {
-    final stats = await ref.watch(statsRepositoryProvider).month(monthKey);
+    final stats = await ref
+        .watch(statsRepositoryProvider)
+        .month(monthKey, businessId: businessId);
     ref.read(networkStatusProvider.notifier).reached();
     return stats;
   } on ApiNetworkException {

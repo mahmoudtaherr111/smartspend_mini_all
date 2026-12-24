@@ -12,20 +12,21 @@
  */
 import { and, eq, isNull, min, or } from "drizzle-orm";
 import { expenses } from "../../../db/schema";
-import { businessDateKey } from "../../lib/app-time";
+import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
 import { arabicDisplayName, canonicalCategoryId } from "../../lib/category-registry";
 import { db } from "../../queries/connection";
 import { listCashflows, listSettlements } from "../coach/cashflows";
 import { addDays, daysBetween, occurrences } from "../coach/schedule";
 import type { FactLedger } from "../voice/brain/facts";
 import { financeCacheKey, withFinanceCache } from "./cache";
+import { resolveFinancePeriod } from "./period-resolver";
 import {
   getFinanceBreakdown,
   getFinanceSummary,
   getFinanceTransactions,
-  getGoalProgress,
   getProfileSnapshot,
   getWalletSummary,
+  loadGoals,
 } from "./resolvers";
 import type { FinanceContext } from "./types";
 
@@ -60,6 +61,8 @@ export interface MoneyPictureInput {
   repeatedCharges: Array<{ label: string; amount: number; count: number; days: string[] }>;
   previous: { start: string; totalExpense: number };
   firstRecordedDay: string | null;
+  /** What each of the last whole recorded months left, income less spending (`wholeMonthsLeft`). */
+  wholeMonthsLeft?: number[];
 }
 
 export interface MoneyPicture {
@@ -81,8 +84,12 @@ export interface MoneyPicture {
   projectedLeft: number | null;
   /** What can still be spent a day until payday once what is due is set aside; null without an income or days. */
   spendablePerDay: number | null;
-  /** What a whole month at this pace leaves: income less fixed less the variable pace over the cycle's days. */
+  /**
+   * What a month leaves: the average of the last whole recorded months. Without one, this month's own projection once
+   * ten days of it have passed; null before that, when most of the salary is still there and the bills are not paid yet.
+   */
   monthlyCapacity: number | null;
+  capacityFrom: "whole_months" | "this_month" | null;
   goals: Array<{ title: string; target: number; months: number | null }>;
   negativeWallets: Array<{ name: string; balance: number; observedDay: string | null }>;
   repeatedCharges: MoneyPictureInput["repeatedCharges"];
@@ -101,6 +108,10 @@ export function arabicDay(day: string): string {
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
+const average = (values: number[]) => (values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null);
+
+/** Fewer days than these say nothing about what a whole month leaves. */
+const DAYS_TO_PROJECT_FROM = 10;
 
 export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   const { period } = input;
@@ -139,7 +150,10 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   const projectedSpend = round(spent + variablePerDay * daysLeft + dueTillPayday);
   const projectedLeft = income > 0 ? round(income - projectedSpend) : null;
   const spendablePerDay = income > 0 && daysLeft > 0 ? round(Math.max(0, income - spent - dueTillPayday) / daysLeft) : null;
-  const monthlyCapacity = income > 0 ? round(income - fixed - variablePerDay * period.daysTotal) : null;
+  const typical = average(input.wholeMonthsLeft ?? []);
+  const projectable = period.daysElapsed >= DAYS_TO_PROJECT_FROM || spent + dueTillPayday > income;
+  const monthlyCapacity = typical ?? (projectable ? projectedLeft : null);
+  const capacityFrom = typical !== null ? "whole_months" : monthlyCapacity !== null ? "this_month" : null;
   const goals = input.goals
     .filter((goal) => goal.target > 0)
     .map((goal) => ({
@@ -167,6 +181,7 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
     projectedLeft,
     spendablePerDay,
     monthlyCapacity,
+    capacityFrom,
     goals,
     negativeWallets,
     repeatedCharges: input.repeatedCharges,
@@ -176,9 +191,9 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   };
 }
 
-/** The first day anything was recorded on the personal ledger, or null when nothing was. */
+/** The first day anything was recorded on the ledger read (the personal one, or a business's), or null when nothing was. */
 export async function firstRecordedDay(ctx: FinanceContext): Promise<string | null> {
-  const key = financeCacheKey(ctx.userId, ctx.userType, "first_recorded_day");
+  const key = financeCacheKey(ctx.userId, ctx.userType, ctx.businessId ? `business_${ctx.businessId}.first_recorded_day` : "first_recorded_day");
   return withFinanceCache(key, 60 * 60, async () => {
     const [row] = await db
       .select({ first: min(expenses.date) })
@@ -187,7 +202,7 @@ export async function firstRecordedDay(ctx: FinanceContext): Promise<string | nu
         and(
           eq(expenses.userId, ctx.userId),
           eq(expenses.userType, ctx.userType as "oauth" | "local"),
-          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+          ctx.businessId ? eq(expenses.businessId, ctx.businessId) : or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
         ),
       );
     return row?.first ? businessDateKey(new Date(row.first as unknown as string | Date)) : null;
@@ -225,6 +240,32 @@ export function repeatedChargeSay(charge: MoneyPictureInput["repeatedCharges"][n
   return `«${charge.label}» متسجل ${charge.count === 2 ? "مرتين" : `${charge.count} مرات`} بنفس المبلغ${when}: ممكن تكون دفعة واحدة اتسجلت مرتين`;
 }
 
+/** How many whole months back a typical month is worked out from. */
+const WHOLE_MONTHS = 3;
+
+/**
+ * What each of the last whole months before the one starting on `start` left. A month the records began inside is not
+ * whole; one with no spending or no income says nothing. The profile's income stands in for an unrecorded salary only
+ * in a month recorded day by day.
+ */
+async function wholeMonthsLeft(ctx: FinanceContext, start: string, expectedIncome: number | null, first: string | null): Promise<number[]> {
+  if (!first) return [];
+  const inputs = Array.from({ length: WHOLE_MONTHS }, (_, index) => ({ period: "current_month" as const, month: shiftMonthKey(start.slice(0, 7), -1 - index) }))
+    .filter((input) => businessDateKey(resolveFinancePeriod(input, ctx).startDate) >= first);
+  const months = await Promise.all(inputs.map((input) => getFinanceSummary(ctx, input)));
+  return months.flatMap((month) => {
+    const income = month.totalIncome > 0 ? month.totalIncome : month.expenseCount >= 10 ? (expectedIncome ?? 0) : 0;
+    return income > 0 && month.totalExpense > 0 ? [round(income - month.totalExpense)] : [];
+  });
+}
+
+/** What a month leaves on the ledger read, negative for a deficit; null when the records cannot tell yet. */
+export async function getMonthlyCapacity(ctx: FinanceContext): Promise<number | null> {
+  if (!ctx.businessId) return (await getMoneyPicture({ userId: ctx.userId, userType: ctx.userType }, ctx.referenceDate)).monthlyCapacity;
+  const start = businessDateKey(resolveFinancePeriod({ period: "current_month" }, ctx).startDate);
+  return average(await wholeMonthsLeft(ctx, start, null, await firstRecordedDay(ctx)));
+}
+
 /** The picture of the user's month today, from the finance layer (each read cached as it always is). */
 export async function getMoneyPicture(
   user: { userId: number; userType: string },
@@ -232,14 +273,14 @@ export async function getMoneyPicture(
 ): Promise<MoneyPicture> {
   const today = businessDateKey(now);
   const profile = await getProfileSnapshot(user);
-  const ctx: FinanceContext = { ...user, salaryDay: profile.salaryDay };
+  const ctx: FinanceContext = { ...user, salaryDay: profile.salaryDay, referenceDate: now };
   const cycleInput = { period: "salary_cycle" as const };
   const [cycle, breakdown, previous, wallets, goals, cashflows, first, fixedRows] = await Promise.all([
     getFinanceSummary(ctx, cycleInput),
     getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 40 }),
     getFinanceSummary(ctx, { period: "previous_month" }),
     getWalletSummary(ctx).catch(() => null),
-    getGoalProgress(ctx).catch(() => null),
+    loadGoals(ctx).catch(() => null),
     listCashflows(user).catch(() => null),
     firstRecordedDay(ctx).catch(() => null),
     getFinanceTransactions(ctx, { ...cycleInput, categories: [...FIXED_CATEGORIES], limit: 30 }).catch(() => null),
@@ -248,6 +289,7 @@ export async function getMoneyPicture(
   const start = businessDateKey(new Date(cycle.period.startDate));
   const end = businessDateKey(new Date(cycle.period.endDate));
   const payday = addDays(end, 1);
+  const wholeMonths = await wholeMonthsLeft(ctx, start, profile.monthlyIncome, first).catch(() => []);
   const nextEnd = addDays(payday, Math.max(27, daysBetween(start, end)));
   const settlements = cashflows ? await listSettlements(user, today, nextEnd).catch(() => []) : [];
   const due = cashflows ? occurrences(cashflows, settlements, today, nextEnd, today) : [];
@@ -276,10 +318,11 @@ export async function getMoneyPicture(
       owedCredit: wallet.creditMeaning === "owed" || wallet.creditMeaning === "available",
       observedDay: wallet.observedDay,
     })),
-    goals: (goals?.goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: goal.targetAmount })),
+    goals: (goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: Number(goal.targetAmount) || 0 })),
     repeatedCharges: repeatedFixedCharges(fixedRows?.transactions ?? []),
     previous: { start: businessDateKey(new Date(previous.period.startDate)), totalExpense: previous.totalExpense },
     firstRecordedDay: first,
+    wholeMonthsLeft: wholeMonths,
   });
 }
 
@@ -351,14 +394,16 @@ export function addMoneyPictureFacts(
     lines.push(`- تقدر تصرف لحد القبض حوالي ${add("spendable_day", "المتاح تصرفه في اليوم لحد القبض", picture.spendablePerDay, "EGP/day")} بعد الالتزامات.`);
   }
   if (picture.monthlyCapacity !== null) {
-    lines.push(`- الشهر العادي بالمعدل ده بيفضّل حوالي ${add("capacity", "اللي بيفضل في الشهر بالمعدل ده", picture.monthlyCapacity, "EGP/month")}.`);
+    lines.push(`- ${picture.capacityFrom === "whole_months" ? "الشهر الكامل عندك (متوسط آخر الشهور المتسجلة كلها)" : "الشهر العادي بالمعدل ده"} بيفضّل حوالي ${add("capacity", "اللي بيفضل في الشهر بالمعدل ده", picture.monthlyCapacity, "EGP/month")}.`);
   }
   for (const [index, goal] of picture.goals.slice(0, 3).entries()) {
     const target = read(`goal_${index}`, `هدف ${goal.title}`, goal.target);
     lines.push(
       goal.months !== null
         ? `- هدف «${goal.title}» (${target}): بالمعدل ده محتاج ${add(`goal_${index}_months`, `شهور هدف ${goal.title}`, goal.months, "months")}.`
-        : `- هدف «${goal.title}» (${target}): المعدل الحالي مش بيفضّل حاجة توصله.`,
+        : picture.monthlyCapacity === null
+          ? `- هدف «${goal.title}» (${target}): مدته لسه مش معروفة، السجل مش كفاية نعرف منه الشهر بيفضّل كام.`
+          : `- هدف «${goal.title}» (${target}): المعدل الحالي مش بيفضّل حاجة توصله.`,
     );
   }
   if (picture.dueNextCycle > 0) lines.push(`- متسجّل عليك للشهر الجاي ${read("due_next", "الالتزامات المتسجلة للشهر الجاي", picture.dueNextCycle)}.`);

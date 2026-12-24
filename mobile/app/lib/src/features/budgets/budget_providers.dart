@@ -31,7 +31,7 @@ class BudgetsNotifier extends AsyncNotifier<List<BudgetStatus>> {
     String? category,
     String? purposeCategoryId,
     required double monthlyLimit,
-    int periodStartDay = 1,
+    int? periodStartDay,
     int? linkedGoalId,
     int alertThresholdPercent = 80,
   }) async {

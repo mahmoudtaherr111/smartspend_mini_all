@@ -364,11 +364,15 @@ final class MonthlyInsights {
     this.hasLowData = false,
     this.dataTable = const [],
     this.cached = false,
+    this.persisted = true,
+    this.isPreCloseDraft = false,
   });
 
   factory MonthlyInsights.fromJson(
     Map<String, Object?> json, {
     required String month,
+    bool persisted = true,
+    bool isPreCloseDraft = false,
   }) {
     final alertsRaw = json['alerts'] as List<Object?>? ?? const [];
     final alerts = <String>[
@@ -396,6 +400,8 @@ final class MonthlyInsights {
       hasLowData: hasLowData,
       dataTable: dataTable,
       cached: json['cached'] == true,
+      persisted: persisted,
+      isPreCloseDraft: isPreCloseDraft,
     );
   }
 
@@ -406,6 +412,12 @@ final class MonthlyInsights {
   final bool hasLowData;
   final List<Map<String, Object?>> dataTable;
   final bool cached;
+
+  /// False for unpersisted fallback or replaced reports returned directly by `generateMonthlyInsights`.
+  final bool persisted;
+
+  /// True when a closed month's cached report was written before the cycle ended, so a final report is free.
+  final bool isPreCloseDraft;
 }
 
 /// One month's totals in a comparison (`ai.compareMonths`, `data.month1` / `data.month2`).

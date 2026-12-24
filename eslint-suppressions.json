@@ -17,7 +17,7 @@
   },
   "api/ai-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 12
+      "count": 11
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 10
@@ -429,7 +429,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "api/services/lifestyle-inference-engine.ts": {

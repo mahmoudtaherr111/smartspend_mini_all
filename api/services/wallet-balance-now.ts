@@ -13,6 +13,7 @@
  */
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { expenses } from "../../db/schema";
+import { businessDateKey, businessDayRange } from "../lib/app-time";
 import { db } from "../queries/connection";
 import { counterWalletSql, ledgerMovementSql } from "./ledger-semantics";
 
@@ -31,8 +32,15 @@ export interface WalletBalanceNow {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-function since(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
-  const cases = [...observed].map(([id, at]) => sql`WHEN ${id} THEN ${expenses.date} > ${at}`);
+export function walletBalanceSinceSql(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
+  // Bound as the columns store their times (UTC); a bare Date would be written in the server process's own zone.
+  const time = (value: Date) => sql.param(value, expenses.date);
+  const cases = [...observed].map(([id, observedAt]) => {
+    const day = businessDayRange(observedAt);
+    const [at, start, endExclusive] = [observedAt, day.start, day.endExclusive].map(time);
+    const noonUtc = time(new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`));
+    return sql`WHEN ${id} THEN (${expenses.date} >= ${endExclusive} OR (${expenses.date} >= ${start} AND ${expenses.date} < ${endExclusive} AND ((${expenses.date} = ${noonUtc} AND ${expenses.createdAt} > ${at}) OR (${expenses.date} <> ${noonUtc} AND ${expenses.date} > ${at}))))`;
+  });
   return sql`(CASE ${column} ${sql.join(cases, sql` `)} ELSE FALSE END)`;
 }
 
@@ -65,7 +73,7 @@ export async function walletBalancesNow(
     db
       .select({ walletId: expenses.walletId, moved: signed })
       .from(expenses)
-      .where(and(owned, inArray(expenses.walletId, ids), since(expenses.walletId, observed)))
+      .where(and(owned, inArray(expenses.walletId, ids), walletBalanceSinceSql(expenses.walletId, observed)))
       .groupBy(expenses.walletId),
     db
       .select({ walletId: counterWalletSql, moved: signed })
@@ -74,7 +82,7 @@ export async function walletBalancesNow(
         owned,
         sql`${counterWalletSql} IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`,
         or(sql`${expenses.walletId} IS NULL`, sql`${expenses.walletId} <> ${counterWalletSql}`),
-        since(counterWalletSql, observed),
+        walletBalanceSinceSql(counterWalletSql, observed),
       ))
       .groupBy(counterWalletSql),
   ]);

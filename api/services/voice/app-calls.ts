@@ -214,6 +214,7 @@ export function createVoiceAppCalls(router: {
         classificationLogId: row.classificationLogId,
         businessId: row.businessId,
         walletId: row.walletId,
+        keepWallet: true,
         parsedMetadata: metadata,
         matchCommitments: true,
         // One key per removed entry: the undo tapped twice brings it back once.

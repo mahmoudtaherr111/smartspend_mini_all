@@ -129,7 +129,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   per-user sliding-window rate limit (30 searches/minute). `nextCursor` goes on after the last item of a full page, then
   from the newest entry older than the window, and is null after the first entry; `searchedFrom` says how far the page
   looked. The mobile search screen offers a month filter and a button that adds the older results under the ones shown
-  (decision 0094).
+  (decision 0094). `businessId` keeps the search, and the entry it goes on from, in a business or (`null`) in the
+  personal ledger only.
 - **Record tab list** (`expense.list`): the user's items ordered by when the money moved (`date DESC, id DESC`), page by
   page using a two-part cursor `"<iso>|<id>"` over the owner's clustered primary key; the calendar asks the same
   procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
@@ -139,10 +140,19 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   entry with its fee goes through `selectLedgerBundles` (`api/services/ledger-bundles.ts`), which names
   `expenses_owner_parent_idx` for the join: a page costs one index lookup per entry however few fees the table holds. An answer
   carries `nextCursor`, where the next page starts, or null after the earliest entry; `total` is counted only when the
-  call asks with `count`, and an optional `contactId` filters a person's linked rows through `expenses_owner_contact_idx`.
+  call asks with `count`. `businessId` scopes the list to a business or (`null`) the personal ledger only, the personal
+  side written as `COALESCE(business_id, 0) = 0` so MySQL stays on the clustered key (`ledgerScope`); `contactId` filters
+  a person's linked rows, or (`null`) the rows linked to nobody; `loanOnly` keeps loans, both legacy transfers and
+  `cashflow-v1` loan rows. A person's sheet in the mobile app (`PersonTransactions` in
+  `mobile/app/lib/src/features/ledger/ledger_providers.dart`) pages their linked rows and, beside them, the unlinked rows
+  found by the search that hold the name as a word of its own (`namesPerson`), both in the ledger the person works in.
   `expense.getMonthlyStats` finds the earliest entry through `expenses_owner_business_date_idx` and returns
   `firstEntryMonth` shifted for `salaryDay` so the mobile month picker on Stats, Calendar, Transactions and Search
   reaches any month in three taps (decision 0094).
+- **Year chart** (`expense.getYearlyStats`): accepts `salaryDay` and `businessId` so each month point matches
+  `expense.getMonthlyStats` under the person's payday cycle and active ledger scope (`yearMonths` in
+  `api/services/expense-rollups.ts`, which the yearly analysis reads too); the mobile statistics screen shows
+  the cycle dates under the month name when a payday is set.
 - **Deleting in the mobile app.** An entry swiped away or deleted from its page leaves every list at once and can be
   undone for eight seconds (thirty with a screen reader), on whatever screen the person is by then. The deletion is
   in the phone's file from the first moment (`RemovalQueue` in
@@ -152,8 +162,11 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   waits for the next try while the others go. A captured payment's fee leaves with it (`LedgerEntry.goneWith`). The
   lists that load page by page keep their pages and the person's place (`deletedEntryIdsProvider`), and a category's
   total leaves a deleted entry out once: `MonthStats.withoutEntries` names what the server's figures already leave out.
-- **Business mode.** A Pro user with a business can switch the statistics and calendar to that business; the choice is
-  kept in the browser.
+- **Business mode.** A Pro user with a business can switch Home, recent and all transaction lists, a person's
+  transactions, transaction search,
+  monthly and yearly statistics, the calendar, manual and receipt recording and expense export to that business
+  (`businessId`); personal mode sends `businessId: null` on lists and search and leaves business rows out of every
+  personal total, list and offline search.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in
   `api/notification-engine.ts` runs. A user with budgets gets `budget_near_limit` once per cycle when a budget reaches
   its alert threshold and `budget_category_exceeded` once when it passes its limit (`checkBudgetAlerts`; the cycles
@@ -177,10 +190,18 @@ each one given is stamped with when and by what (`balance_observed_at`, `balance
 `assistant` from a confirmed action, `bank_message` when a captured payment on the wallet is recorded and its message is
 newer, [bank and wallet messages](bank-messages.md)). The balance shown is that one moved by every confirmed transaction
 on the wallet after its time, the receiving side of a move between own accounts included
-(`api/services/wallet-balance-now.ts`, decision 0067): `wallet.getWallets` returns it as `currentBalance`, with
-`balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet summary and the money left
-before payday read the same function. A balance saved before times were kept has an unknown age: no transaction moves
-it, and it is said so, never taken for today's.
+(`api/services/wallet-balance-now.ts`, decision 0067): for an entry dated on the same Cairo day with a noon-UTC
+day-only stamp (times are bound as the columns store them, whatever zone the server runs in), the recording timestamp (`created_at`,
+written by the ledger writer) decides
+whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. Personal spending recorded without naming a wallet and
+without card or bank evidence defaults to the person's hand-cash account when one exists (`cashAccountOf` in
+`api/services/ledger-writer.ts`), shown on the entry and changeable on edit. The evidence
+(`api/services/payment-evidence.ts`) is the way of paying the entry carries (a receipt's printed method, or the
+commitment's own when «دفعته» names no account), else its words: a card, a bank account, a mobile wallet, a payment
+app, or one of the person's own accounts by name. A deleted entry brought back keeps the account it had, or none. `wallet.getWallets` returns it as
+`currentBalance`, with `balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet
+summary and the money left before payday read the same function. A balance saved before times were kept has an unknown
+age: no transaction moves it, and it is said so, never taken for today's.
 
 Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
 the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
@@ -200,12 +221,13 @@ page reviews an account made from messages, joins one into another, and shows a 
 available.
 
 ## Budgets
-A budget has a title, an optional category, a monthly limit, the day its cycle starts, an alert threshold (80% by
-default), an optional linked goal and a status. `budget.list` returns every budget with what was spent in its current
-cycle, counted in Cairo business days, and whether it is near or over its limit. `budget.create`, `budget.update` and
-`budget.delete` check ownership and bump the finance cache. A budget can select a saved purpose id in Flutter. Its
-cycle counts confirmed personal spending with that purpose, including refunds. A legacy category budget still
-matches the original filing, including its historical rows. The statistics tab shows them first
+A budget has a title, an optional category, a monthly limit, the day its cycle starts (defaulting to the person's
+payday when set and following payday changes through `updateSmartProfile` and `listBudgetStatuses`), an alert threshold
+(80% by default), an optional linked goal and a status. `budget.list` returns every budget with what was spent in its
+current cycle, counted in Cairo business days, and whether it is near or over its limit. `budget.create`,
+`budget.update` and `budget.delete` check ownership and bump the finance cache. A budget can select a saved purpose id
+in Flutter. Its cycle counts confirmed personal spending with that purpose, including refunds. A legacy category budget
+still matches the original filing, including its historical rows. The statistics tab shows them first
 (`src/components/budgets/BudgetsPanel.tsx`): a progress bar per budget, a form to add one for a category or for all
 spending, and delete. The assistant can also create them. The standing of each budget comes from
 `api/services/budget-status.ts#listBudgetStatuses` (expense rows only, in the budget's own cycle).
@@ -443,10 +465,10 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   leaves it open and stops asking; a link answer is a candidate's `cashflowId:dueDay` or `none`.
 - **Hub and page** (`commitmentsOverview`, `commitmentDetail`, `commitmentsMonth`): each commitment with its progress
   (paid of total, what is left, the next date, how many are overdue), the open dates of 60 days ahead and those
-  overdue, this month's due, paid and left; one commitment with every date to its end (a year ahead for an open
-  recurrence) and the payment linked to each with how it was linked; a month's dates with the service's colour and
-  logo for the calendar. The page says what to say when paying it (`sayHint`, with «قسط» added for an installment kind
-  whose title lacks it).
+  overdue, this month's due, paid and left (counted over the person's running payday cycle when a payday is set); one
+  commitment with every date to its end (a year ahead for an open recurrence) and the payment linked to each with how
+  it was linked; a month's dates with the service's colour and logo for the calendar. The page says what to say when
+  paying it (`sayHint`, with «قسط» added for an installment kind whose title lacks it).
 - **Reminders** (`api/services/coach/reminders.ts`, job `commitment-reminders`, every five minutes in `api/boot.ts`, for plans with
   `commitment_reminders`): for each open date, the stages
   `before` (the commitment's `remindDaysBefore`, else `commitments_remind_days_default`), `due`, `after` (the next
@@ -590,27 +612,26 @@ Checked against the code; each one names where it lives.
 3. **Gap.** The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP
    (`src/components/goals/FinancialGoalsPanel.tsx`).
 4. **Gap.** `business.get` returns the user's first business even when it is inactive.
-5. **Gap.** `expense.getYearlyStats` has no screen.
-6. **Gap.** Refunds the old bank-message intake recorded netted their category only when the merchant was one the
+5. **Gap.** Refunds the old bank-message intake recorded netted their category only when the merchant was one the
     engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before
     decision 0010. A category can show net negative
     spending in a month when the purchase fell in an earlier one.
-7. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
+6. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
     `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
-8. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
+7. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
     (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
-9. **Debt.** Writers outside `api/expense-router.ts` still write `expenses` with their own steps instead of the ledger
+8. **Debt.** Writers outside `api/expense-router.ts` still write `expenses` with their own steps instead of the ledger
     writer: receipts (`api/image-router.ts#parseReceipt`), the AI Center's actions
     (`api/services/action-runtime/extended-actions.ts`), business, profile and wallet changes
     (`api/business-router.ts`, `api/profile-router.ts`, `api/wallet-router.ts`), the taxonomy migration and account
     purge. Each moves to it as its own change (decision 0027).
-10. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
+9. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
     its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`,
     [bank messages](bank-messages.md)); every service the seed ships has its real logo.
-11. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
+10. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
     (`commitments_whatsapp_template`) and turns them on; the template's two variables are the title and the text
     (`api/services/coach/reminders.ts`).
-12. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
+11. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
     `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
 
 ## Related systems

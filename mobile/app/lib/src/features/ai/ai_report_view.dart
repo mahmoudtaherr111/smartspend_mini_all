@@ -7,10 +7,12 @@ import 'package:share_plus/share_plus.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/preferences.dart';
 import '../../l10n/app_localizations.dart';
-import '../infrastructure/remote_config.dart';
 import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
+import '../ledger/ledger_api.dart';
+import '../ledger/ledger_providers.dart';
 import '../plans/plan_providers.dart';
 import '../stats/stats_providers.dart';
 import 'ai_chat_view.dart';
@@ -28,16 +30,26 @@ class AiReportView extends ConsumerStatefulWidget {
 class _AiReportViewState extends ConsumerState<AiReportView> {
   bool _isRefreshing = false;
   bool _isExporting = false;
+  final Map<String, MonthlyInsights> _ephemeralReports = {};
+
+  String _reportKey(String month, AppLanguage language) =>
+      '${language.code}:$month';
 
   /// Makes the month's report, or a fresh one with [force]: the only place a report calls the model.
   Future<void> _handleRefresh(String month, {bool force = true}) async {
     if (_isRefreshing) return;
+    final key = _reportKey(month, ref.read(languageProvider));
     setState(() => _isRefreshing = true);
     try {
-      await ref
+      final generated = await ref
           .read(aiApiProvider)
           .generateMonthlyInsights(month: month, forceRefresh: force);
-      ref.invalidate(monthlyReportFamily(month));
+      if (generated.persisted) {
+        if (mounted) setState(() => _ephemeralReports.remove(key));
+        ref.invalidate(monthlyReportFamily(month));
+      } else if (mounted) {
+        setState(() => _ephemeralReports[key] = generated);
+      }
     } on Object catch (error) {
       if (mounted) {
         showSmartSpendNotice(
@@ -90,7 +102,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
     final l10n = AppLocalizations.of(context);
     // Loaded with the page, so exporting already knows what the plan has.
     ref.listen(userPlanProvider, (_, _) {});
-    final current = ref.watch(serverMonthProvider);
+    final current = ref.watch(currentMonthProvider);
+    final salaryDay = ref.watch(salaryDayProvider).value;
     final monthsBack = ref.watch(reportMonthsBackProvider);
     final months = ref.read(reportMonthsBackProvider.notifier);
 
@@ -100,12 +113,24 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
         child: ErrorState(
           message: l10n.aiWeCanTLoadThe2,
           retryLabel: l10n.retry,
-          onRetry: () => ref.invalidate(serverMonthProvider),
+          onRetry: () => ref.invalidate(currentMonthProvider),
         ),
       ),
       data: (currentMonth) {
         final month = monthBefore(currentMonth, monthsBack);
+        final language = ref.watch(languageProvider);
+        final ephemeral = _ephemeralReports[_reportKey(month, language)];
         final report = ref.watch(monthlyReportFamily(month));
+        final words = DateWords.of(context);
+        final cycleSubtitle = salaryDay != null && salaryDay > 1
+            ? (() {
+                final range = financialMonthDayRange(
+                  month,
+                  salaryDay: salaryDay,
+                );
+                return words.cycleRange(range.startDay, range.endDay);
+              })()
+            : null;
         return ListView(
           padding: const EdgeInsets.symmetric(
             horizontal: SmartSpendSpacing.screen,
@@ -113,7 +138,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
           ),
           children: [
             MonthSwitcher(
-              label: DateWords.of(context).month(month),
+              label: words.month(month),
+              subtitle: cycleSubtitle,
               onPrevious: months.previous,
               onNext: monthsBack == 0 ? null : months.next,
               previousTooltip: l10n.aiPreviousMonth,
@@ -130,9 +156,12 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
                   onRetry: () => ref.invalidate(monthlyReportFamily(month)),
                 ),
               ],
-              data: (data) => data == null
-                  ? [_notMadeYet(month)]
-                  : _reportContent(data, month),
+              data: (data) {
+                final displayed = ephemeral ?? data;
+                return displayed == null
+                    ? [_notMadeYet(month)]
+                    : _reportContent(displayed, month);
+              },
             ),
           ],
         );
@@ -201,17 +230,25 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
         ),
       ],
       const SizedBox(height: SmartSpendSpacing.lg),
+      if (report.persisted) ...[
+        SmartSpendButton(
+          label: l10n.aiExportTheReport,
+          icon: Icons.ios_share_rounded,
+          busy: _isExporting,
+          onPressed: () => _handleExport(month),
+        ),
+        const SizedBox(height: SmartSpendSpacing.sm),
+      ],
       SmartSpendButton(
-        label: l10n.aiExportTheReport,
-        icon: Icons.ios_share_rounded,
-        busy: _isExporting,
-        onPressed: () => _handleExport(month),
-      ),
-      const SizedBox(height: SmartSpendSpacing.sm),
-      SmartSpendButton(
-        label: l10n.aiAnalyzeAgain,
-        icon: Icons.refresh_rounded,
-        variant: ButtonVariant.secondary,
+        label: report.persisted && report.isPreCloseDraft
+            ? l10n.aiMakeTheReport
+            : l10n.aiAnalyzeAgain,
+        icon: report.persisted && report.isPreCloseDraft
+            ? Icons.auto_awesome_rounded
+            : Icons.refresh_rounded,
+        variant: report.persisted && report.isPreCloseDraft
+            ? ButtonVariant.primary
+            : ButtonVariant.secondary,
         busy: _isRefreshing,
         onPressed: () => _handleRefresh(month),
       ),

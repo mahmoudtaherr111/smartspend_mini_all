@@ -99,6 +99,19 @@ describe("the month picture", () => {
     expect(ledger.allows(3_150, false)).toBe(true);
   });
 
+  it("takes what a month leaves from whole months first, and never from a month's first days", () => {
+    expect(buildMoneyPicture(input())).toMatchObject({ monthlyCapacity: 377.48, capacityFrom: "this_month" });
+    expect(buildMoneyPicture(input({ wholeMonthsLeft: [1_000, -400, 900] }))).toMatchObject({ monthlyCapacity: 500, capacityFrom: "whole_months" });
+    const early = { ...input().period, daysElapsed: 2 };
+    const young = buildMoneyPicture(input({ period: early }));
+    expect(young).toMatchObject({ monthlyCapacity: null, capacityFrom: null });
+    expect(young.goals[0].months).toBeNull();
+    const lines = addMoneyPictureFacts(young, new FactLedger(), (fact) => `[${fact.ref}]`).join("\n");
+    expect(lines).toContain("مدته لسه مش معروفة");
+    // Already more spent than came in: the shortfall is known from the first day.
+    expect(buildMoneyPicture(input({ period: early, income: { recorded: 5_000, expected: null } })).monthlyCapacity).toBeLessThan(0);
+  });
+
   it("names a day in Arabic", () => {
     expect(arabicDay("2026-12-06")).toBe("6 ديسمبر");
   });

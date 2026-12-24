@@ -7,6 +7,7 @@ import '../../core/preferences.dart';
 import '../../l10n/app_localizations.dart';
 import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
+import '../ledger/ledger_providers.dart';
 import '../ledger/taxonomy_catalog.dart';
 import 'budget_models.dart';
 import 'budget_providers.dart';
@@ -37,7 +38,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   late final TextEditingController _limitController;
   final _limitFocusNode = FocusNode();
   late String _selectedCategory;
-  late int _periodStartDay;
+  int? _periodStartDay;
   late int _alertThresholdPercent;
 
   late String _initialTitle;
@@ -71,7 +72,8 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
       ..addListener(_onChanged);
     _limitController = TextEditingController(text: _initialLimit)
       ..addListener(_onChanged);
-    _periodStartDay = existing?.periodStartDay ?? 1;
+    _periodStartDay =
+        existing?.periodStartDay ?? ref.read(salaryDayProvider).value;
     _alertThresholdPercent = existing?.alertThresholdPercent ?? 80;
     _initialAlertThreshold = _alertThresholdPercent;
   }

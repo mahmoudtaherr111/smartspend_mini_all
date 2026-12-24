@@ -37,6 +37,7 @@ flowchart LR
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_onboarding_questions[("onboarding_questions")]
     tbl_profile_learning_events[("profile_learning_events")]
+    tbl_user_budgets[("user_budgets")]
     tbl_user_contacts[("user_contacts")]
     tbl_user_profiles[("user_profiles")]
     tbl_users[("users")]
@@ -57,6 +58,7 @@ flowchart LR
   mod_ai_insights -.-> tbl_local_users
   mod_ai_insights -.-> tbl_users
   mod_ai_insights ==> tbl_profile_learning_events
+  mod_ai_insights ==> tbl_user_budgets
   mod_ai_insights ==> tbl_user_contacts
   mod_ai_insights ==> tbl_user_profiles
   mod_web_insights --> sys_web_app
@@ -70,6 +72,8 @@ flowchart LR
   router_ai ==> tbl_ai_summaries
   router_ai ==> tbl_monthly_behavior_snapshots
   router_export --> mod_ai_insights
+  router_export --> sys_platform
+  router_export -.-> tbl_ai_summaries
   router_profile --> mod_ai_insights
   router_profile --> sys_ai_center
   router_profile --> sys_platform
@@ -99,7 +103,7 @@ flowchart LR
 | `ai.generateMonthlyInsights` | mutation | `aiProcedure` | `ai_summaries`, `expenses` | `ai_summaries`, `monthly_behavior_snapshots` | `AICenter` |
 | `ai.generateYearlyInsights` | mutation | `aiProcedure` | — | — | — |
 | `ai.getCachedMonthlyInsights` | query | `authedProcedure` | `ai_summaries` | — | `AICenter` |
-| `export.monthlyReportHtml` | mutation | `proReportProcedure` | — | — | `AICenter` |
+| `export.monthlyReportHtml` | mutation | `proReportProcedure` | `ai_summaries` | — | `AICenter` |
 | `profile.dismissOnboarding` | mutation | `authedProcedure` | — | `user_profiles` | `Home` |
 | `profile.getNextOnboardingQuestion` | query | `authedProcedure` | `user_profiles` | — | `Home`, `More`, `Settings` |
 | `profile.getQuestions` | query | `authedProcedure` | `onboarding_questions` | — | — |
@@ -122,12 +126,13 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
-| `ai_summaries` | C | `ai.generateMonthlyInsights` | `ai.generateMonthlyInsights`, `ai.getCachedMonthlyInsights` |
+| `ai_summaries` | C | `ai.generateMonthlyInsights` | `ai.generateMonthlyInsights`, `ai.getCachedMonthlyInsights`, `export.monthlyReportHtml` |
 | `expenses` | B | — | `ai-insights`, `ai.generateMonthlyInsights`, `profile.refreshInferences` |
 | `local_users` | A | — | `ai-insights` |
 | `monthly_behavior_snapshots` | C | `ai.generateMonthlyInsights`, `profile.refreshInferences` | — |
 | `onboarding_questions` | A | — | `profile.getQuestions` |
 | `profile_learning_events` | E | `ai-insights` | `ai-insights` |
+| `user_budgets` | C | `ai-insights` | — |
 | `user_contacts` | A | `ai-insights` | `ai-insights` |
 | `user_profiles` | A | `ai-insights`, `profile.dismissOnboarding` | `ai-insights`, `profile.getNextOnboardingQuestion` |
 | `users` | A | — | `ai-insights` |

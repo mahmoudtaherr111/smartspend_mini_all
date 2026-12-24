@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import {
   localUsers,
   profileLearningEvents,
+  userBudgets,
   userProfiles,
   users,
   userContacts,
@@ -688,6 +689,23 @@ export async function updateSmartProfile(
   }
 
   await saveSmartProfile(userId, userType, next);
+
+  // Keep existing budgets aligned whenever the person's payday changes.
+  if (patchedFinancialPayday || patchedPrefPayday) {
+    const prevDay = Number(current.financialInfo.salaryDay) || 1;
+    const nextDay = next.financialInfo.hasFixedSalary && Number(next.financialInfo.salaryDay) >= 1 && Number(next.financialInfo.salaryDay) <= 31
+      ? Number(next.financialInfo.salaryDay)
+      : 1;
+    if (prevDay !== nextDay) {
+      const { db } = await import("../queries/connection");
+      await db
+        .update(userBudgets)
+        .set({ periodStartDay: nextDay })
+        .where(and(eq(userBudgets.userId, userId), eq(userBudgets.userType, userType)))
+        .catch(() => {});
+    }
+  }
+
   return next;
 }
 

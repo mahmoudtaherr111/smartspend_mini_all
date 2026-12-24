@@ -1,7 +1,8 @@
 import { MOVEMENT_KINDS, movementOf, type MovementKind } from "../contracts/ledger-movement";
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
-import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { economicKindSql, spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
 import { ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -28,7 +29,7 @@ import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
 import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
-import { toDayString } from "./services/expense-rollups";
+import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
@@ -718,6 +719,15 @@ function beforeCursor(cursor: { date: Date; id: number }) {
     lte(expenses.date, cursor.date),
     or(lt(expenses.date, cursor.date), lt(expenses.id, cursor.id)),
   )!;
+}
+
+/**
+ * One ledger of the owner: a business, or (null) the personal one; nothing when both are asked for. The personal side is
+ * written with `COALESCE` for the reason `standaloneLedgerRowSql` gives: MySQL stays on the clustered key.
+ */
+function ledgerScope(businessId: number | null | undefined) {
+  if (businessId === undefined) return [];
+  return [businessId === null ? sql`COALESCE(${expenses.businessId}, 0) = 0` : eq(expenses.businessId, businessId)];
 }
 
 function assertValidSearchDate(raw: string, parsed: Date): Date {
@@ -1633,8 +1643,12 @@ export const expenseRouter = router({
           endDate: z.string().optional(),
           category: z.string().max(ExpenseInputLimits.categoryMax).optional(),
           spendingCategory: spendingCategorySchema.optional(),
-          businessId: z.number().int().positive().optional(),
-          contactId: z.number().int().positive().optional(),
+          /** A business, null for the personal ledger alone, or nothing for both. */
+          businessId: z.number().int().positive().nullable().optional(),
+          /** A person, or null for the entries linked to nobody. */
+          contactId: z.number().int().positive().nullable().optional(),
+          /** Keep only loans (both legacy transfers and cashflow-v1 loan rows). */
+          loanOnly: z.boolean().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
           cursor: z.string().min(3).max(64).optional(),
@@ -1658,15 +1672,16 @@ export const expenseRouter = router({
         ];
         if (input?.category)
           conditions.push(eq(expenses.category, input.category));
-        if (input?.spendingCategory) {
-          const scope = input.businessId
-            ? eq(expenses.businessId, input.businessId)
-            : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
-          conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
-        } else if (input?.businessId) {
-          conditions.push(eq(expenses.businessId, input.businessId));
-        }
-        if (input?.contactId) conditions.push(eq(expenses.contactId, input.contactId));
+        // Spending by category is always one ledger's: the personal one unless a business is named.
+        conditions.push(...ledgerScope(input?.spendingCategory ? input.businessId ?? null : input?.businessId));
+        if (input?.spendingCategory)
+          conditions.push(confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
+        if (input?.contactId === null)
+          conditions.push(sql`COALESCE(${expenses.contactId}, 0) = 0`);
+        else if (input?.contactId !== undefined)
+          conditions.push(eq(expenses.contactId, input.contactId));
+        if (input?.loanOnly)
+          conditions.push(economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY));
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
 
@@ -1708,6 +1723,8 @@ export const expenseRouter = router({
     .input(
       z.object({
         query: z.string().min(2).max(100),
+        /** A business, null for the personal ledger alone, or nothing for both. */
+        businessId: z.number().int().positive().nullable().optional(),
         startDate: z.string().optional(),
         endDate: z.string().optional(),
         /** The `nextCursor` of the page before. */
@@ -1733,7 +1750,7 @@ export const expenseRouter = router({
       const window = resolveSearchDateWindow(input.startDate, input.endDate);
       const start = cursor && !input.startDate ? resolveSearchDateWindow(undefined, undefined, cursor.date).start : window.start;
       const { endExclusive } = window;
-      const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql);
+      const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql, ...ledgerScope(input.businessId));
 
       // Search across category, subCategory, description, and rawText within a bounded date window
       // over the owner's clustered (user_id, user_type, date, id) primary key. The words of a linked fee
@@ -2886,64 +2903,25 @@ export const expenseRouter = router({
     }),
 
   getYearlyStats: authedProcedure
-    .input(z.object({ year: z.string().regex(/^\d{4}$/, "السنة لازم تكون 4 أرقام") }))
+    .input(
+      z.object({
+        year: z.string().regex(/^\d{4}$/, "السنة لازم تكون 4 أرقام"),
+        salaryDay: z.number().int().min(1).max(31).optional().nullable(),
+        businessId: z.number().int().positive().nullable().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
+      const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
+      const rollupBusiness = input.businessId ?? 0;
 
       const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
       const gen = genRaw ? parseInt(genRaw, 10) : 0;
-      const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}`;
+      const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
-        const startDay = `${input.year}-01-01`;
-        const endDay = `${input.year}-12-31`;
-
-        const rollups = await db
-          .select({
-            day: expenseDailyRollups.day,
-            income: expenseDailyRollups.income,
-            expense: expenseDailyRollups.expense,
-            txnCount: expenseDailyRollups.txnCount,
-          })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              eq(expenseDailyRollups.userId, userId),
-              eq(expenseDailyRollups.userType, userType),
-              eq(expenseDailyRollups.businessId, 0),
-              gte(expenseDailyRollups.day, startDay),
-              lte(expenseDailyRollups.day, endDay),
-            ),
-          );
-
-        let totalExpense = new Decimal(0);
-        let totalIncome = new Decimal(0);
-        let count = 0;
-
-        const monthMap: Record<string, Decimal> = {};
-        const monthsWithData = new Set<string>();
-        for (let i = 1; i <= 12; i++) {
-          monthMap[`${input.year}-${String(i).padStart(2, "0")}`] = new Decimal(0);
-        }
-
-        for (const row of rollups) {
-          const exp = new Decimal(row.expense || 0);
-          const inc = new Decimal(row.income || 0);
-          const txns = Number(row.txnCount || 0);
-          totalExpense = totalExpense.plus(exp);
-          totalIncome = totalIncome.plus(inc);
-          count += txns;
-
-          const mKey = String(row.day).slice(0, 7);
-          if (monthMap[mKey]) {
-            monthMap[mKey] = monthMap[mKey].plus(exp);
-          }
-          if (txns > 0 || !exp.isZero() || !inc.isZero()) {
-            monthsWithData.add(mKey);
-          }
-        }
+        const { months, totalExpense, totalIncome, count } = await yearMonths({ userId, userType }, Number(input.year), salaryDay, rollupBusiness);
 
         const monthNames = [
           "يناير",
@@ -2959,18 +2937,7 @@ export const expenseRouter = router({
           "نوفمبر",
           "ديسمبر",
         ];
-        const monthlyData = Object.entries(monthMap)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([month, amount]) => {
-            const monthIdx = parseInt(month.split("-")[1]) - 1;
-            const hasData = monthsWithData.has(month);
-            return {
-              month: monthNames[monthIdx],
-              monthKey: month,
-              amount: amount.toNumber(),
-              hasData,
-            };
-          });
+        const monthlyData = months.map((month, index) => ({ month: monthNames[index], monthKey: month.monthKey, amount: month.expense, hasData: month.hasData }));
 
         return {
           totalExpense: totalExpense.toNumber(),

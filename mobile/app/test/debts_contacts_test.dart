@@ -7,6 +7,7 @@ import 'package:smartspend_app/src/features/contacts/contacts_screen.dart';
 import 'package:smartspend_app/src/features/contacts/delete_contact_dialog.dart';
 import 'package:smartspend_app/src/features/contacts/merge_contacts_sheet.dart';
 import 'package:smartspend_app/src/features/contacts/person_transactions_sheet.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/transaction_detail_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -413,6 +414,151 @@ void main() {
 
         expect(find.byType(PersonTransactionsSheet), findsOneWidget);
         expect(find.text('سلفت أحمد'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'PersonTransactionsSheet queries server by contactId without text search',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        api.answer(
+          'profile.listContacts',
+          (_) => {
+            'contacts': [
+              {
+                'id': 7,
+                'name': 'علي',
+                'relation': 'صاحبي',
+                'transactionCount': 1,
+              },
+            ],
+          },
+        );
+        api.answer(
+          'expense.getDebtBalances',
+          (_) => {
+            'balances': [
+              {
+                'contactId': 7,
+                'name': 'علي',
+                'balance': 300,
+                'lent': 500,
+                'received': 200,
+                'count': 2,
+              },
+            ],
+            'owedToYou': 300,
+            'youOwe': 0,
+          },
+        );
+        Map<String, Object?>? listInput;
+        api.answer('expense.list', (input) {
+          listInput = input as Map<String, Object?>?;
+          return {
+            'items': [
+              {
+                'id': 11,
+                'amount': '500.00',
+                'type': 'transfer',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفة قديمة',
+                'date': '2026-06-01T10:00:00.000Z',
+                'contactId': 7,
+              },
+            ],
+            'nextCursor': null,
+            'total': null,
+          };
+        });
+
+        // The server's search takes «على» for «علي»: only an entry that names him is shown.
+        Map<String, Object?> mention(int id, String words) => {
+          'id': id,
+          'amount': '25.00',
+          'type': 'expense',
+          'category': 'أكل وشرب',
+          'subCategory': 'قهوة',
+          'description': words,
+          'date': '2026-06-02T10:00:00.000Z',
+          'contactId': null,
+        };
+        api.answer(
+          'expense.searchTransactions',
+          (_) => {
+            'items': [
+              mention(12, 'قهوة على الصبح'),
+              mention(13, 'هدية لعلي'),
+              mention(14, 'اشتراك عليا'),
+            ],
+            'nextCursor': null,
+          },
+        );
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+
+        app.container.read(routerProvider).go(ContactsScreen.path);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('علي'));
+        await tester.pumpAndSettle();
+
+        expect(listInput?['contactId'], 7);
+        expect(find.text('سلفة قديمة'), findsOneWidget);
+        expect(find.text('هدية لعلي'), findsOneWidget);
+        expect(find.text('قهوة على الصبح'), findsNothing);
+        expect(find.text('اشتراك عليا'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'unlinked loans query sends contactId null and loanOnly true without type transfer',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        Map<String, Object?>? listInput;
+        api.answer('expense.list', (input) {
+          listInput = input as Map<String, Object?>?;
+          return {
+            'items': [
+              {
+                'id': 21,
+                'amount': '400.00',
+                'type': 'expense',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفة من غير اسم',
+                'date': '2026-08-01T10:00:00.000Z',
+                'contactId': null,
+                'parsedMetadata': {
+                  'direction': 'outgoing',
+                  'financial': {
+                    'version': 1,
+                    'kind': 'loan',
+                    'movement': 'out',
+                    'excluded': false,
+                  },
+                },
+              },
+            ],
+            'nextCursor': null,
+            'total': null,
+          };
+        });
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+
+        final entries = await app.container.read(
+          personTransactionsProvider((contactId: 0, name: '')).future,
+        );
+        expect(listInput?['contactId'], isNull);
+        expect(listInput?['loanOnly'], isTrue);
+        expect(listInput?.containsKey('type'), isFalse);
+        expect(entries.entries, hasLength(1));
+        expect(entries.entries.first.description, 'سلفة من غير اسم');
       },
     );
   });

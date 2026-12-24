@@ -1,0 +1,431 @@
+/**
+ * Monthly report integration tests against MySQL:
+ * - Only confirmed personal spending/income enter totals, snapshots, alerts and category tables.
+ * - Running-month comparison uses equal elapsed days; a partial first month is not compared.
+ * - Fallback reports (outage, budget exhaustion, kill switch) never consume the cooldown wait.
+ * - Cooldown applies only to remaking a running month on the same plan; closed months, language switches, and plan upgrades are free.
+ * - Pro report HTML export loads the stored report from the server with `{ month }` only.
+ */
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import type { Context } from "../api/context";
+import { db } from "../api/queries/connection";
+import { aiRouter } from "../api/ai-router";
+import { exportRouter } from "../api/export-router";
+import { refreshMonthlyInferences } from "../api/profile-router";
+import {
+  aiSummaries,
+  aiTokenLedgers,
+  expenses,
+  monthlyBehaviorSnapshots,
+  systemSettings,
+  userProfiles,
+} from "../db/schema";
+import { invalidateSettingsCache } from "../api/lib/settings-cache";
+import { bumpFinanceCacheGen } from "../api/services/finance-semantic-layer/cache";
+import { businessDateKey, shiftMonthKey } from "../api/lib/app-time";
+
+// What the report's model answers, and nothing when a test leaves it null: no real call is ever made.
+const model = vi.hoisted(() => ({ reply: null as string | null }));
+vi.mock("../api/lib/ai-gateway", async (original) => {
+  const real = await original<typeof import("../api/lib/ai-gateway")>();
+  return { ...real, resolveAdminRoutes: (async (...args: Parameters<typeof real.resolveAdminRoutes>) =>
+    model.reply === null ? real.resolveAdminRoutes(...args) : { routes: [{ slug: "test", protocol: "openai", baseUrl: "", apiKey: "", model: "test-model", priority: 1 }] }) as unknown as typeof real.resolveAdminRoutes };
+});
+vi.mock("../api/lib/llm-router", async (original) => {
+  const real = await original<typeof import("../api/lib/llm-router")>();
+  return { ...real, executeLlmChain: (async (...args: Parameters<typeof real.executeLlmChain>) =>
+    model.reply === null ? real.executeLlmChain(...args) : {
+      text: JSON.stringify({ response_text: model.reply, alerts: [], data_table: [] }), promptTokens: 100, completionTokens: 100, cachedTokens: 0, totalTokens: 200,
+      route: { slug: "test", model: "test-model" },
+    }) as unknown as typeof real.executeLlmChain };
+});
+
+const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
+
+const user = { userId: 88_981, userType: "local" as const };
+
+async function clean() {
+  await db.delete(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
+  await db.delete(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
+  await db.delete(monthlyBehaviorSnapshots).where(and(eq(monthlyBehaviorSnapshots.userId, user.userId), eq(monthlyBehaviorSnapshots.userType, user.userType)));
+  await db.delete(userProfiles).where(and(eq(userProfiles.userId, user.userId), eq(userProfiles.userType, user.userType)));
+  await db.delete(aiTokenLedgers).where(and(eq(aiTokenLedgers.userId, user.userId), eq(aiTokenLedgers.userType, user.userType)));
+  await db.delete(systemSettings).where(eq(systemSettings.key, "ai_off_report"));
+  await db.delete(systemSettings).where(eq(systemSettings.key, `user_token_limit_${user.userType}_${user.userId}`));
+  invalidateSettingsCache();
+  await bumpFinanceCacheGen(user.userId, user.userType);
+}
+
+async function addRow(values: {
+  type: string;
+  amount: number;
+  category: string;
+  subCategory?: string;
+  date: string;
+  businessId?: number | null;
+  status?: string;
+  parsedMetadata?: Record<string, unknown> | null;
+}) {
+  await db.insert(expenses).values({
+    userId: user.userId,
+    userType: user.userType,
+    type: values.type,
+    amount: values.amount.toFixed(2),
+    category: values.category,
+    subCategory: values.subCategory ?? "عام",
+    description: values.category,
+    rawText: values.category,
+    source: "manual",
+    date: new Date(values.date),
+    businessId: values.businessId ?? null,
+    status: values.status ?? "confirmed",
+    parsedMetadata: values.parsedMetadata ?? null,
+  });
+}
+
+function makeAiCaller(opts: { plan?: "free" | "pro" | "ultra"; language?: "ar" | "en" } = {}) {
+  return aiRouter.createCaller({
+    user: {
+      id: user.userId,
+      type: user.userType,
+      plan: opts.plan ?? "free",
+      role: "user",
+      name: "Test User",
+    },
+    language: opts.language ?? "ar",
+    req: new Request("http://localhost/api/trpc/ai.generateMonthlyInsights"),
+    resHeaders: new Headers(),
+    ip: "127.0.0.1",
+  } as unknown as Context);
+}
+
+function makeExportCaller(opts: { plan?: "free" | "pro" | "ultra"; language?: "ar" | "en" } = {}) {
+  return exportRouter.createCaller({
+    user: {
+      id: user.userId,
+      type: user.userType,
+      plan: opts.plan ?? "pro",
+      role: "user",
+      name: "Test User",
+    },
+    language: opts.language ?? "ar",
+    req: new Request("http://localhost/api/trpc/export.monthlyReportHtml"),
+    resHeaders: new Headers(),
+    ip: "127.0.0.1",
+  } as unknown as Context);
+}
+
+describe("monthly report accuracy, comparisons, cooldown, and export", () => {
+  beforeEach(clean);
+  afterAll(clean);
+
+  itWithDatabase("excludes transfers, investments, card payments, business, and pending rows from report and snapshot", async () => {
+    await db
+      .insert(systemSettings)
+      .values({ key: "ai_off_report", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+
+    // Seed an earlier month so recording did not start inside November
+    await addRow({ type: "expense", amount: 3000, category: "أكل وشرب", date: "2026-09-01T10:00:00Z" });
+    await addRow({ type: "expense", amount: 3000, category: "أكل وشرب", date: "2026-10-01T10:00:00Z" });
+
+    // November: 15,000 income, 3,000 real spending, plus excluded/business/pending rows
+    await addRow({ type: "income", amount: 15000, category: "مرتب", date: "2026-11-01T10:00:00Z" });
+    await addRow({ type: "expense", amount: 3000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await addRow({
+      type: "expense",
+      amount: 11000,
+      category: "تحويل",
+      date: "2026-11-06T10:00:00Z",
+      parsedMetadata: { financial: { version: 1, kind: "own_transfer", movement: "out", excluded: true } },
+    });
+    await addRow({
+      type: "expense",
+      amount: 2000,
+      category: "تحويل",
+      date: "2026-11-07T10:00:00Z",
+      parsedMetadata: { financial: { version: 1, kind: "cash_transfer", movement: "out", excluded: true } },
+    });
+    await addRow({
+      type: "expense",
+      amount: 10000,
+      category: "استثمار",
+      date: "2026-11-08T10:00:00Z",
+      parsedMetadata: { financial: { version: 1, kind: "investment", movement: "out", excluded: true } },
+    });
+    await addRow({
+      type: "expense",
+      amount: 4000,
+      category: "تسوق",
+      date: "2026-11-09T10:00:00Z",
+      businessId: 77,
+    });
+    await addRow({
+      type: "expense",
+      amount: 500,
+      category: "ترفيه",
+      date: "2026-11-10T10:00:00Z",
+      status: "pending",
+    });
+
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const result = await makeAiCaller().generateMonthlyInsights({ month: "2026-11" });
+    const parsed = JSON.parse(result.insights);
+
+    expect(parsed.alerts.join(" ")).not.toContain("200%");
+    expect(parsed.alerts.join(" ")).not.toContain("900%");
+    expect(parsed.data_table.map((r: { category: string }) => r.category)).toEqual(["أكل وشرب"]);
+    expect(parsed.data_table[0].amount).toBe(3000);
+
+    const [snapshot] = await db
+      .select()
+      .from(monthlyBehaviorSnapshots)
+      .where(and(eq(monthlyBehaviorSnapshots.userId, user.userId), eq(monthlyBehaviorSnapshots.month, "2026-11")));
+    expect(Number(snapshot?.totalExpense)).toBe(3000);
+    expect(Number(snapshot?.totalIncome)).toBe(15000);
+
+    const refreshed = await refreshMonthlyInferences(user.userId, user.userType, "2026-11");
+    expect(refreshed.snapshot.totalExpense).toBe(3000);
+    expect(refreshed.snapshot.totalIncome).toBe(15000);
+  });
+
+  itWithDatabase("compares a running month over equal elapsed days and skips comparison against a partial first month", async () => {
+    await db
+      .insert(systemSettings)
+      .values({ key: "ai_off_report", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+
+    // Case 1: equal daily spend during the running Cairo month vs whole previous month
+    const todayDay = businessDateKey(new Date());
+    const currentMonth = todayDay.slice(0, 7);
+    const prevMonth = shiftMonthKey(currentMonth, -1);
+    const earlierMonth = shiftMonthKey(currentMonth, -2);
+    const todayNum = Number(todayDay.slice(8, 10));
+
+    // Earlier month so prevMonth is a complete month
+    await addRow({ type: "expense", amount: 100, category: "أكل وشرب", date: `${earlierMonth}-01T10:00:00Z` });
+    // Previous month: 100 on day 1..28 (every day)
+    for (let d = 1; d <= 28; d++) {
+      const dd = String(d).padStart(2, "0");
+      await addRow({ type: "expense", amount: 100, category: "أكل وشرب", date: `${prevMonth}-${dd}T10:00:00Z` });
+    }
+    // Current running month: 100 on day 1..todayNum
+    const cappedToday = Math.min(todayNum, 28);
+    for (let d = 1; d <= cappedToday; d++) {
+      const dd = String(d).padStart(2, "0");
+      await addRow({ type: "expense", amount: 100, category: "أكل وشرب", date: `${currentMonth}-${dd}T10:00:00Z` });
+    }
+
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const runningReport = await makeAiCaller().generateMonthlyInsights({ month: currentMonth });
+    const parsedRunning = JSON.parse(runningReport.insights);
+    expect(parsedRunning.response_text).not.toContain("وفرت");
+    expect(parsedRunning.alerts.join(" ")).not.toContain("قلت");
+
+    // Case 2: newcomer's second month — recording started on the 25th of October
+    await clean();
+    await db
+      .insert(systemSettings)
+      .values({ key: "ai_off_report", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+
+    for (let d = 25; d <= 30; d++) {
+      await addRow({ type: "expense", amount: 100, category: "أكل وشرب", date: `2026-10-${String(d).padStart(2, "0")}T10:00:00Z` });
+    }
+    for (let d = 1; d <= 25; d++) {
+      await addRow({ type: "expense", amount: 100, category: "أكل وشرب", date: `2026-11-${String(d).padStart(2, "0")}T10:00:00Z` });
+    }
+
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const secondMonth = await makeAiCaller().generateMonthlyInsights({ month: "2026-11" });
+    const parsedSecond = JSON.parse(secondMonth.insights);
+    expect(parsedSecond.response_text).not.toContain("زادت");
+    expect(parsedSecond.alerts.join(" ")).not.toContain("زادت");
+
+    const refreshed = await refreshMonthlyInferences(user.userId, user.userType, "2026-11");
+    expect(refreshed.snapshot.inferredAttributes.monthOverMonthChange).toBeNull();
+  });
+
+  itWithDatabase("does not save fallback reports or consume the wait, and reports exhausted AI allowance honestly", async () => {
+    await addRow({ type: "expense", amount: 500, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await db
+      .insert(systemSettings)
+      .values({ key: `user_token_limit_${user.userType}_${user.userId}`, value: "100" })
+      .onDuplicateKeyUpdate({ set: { value: "100" } });
+    const billingPeriod = businessDateKey(new Date()).slice(0, 7);
+    await db.insert(aiTokenLedgers).values({
+      traceId: "test-trace-report-budget",
+      userId: user.userId,
+      userType: user.userType,
+      channel: "chat",
+      providerSlug: "gemini",
+      modelId: "gemini-2.5-flash",
+      promptTokens: 80,
+      completionTokens: 40,
+      cachedTokens: 0,
+      totalTokens: 120,
+      billingPeriod,
+    });
+    invalidateSettingsCache();
+
+    const first = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11" });
+    expect(first.model).toBe("backend");
+    expect(first.persisted).toBe(false);
+    const parsed = JSON.parse(first.insights);
+    expect(parsed.response_text).toContain("رصيد الذكاء الاصطناعي");
+
+    // Fallback must NOT be stored in ai_summaries
+    const rows = await db
+      .select()
+      .from(aiSummaries)
+      .where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
+    expect(rows).toHaveLength(0);
+
+    // Legacy model="backend" rows already in ai_summaries must be ignored by getCachedMonthlyInsights and export
+    await db.insert(aiSummaries).values({
+      userId: user.userId,
+      userType: user.userType,
+      period: "monthly",
+      periodValue: "2026-11",
+      model: "backend",
+      content: JSON.stringify({ response_text: "تقرير قديم من السيرفر" }),
+      createdAt: new Date("2026-12-05T10:00:00Z"),
+    });
+    const cachedLegacy = await makeAiCaller({ plan: "pro" }).getCachedMonthlyInsights({ month: "2026-11" });
+    expect(cachedLegacy.exists).toBe(false);
+    expect(cachedLegacy.insights).toBeNull();
+    await expect(makeExportCaller({ plan: "pro" }).monthlyReportHtml({ month: "2026-11" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await db.delete(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
+
+    // Restoring allowance lets the person retry immediately without a cooldown refusal
+    await db.delete(systemSettings).where(eq(systemSettings.key, `user_token_limit_${user.userType}_${user.userId}`));
+    await db
+      .insert(systemSettings)
+      .values({ key: "ai_off_report", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+
+    const retry = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({
+      month: "2026-11",
+      forceRefresh: true,
+    });
+    expect(retry.insights).toBeTruthy();
+  });
+
+  itWithDatabase("allows closed-month reports, language switches, and plan upgrades without wait, while waiting on running-month retries", async () => {
+    await db
+      .insert(systemSettings)
+      .values({ key: "ai_off_report", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+
+    const todayDay = businessDateKey(new Date());
+    const currentMonth = todayDay.slice(0, 7);
+    const closedMonth = shiftMonthKey(currentMonth, -1);
+
+    await addRow({ type: "expense", amount: 500, category: "أكل وشرب", date: `${currentMonth}-01T10:00:00Z` });
+    await addRow({ type: "expense", amount: 500, category: "أكل وشرب", date: `${closedMonth}-05T10:00:00Z` });
+
+    // Simulate a paid report generated for the running month on Free just now
+    await db.insert(aiSummaries).values({
+      userId: user.userId,
+      userType: user.userType,
+      period: "monthly",
+      periodValue: currentMonth,
+      model: "gemini-2.5-flash",
+      content: JSON.stringify({ response_text: "تقرير قديم", ai_trace: { plan: "free" } }),
+      createdAt: new Date(),
+    });
+
+    // 1. Remaking the same running month on Free is refused with TOO_MANY_REQUESTS
+    await expect(
+      makeAiCaller({ plan: "free" }).generateMonthlyInsights({ month: currentMonth, forceRefresh: true }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+
+    // 2. Closed month succeeds free of wait
+    const closedRes = await makeAiCaller({ plan: "free" }).generateMonthlyInsights({ month: closedMonth });
+    expect(closedRes.insights).toBeTruthy();
+
+    // 3. Switching to English for the same running month succeeds free of wait
+    const enRes = await makeAiCaller({ plan: "free", language: "en" }).generateMonthlyInsights({ month: currentMonth });
+    expect(enRes.insights).toBeTruthy();
+
+    // 4. Upgrading from Free to Pro lets them remake the running month right away
+    const proUpgradeRes = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({
+      month: currentMonth,
+      forceRefresh: true,
+    });
+    expect(proUpgradeRes.insights).toBeTruthy();
+
+    // 5. A mid-month report generated before the closed month ended is flagged as pre-close and does not block the final closed-month report
+    await db.insert(aiSummaries).values({
+      userId: user.userId,
+      userType: user.userType,
+      period: "monthly",
+      periodValue: closedMonth,
+      model: "gemini-2.5-flash",
+      content: JSON.stringify({ response_text: "تقرير نص الشهر", ai_trace: { plan: "free" } }),
+      createdAt: new Date(`${closedMonth}-15T10:00:00Z`),
+    });
+    const cachedDraft = await makeAiCaller({ plan: "free" }).getCachedMonthlyInsights({ month: closedMonth });
+    expect(cachedDraft.exists).toBe(true);
+    expect(cachedDraft.isPreCloseDraft).toBe(true);
+    const finalClosed = await makeAiCaller({ plan: "free" }).generateMonthlyInsights({
+      month: closedMonth,
+      forceRefresh: true,
+    });
+    expect(finalClosed.insights).toBeTruthy();
+  });
+
+  itWithDatabase("never keeps a report of bare headings, and says when sentences were left out", async () => {
+    await addRow({ type: "expense", amount: 3_000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    const stored = () => db.select().from(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
+    const make = async (reply: string) => {
+      model.reply = reply;
+      try {
+        const made = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11", forceRefresh: true });
+        return { ...made, text: JSON.parse(made.insights).response_text as string };
+      } finally {
+        model.reply = null;
+      }
+    };
+    const headings = await make("تقرير نوفمبر المالي\n\nالقسم 1 - نظرة عامة\nبتصرف 750 جنيه كل أسبوع.\n\nالقسم 2 - التوصيات\nوفّر 450 جنيه في الشهر.");
+    expect(headings.persisted).toBe(false);
+    expect(headings.text).toContain("3000");
+    expect(headings.text).not.toContain("القسم 1");
+    expect(await stored()).toHaveLength(0);
+
+    const partly = await make("القسم 1 - نظرة عامة\nصرفت 3000 جنيه الشهر ده، وده إجمالي كل اللي سجلته.\n\nالقسم 2 - التوصيات\nوفّر 450 جنيه في الشهر.");
+    expect(partly.persisted).toBe(true);
+    expect(partly.text).not.toContain("450");
+    expect(partly.text).not.toContain("القسم 2");
+    expect(partly.text).toContain("شلنا من التقرير جُمل");
+    expect(await stored()).toHaveLength(1);
+  });
+
+  itWithDatabase("exports the stored monthly report as HTML using only the month key", async () => {
+    await db.insert(aiSummaries).values({
+      userId: user.userId,
+      userType: user.userType,
+      period: "monthly",
+      periodValue: "2026-11",
+      model: "gemini-2.5-flash",
+      content: JSON.stringify({
+        response_text: "إجمالي مصاريفك 3,000 ج.م هذا الشهر.",
+        alerts: [],
+      }),
+    });
+
+    const exported = await makeExportCaller({ plan: "pro" }).monthlyReportHtml({ month: "2026-11" });
+    expect(exported.format).toBe("html");
+    expect(exported.filename).toBe("smartspend-report-2026-11.html");
+    expect(exported.data).toContain("3,000");
+    expect(exported.data).toContain("<html");
+  });
+});

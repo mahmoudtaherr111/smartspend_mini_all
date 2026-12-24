@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { router, receiptsProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
+import { businessDateKey } from "./lib/app-time";
 import {
   loadSystemConfig,
   assertAiBudget,
@@ -163,9 +164,11 @@ export const imageRouter = router({
       let expenseId: number | null = null;
       if (input.saveExpense && !result.requiresReview) {
         const { createLedgerEntry } = await import("./services/ledger-writer");
-        const entryDate = result.receiptV2.dateSuggested
-          ? new Date(`${result.receiptV2.dateSuggested}T12:00:00Z`)
-          : new Date();
+        const todayKey = businessDateKey();
+        const entryDate =
+          result.receiptV2.dateSuggested && result.receiptV2.dateSuggested !== todayKey
+            ? new Date(`${result.receiptV2.dateSuggested}T12:00:00Z`)
+            : new Date();
         const created = await createLedgerEntry(
           { userId: ctx.user.id, userType: ctx.user.type },
           {
