@@ -20,6 +20,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# `node dist/migrate.js` and `node dist/db-doctor.js` read them.
+COPY --from=build /app/db/migrations ./db/migrations
 COPY package.json ./
 
 EXPOSE 3000

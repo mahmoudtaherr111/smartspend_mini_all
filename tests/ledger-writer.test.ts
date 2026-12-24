@@ -181,4 +181,59 @@ describeWithDatabase("the ledger writer", () => {
     expect(businessCount?.saveCount ?? 0).toBe(0);
     expect(personalCount?.saveCount).toBe(1);
   });
+
+  it("saves manual transfers with direction and investments with a purpose (defaulting to outgoing)", async () => {
+    await db.insert(systemSettings).values({ key: "capture_financial_version", value: "cashflow-v1" }).onDuplicateKeyUpdate({ set: { value: "cashflow-v1" } });
+    invalidateSettingsCache();
+    onTestFinished(async () => {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "capture_financial_version"));
+      invalidateSettingsCache();
+    });
+
+    // Investment with a purpose and no explicit direction defaults to outgoing before the purpose check.
+    const invOut = await createLedgerEntry(owner, entry({
+      type: "investment",
+      amount: 5000,
+      category: "استثمار",
+      subCategory: "دهب",
+      purpose: { category: "investment", sub: "gold" },
+    }));
+    expect(invOut.id).toBeGreaterThan(0);
+
+    // Investment with incoming direction (selling an asset) is accepted too.
+    const invIn = await createLedgerEntry(owner, entry({
+      type: "investment",
+      amount: 2000,
+      direction: "incoming",
+      category: "استثمار",
+      subCategory: "دهب",
+      purpose: { category: "investment", sub: "gold" },
+    }));
+    expect(invIn.id).toBeGreaterThan(0);
+
+    // Transfer with explicit outgoing or incoming direction saves under cashflow-v1.
+    const xferOut = await createLedgerEntry(owner, entry({
+      type: "transfer",
+      amount: 400,
+      direction: "outgoing",
+      category: "تحويل",
+      subCategory: "دين/سلفة",
+    }));
+    const xferIn = await createLedgerEntry(owner, entry({
+      type: "transfer",
+      amount: 300,
+      direction: "incoming",
+      category: "تحويل",
+      subCategory: "دين/سلفة",
+    }));
+    expect(xferOut.id).toBeGreaterThan(0);
+    expect(xferIn.id).toBeGreaterThan(0);
+
+    const rows = await rowsOf();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect((byId.get(invOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "out" });
+    expect((byId.get(invIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "in" });
+    expect((byId.get(xferOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "out" });
+    expect((byId.get(xferIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "in" });
+  });
 });

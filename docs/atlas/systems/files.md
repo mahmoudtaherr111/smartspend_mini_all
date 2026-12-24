@@ -26,10 +26,11 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/capture-router.ts` | [bank-messages](bank-messages.md) |
 | `api/capture-v1-routes.ts` | [bank-messages](bank-messages.md) |
 | `api/chat-router.ts` | [ai-center](ai-center.md) |
+| `api/client-report-router.ts` | [platform](platform.md) |
 | `api/coach-router.ts` | [money](money.md) |
 | `api/commitments-router.ts` | [money](money.md) |
 | `api/context.ts` | [platform](platform.md) |
-| `api/expense-router.ts` | [expense-capture](expense-capture.md): `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `expense.createCategory`, `expense.dismissClarification`, `expense.getCategoryList`, `expense.getPendingClarifications` · [money](money.md): `expense.createInstallmentPlan`, `expense.delete`, `expense.deleteInstallmentPlan`, `expense.getById`, `expense.getDebtBalances`, `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.getYearlyStats`, `expense.list`, `expense.listInstallmentPlans`, `expense.previewCategory`, `expense.searchTransactions`, `expense.update` · rest of the file: [expense-capture](expense-capture.md), [money](money.md) |
+| `api/expense-router.ts` | [expense-capture](expense-capture.md): `expense.answerClarification`, `expense.batchCreate`, `expense.byClientRequestIds`, `expense.commitPartialReading`, `expense.create`, `expense.createCategory`, `expense.dismissClarification`, `expense.getCategoryList`, `expense.getPendingClarifications` · [money](money.md): `expense.createInstallmentPlan`, `expense.delete`, `expense.deleteInstallmentPlan`, `expense.getById`, `expense.getDebtBalances`, `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.getYearlyStats`, `expense.list`, `expense.listInstallmentPlans`, `expense.previewCategory`, `expense.searchTransactions`, `expense.update` · rest of the file: [expense-capture](expense-capture.md), [money](money.md) |
 | `api/export-router.ts` | [admin](admin.md): `export.allUsers` · [insights](insights.md): `export.monthlyReportHtml` · [money](money.md): `export.myExpenses` · rest of the file: [admin](admin.md), [insights](insights.md), [money](money.md) |
 | `api/goals-router.ts` | [money](money.md) |
 | `api/image-router.ts` | [expense-capture](expense-capture.md) |
@@ -174,6 +175,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/refund-context.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/relationship-normalizer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/report-wait.ts` | [insights](insights.md) |
+| `api/lib/request-errors.ts` | [platform](platform.md) |
 | `api/lib/rule-engine.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/seasons.ts` | [money](money.md) |
 | `api/lib/security-headers.ts` | [accounts](accounts.md) |
@@ -223,6 +225,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/pro-router.ts` | [billing](billing.md) |
 | `api/profile-router.ts` | [accounts](accounts.md): `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.getMyProfile`, `profile.requestPhoneChange`, `profile.updateProfile`, `profile.updateUserInfo` · [insights](insights.md): `profile.dismissOnboarding`, `profile.getNextOnboardingQuestion`, `profile.getQuestions`, `profile.getSmartProfile`, `profile.refreshInferences`, `profile.submitOnboardingAnswer`, `profile.updateSmartProfile` · [money](money.md): `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` · [notifications](notifications.md): `profile.getInAppNotifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead`, `profile.savePushSubscription` · rest of the file: [accounts](accounts.md), [insights](insights.md), [money](money.md), [notifications](notifications.md) |
 | `api/queries/connection.ts` | [platform](platform.md) |
+| `api/queries/limits.ts` | [platform](platform.md) |
 | `api/router.ts` | [platform](platform.md) |
 | `api/seo-router.ts` | [admin](admin.md) |
 | `api/server.ts` | [voice-calls](voice-calls.md): `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |

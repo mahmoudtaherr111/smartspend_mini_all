@@ -8,6 +8,7 @@ import {
   commitmentScheduleItems, expenseDailyRollups, expenses, inAppNotifications, installmentPlans, ledgerCommitmentJobs, localUsers, pendingClarifications, scheduledCashflows,
   recordingRequests, recordingUsageMonthly, systemSettings, userContacts, userPurposeCounts, users,
 } from "../db/schema";
+import { aiRouter } from "../api/ai-router";
 import { commitmentsRouter } from "../api/commitments-router";
 import { adminConsoleRouter } from "../api/admin-console-router";
 import { commitPartialReadingInTx, expenseRouter } from "../api/expense-router";
@@ -199,6 +200,56 @@ describe("atomic recording admission in MySQL", () => {
     await reserveRecording(owner, recordingKey("typed", "new-month"), config, tokens(100), newMonth);
     expect(await getRecordingUsage(owner, priorMonth)).toMatchObject({ requests: 1 });
     expect(await getRecordingUsage(owner, newMonth)).toMatchObject({ requests: 1, reservedTokens: 100 });
+  });
+
+  itWithDatabase("allows retries of the same request key after unbilled provider outages and after the window passes", async () => {
+    const key = recordingKey("typed", "outage-retry");
+    const now = new Date("2026-12-10T18:00:00.000Z");
+
+    // Two unbilled provider outages (e.g. 503 with 0 charged tokens) must not lock out attempt 3.
+    const try1 = await reserveRecording(owner, key, limits, tokens(20), now);
+    await settleRecording(try1.lease!, 0);
+    const try2 = await reserveRecording(owner, key, limits, tokens(20), new Date(now.getTime() + 1_000));
+    await settleRecording(try2.lease!, 0);
+    const try3 = await reserveRecording(owner, key, limits, tokens(20), new Date(now.getTime() + 2_000));
+    expect(try3.lease?.attempt).toBe(3);
+
+    const response = {
+      text: "تاكسي ٦٠", items: [], model: "test", parsedBy: "ai" as const,
+      decision: "auto_save" as const, overallConfidence: 95, processingTimeMs: 10,
+      classificationLogId: await readingLog("تاكسي ٦٠", []),
+    };
+    await settleRecording(try3.lease!, 12, response);
+    const replay = await reserveRecording(owner, key, limits, () => { throw new Error("Replay re-admitted"); }, new Date(now.getTime() + 3_000));
+    expect(replay.reply).toEqual(response);
+
+    // Billed failures still pause inside the short window, then allow a retry once the window ends.
+    const billedKey = recordingKey("typed", "billed-retry");
+    const b1 = await reserveRecording(owner, billedKey, limits, tokens(20), now);
+    await settleRecording(b1.lease!, 10);
+    const b2 = await reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 1_000));
+    await settleRecording(b2.lease!, 10);
+    await expect(reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 2_000)))
+      .rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    const b3 = await reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 11 * 60_000));
+    expect(b3.lease?.attempt).toBe(3);
+  });
+
+  itWithDatabase("names the limit kind on FORBIDDEN admission errors so clients do not confuse daily or token caps with voice seconds", async () => {
+    const now = new Date("2026-12-10T18:00:00.000Z");
+    const dailyCfg = { ...limits, free_daily_limit: "1", recording_monthly_request_limit_free: "10", recording_monthly_token_limit_free: "1000" };
+    const first = await reserveRecording(owner, recordingKey("typed", "d1"), dailyCfg, tokens(10), now);
+    await settleRecording(first.lease!, 10);
+    await expect(reserveRecording(owner, recordingKey("typed", "d2"), dailyCfg, tokens(10), now))
+      .rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "daily_recordings" } });
+
+    const monthlyCfg = { ...limits, free_daily_limit: "10", recording_monthly_request_limit_free: "1", recording_monthly_token_limit_free: "1000" };
+    await expect(reserveRecording(owner, recordingKey("typed", "m2"), monthlyCfg, tokens(10), now))
+      .rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "monthly_recordings" } });
+
+    const tokenCfg = { ...limits, free_daily_limit: "10", recording_monthly_request_limit_free: "10", recording_monthly_token_limit_free: "15" };
+    await expect(reserveRecording(owner, recordingKey("typed", "t2"), tokenCfg, tokens(10), now))
+      .rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "recording_tokens" } });
   });
 });
 
@@ -683,6 +734,81 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     }
   });
 
+  itWithDatabase("dates a partial booking, its question and the answer by when the phone wrote the sentence", async () => {
+    await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" }).onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+    try {
+      const writtenAt = new Date(Math.floor(Date.now() / 1000) * 1000 - 50 * 3_600_000);
+      const [item] = [{ ...schoolReading(null), clause: "دفعت مصاريف يوسف 5000" }];
+      const id = await readingLog("دفعت مصاريف يوسف 5000 واشتريت دوا", [item]);
+      const own = and(eq(classificationLogs.id, id), eq(classificationLogs.userId, user.userId), eq(classificationLogs.userType, user.userType));
+      await db.update(classificationLogs).set({ reasoningTraceLight: { recordedAt: writtenAt.toISOString(),
+        partialBooking: { businessId: null, missing: [{ clause: "اشتريت دوا", itemId: randomUUID() }] } } }).where(own);
+
+      // Nothing is booked yet, then the lookup finds what a commit saved even when its reply never arrived.
+      const lookup = () => ledger.byClientRequestIds({ clientRequestIds: ["phone-item"], partialLogId: id });
+      expect(await lookup()).toEqual([]);
+      const committed = await ledger.commitPartialReading({ classificationLogId: id });
+      expect((await lookup()).map(row => row.id)).toEqual(committed.savedIds);
+      expect((await savedRow(committed.savedIds[0])).date).toEqual(writtenAt);
+
+      vi.mocked(readSentence).mockResolvedValueOnce({
+        text: "", items: [{ ...item, amount: 120 }], model: "test", parsedBy: "ai", decision: "auto_save", overallConfidence: 100, processingTimeMs: 1,
+      } as unknown as ParseResponse);
+      const answered = await ledger.answerClarification({ clarificationId: committed.questions[0].id, answer: "120" });
+      expect(readSentence).toHaveBeenCalledWith(expect.objectContaining({ asOf: writtenAt }));
+      expect((await savedRow(answered.saved[0].id)).date).toEqual(writtenAt);
+    } finally {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+      invalidateSettingsCache();
+    }
+  });
+
+  itWithDatabase("an update can unlink the person of an entry or link one by name, as a save does", async () => {
+    const entry = { amount: 50, type: "expense" as const, category: "أكل وشرب", subCategory: "مطعم", rawText: "غدا" };
+    const { id } = await ledger.create({ ...entry, personName: "كريم" });
+    const first = (await savedRow(id!)).contactId;
+    expect(first).toBeTruthy();
+    await ledger.update({ id: id!, category: entry.category, subCategory: entry.subCategory, relinkPerson: true, personName: "منى" });
+    const second = (await savedRow(id!)).contactId;
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+    await ledger.update({ id: id!, category: entry.category, subCategory: entry.subCategory, relinkPerson: true });
+    expect((await savedRow(id!)).contactId).toBeNull();
+  });
+
+  itWithDatabase("a voice note waiting out a speech outage does not use up the person's monthly tokens", async () => {
+    const voice = aiRouter.createCaller(context);
+    const note = { audioBase64: Buffer.alloc(80_000, 7).toString("base64"), mimeType: "audio/mp4", durationSeconds: 20 };
+    const usage = () => getRecordingUsage({ id: user.userId, type: "local" });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.now();
+      const again = async (clientRequestId: string, times: number) => {
+        for (let i = 0; i < times; i++) {
+          vi.setSystemTime(start + i * 11 * 60_000);
+          await expect(voice.parseVoiceExpense({ ...note, clientRequestId })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+        }
+      };
+      // The provider answers with an error: nobody is billed.
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+      await again("outage-503", 4);
+      expect(fetch).toHaveBeenCalled();
+      expect(await usage()).toMatchObject({ requests: 1, chargedTokens: 0, reservedTokens: 0 });
+
+      // The connection drops, which may have been billed: counted once for the recording.
+      vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+      await again("outage-dropped", 1);
+      const once = (await usage()).chargedTokens;
+      expect(once).toBeGreaterThan(0);
+      await again("outage-dropped", 4);
+      expect((await usage()).chargedTokens).toBe(once);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   itWithDatabase("rejects confirmation of an older stored draft that conflicts with the spoken amount", async () => {
     const item = { ...schoolReading(null), reviewReasons: ["amount_outside_quote"] };
     const [question] = await db.insert(pendingClarifications).values({
@@ -729,5 +855,71 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect(saved.commitmentLinks?.[0]?.status).not.toBe("linked");
     const row = await savedRow(saved.id);
     expect((row.parsedMetadata as { reading?: unknown } | null)?.reading).toBeUndefined();
+  });
+
+  itWithDatabase("refuses a repeated clientRequestId with changed content and lets clients look up saved request ids", async () => {
+    const key = "save-idemp-single-1";
+    const first = await ledger.create({
+      type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 100,
+      description: "قهوة", rawText: "قهوة 100", source: "ai_parsed", clientRequestId: key,
+    });
+    // Exact retry succeeds as idempotent duplicate.
+    const same = await ledger.create({
+      type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 100,
+      description: "قهوة", rawText: "قهوة 100", source: "ai_parsed", clientRequestId: key,
+    });
+    expect(same).toMatchObject({ id: first.id, duplicate: true });
+
+    // Changed content under the same key is refused with CONFLICT instead of silently keeping 100.
+    await expect(ledger.create({
+      type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 150,
+      description: "قهوة", rawText: "قهوة 100", source: "ai_parsed", clientRequestId: key,
+    })).rejects.toMatchObject({ code: "CONFLICT" });
+
+    // Batch save: exact retry is idempotent, changed amount on a known key is refused with CONFLICT.
+    const batch = await ledger.batchCreate([
+      { type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 10, description: "قهوة", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:0" },
+      { type: "expense", category: "أكل وشرب", subCategory: "مخبوزات", amount: 20, description: "عيش", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:1" },
+    ]);
+    expect(batch.ids).toHaveLength(2);
+    await expect(ledger.batchCreate([
+      { type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 15, description: "قهوة", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:0" },
+      { type: "expense", category: "أكل وشرب", subCategory: "مخبوزات", amount: 20, description: "عيش", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:1" },
+    ])).rejects.toMatchObject({ code: "CONFLICT" });
+
+    // Lookup returns what the server actually saved for those clientRequestIds.
+    const found = await ledger.byClientRequestIds({ clientRequestIds: [key, "batch-k:0", "batch-k:1", "missing-key"] });
+    expect(found.map((r) => ({ id: r.id, key: r.clientRequestId, amount: Number(r.amount) }))).toEqual(
+      expect.arrayContaining([
+        { id: first.id, key, amount: 100 },
+        { id: batch.ids![0], key: "batch-k:0", amount: 10 },
+        { id: batch.ids![1], key: "batch-k:1", amount: 20 },
+      ]),
+    );
+    expect(found).toHaveLength(3);
+  });
+
+  itWithDatabase("dates an offline create or batchCreate from recordedAt within a sane range when no explicit date was sent", async () => {
+    // 10 hours ago: well inside the sane range (30 days), simulates queuing at 23:50 and flushing at 09:00 next day.
+    const writtenAt = new Date(Date.now() - 10 * 60 * 60 * 1000);
+    const saved = await ledger.create({
+      type: "expense", category: "مواصلات", subCategory: "تاكسي", amount: 60,
+      description: "تاكسي", rawText: "تاكسي 60", source: "ai_parsed",
+      recordedAt: writtenAt.toISOString(),
+    });
+    const row = await savedRow(saved.id);
+    expect(Math.abs(row.date.getTime() - writtenAt.getTime())).toBeLessThan(2000);
+
+    // Out-of-range recordedAt (60 days ago or 2 hours in the future) falls back to server now.
+    const ancient = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    const future = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const batch = await ledger.batchCreate([
+      { type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 25, description: "قهوة", rawText: "قهوة 25", source: "ai_parsed", recordedAt: ancient.toISOString() },
+      { type: "expense", category: "أكل وشرب", subCategory: "شاي", amount: 15, description: "شاي", rawText: "شاي 15", source: "ai_parsed", recordedAt: future.toISOString() },
+    ]);
+    const r0 = await savedRow(batch.ids![0]);
+    const r1 = await savedRow(batch.ids![1]);
+    expect(Math.abs(Date.now() - r0.date.getTime())).toBeLessThan(60_000);
+    expect(Math.abs(Date.now() - r1.date.getTime())).toBeLessThan(60_000);
   });
 });

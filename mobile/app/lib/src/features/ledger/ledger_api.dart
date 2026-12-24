@@ -26,6 +26,7 @@ class LedgerApi {
     String text, {
     bool? businessMode,
     String? requestId,
+    DateTime? recordedAt,
   }) async {
     final data = await _client.mutate(
       Procedures.ai.parseExpense,
@@ -36,6 +37,7 @@ class LedgerApi {
         'skipRestatementClarification': true,
         'clientRequestId': ?requestId,
         'businessMode': ?businessMode,
+        'recordedAt': ?recordedAt?.toUtc().toIso8601String(),
       },
     );
     return ParseResult.fromJson(_object(data));
@@ -48,6 +50,7 @@ class LedgerApi {
     int durationSeconds = 0,
     bool? businessMode,
     String? requestId,
+    DateTime? recordedAt,
   }) async {
     final data = await _client.mutate(
       Procedures.ai.parseVoiceExpense,
@@ -59,6 +62,7 @@ class LedgerApi {
         'skipRestatementClarification': true,
         'clientRequestId': ?requestId,
         'businessMode': ?businessMode,
+        'recordedAt': ?recordedAt?.toUtc().toIso8601String(),
       },
     );
     return ParseResult.fromJson(_object(data));
@@ -102,8 +106,10 @@ class LedgerApi {
     int? classificationLogId,
     String? requestId,
     String defaultSource = 'ai_parsed',
+    DateTime? recordedAt,
   }) async {
     final baseId = requestId ?? newRequestId();
+    final recordedAtIso = recordedAt?.toUtc().toIso8601String();
     Map<String, Object?> payload(ParsedItem item, String id) => {
       'amount': item.amount,
       'type': item.type,
@@ -113,6 +119,7 @@ class LedgerApi {
       'rawText': rawText,
       'source': item.source ?? defaultSource,
       'date': ?item.date,
+      'recordedAt': ?recordedAtIso,
       'walletId': ?item.walletId,
       'contactId': ?item.contactId,
       'classificationLogId': ?classificationLogId,
@@ -125,9 +132,10 @@ class LedgerApi {
     };
 
     if (items.length == 1) {
+      final single = items.single;
       final data = await _client.mutate(
         Procedures.expense.create,
-        input: payload(items.single, baseId),
+        input: payload(single, single.clientRequestId ?? baseId),
       );
       final id = _object(data)['id'];
       return id is num ? [id.toInt()] : const [];
@@ -136,12 +144,33 @@ class LedgerApi {
       Procedures.expense.batchCreate,
       input: [
         for (final (index, item) in items.indexed)
-          payload(item, '$baseId:$index'),
+          payload(item, item.clientRequestId ?? '$baseId:$index'),
       ],
     );
     return [
       for (final id in _object(data)['ids'] as List<Object?>? ?? const [])
         if (id is num) id.toInt(),
+    ];
+  }
+
+  /// Looks up entries already saved under [clientRequestIds], and those booked from the partly read sentence
+  /// [partialLogId]: `expense.byClientRequestIds`.
+  Future<List<LedgerEntry>> byClientRequestIds(
+    Iterable<String> clientRequestIds, {
+    int? partialLogId,
+  }) async {
+    final ids = clientRequestIds
+        .where((id) => id.trim().isNotEmpty)
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return const [];
+    final data = await _client.query(
+      Procedures.expense.byClientRequestIds,
+      input: {'clientRequestIds': ids, 'partialLogId': ?partialLogId},
+    );
+    return [
+      for (final item in data as List<Object?>? ?? const [])
+        if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
     ];
   }
 
@@ -192,7 +221,8 @@ class LedgerApi {
   }
 
   /// Edits a saved transaction: `expense.update`. Passing `null` to [walletId] or [contactId] unlinks it; leaving it
-  /// at [unchangedField] keeps whatever the server already has.
+  /// at [unchangedField] keeps whatever the server already has. [relinkPerson] links whoever it names, or nobody, as
+  /// saving the entry would.
   /// «ده تحويل بين حساباتك؟»: [own] makes both legs one move left out of the totals (decision 0063).
   Future<void> answerOwnPair(int expenseId, {required bool own}) async {
     await _client.mutate(
@@ -229,6 +259,7 @@ class LedgerApi {
     String? date,
     Object? walletId = unchangedField,
     Object? contactId = unchangedField,
+    ({String? name, String? relationship})? relinkPerson,
   }) async {
     final input = <String, Object?>{
       'id': id,
@@ -245,6 +276,11 @@ class LedgerApi {
       'date': ?date,
       if (!identical(walletId, unchangedField)) 'walletId': walletId as int?,
       if (!identical(contactId, unchangedField)) 'contactId': contactId as int?,
+      if (relinkPerson != null) ...{
+        'relinkPerson': true,
+        'personName': ?relinkPerson.name,
+        'personRelationship': ?relinkPerson.relationship,
+      },
     };
     await _client.mutate(Procedures.expense.update, input: input);
   }
@@ -369,16 +405,6 @@ class LedgerApi {
       input: {'month': month, 'salaryDay': ?salaryDay},
     );
     return MonthSummary.fromJson(_object(data));
-  }
-
-  /// How many sentences the person's plan lets wait offline (`ai.getUserLimits`, `offline.limit`).
-  Future<int?> offlineLimit() async {
-    final data = await _client.query(Procedures.ai.getUserLimits);
-    if (data is! Map<String, Object?>) return null;
-    final offline = data['offline'];
-    return offline is Map<String, Object?>
-        ? (offline['limit'] as num?)?.toInt()
-        : null;
   }
 
   /// The person's payday when their month starts on it, from the smart profile (`profile.getSmartProfile`), as

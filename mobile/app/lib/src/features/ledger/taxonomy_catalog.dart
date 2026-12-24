@@ -104,7 +104,7 @@ Iterable<TaxonomyPurpose> purposesForType(
   'investment' => catalog.where(
     (purpose) => purpose.kinds.contains('investment'),
   ),
-  // The transfer form has a legacy direction and type selector.
+  // Transfers use the direction toggle and legacy transfer categories in the manual form.
   'transfer' => const [],
   _ => catalog.where((purpose) => purpose.group == 'spending'),
 };

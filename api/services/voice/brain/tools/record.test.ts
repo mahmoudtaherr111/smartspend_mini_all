@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DatabaseBusyError } from "../../../../queries/limits";
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
 import {
@@ -78,6 +79,20 @@ describe("confusableWith", () => {
 });
 
 describe("record_draft", () => {
+  it("never calls a save that the database stopped answering \"not saved\"", async () => {
+    const { ctx, app, clock } = context(twoItems);
+    app.saveExpenses = vi.fn(async () => {
+      // As the procedure throws it: the refusal keeps what the connection said.
+      throw new Error("server", { cause: new DatabaseBusyError("statement") });
+    });
+    const result = await recordDraftTool.run({ words: "دفعت ستين مواصلات وسبعين فطار", items: [{ amount: 60 }, { amount: 70 }] }, ctx);
+    ctx.drafts.heardAssistant();
+    clock.now += 1000;
+    ctx.drafts.heardUser("آه سجلهم");
+    const confirmed = await confirmTool.run({ draft_id: result.response.draft_id }, ctx);
+    expect(confirmed.response).toMatchObject({ ok: false, error: "unknown_outcome" });
+    expect(ctx.drafts.get(String(result.response.draft_id))?.message).toContain("مش متأكد");
+  });
   it("does not execute a confirmed preview when its durable write grant is refused", async () => {
     const { ctx, saved, clock } = context(twoItems);
     const result = await recordDraftTool.run({ words: "دفعت ستين مواصلات وسبعين فطار", items: [{ amount: 60 }, { amount: 70 }] }, ctx);

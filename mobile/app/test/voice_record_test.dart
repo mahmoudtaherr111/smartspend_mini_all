@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -556,6 +558,7 @@ void main() {
         'FORBIDDEN',
         403,
         'استهلكت كل ثواني الصوت لهذا الشهر',
+        limitKind: 'voice_seconds',
       );
     });
 
@@ -570,6 +573,184 @@ void main() {
     expect(find.text('تسجيل صوتي بلا حدود مع برو'), findsOneWidget);
     expect(find.textContaining('استهلكت كل ثواني الصوت'), findsOneWidget);
   });
+
+  testWidgets(
+    'daily recording limit FORBIDDEN shows the server message with no voice-seconds Pro offer',
+    (tester) async {
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.parseVoiceExpense',
+          (_) => throw const TrpcFailure(
+            'FORBIDDEN',
+            403,
+            'وصلت لحد التسجيلات الذكية بتاعة النهارده (10). الحد بيتجدد بكرة.',
+            limitKind: 'daily_recordings',
+          ),
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+
+      await _recordVoice(tester);
+
+      expect(find.byType(UpgradePromptSheet), findsNothing);
+      expect(find.textContaining('الحد بيتجدد بكرة'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'exhausted daily recordings in userLimits stops the mic before recording starts',
+    (tester) async {
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.getUserLimits',
+          (_) => {
+            'voice': {
+              'limit': 300,
+              'used': 20,
+              'remaining': 280,
+              'maxPerRequest': 60,
+            },
+            'recording': {
+              'daily': 10,
+              'requests': 10,
+              'chargedTokens': 5000,
+              'reservedTokens': 0,
+              'limits': {'daily': 10, 'monthly': 300, 'tokens': 50000},
+            },
+            'offline': {'limit': 3},
+          },
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+
+      await tester.tap(find.byKey(const Key('voice-mic-button')));
+      await tester.pumpAndSettle();
+
+      expect(app.recorder.isRecording, isFalse);
+      expect(find.byType(UpgradePromptSheet), findsNothing);
+      expect(find.textContaining('الحد بيتجدد بكرة'), findsOneWidget);
+      expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+    },
+  );
+
+  testWidgets(
+    'voice note survives a network blink and 409 conflict using the same requestId and deletes audio once answered',
+    (tester) async {
+      var voiceCalls = 0;
+      final requestIds = <String>[];
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('ai.parseVoiceExpense', (input) {
+          final map = input! as Map;
+          requestIds.add(map['clientRequestId']! as String);
+          voiceCalls++;
+          if (voiceCalls == 1) throw http.ClientException('Network blink');
+          if (voiceCalls == 2) {
+            throw const TrpcFailure(
+              'CONFLICT',
+              409,
+              'لسه بنقرا التسجيل. جرّب كمان شوية.',
+              retryAfterSeconds: 15,
+            );
+          }
+          return {
+            'text': 'قهوة 50 ومواصلات 20',
+            'decision': 'auto_save',
+            'classificationLogId': 801,
+            'items': [
+              {'amount': 50, 'type': 'expense', 'category': 'أكل وشرب'},
+              {'amount': 20, 'type': 'expense', 'category': 'مواصلات'},
+            ],
+          };
+        })
+        ..answer(
+          'expense.batchCreate',
+          (_) => {
+            'ids': [501, 502],
+          },
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+
+      // Recording hits a network blink: kept in outbox with audio in pending store (not in ledger.json).
+      await _recordVoice(tester);
+      expect(voiceCalls, 1);
+      expect(app.ledgerStore.ledger.outbox, hasLength(1));
+      final waiting = app.ledgerStore.ledger.outbox.single;
+      expect(waiting.state, OutboxState.queued);
+      expect(app.voiceStore.contains(waiting.id), isTrue);
+      expect(
+        app.ledgerStore.ledger.toJson().toString(),
+        isNot(contains('AAAA')),
+      );
+
+      // First retry hits 409 "still reading": stays queued with the same requestId and audio still kept.
+      app.connection.add(true);
+      await tester.pumpAndSettle();
+      expect(voiceCalls, 2);
+      expect(app.ledgerStore.ledger.outbox.single.state, OutboxState.queued);
+      expect(app.voiceStore.contains(waiting.id), isTrue);
+
+      // Next retry after app kill/restart finishes with the same requestId, saves, and deletes the audio file.
+      final persisted = app.ledgerStore.ledger.toJson();
+      await tester.pumpWidget(const SizedBox.shrink());
+      final restarted = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        voiceStore: app.voiceStore,
+      );
+      restarted.ledgerStore.ledger = StoredLedger.fromJson(persisted);
+      await restarted.pump(tester);
+
+      expect(voiceCalls, 3);
+      expect(requestIds.toSet(), {waiting.id});
+      expect(restarted.ledgerStore.ledger.outbox, isEmpty);
+      expect(restarted.voiceStore.contains(waiting.id), isFalse);
+      expect(fakeApi.paths, contains('expense.batchCreate'));
+    },
+  );
+
+  testWidgets(
+    'an unsent voice recording older than 24 hours loses its audio on startup and the person is told',
+    (tester) async {
+      final fakeApi = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.voiceStore.write(
+        'expired-voice',
+        Uint8List.fromList([1, 2, 3]),
+      );
+      app.ledgerStore.ledger = StoredLedger(
+        accountKey: 'phone:42',
+        outbox: [
+          OutboxItem(
+            id: 'expired-voice',
+            text: 'تسجيل صوتي',
+            createdAt: DateTime.now().subtract(const Duration(hours: 25)),
+            state: OutboxState.queued,
+            isVoice: true,
+            voiceAudio: const VoiceAudioMeta(
+              mimeType: 'audio/mp4',
+              durationSeconds: 3,
+            ),
+          ),
+        ],
+      );
+      await app.pump(tester);
+
+      final left = app.ledgerStore.ledger.outbox.single;
+      expect(left.state, OutboxState.failed);
+      expect(left.lostAudio, isTrue);
+      expect(find.textContaining('عدّى عليه يوم'), findsOneWidget);
+      expect(app.voiceStore.contains('expired-voice'), isFalse);
+      expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+    },
+  );
 
   testWidgets(
     'unclear voice restatement shows immediate recovery sheet and leaves nothing in outbox',

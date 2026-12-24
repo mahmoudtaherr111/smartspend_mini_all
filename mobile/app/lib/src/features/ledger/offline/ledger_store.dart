@@ -20,6 +20,24 @@ enum OutboxState {
   failed,
 }
 
+/// Metadata for a voice recording whose audio waits in `PendingVoiceStore` under the outbox item's id.
+final class VoiceAudioMeta {
+  const VoiceAudioMeta({required this.mimeType, required this.durationSeconds});
+
+  factory VoiceAudioMeta.fromJson(Map<String, Object?> json) => VoiceAudioMeta(
+    mimeType: json['mimeType'] as String? ?? 'audio/mp4',
+    durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 1,
+  );
+
+  final String mimeType;
+  final int durationSeconds;
+
+  Map<String, Object?> toJson() => {
+    'mimeType': mimeType,
+    'durationSeconds': durationSeconds,
+  };
+}
+
 /// A sentence the person recorded that is not in the ledger yet.
 final class OutboxItem {
   const OutboxItem({
@@ -30,6 +48,10 @@ final class OutboxItem {
     this.message,
     this.parse,
     this.isVoice = false,
+    this.businessMode,
+    this.attemptedRequestIds = const [],
+    this.voiceAudio,
+    this.serverErrors = 0,
   });
 
   factory OutboxItem.fromJson(Map<String, Object?> json) => OutboxItem(
@@ -48,6 +70,17 @@ final class OutboxItem {
       _ => null,
     },
     isVoice: json['isVoice'] == true,
+    businessMode: json['businessMode'] as bool?,
+    attemptedRequestIds: [
+      for (final key
+          in json['attemptedRequestIds'] as List<Object?>? ?? const [])
+        if (key is String && key.isNotEmpty) key,
+    ],
+    voiceAudio: switch (json['voiceAudio']) {
+      final Map<String, Object?> meta => VoiceAudioMeta.fromJson(meta),
+      _ => null,
+    },
+    serverErrors: (json['serverErrors'] as num?)?.toInt() ?? 0,
   );
 
   /// The request id its save carries, so a save retried after a lost answer is not saved twice.
@@ -66,10 +99,49 @@ final class OutboxItem {
   /// not store the audio, the transcript or the photo.
   final bool isVoice;
 
+  /// Whether business mode was active when the entry was recorded (captured at write time, not flush time).
+  final bool? businessMode;
+
+  /// Every `clientRequestId` already sent in a save attempt whose reply did not arrive cleanly.
+  final List<String> attemptedRequestIds;
+
+  /// True when a save was attempted without a confirmed server answer, so the server must be checked before editing,
+  /// removing, or re-sending as new.
+  bool get hasUncertainSave => attemptedRequestIds.isNotEmpty;
+
+  /// Every `clientRequestId` associated with this outbox item (both attempted and current items).
+  List<String> get requestIds {
+    final keys = <String>{...attemptedRequestIds};
+    final items = parse?.items;
+    if (items != null) {
+      for (final (index, entry) in items.indexed) {
+        keys.add(
+          entry.clientRequestId ?? (items.length == 1 ? id : '$id:$index'),
+        );
+      }
+    }
+    if (keys.isEmpty) keys.add(id);
+    return keys.toList();
+  }
+
+  /// How many times the server failed on this entry itself (a 500), so one it cannot handle goes after the others.
+  final int serverErrors;
+
+  /// A voice note that was never read and whose audio is no longer on the phone: only its label is left, so there is
+  /// nothing to send.
+  bool get lostAudio => isVoice && parse == null && voiceAudio == null;
+
+  /// Metadata for an unsent voice recording whose bytes live in `PendingVoiceStore` (never in `ledger.json`).
+  final VoiceAudioMeta? voiceAudio;
+
   OutboxItem copyWith({
     OutboxState? state,
     String? message,
     ParseResult? parse,
+    List<String>? attemptedRequestIds,
+    VoiceAudioMeta? voiceAudio,
+    bool clearVoiceAudio = false,
+    int? serverErrors,
   }) => OutboxItem(
     id: id,
     text: text,
@@ -78,6 +150,10 @@ final class OutboxItem {
     message: message,
     parse: parse ?? this.parse,
     isVoice: isVoice,
+    businessMode: businessMode,
+    attemptedRequestIds: attemptedRequestIds ?? this.attemptedRequestIds,
+    voiceAudio: clearVoiceAudio ? null : (voiceAudio ?? this.voiceAudio),
+    serverErrors: serverErrors ?? this.serverErrors,
   );
 
   Map<String, Object?> toJson() => {
@@ -88,6 +164,11 @@ final class OutboxItem {
     'message': message,
     'parse': parse?.toJson(),
     if (isVoice) 'isVoice': true,
+    if (businessMode != null) 'businessMode': businessMode,
+    if (attemptedRequestIds.isNotEmpty)
+      'attemptedRequestIds': attemptedRequestIds,
+    if (voiceAudio != null) 'voiceAudio': voiceAudio!.toJson(),
+    if (serverErrors > 0) 'serverErrors': serverErrors,
   };
 }
 

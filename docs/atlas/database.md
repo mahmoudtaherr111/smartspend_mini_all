@@ -15,7 +15,7 @@ Foreign-key constraints declared in the schema: **0**. Every relationship below 
 | `A` | Identity & Config | Forever | MySQL; small; cached aggressively in Redis with explicit invalidation | 33 |
 | `B` | Core Ledger | Forever | MySQL; narrow hot table; covering indexes; never auto-deleted | 2 |
 | `C` | Derived / Rollup | Forever (cheap) | MySQL; tiny; rebuildable from B at any time | 19 |
-| `D` | Operational / Ephemeral | Minutes -> days | Redis primary, MySQL as durable fallback/audit | 14 |
+| `D` | Operational / Ephemeral | Minutes -> days | Redis primary, MySQL as durable fallback/audit | 15 |
 | `E` | Telemetry / Logs | 30–365 days | MySQL; chunk-pruned on a schedule, rolled up before deletion | 22 |
 | `F` | AI Memory | Forever (items), rebuildable (vectors) | Text/metadata in MySQL; vectors in vector store or quantized binary | 6 |
 | `G` | Conversation | 90 days raw | MySQL raw for a window, then summarized and pruned | 2 |
@@ -113,6 +113,7 @@ Sessions, challenges, OTPs, pending actions
 | `in_app_notifications` | `inAppNotifications` | 8 | 2 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/profile-router.ts`, `api/services/admin-alerts.ts` | `api/lib/capture/care.ts`, `api/lib/capture/intake.ts`, `api/notification-engine.ts`, `api/profile-router.ts`, `api/services/admin-alerts.ts`, `api/services/coach/plans.ts`, `api/services/coach/reminders.ts`, `api/services/user-purge-service.ts`, `api/support-router.ts` |
 | `ledger_commitment_jobs` | `ledgerCommitmentJobs` | 4 | 2 | `user_id` + `user_type` | `expense → expenses`, `localUser → local_users`, `oauthUser → users` | `api/services/coach/reminders.ts` | `api/services/coach/commitments.ts`, `api/services/coach/reminders.ts`, `api/services/ledger-writer.ts`, `api/services/user-purge-service.ts` |
 | `pending_clarifications` | `pendingClarifications` | 9 | 3 | `user_id` + `user_type` | `expense → expenses`, `localUser → local_users`, `oauthUser → users` | `api/admin-router.ts`, `api/expense-router.ts`, `api/services/action-runtime/chat-recording.ts`, `api/services/coach/commitments.ts`, `api/services/voice/app-calls.ts`, `api/services/voice/brain/tools/reports.ts` | `api/admin-router.ts`, `api/chat-router.ts`, `api/expense-router.ts`, `api/jobs/data-retention-job.ts`, `api/services/action-runtime/chat-recording.ts`, `api/services/recording/read-sentence.ts`, `api/services/user-purge-service.ts`, `api/services/voice/app-calls.ts` |
+| `readiness_probes` | `readinessProbes` | 2 | 0 | — | — | — | — |
 | `recording_requests` | `recordingRequests` | 15 | 4 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/services/recording/admission.ts` | `api/jobs/data-retention-job.ts`, `api/services/recording/admission.ts`, `api/services/user-purge-service.ts` |
 | `sessions` | `sessions` | 9 | 3 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/admin-console-router.ts`, `api/lib/access-control.ts`, `api/lib/session-validation.ts`, `api/session-router.ts` | `api/lib/access-control.ts`, `api/local-auth-utils.ts`, `api/services/user-purge-service.ts` |
 | `voice_line_waiters` | `voiceLineWaiters` | 5 | 2 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/services/voice/gateway/line-watch.ts` | `api/services/user-purge-service.ts`, `api/services/voice/gateway/line-watch.ts` |
@@ -485,7 +486,7 @@ chat_messages and conversation threads
 
 | Check | Tables |
 | --- | --- |
-| No relations in db/relations.ts | `ad_impressions`, `ad_stats_daily`, `admin_audit_logs`, `ai_cost_monthly`, `capture_ai_days`, `capture_sources`, `expense_daily_rollups`, `onboarding_questions`, `scheduled_job_runs`, `seo_pages`, `store_events`, `store_purchases`, `subscription_catalog`, `support_assignments`, `system_settings`, `voice_line_stats`, `voice_projects`, `whatsapp_otp_codes` |
-| Not read or written by any runtime file | `discount_codes` |
+| No relations in db/relations.ts | `ad_impressions`, `ad_stats_daily`, `admin_audit_logs`, `ai_cost_monthly`, `capture_ai_days`, `capture_sources`, `expense_daily_rollups`, `onboarding_questions`, `readiness_probes`, `scheduled_job_runs`, `seo_pages`, `store_events`, `store_purchases`, `subscription_catalog`, `support_assignments`, `system_settings`, `voice_line_stats`, `voice_projects`, `whatsapp_otp_codes` |
+| Not read or written by any runtime file | `discount_codes`, `readiness_probes` |
 | Written but never read by runtime code | `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `referrals` |
 | Read but never written by runtime code | `onboarding_questions` |

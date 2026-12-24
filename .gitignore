@@ -88,3 +88,9 @@ storage/uploads/
 playwright-report/
 test-results/
 dev-dist/
+
+# Database backups and the storage credentials never enter the repository.
+backups/
+*.sql.gz
+*.enc
+*.rdb

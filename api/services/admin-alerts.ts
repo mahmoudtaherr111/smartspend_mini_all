@@ -1,12 +1,14 @@
 /**
  * Telling the admins something needs them: an in-app notification to every admin, which the console's «النهارده» page
- * lists and the phone app shows (decision 0035). There is no other channel yet.
+ * lists and the phone app shows (decision 0035), and a message to `ALERT_WEBHOOK_URL`, which rings whether or not
+ * anybody has the app open.
  *
  * `watchOperations` runs every 15 minutes (`api/boot.ts`): a background job that is late or failing, and a server check
  * that fails (`server-status.ts`), each reach the admins once per quiet period, never every quarter hour.
  */
 import { and, desc, eq } from "drizzle-orm";
 import { inAppNotifications, localUsers, users } from "../../db/schema";
+import { env } from "../lib/env";
 import { createLogger } from "../lib/log";
 import { stateClaim, stateDel, stateGet, stateSet } from "../lib/redis-client";
 import { getDb } from "../queries/connection";
@@ -23,9 +25,7 @@ const alertKey = (dedupeKey: string) => `capture:alert:${dedupeKey}`;
 /** Ends an alert's quiet period: its cause was fixed, so the next time is news. */
 export const rearmAlert = (dedupeKey: string): Promise<void> => stateDel(alertKey(dedupeKey));
 
-/** Sends `title` to every admin; with `dedupeKey`, at most once per `quietSeconds` across replicas. */
-export async function notifyAdmins(title: string, body: string, dedupeKey?: string, quietSeconds = 3600): Promise<number> {
-  if (dedupeKey && !(await stateClaim(alertKey(dedupeKey), quietSeconds))) return 0;
+async function tellInApp(title: string, body: string): Promise<number> {
   const db = getDb();
   const admins = [
     ...(await db.select({ userId: users.id }).from(users).where(eq(users.role, "admin"))).map((row) => ({ userId: row.userId, userType: "oauth" })),
@@ -33,6 +33,42 @@ export async function notifyAdmins(title: string, body: string, dedupeKey?: stri
   ];
   if (admins.length > 0) await db.insert(inAppNotifications).values(admins.map((admin) => ({ ...admin, title, body, actionUrl: ADMIN_ALERT_URL })));
   return admins.length;
+}
+
+/** False when no webhook is set; throws when it is set and did not take the message. */
+async function ringOutside(title: string, body: string): Promise<boolean> {
+  if (!env.ALERT_WEBHOOK_URL) return false;
+  const response = await fetch(env.ALERT_WEBHOOK_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: `SmartSpend: ${title}\n${body}` }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) throw new Error(`The alert webhook answered ${response.status}`);
+  return true;
+}
+
+/**
+ * Sends `title` to every admin and to the webhook; with `dedupeKey`, at most once per `quietSeconds` across replicas.
+ * The quiet period holds only for an alert that reached somebody: one that reached nobody is free to be sent again, and
+ * one whose webhook failed is tried again a quarter of an hour later. Returns how many were told.
+ */
+export async function notifyAdmins(title: string, body: string, dedupeKey?: string, quietSeconds = 3600): Promise<number> {
+  if (dedupeKey && !(await stateClaim(alertKey(dedupeKey), quietSeconds))) return 0;
+  const [inApp, outside] = await Promise.allSettled([tellInApp(title, body), ringOutside(title, body)]);
+  const rang = outside.status === "fulfilled" && outside.value;
+  if (outside.status === "rejected") {
+    log.warn({ event: "admin_alerts.webhook_failed", err: outside.reason }, "The alert did not reach the webhook");
+  }
+  if (inApp.status === "rejected" && !rang) {
+    if (dedupeKey) await stateDel(alertKey(dedupeKey));
+    throw inApp.reason;
+  }
+  if (outside.status === "rejected" && dedupeKey && quietSeconds > 900) {
+    await stateDel(alertKey(dedupeKey));
+    await stateClaim(alertKey(dedupeKey), 900);
+  }
+  return inApp.status === "fulfilled" && inApp.value > 0 ? inApp.value : rang ? 1 : 0;
 }
 
 /** The words of a failing server check, for an alert; the console's status page says the rest. */

@@ -770,8 +770,8 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
     }
   } catch (error) {
     // «لسه بجاوب» is no answer: the turn before it, or this same one, is still running or stopped a moment ago. That,
-    // and any failure of our own, has the batch tried again; a plan's limit is the answer.
-    const refused = error instanceof TRPCError && !["CONFLICT", "INTERNAL_SERVER_ERROR"].includes(error.code);
+    // and any failure of our own (or a busy database), has the batch tried again; a plan's limit is the answer.
+    const refused = error instanceof TRPCError && !["CONFLICT", "INTERNAL_SERVER_ERROR", "SERVICE_UNAVAILABLE"].includes(error.code);
     if (!refused && !lastTry) throw error;
     notes.push(refused ? error.message : NOT_HANDLED);
   } finally {

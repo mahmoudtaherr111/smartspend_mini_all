@@ -55,7 +55,7 @@ regardless of how many years of history a person has accumulated.
 
 ## Consequences
 
-- Migration `0070_ledger_layout_and_scale.sql` rewrites `expenses` once to apply the new primary key, `parent_expense_id`,
+- Migration `0071_ledger_layout_and_scale.sql` rewrites `expenses` once to apply the new primary key, `parent_expense_id`,
   and index set, and creates and backfills `user_purpose_counts` (by a row's current purpose ids, else by names that
   stand for one purpose, as the writer counts them) and `recording_usage_monthly`. It is designed to run
   before public launch (and is a no-op on empty databases).

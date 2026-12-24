@@ -3,7 +3,7 @@
  * and the metadata it is written with. A client's own `reading` never survives.
  */
 import { describe, expect, it } from "vitest";
-import { movementKindFor, readingItemFor, readingOf, savedAsRead, savedPurposeLabels, withReadingMetadata } from "./saved-reading";
+import { movementKindFor, readingItemFor, readingOf, savedAsRead, savedPurposeLabels, selectPurpose, withReadingMetadata } from "./saved-reading";
 import { TAXONOMY_VERSION } from "../../../contracts/taxonomy";
 
 const reading = (over: Record<string, unknown> = {}) => ({
@@ -85,5 +85,29 @@ describe("withReadingMetadata", () => {
     const forged = { reading: { category: "salary" }, note: 1 };
     expect(withReadingMetadata(forged, undefined, null)).toEqual({ note: 1 });
     expect(withReadingMetadata(forged, undefined, read)?.reading).toMatchObject({ category: "housing" });
+  });
+});
+
+describe("selectPurpose", () => {
+  it("defaults an investment without a direction to outgoing before checking its purpose", () => {
+    const selected = selectPurpose(
+      { category: "investment", sub: "gold" },
+      { type: "investment", category: "استثمار", subCategory: "دهب" },
+    );
+    expect(selected).toMatchObject({
+      purposeCategoryId: "investment",
+      purposeSubId: "gold",
+    });
+  });
+
+  it("accepts an incoming investment purpose (selling an asset)", () => {
+    const selected = selectPurpose(
+      { category: "investment", sub: "gold" },
+      { type: "investment", category: "استثمار", subCategory: "دهب", direction: "incoming" },
+    );
+    expect(selected).toMatchObject({
+      purposeCategoryId: "investment",
+      purposeSubId: "gold",
+    });
   });
 });

@@ -11480,6 +11480,18 @@ abstract class AppLocalizations {
   /// **'اتشالت من القايمة.'**
   String get outboxDismissedNotice;
 
+  /// No description provided for @outboxCheckFirst.
+  ///
+  /// In ar, this message translates to:
+  /// **'لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.'**
+  String get outboxCheckFirst;
+
+  /// No description provided for @outboxVoiceExpired.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.'**
+  String get outboxVoiceExpired;
+
   /// No description provided for @pendingTrayCount.
   ///
   /// In ar, this message translates to:
@@ -12937,6 +12949,30 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'دوّرنا لحد {date}.'**
   String searchedBackTo(String date);
+
+  /// No description provided for @recordingDailyLimitReached.
+  ///
+  /// In ar, this message translates to:
+  /// **'وصلت لحد التسجيلات الذكية بتاعة النهارده ({limit}). الحد بيتجدد بكرة.'**
+  String recordingDailyLimitReached(int limit);
+
+  /// No description provided for @recordingMonthlyLimitReached.
+  ///
+  /// In ar, this message translates to:
+  /// **'وصلت لحد التسجيلات الذكية الشهر ده ({limit}). الحد بيتجدد أول الشهر الجاي.'**
+  String recordingMonthlyLimitReached(int limit);
+
+  /// No description provided for @recordingTokensLimitReached.
+  ///
+  /// In ar, this message translates to:
+  /// **'وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.'**
+  String get recordingTokensLimitReached;
+
+  /// No description provided for @voiceSecondsMonthExhausted.
+  ///
+  /// In ar, this message translates to:
+  /// **'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.'**
+  String get voiceSecondsMonthExhausted;
 }
 
 class _AppLocalizationsDelegate

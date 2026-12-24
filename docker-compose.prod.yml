@@ -1,5 +1,9 @@
 name: smartspend-prod
 
+# One domain, in `.env` as SMARTSPEND_DOMAIN, feeds the proxy, its certificate and the server's APP_URL; both release
+# workflows read a repository variable of the same name. A setting marked `:?` must be there or nothing starts
+# (docs/guides/deploy.md, "What the owner sets up once").
+
 # Without a limit a container's log grows until it fills the disk the database lives on.
 x-logging: &logging
   driver: json-file
@@ -16,6 +20,9 @@ x-app-environment: &app-environment
   TRUST_PROXY: "true"
   TRUSTED_PROXY_IPS: "127.0.0.1,172.16.0.0/12,10.0.0.0/8"
   TRUSTED_PROXY_HEADER: "x-forwarded-for"
+  APP_URL: https://${SMARTSPEND_DOMAIN:?SMARTSPEND_DOMAIN must be set in .env}
+  SENTRY_DSN: ${SENTRY_DSN:?SENTRY_DSN must be set in .env, errors are reported there}
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?ALERT_WEBHOOK_URL must be set in .env, alerts ring there}
 
 services:
   mysql:
@@ -39,11 +46,9 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set in .env}
     volumes:
       - mysql_data:/var/lib/mysql
+    # No port is published: a network marked internal publishes none. Everything that needs the database runs inside it.
     networks:
       - backend-network
-    ports:
-      # Bound strictly to loopback interface for local administrative and backup access
-      - "127.0.0.1:3308:3306"
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping --protocol=socket --silent"]
       interval: 10s
@@ -71,15 +76,29 @@ services:
       - redis_data:/data
     networks:
       - backend-network
-    ports:
-      # Bound strictly to loopback interface
-      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # Brings the database to this build's schema before the app starts. scripts/vps/update.sh runs it on its own first,
+  # while the app that is running goes on answering; `up` alone removes that app before this step starts.
+  migrate:
+    image: smartspend-api:latest
+    container_name: smartspend-migrate
+    logging: *logging
+    restart: "no"
+    env_file:
+      - .env
+    environment: *app-environment
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - backend-network
 
   app:
     image: smartspend-api:latest
@@ -104,6 +123,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - backend-network
       - frontend-network
@@ -127,8 +148,10 @@ services:
     environment:
       <<: *app-environment
       ENABLE_CRONS: "true"
-      # A job may read for longer than a screen may.
+      # A job may read, write and wait for longer than a screen may.
       DB_READ_TIMEOUT_MS: "0"
+      DB_STATEMENT_TIMEOUT_MS: "0"
+      DB_POOL_WAIT_MS: "0"
     stop_grace_period: 30s
     volumes:
       - app_storage:/app/storage
@@ -137,6 +160,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - backend-network
       - frontend-network
@@ -147,6 +172,19 @@ services:
       retries: 3
       start_period: 20s
 
+  # A certificate of our own making, so the proxy can start before Let's Encrypt has issued the real one.
+  certs-init:
+    image: mysql:8.4
+    container_name: smartspend-certs-init
+    logging: *logging
+    restart: "no"
+    entrypoint: ["bash", "/ops/placeholder-certificate.sh"]
+    environment:
+      SMARTSPEND_DOMAIN: ${SMARTSPEND_DOMAIN}
+    volumes:
+      - ./docker/proxy:/ops:ro
+      - proxy_certs:/certs
+
   proxy:
     image: nginx:1.27-alpine
     container_name: smartspend-proxy
@@ -155,26 +193,93 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    environment:
+      SMARTSPEND_DOMAIN: ${SMARTSPEND_DOMAIN}
     volumes:
       - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      # nginx writes these into conf.d at start, with SMARTSPEND_DOMAIN filled in.
+      - ./docker/nginx/templates:/etc/nginx/templates:ro
+      # Takes the issued certificate as soon as there is one, and every renewal after it, and reloads.
+      - ./docker/proxy/certificate.sh:/docker-entrypoint.d/40-certificate.sh:ro
+      - proxy_certs:/etc/nginx/certs
       - certbot_conf:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
     depends_on:
       app:
         condition: service_healthy
+      certs-init:
+        condition: service_completed_successfully
     networks:
       - frontend-network
 
+  # Issues the certificate for SMARTSPEND_DOMAIN and renews it.
   certbot:
     image: certbot/certbot:latest
     container_name: smartspend-certbot
     logging: *logging
-    restart: "no"
+    restart: unless-stopped
+    environment:
+      SMARTSPEND_DOMAIN: ${SMARTSPEND_DOMAIN}
+      CERT_EMAIL: ${CERT_EMAIL:?CERT_EMAIL must be set in .env, Let's Encrypt writes to it}
     volumes:
+      - ./docker/proxy:/ops:ro
       - certbot_conf:/etc/letsencrypt
       - certbot_www:/var/www/certbot
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done;'"
+    entrypoint: ["sh", "/ops/certbot.sh"]
+
+  # Takes the backups and watches the server from beside it (scripts/vps/ops-loop.sh): a dump a day and the binary
+  # logs every five minutes, both encrypted, and an alert when the newest copy off the server is old, the disk is
+  # filling, the server is not ready, the jobs stopped or the certificate is about to end.
+  ops:
+    image: mysql:8.4
+    container_name: smartspend-ops
+    logging: *logging
+    restart: unless-stopped
+    entrypoint: ["bash", "/ops/ops-loop.sh"]
+    environment:
+      DB_HOST: mysql
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-smartspend}
+      SMARTSPEND_DOMAIN: ${SMARTSPEND_DOMAIN}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:?HEARTBEAT_URL must be set in .env, an outside service rings when it stops}
+      BACKUP_DIR: /backups
+      BACKUP_PUBLIC_KEY_FILE: /run/backup.pub
+      BINLOG_DIR: /var/lib/mysql
+      BACKUP_FULL_HOUR_UTC: ${BACKUP_FULL_HOUR_UTC:-0}
+      BACKUP_LOCAL_KEEP: ${BACKUP_LOCAL_KEEP:-3}
+      BACKUP_DISK_RESERVE_GB: ${BACKUP_DISK_RESERVE_GB:-5}
+    volumes:
+      - ./scripts/vps:/ops:ro
+      - ${BACKUP_DIR:-/var/backups/smartspend}:/backups
+      - mysql_data:/var/lib/mysql:ro
+      - ${BACKUP_PUBLIC_KEY_FILE:?BACKUP_PUBLIC_KEY_FILE must name the public key backups are sealed with}:/run/backup.pub:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - backend-network
+      - frontend-network
+
+  # Copies the sealed backups to another provider's storage, checks what arrived and prunes what is old.
+  backup-offsite:
+    image: rclone/rclone:1
+    container_name: smartspend-backup-offsite
+    logging: *logging
+    restart: unless-stopped
+    entrypoint: ["sh", "/ops/offsite.sh"]
+    # Only the storage's own credentials (RCLONE_CONFIG_*), not the app's secrets.
+    env_file:
+      - ./backup-remote.env
+    environment:
+      BACKUP_DIR: /backups
+      BACKUP_REMOTE: ${BACKUP_REMOTE:?BACKUP_REMOTE must be set in .env, such as offsite:bucket/smartspend}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./scripts/vps:/ops:ro
+      - ${BACKUP_DIR:-/var/backups/smartspend}:/backups
+    networks:
+      - frontend-network
 
 networks:
   backend-network:
@@ -189,3 +294,4 @@ volumes:
   app_storage:
   certbot_conf:
   certbot_www:
+  proxy_certs:

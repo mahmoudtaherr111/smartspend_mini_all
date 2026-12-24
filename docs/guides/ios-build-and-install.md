@@ -20,12 +20,12 @@
 
 ## التجهيز المشترك قبل البناء (مرة واحدة فقط)
 
-تطبيق Flutter على الآيفون بيكلم السيرفر الإنتاجي مباشرة عبر HTTPS باستخدام `SMARTSPEND_API_URL` (وبيحفظ التوكن في Apple Keychain عبر `SessionStore` و `device_lock`).
+تطبيق Flutter على الآيفون بيكلم السيرفر الإنتاجي مباشرة عبر HTTPS على `https://<SMARTSPEND_DOMAIN>` (وبيحفظ التوكن في Apple Keychain عبر `SessionStore` و `device_lock`).
 
 1. تأكد إن السيرفر الإنتاجي شغال على رابط **HTTPS** (مثلاً `https://api.your-domain.com` من غير `/` في الآخر).
 2. على GitHub، افتح المستودع وادخل على:
    **Settings ← Secrets and variables ← Actions ← Variables**
-3. أضف Repository Variable باسم **`SMARTSPEND_API_URL`** وقيمته رابط السيرفر الإنتاجي (الـ workflow بيدعم أيضاً `VITE_API_URL` كاحتياطي، أو تقدر تكتبه يدوي في خانة `api_url` وقت التشغيل).
+3. أضف Repository Variable باسم **`SMARTSPEND_DOMAIN`** وقيمته دومين السيرفر من غير `https://` (نفس القيمة اللي في `.env` على السيرفر). لنسخة تجربة بس تقدر تكتب عنوان تاني في خانة `api_url` وقت التشغيل. أي tag إصدار أو رفع للمتجر بيقف لو إعداد ناقص أو `/health` مش بيرد.
 
 ### المتغيرات الاختيارية (Variables & Secrets)
 
@@ -50,7 +50,7 @@
 2. من القائمة على الشمال اختار **iOS Release** (`.github/workflows/ios-release.yml`).
 3. اضغط على زر **Run workflow** واملأ الخيارات:
    - **distribution_mode**: اختار `unsigned-sideload` (الافتراضي).
-   - **api_url**: اكتب رابط السيرفر الإنتاجي `https://...` (أو سيبه فاضي لو حفظت `SMARTSPEND_API_URL` في الـ Variables).
+   - **api_url**: اكتب رابط السيرفر الإنتاجي `https://...` (أو سيبه فاضي لو حفظت `SMARTSPEND_DOMAIN` في الـ Variables).
    - **marketing_version**: اختياري (لو فاضي بياخد رقم الإصدار من `mobile/app/pubspec.yaml`).
    - **build_number**: اختياري (لو فاضي بياخد رقم تشغيل GitHub تلقائياً).
 4. اضغط **Run workflow** واستنى حوالي 6–10 دقائق لحد ما البناء يخلص أخضر.

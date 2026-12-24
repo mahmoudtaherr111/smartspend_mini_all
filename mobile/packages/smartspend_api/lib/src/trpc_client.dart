@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -104,9 +105,8 @@ final class TrpcClient {
     final http.StreamedResponse response;
     try {
       response = await _http.send(request).timeout(firstByteTimeout);
-    } on TimeoutException catch (error) {
-      throw ApiNetworkException(error, language: language);
-    } on http.ClientException catch (error) {
+    } on Exception catch (error) {
+      if (!_neverAnswered(error)) rethrow;
       throw ApiNetworkException(error, language: language);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -124,6 +124,13 @@ final class TrpcClient {
     }
   }
 
+  /// Whether [error] means no answer arrived. A certificate the phone refuses (a cafe's login page, a wrong clock) comes
+  /// as the platform's own [IOException], which the HTTP client does not wrap.
+  static bool _neverAnswered(Exception error) =>
+      error is TimeoutException ||
+      error is http.ClientException ||
+      error is IOException;
+
   static ApiException _streamError(
     String path,
     int status,
@@ -131,8 +138,14 @@ final class TrpcClient {
     String language,
   ) {
     if (body case {'error': final Map<String, Object?> error}) {
+      // The chat route names the code; the proxy's maintenance answer has tRPC's shape, a number with the name in data.
+      final code = switch (error) {
+        {'data': {'code': final String name}} => name,
+        {'code': final String name} => name,
+        _ => 'HTTP_$status',
+      };
       return ApiException(
-        code: error['code'] as String? ?? 'HTTP_$status',
+        code: code,
         httpStatus: status,
         message:
             _readable(error['message']) ??
@@ -181,9 +194,8 @@ final class TrpcClient {
     try {
       final streamed = await _http.send(request).timeout(wait);
       response = await http.Response.fromStream(streamed).timeout(wait);
-    } on TimeoutException catch (error) {
-      throw ApiNetworkException(error, language: language);
-    } on http.ClientException catch (error) {
+    } on Exception catch (error) {
+      if (!_neverAnswered(error)) rethrow;
       throw ApiNetworkException(error, language: language);
     }
 
@@ -249,6 +261,7 @@ final class TrpcClient {
         retryAfter: retryAfterSeconds is num
             ? Duration(milliseconds: (retryAfterSeconds * 1000).round())
             : null,
+        limitKind: details['limitKind'] as String?,
       );
     }
     return ApiException(

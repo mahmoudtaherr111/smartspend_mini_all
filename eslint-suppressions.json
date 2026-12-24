@@ -53,7 +53,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 20
+      "count": 19
     }
   },
   "api/business-router.security.test.ts": {
@@ -338,11 +338,6 @@
   "api/local-auth-router.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 20
-    }
-  },
-  "api/middleware.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     }
   },
   "api/notification-engine.ts": {

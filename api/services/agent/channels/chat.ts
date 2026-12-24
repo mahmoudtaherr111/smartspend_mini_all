@@ -647,7 +647,7 @@ export async function actOnDraft(
       } else {
         const result = gate ? await executeDraft(gate.draft, ctx) : await settleDraft(draft, ctx, true);
         ok = result.ok;
-        message = result.ok ? "اتعملت." : result.unsure ? UNSURE : "ماتمتش. جرّب تاني.";
+        message = result.ok ? "اتعملت." : result.unsure ? UNSURE : result.unknown ? result.message : "ماتمتش. جرّب تاني.";
       }
     }
     const settled = drafts.get(draft.id)!;

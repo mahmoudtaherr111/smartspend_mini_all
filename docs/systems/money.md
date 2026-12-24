@@ -711,3 +711,9 @@ purchases is still included in the total and listed with its negative net.
 The one-tap commitment suggestion for a recording clarification requires a completed first-person payment with
 no stated amount. An existing question requesting a fresh statement suppresses the shortcut. The schedule cannot
 fill a contradicted amount or stand in for a planned payment.
+
+In `insertLedgerEntriesInTx` (`api/services/ledger-writer.ts`), an investment entry without an explicit direction
+defaults to `outgoing` before `selectPurpose` validates its chosen purpose, matching the manual form's outgoing/incoming
+direction selector for transfers and investments. Repeated saves under an existing `clientRequestId` return the existing
+row only when the saved payload matches, throwing `CONFLICT` when details differ, and `expense.byClientRequestIds`
+exposes owned rows by request key for lost-reply reconciliation.

@@ -242,3 +242,39 @@ tax/service/discount breakdown, and written Arabic total (`تفقيط`) determin
 cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
 foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the
 prompt, taxonomy and model contract in each new reading.
+
+### Outbox durability, retries and offline timestamps
+
+- Recording admission (`api/services/recording/admission.ts`) only pauses a third retry of the same request key while
+  billed attempts are still inside the active lease window; unbilled provider outages (such as 503) and retries after
+  the window pass through under the same key. Attempts that end without a reading, and the speech behind them, take from
+  the person's monthly tokens once a recording (`chargedOnce`), and a speech provider that answers with an HTTP error
+  takes nothing; the AI ledger holds every call. "Still reading" conflicts carry `retryAfterSeconds`, lasting ones do not.
+- `expense.create` and `expense.batchCreate` reject a repeated `clientRequestId` whose content differs from the saved
+  row with `CONFLICT`, and `expense.byClientRequestIds` returns the owner's saved rows for a set of keys so the phone
+  can reconcile an uncertain save before editing, deleting, or re-saving; `partialLogId` adds the rows a partial booking
+  saved. When the reconciled entry names its person by name or no longer names one, `expense.update` with
+  `relinkPerson` links them the way a save does.
+- `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.create` and `expense.batchCreate` accept an optional `recordedAt`
+  timestamp (clamped to 30 days in the past and 5 minutes ahead by `resolveRecordedAt` in `api/lib/app-time.ts`) so
+  entries queued offline use the time they were written for relative days ("today", "yesterday") and default dates. The time is kept with the reading log and its question, so
+  partly booked items and answered questions are dated by it too; an answer is read as of that day (`asOf`), while a
+  sentence written afresh names its days from today.
+- Voice seconds are recorded in `voice_usage` only once `readSentence` succeeds; retries of a completed voice key replay
+  the stored reading before charging again.
+- In the Flutter app, each parsed item receives its own persistent `clientRequestId`, confirmed receipts go through the
+  same outbox queue as typed entries. `setbackOf` in
+  `mobile/app/lib/src/features/ledger/offline/outbox.dart` sorts a failed call by who waits: no answer
+  (a refused certificate and a captive portal included) or an ended session holds everything; a busy provider or the
+  daily limit holds only what still has to be read, so manual entries and receipts go on; a 500 or "still reading"
+  holds that entry alone, which then goes after the others; any other refusal, monthly limits included, goes back to
+  the person with the server's reason. After eight 500s on one reading the entry waits for the person.
+- `Outbox.takeBack` is the one way out of the outbox for editing, deleting and clearing the list: an entry whose save
+  was never answered is looked up on the server first, stays when the server cannot be asked, and is announced as saved
+  with an undo when it is found.
+- Finished voice audio is kept in a private `PendingVoiceStore` until the server answers, and is deleted on sign-out,
+  when a dismissal can no longer be undone, or after 24 hours; an expired note stays in the list and says so. One
+  refused on a monthly limit keeps its audio for that day. The mic reads `ai.getUserLimits` before it opens and asks
+  again before it refuses.
+- The manual record form includes an outgoing/incoming direction selector for transfers and investments, and
+  `selectPurpose` defaults an investment without an explicit direction to outgoing before validating the purpose.

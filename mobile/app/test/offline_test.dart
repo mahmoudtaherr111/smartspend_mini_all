@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -101,44 +102,418 @@ void main() {
   });
 
   group('recording without internet', () {
-    testWidgets('keeps a sentence when a provider is unavailable', (
-      tester,
-    ) async {
-      var unavailable = true;
-      final api = FakeApi()
-        ..answer('ai.parseExpense', (_) {
-          if (unavailable) {
-            throw const TrpcFailure('SERVICE_UNAVAILABLE', 503, 'جرّب تاني');
-          }
-          return _parsed('auto_save', [_item(50, 'أكل وشرب')]);
-        })
-        ..answer('expense.create', (_) => {'id': 77});
-      final app = await _signedIn(tester, api);
-      await _send(tester, 'قهوة 50');
+    testWidgets(
+      'keeps a sentence queued when a provider is unavailable and flushes it on recovery',
+      (tester) async {
+        var unavailable = true;
+        final api = FakeApi()
+          ..answer('ai.parseExpense', (_) {
+            if (unavailable) {
+              throw const TrpcFailure('SERVICE_UNAVAILABLE', 503, 'جرّب تاني');
+            }
+            return _parsed('auto_save', [_item(50, 'أكل وشرب')]);
+          })
+          ..answer('expense.create', (_) => {'id': 77});
+        final app = await _signedIn(tester, api);
+        await _send(tester, 'قهوة 50');
 
-      final waiting = app.ledgerStore.ledger.outbox.single;
-      expect(waiting.text, 'قهوة 50');
-      expect(waiting.state, OutboxState.failed);
-      expect(
-        find.byType(TextField).evaluate().single.widget,
-        isA<TextField>().having(
-          (field) => field.controller?.text,
-          'text',
+        final waiting = app.ledgerStore.ledger.outbox.single;
+        expect(waiting.text, 'قهوة 50');
+        expect(waiting.state, OutboxState.queued);
+        expect(waiting.message, 'جرّب تاني');
+        expect(
+          find.byType(TextField).evaluate().single.widget,
+          isA<TextField>().having(
+            (field) => field.controller?.text,
+            'text',
+            isEmpty,
+          ),
+        );
+        expect(api.paths, isNot(contains('expense.create')));
+
+        unavailable = false;
+        app.connection.add(true);
+        await tester.pumpAndSettle();
+        expect(
+          api.lastInput('expense.create'),
+          containsPair('clientRequestId', waiting.id),
+        );
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'transient server errors stop draining, keep every waiting entry queued, and flush them automatically on recovery',
+      (tester) async {
+        for (final failure in const [
+          TrpcFailure('SERVICE_UNAVAILABLE', 503, 'جرّب تاني'),
+          TrpcFailure(
+            'TOO_MANY_REQUESTS',
+            429,
+            'طلبات كتير.',
+            retryAfterSeconds: 30,
+          ),
+          TrpcFailure(
+            'FORBIDDEN',
+            403,
+            'وصلت لحد التسجيلات النهارده.',
+            limitKind: 'daily_recordings',
+          ),
+          TrpcFailure('MALFORMED_RESPONSE', 200, 'صفحة دخول'),
+        ]) {
+          var failing = true;
+          final saved = <String>[];
+          final api = FakeApi()
+            ..answer('ai.parseExpense', (input) {
+              if (failing) throw failure;
+              final text = (input! as Map)['text'] as String;
+              return _parsed('auto_save', [_item(50, text)]);
+            })
+            ..answer('expense.create', (input) {
+              saved.add((input! as Map)['rawText'] as String);
+              return {'id': saved.length};
+            });
+          final app = await _signedIn(tester, api);
+
+          api.offline = true;
+          await _send(tester, 'قهوة 50');
+          await _send(tester, 'أوبر 120');
+          await _send(tester, 'عيش 10');
+          expect(app.ledgerStore.ledger.outbox, hasLength(3));
+
+          api.offline = false;
+          app.connection.add(true);
+          await tester.pumpAndSettle();
+
+          // Stopped at the first transient failure instead of spending all three entries.
+          expect(
+            api.paths.where((p) => p == 'ai.parseExpense'),
+            hasLength(1),
+            reason: 'should stop drain on ${failure.code}',
+          );
+          expect(
+            app.ledgerStore.ledger.outbox.every(
+              (item) => item.state == OutboxState.queued,
+            ),
+            isTrue,
+            reason: 'all items stay queued on ${failure.code}',
+          );
+
+          // Once healthy, reconnect flushes all three with no tap.
+          failing = false;
+          app.connection.add(false);
+          await tester.pump();
+          app.connection.add(true);
+          await tester.pumpAndSettle();
+
+          expect(app.ledgerStore.ledger.outbox, isEmpty);
+          expect(saved, ['قهوة 50', 'أوبر 120', 'عيش 10']);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+        }
+      },
+    );
+
+    testWidgets(
+      'a 400 content refusal marks only that waiting entry failed and continues draining the rest',
+      (tester) async {
+        final saved = <String>[];
+        final api = FakeApi()
+          ..answer('ai.parseExpense', (input) {
+            final text = (input! as Map)['text'] as String;
+            if (text == 'جملة غلط 50') {
+              throw const TrpcFailure('BAD_REQUEST', 400, 'الجملة مش مفهومة.');
+            }
+            return _parsed('auto_save', [_item(120, 'مواصلات')]);
+          })
+          ..answer('expense.create', (input) {
+            saved.add((input! as Map)['rawText'] as String);
+            return {'id': saved.length};
+          });
+        final app = await _signedIn(tester, api);
+
+        api.offline = true;
+        await _send(tester, 'جملة غلط 50');
+        await _send(tester, 'أوبر 120');
+
+        api.offline = false;
+        app.connection.add(true);
+        await tester.pumpAndSettle();
+
+        expect(saved, ['أوبر 120']);
+        expect(app.ledgerStore.ledger.outbox, hasLength(1));
+        expect(app.ledgerStore.ledger.outbox.single.state, OutboxState.failed);
+        expect(
+          app.ledgerStore.ledger.outbox.single.message,
+          'الجملة مش مفهومة.',
+        );
+      },
+    );
+
+    testWidgets(
+      'a 401 session expiry stops draining and leaves every waiting entry queued',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => throw const TrpcFailure(
+              'UNAUTHORIZED',
+              401,
+              'الجلسة خلصت. سجّل دخولك تاني.',
+            ),
+          );
+        final app = await _signedIn(tester, api);
+
+        api.offline = true;
+        await _send(tester, 'قهوة 50');
+        await _send(tester, 'أوبر 120');
+        expect(app.ledgerStore.ledger.outbox, hasLength(2));
+
+        api.offline = false;
+        app.connection.add(true);
+        await tester.pumpAndSettle();
+
+        expect(api.paths.where((p) => p == 'ai.parseExpense'), hasLength(1));
+        expect(app.ledgerStore.ledger.outbox, hasLength(2));
+        expect(
+          app.ledgerStore.ledger.outbox.every(
+            (item) => item.state == OutboxState.queued,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'reconciles lost review save when an item is removed: deletes removed row and keeps the other without duplicating',
+      (tester) async {
+        final serverRows = <int, Map<String, Object?>>{};
+        var nextId = 1;
+        var batchCalls = 0;
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('review', [_item(10, 'قهوة'), _item(20, 'عيش')]),
+          )
+          ..answer('expense.batchCreate', (input) {
+            final ids = <int>[];
+            for (final raw in input! as List) {
+              final row = Map<String, Object?>.from(raw as Map);
+              final id = nextId++;
+              serverRows[id] = {
+                'id': id,
+                'amount': row['amount'],
+                'type': row['type'],
+                'category': row['category'],
+                'subCategory': row['subCategory'],
+                'description': row['description'],
+                'date': '2026-12-16T10:00:00.000Z',
+                'clientRequestId': row['clientRequestId'],
+              };
+              ids.add(id);
+            }
+            if (++batchCalls == 1) throw http.ClientException('Lost reply');
+            return {'ids': ids};
+          })
+          ..answer('expense.byClientRequestIds', (input) {
+            final keys = ((input! as Map)['clientRequestIds'] as List)
+                .cast<String>()
+                .toSet();
+            return [
+              for (final row in serverRows.values)
+                if (keys.contains(row['clientRequestId'])) row,
+            ];
+          })
+          ..answer('expense.delete', (input) {
+            serverRows.remove((input! as Map)['id']);
+            return {'success': true};
+          });
+
+        final app = await _signedIn(tester, api);
+        await _send(tester, 'قهوة 10 وعيش 20');
+        // First Save: server stores both [10, 20], then reply is lost.
+        await tester.tap(find.text('احفظ'));
+        await tester.pumpAndSettle();
+        expect(serverRows.values.map((r) => r['amount']), [10, 20]);
+        expect(app.ledgerStore.ledger.outbox, hasLength(1));
+        expect(
+          app.ledgerStore.ledger.outbox.single.state,
+          OutboxState.needsYou,
+        );
+
+        // Reopen review, remove coffee (first item), tap Save -> deletes coffee, keeps bread.
+        await tester.tap(find.text('قهوة 10 وعيش 20'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('شيل العملية دي').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('احفظ'));
+        await tester.pumpAndSettle();
+
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+        expect(serverRows.values.map((r) => r['amount']).toList(), [20]);
+        expect(api.paths, isNot(contains('expense.create')));
+      },
+    );
+
+    testWidgets(
+      'reconciles lost review save when the amount is corrected: updates the saved row instead of keeping the old amount',
+      (tester) async {
+        final serverRows = <int, Map<String, Object?>>{};
+        var createCalls = 0;
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('review', [_item(100, 'أكل وشرب')]),
+          )
+          ..answer('expense.create', (input) {
+            final row = Map<String, Object?>.from(input! as Map);
+            serverRows[1] = {
+              'id': 1,
+              'amount': row['amount'],
+              'type': row['type'],
+              'category': row['category'],
+              'subCategory': row['subCategory'],
+              'description': row['description'],
+              'date': '2026-12-16T10:00:00.000Z',
+              'clientRequestId': row['clientRequestId'],
+            };
+            if (++createCalls == 1) throw http.ClientException('Lost reply');
+            return {'id': 1};
+          })
+          ..answer('expense.byClientRequestIds', (input) {
+            final keys = ((input! as Map)['clientRequestIds'] as List)
+                .cast<String>()
+                .toSet();
+            return [
+              for (final row in serverRows.values)
+                if (keys.contains(row['clientRequestId'])) row,
+            ];
+          })
+          ..answer('expense.update', (input) {
+            final map = input! as Map;
+            final existing = serverRows[map['id']];
+            if (existing != null && map['amount'] != null) {
+              existing['amount'] = map['amount'];
+            }
+            return {'success': true};
+          });
+
+        final app = await _signedIn(tester, api);
+        await _send(tester, 'غدا 100');
+        await tester.tap(find.text('احفظ'));
+        await tester.pumpAndSettle();
+        expect(serverRows[1]!['amount'], 100);
+
+        // Reopen, edit 100 -> 150, save -> server row becomes 150.
+        await tester.tap(find.text('غدا 100'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('review-item-0')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('review-fix-amount')),
+          '150',
+        );
+        await tester.tap(find.text('تمام'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('احفظ'));
+        await tester.pumpAndSettle();
+
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+        expect(serverRows.values.map((r) => r['amount']).toList(), [150]);
+        expect(find.textContaining('150'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'reconciles lost auto-save before editing from the outbox so the entry is never saved twice',
+      (tester) async {
+        final serverRows = <int, Map<String, Object?>>{};
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [_item(50, 'أكل وشرب')]),
+          )
+          ..answer('expense.create', (input) {
+            final row = Map<String, Object?>.from(input! as Map);
+            serverRows[1] = {
+              'id': 1,
+              'amount': row['amount'],
+              'type': row['type'],
+              'category': row['category'],
+              'subCategory': row['subCategory'],
+              'description': row['description'],
+              'date': '2026-12-16T10:00:00.000Z',
+              'clientRequestId': row['clientRequestId'],
+            };
+            throw http.ClientException('Lost reply');
+          })
+          ..answer('expense.byClientRequestIds', (input) {
+            final keys = ((input! as Map)['clientRequestIds'] as List)
+                .cast<String>()
+                .toSet();
+            return [
+              for (final row in serverRows.values)
+                if (keys.contains(row['clientRequestId'])) row,
+            ];
+          });
+
+        final app = await _signedIn(tester, api);
+        await _send(tester, 'قهوة 50');
+        expect(serverRows.values.map((r) => r['amount']).toList(), [50]);
+        expect(app.ledgerStore.ledger.outbox, hasLength(1));
+
+        // Open the waiting item and tap "عدّل الجملة": server check sees it is already saved.
+        await tester.tap(find.text('قهوة 50'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('عدّل الجملة'));
+        await tester.pumpAndSettle();
+
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
           isEmpty,
-        ),
-      );
-      expect(api.paths, isNot(contains('expense.create')));
+        );
+        expect(serverRows.values.map((r) => r['amount']).toList(), [50]);
+      },
+    );
 
-      unavailable = false;
-      final retry = app.container.read(outboxProvider.notifier).retry(waiting);
-      await tester.pumpAndSettle();
-      await retry;
-      expect(
-        api.lastInput('expense.create'),
-        containsPair('clientRequestId', waiting.id),
-      );
-      expect(app.ledgerStore.ledger.outbox, isEmpty);
-    });
+    testWidgets(
+      'sends the original writing time (recordedAt) to parse and save when an offline entry flushes the next day',
+      (tester) async {
+        final writtenAt = DateTime.utc(2026, 11, 30, 21, 50); // 23:50 Cairo
+        final flushedAt = DateTime.utc(2026, 12, 1, 7, 0); // 09:00 Cairo
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [_item(60, 'مواصلات')]),
+          )
+          ..answer('expense.create', (_) => {'id': 88});
+        final app = await _signedIn(tester, api);
+
+        api.offline = true;
+        await withClock(Clock.fixed(writtenAt), () async {
+          await _send(tester, 'تاكسي 60');
+        });
+        expect(app.ledgerStore.ledger.outbox, hasLength(1));
+
+        api.offline = false;
+        await withClock(Clock.fixed(flushedAt), () async {
+          app.connection.add(true);
+          await tester.pumpAndSettle();
+        });
+
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+        expect(
+          api.lastInput('ai.parseExpense'),
+          containsPair('recordedAt', writtenAt.toIso8601String()),
+        );
+        expect(
+          api.lastInput('expense.create'),
+          containsPair('recordedAt', writtenAt.toIso8601String()),
+        );
+      },
+    );
 
     testWidgets(
       'keeps the same reading and request ids after a lost save reply',

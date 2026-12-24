@@ -95,10 +95,7 @@ Future<void> _openEntry(
         }
         final saved = await reviewAndSave(context, ref, item);
         if (saved == false) {
-          await ref.read(outboxProvider.notifier).discard(item);
-          if (!item.isVoice && context.mounted) {
-            ref.read(composerDraftProvider.notifier).put(item.text);
-          }
+          if (context.mounted) await _editSentence(context, ref, item);
         }
         return;
       }
@@ -107,15 +104,84 @@ Future<void> _openEntry(
         context: context,
         scrollable: true,
         builder: (sheetContext) =>
-            _OutboxActions(item: item, hostContext: context),
+            _OutboxActions(item: item, hostContext: context, hostRef: ref),
       );
   }
+}
+
+/// Takes [item] out of the outbox for the person to edit or delete, or says why it stays or that it was saved after
+/// all, and returns null. [context] and [ref] are the Record tab's: the sheet the person tapped in closes meanwhile.
+Future<OutboxItem?> _takeBack(
+  BuildContext context,
+  WidgetRef ref,
+  OutboxItem item,
+) async {
+  final result = await ref.read(outboxProvider.notifier).takeBack(item);
+  switch (result) {
+    case TakenBack(:final item):
+      return item;
+    case TakeBackSaved(:final entries):
+      if (context.mounted) _announceFound(context, ref, entries);
+    case TakeBackUnknown():
+      if (context.mounted) {
+        showSmartSpendNotice(
+          context,
+          AppLocalizations.of(context).outboxCheckFirst,
+        );
+      }
+  }
+  return null;
+}
+
+void _announceFound(
+  BuildContext context,
+  WidgetRef ref,
+  List<LedgerEntry> entries,
+) {
+  if (entries.isEmpty) return;
+  announceSaved(
+    context,
+    ref,
+    [for (final entry in entries) savedItemOf(entry)],
+    [for (final entry in entries) entry.id],
+    automatic: true,
+  );
+}
+
+/// Takes [item] back and puts its sentence in the composer.
+Future<void> _editSentence(
+  BuildContext context,
+  WidgetRef ref,
+  OutboxItem item,
+) async {
+  final draft = ref.read(composerDraftProvider.notifier);
+  final outbox = ref.read(outboxProvider.notifier);
+  final taken = await _takeBack(context, ref, item);
+  if (taken == null) return;
+  if (taken.isVoice) {
+    await outbox.forgetAudio(taken);
+  } else {
+    draft.put(taken.text);
+  }
+}
+
+Future<void> _deleteItem(
+  BuildContext context,
+  WidgetRef ref,
+  OutboxItem item,
+) async {
+  if (!item.hasUncertainSave) {
+    dismissOutboxWithUndo(context, item);
+    return;
+  }
+  final taken = await _takeBack(context, ref, item);
+  if (taken != null && context.mounted) dismissOutboxWithUndo(context, taken);
 }
 
 void _dismissEntry(BuildContext context, WidgetRef ref, _PendingEntry entry) {
   switch (entry) {
     case _OutboxEntry(:final item):
-      dismissOutboxWithUndo(context, item);
+      unawaited(_deleteItem(context, ref, item));
     case _ServerClarificationEntry(:final item):
       dismissClarificationWithUndo(context, item);
   }
@@ -158,16 +224,25 @@ class OutboxSection extends ConsumerWidget {
         top: SmartSpendSpacing.md,
         bottom: SmartSpendSpacing.sm,
       ),
-      child: _PendingSummaryCard(entries: entries, hostContext: context),
+      child: _PendingSummaryCard(
+        entries: entries,
+        hostContext: context,
+        hostRef: ref,
+      ),
     );
   }
 }
 
 class _PendingSummaryCard extends ConsumerWidget {
-  const _PendingSummaryCard({required this.entries, required this.hostContext});
+  const _PendingSummaryCard({
+    required this.entries,
+    required this.hostContext,
+    required this.hostRef,
+  });
 
   final List<_PendingEntry> entries;
   final BuildContext hostContext;
+  final WidgetRef hostRef;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -202,7 +277,8 @@ class _PendingSummaryCard extends ConsumerWidget {
             showSmartSpendSheet<void>(
               context: hostContext,
               scrollable: true,
-              builder: (_) => _PendingTraySheet(hostContext: hostContext),
+              builder: (_) =>
+                  _PendingTraySheet(hostContext: hostContext, hostRef: hostRef),
             ),
           );
         },
@@ -259,13 +335,14 @@ class _PendingSummaryCard extends ConsumerWidget {
 }
 
 class _PendingTraySheet extends ConsumerWidget {
-  const _PendingTraySheet({required this.hostContext});
+  const _PendingTraySheet({required this.hostContext, required this.hostRef});
 
+  /// The Record tab's, which outlive this sheet: what is asked of the server ends after it has closed.
   final BuildContext hostContext;
+  final WidgetRef hostRef;
 
   Future<void> _clearAll(
     BuildContext sheetContext,
-    WidgetRef ref,
     List<_PendingEntry> dismissible,
   ) async {
     final l10n = AppLocalizations.of(sheetContext);
@@ -312,16 +389,26 @@ class _PendingTraySheet extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !sheetContext.mounted) return;
-    final api = ref.read(ledgerApiProvider);
-    final outbox = ref.read(outboxProvider.notifier);
+    final api = hostRef.read(ledgerApiProvider);
+    final outbox = hostRef.read(outboxProvider.notifier);
+    final container = ProviderScope.containerOf(sheetContext, listen: false);
     final clarificationIds = <int>{};
+    final alreadySaved = <LedgerEntry>[];
+    var unchecked = false;
     for (final entry in dismissible) {
       switch (entry) {
         case _OutboxEntry(:final item):
-          if (item.parse?.clarificationId case final int id) {
-            clarificationIds.add(id);
+          switch (await outbox.takeBack(item)) {
+            case TakenBack(item: final taken):
+              if (taken.parse?.clarificationId case final int id) {
+                clarificationIds.add(id);
+              }
+              await outbox.forgetAudio(taken);
+            case TakeBackSaved(:final entries):
+              alreadySaved.addAll(entries);
+            case TakeBackUnknown():
+              unchecked = true;
           }
-          await outbox.discard(item);
         case _ServerClarificationEntry(:final item):
           clarificationIds.add(item.id);
       }
@@ -337,14 +424,20 @@ class _PendingTraySheet extends ConsumerWidget {
         // Offline or transient failure: server list refresh will reflect true state.
       }
     }
-    ref.invalidate(pendingClarificationsProvider);
-    if (sheetContext.mounted) Navigator.pop(sheetContext);
-    if (hostContext.mounted) {
+    container.invalidate(pendingClarificationsProvider);
+    // An emptied tray closes itself.
+    if (sheetContext.mounted && ModalRoute.isCurrentOf(sheetContext) == true) {
+      Navigator.pop(sheetContext);
+    }
+    if (!hostContext.mounted) return;
+    if (alreadySaved.isNotEmpty) {
+      _announceFound(hostContext, hostRef, alreadySaved);
+    } else {
       unawaited(SmartSpendHaptics.selection());
       showSmartSpendNotice(
         hostContext,
-        l10n.pendingTrayClearedNotice,
-        messenger: ref.read(recordMessengerKeyProvider).currentState,
+        unchecked ? l10n.outboxCheckFirst : l10n.pendingTrayClearedNotice,
+        messenger: container.read(recordMessengerKeyProvider).currentState,
       );
     }
   }
@@ -379,7 +472,7 @@ class _PendingTraySheet extends ConsumerWidget {
     void openAndClose(_PendingEntry entry) {
       Navigator.pop(context);
       if (hostContext.mounted) {
-        unawaited(_openEntry(hostContext, ref, entry));
+        unawaited(_openEntry(hostContext, hostRef, entry));
       }
     }
 
@@ -405,8 +498,7 @@ class _PendingTraySheet extends ConsumerWidget {
                   label: l10n.pendingTrayClearAll,
                   variant: ButtonVariant.quiet,
                   expand: false,
-                  onPressed: () =>
-                      unawaited(_clearAll(context, ref, dismissible)),
+                  onPressed: () => unawaited(_clearAll(context, dismissible)),
                 ),
             ],
           ),
@@ -418,7 +510,7 @@ class _PendingTraySheet extends ConsumerWidget {
                   _PendingEntryRow(
                     entry: entry,
                     onTap: () => openAndClose(entry),
-                    onDismiss: () => _dismissEntry(hostContext, ref, entry),
+                    onDismiss: () => _dismissEntry(hostContext, hostRef, entry),
                   ),
               ],
             ),
@@ -432,7 +524,7 @@ class _PendingTraySheet extends ConsumerWidget {
                     onTap: entry.isSending ? null : () => openAndClose(entry),
                     onDismiss: entry.isSending
                         ? null
-                        : () => _dismissEntry(hostContext, ref, entry),
+                        : () => _dismissEntry(hostContext, hostRef, entry),
                   ),
               ],
             ),
@@ -486,7 +578,7 @@ class _PendingEntryRow extends StatelessWidget {
           OutboxState.queued => (
             Icons.schedule_rounded,
             colors.warning,
-            l10n.outboxQueued,
+            item.message ?? l10n.outboxQueued,
           ),
           OutboxState.sending => (
             Icons.sync_rounded,
@@ -508,7 +600,8 @@ class _PendingEntryRow extends StatelessWidget {
           OutboxState.failed => (
             Icons.error_outline_rounded,
             colors.danger,
-            item.message ?? l10n.outboxFailed,
+            item.message ??
+                (item.lostAudio ? l10n.outboxVoiceExpired : l10n.outboxFailed),
           ),
         };
         icon = rowIcon;
@@ -619,10 +712,15 @@ class _PendingEntryRow extends StatelessWidget {
 /// What can be done with a sentence still waiting or refused: send it now, edit it in the composer,
 /// or delete it. Retries are strictly user-initiated to protect per-request token limits.
 class _OutboxActions extends ConsumerWidget {
-  const _OutboxActions({required this.item, required this.hostContext});
+  const _OutboxActions({
+    required this.item,
+    required this.hostContext,
+    required this.hostRef,
+  });
 
   final OutboxItem item;
   final BuildContext hostContext;
+  final WidgetRef hostRef;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -640,19 +738,21 @@ class _OutboxActions extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(item.text, style: Theme.of(context).textTheme.titleLarge),
-          if (item.message case final String message) ...[
+          if (item.message ?? (item.lostAudio ? l10n.outboxVoiceExpired : null)
+              case final String message) ...[
             const SizedBox(height: SmartSpendSpacing.sm),
             InlineMessage(message),
           ],
           const SizedBox(height: SmartSpendSpacing.lg),
-          SmartSpendButton(
-            label: l10n.outboxSendNow,
-            icon: Icons.send_outlined,
-            onPressed: () {
-              Navigator.pop(context);
-              unawaited(outbox.retry(item));
-            },
-          ),
+          if (!item.lostAudio)
+            SmartSpendButton(
+              label: l10n.outboxSendNow,
+              icon: Icons.send_outlined,
+              onPressed: () {
+                Navigator.pop(context);
+                unawaited(outbox.retry(item));
+              },
+            ),
           if (!item.isVoice) ...[
             const SizedBox(height: SmartSpendSpacing.sm),
             SmartSpendButton(
@@ -661,8 +761,9 @@ class _OutboxActions extends ConsumerWidget {
               variant: ButtonVariant.secondary,
               onPressed: () {
                 Navigator.pop(context);
-                unawaited(outbox.discard(item));
-                ref.read(composerDraftProvider.notifier).put(item.text);
+                if (hostContext.mounted) {
+                  unawaited(_editSentence(hostContext, hostRef, item));
+                }
               },
             ),
           ],
@@ -673,7 +774,7 @@ class _OutboxActions extends ConsumerWidget {
             onPressed: () {
               Navigator.pop(context);
               if (hostContext.mounted) {
-                dismissOutboxWithUndo(hostContext, item);
+                unawaited(_deleteItem(hostContext, hostRef, item));
               }
             },
           ),

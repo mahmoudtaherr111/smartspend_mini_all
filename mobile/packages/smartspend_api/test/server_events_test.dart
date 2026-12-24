@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -64,6 +65,33 @@ void main() {
         isA<ApiException>()
             .having((e) => e.code, 'code', 'TOO_MANY_REQUESTS')
             .having((e) => e.message, 'message', 'وصلت حد النهارده.'),
+      ),
+    );
+  });
+
+  test('a streamed route shows what the proxy says while the server is being worked on', () async {
+    // The body nginx really sends, out of its own configuration.
+    final template = File(
+      '../../../docker/nginx/templates/default.conf.template',
+    ).readAsStringSync();
+    final body = RegExp(r"return 503 '([^']+)';")
+        .firstMatch(template)!
+        .group(1)!
+        .replaceFirst(r'$maintenance_message', 'السيرفر في صيانة دلوقتي.');
+    final client = TrpcClient(
+      baseUri: Uri.parse('https://api.example.com'),
+      httpClient: MockClient.streaming(
+        (request, _) async =>
+            http.StreamedResponse(Stream.value(utf8.encode(body)), 503),
+      ),
+    );
+
+    await expectLater(
+      client.stream(ServerRoutes.chatStream, input: {'message': 'x'}).toList(),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.code, 'code', 'SERVICE_UNAVAILABLE')
+            .having((e) => e.message, 'message', 'السيرفر في صيانة دلوقتي.'),
       ),
     );
   });

@@ -70,6 +70,7 @@ export const ENGLISH: Record<string, string> = {
   "التاريخ غير صحيح": "The date isn't valid",
   "كل بند محتاج معرّف طلب مستقل.": "Each item needs its own request id.",
   "القائمة اتغيّرت. جرّب تحفظها تاني.": "The list has changed. Try saving it again.",
+  "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.": "This entry was already saved with different details. Edit it from your transactions list.",
   "الأقساط المدفوعة أكتر من عدد الأقساط كله": "More installments are paid than there are in total",
   "مش لاقيين {} في السنة دي": "We can't find {} in this year",
   "التوضيح لسه مش كافي لتسجيل العملية بدقة.": "The answer still isn't clear enough to record this accurately.",
@@ -145,6 +146,8 @@ export const ENGLISH: Record<string, string> = {
   "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.": "The assistant is off for today. Record your spending by hand; it's back tomorrow.",
   // api/lib/login-protection.ts
   "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
+  // api/lib/ownership-guard.ts
+  "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.": "The account or person you chose isn't there any more. Choose another.",
   // api/lib/plan-catalog.ts
   "توكن في الشهر": "tokens per month",
   "بدون حد": "No limit",
@@ -200,6 +203,8 @@ export const ENGLISH: Record<string, string> = {
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
   // api/middleware.ts
   "حصلت مشكلة عندنا. جرّب تاني.": "Something went wrong on our side. Try again.",
+  "السيرفر مش قادر يكمّل الطلب دلوقتي. جرّب تاني بعد شوية.": "The server can't finish this right now. Try again shortly.",
+  "السيرفر اتأخر في الرد. بص الأول لو التغيير اتحفظ قبل ما تعيده.": "The server took too long to answer. Check whether the change was saved before you try again.",
   "طلبات كتير جداً من نفس الشبكة. جرب بعد دقيقة.": "Too many requests from the same network. Try again in a minute.",
   "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.": "Too many sign-in or sign-up attempts from the same network. Wait a little and try again.",
   "يجب تسجيل الدخول أولاً": "You need to sign in first",
@@ -660,6 +665,7 @@ export const ENGLISH: Record<string, string> = {
   "إلغاء آخر تسجيل": "Undo the last record",
   "مبلغ المسودة": "Draft amount",
   "ماتمش": "It didn't go through",
+  "مش متأكد إنه اتحفظ. بص على سجلك قبل ما تعيده.": "I'm not sure it was saved. Check your records before you try again.",
   "تسجيل مرتجع": "Record a refund",
   "تسجيل مصروف": "Record an expense",
   "تسجيل {}": "Record {}",

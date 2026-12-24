@@ -37,13 +37,13 @@ import type { LlmAttempt, LlmRoute } from "../../lib/llm-router";
 import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, promptFingerprint } from "../../lib/understanding/prompt";
 import { RECORDING_POLICY_VERSION } from "../../lib/understanding/policy";
 import { assembleContext, toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
-import { businessDateKey } from "../../lib/app-time";
+import { businessDateKey, resolveRecordedAt } from "../../lib/app-time";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
-import { advanceRecording, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
+import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
 import type { ParseDecision, ParseResponse, RecordedItem, UnderstandingTrace } from "./types";
 
 const log = createLogger("recording.read-sentence");
@@ -71,6 +71,10 @@ export interface ReadSentenceInput {
   stt?: { model: string; tokensUsed: number; seconds: number };
   /** When the request began (a recording: before it was transcribed). */
   startedAt?: number;
+  /** When the user wrote or spoke the entry on their phone (used for offline entries within a sane range). */
+  recordedAt?: string;
+  /** The server's own record of when the entry was made: an answered question is read as of the day it was asked about. */
+  asOf?: Date;
   /** The plan switch and the daily limit were checked already (voice checks them before paying for speech). */
   gateChecked?: boolean;
   requestKey?: string;
@@ -167,7 +171,11 @@ export function budgetReading(text: string, context: ReadingContext, settings: R
 /** Voice checks this switch before it pays for transcription. Count limits are checked while reserving. */
 export function assertSentenceAllowed(user: SentenceUser, settings: Record<string, string>): void {
   if (settings[`${planOf(user)}_ai_parse`] === "false") {
-    throw new TRPCError({ code: "FORBIDDEN", message: PARSE_OFF_MESSAGE });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: PARSE_OFF_MESSAGE,
+      cause: { limitKind: "feature_parse" },
+    });
   }
 }
 
@@ -330,7 +338,7 @@ export async function readSentence(input: ReadSentenceInput, deps: ReadSentenceD
       paidTokens = actual;
     });
   } catch (error) {
-    if (lease) await settleRecording(lease, paidTokens);
+    if (lease) await settleRecording(lease, chargedOnce(lease, paidTokens));
     throw error;
   }
 }
@@ -354,7 +362,13 @@ async function readWithReservation(
       return null;
     })
     : Promise.resolve(null);
-  const contextLoad = businessLoad.then((businessId) => loadContext({ id: user.id, type: user.type }, { businessMode: businessId !== null }));
+  const contextNow = input.asOf ?? (input.recordedAt ? resolveRecordedAt(input.recordedAt, new Date(startedAt)) : undefined);
+  // Kept with the reading and its question: what is booked or answered later is dated when the entry was made.
+  const madeAt = contextNow ? { recordedAt: contextNow.toISOString() } : {};
+  const contextLoad = businessLoad.then((businessId) => loadContext(
+    { id: user.id, type: user.type },
+    { businessMode: businessId !== null, ...(contextNow ? { now: contextNow } : {}) },
+  ));
   settingsLoad.catch(() => undefined);
   contextLoad.catch(() => undefined);
 
@@ -362,7 +376,11 @@ async function readWithReservation(
   if (!input.gateChecked) assertSentenceAllowed(user, settings);
   const limits = recordingLimits(settings, user);
   if (input.captureContinuation && await countDailyAiRequests(user, "parse") >= limits.daily) {
-    throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.` });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.`,
+      cause: { limitKind: "daily_recordings" },
+    });
   }
   const budget = await assertAiBudget(user as AiUsageUser, "parse", estimateTokensFromText(text), settings, {
     recordingQuality: true, ...(input.captureContinuation ? {} : { recordingBudget: { limit: limits.tokens, used: 0 } }),
@@ -378,7 +396,7 @@ async function readWithReservation(
     lease: null, plan: planTokens(budget.remaining).plan,
   } : input.reservation ? {
     lease: input.reservation,
-    plan: await advanceRecording(input.reservation, settings, input.stt?.tokensUsed ?? 0, planTokens),
+    plan: await advanceRecording(input.reservation, settings, chargedOnce(input.reservation, input.stt?.tokensUsed ?? 0), planTokens),
   } : await reserveRecording(user, input.requestKey ?? recordingKey(input.channel), settings, planTokens, new Date(startedAt), payload);
   if ("reply" in reservation && reservation.reply) return reservation.reply;
   const { lease, plan: { routes, maxOutputTokens, reservedTokens, attemptEstimate } } = reservation;
@@ -441,6 +459,7 @@ async function readWithReservation(
         classificationVersion: READING_LOG_VERSION,
         reasoningTraceLight: {
           outcome: understanding.outcome,
+          ...madeAt,
           ...(lease ? { recordingRequestId: lease.id } : {}),
           ...(input.chatRecording ? { chatRecording: true } : {}),
           ...(split ? { partialBooking: {
@@ -485,6 +504,7 @@ async function readWithReservation(
           status: "pending",
           contextData: {
             recordingEngine: "understanding",
+            ...madeAt,
             ...(restateSentence ? { restateSentence: true } : {}),
             items,
             classificationLogId,

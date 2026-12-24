@@ -269,7 +269,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         if (!runContext.signal.aborted)
           failures.toolAnswered(
             outcome.response.ok !== false ||
-              !/^tool_|unavailable|failed/.test(
+              !/^tool_|unavailable|failed|unknown_outcome/.test(
                 String(outcome.response.error ?? ""),
               ),
           );
@@ -432,7 +432,9 @@ export function createCallBrain(options: BrainOptions): CallBrain {
           ? `(ملاحظة من التطبيق: المستخدم أكد من الشاشة واتعمل: ${result.message}. قول ده في جملة قصيرة. ${RECORDS_CHANGED_SAY})`
           : result.unsure
             ? "(ملاحظة من التطبيق: المستخدم أكد من الشاشة ولسه مش معروف العملية اتعملت ولا لأ. قول إنك بتتأكد، ومتقولش إنها اتعملت ولا إنها فشلت، ومتسجلهاش من جديد.)"
-            : "(ملاحظة من التطبيق: المستخدم أكد من الشاشة بس العملية ماتمتش. قول كده بوضوح واعرض تحاول تاني.)",
+            : result.unknown
+              ? "(ملاحظة من التطبيق: المستخدم أكد من الشاشة ومش مؤكد إن العملية اتحفظت. قول للمستخدم يبص على سجله قبل ما يعيدها.)"
+              : "(ملاحظة من التطبيق: المستخدم أكد من الشاشة بس العملية ماتمتش. قول كده بوضوح واعرض تحاول تاني.)",
       };
     },
 

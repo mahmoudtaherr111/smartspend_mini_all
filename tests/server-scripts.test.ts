@@ -1,0 +1,211 @@
+// The server's own scripts when something goes wrong: an update whose migration fails, a full backup that cannot be
+// taken, a restore that refuses the copy. MySQL, Docker, rclone and the webhook are stand-ins that write down what
+// they were asked, so this needs only bash and openssl.
+import { execFile } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const run = promisify(execFile);
+const BASH = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+const slashes = (file: string) => file.replaceAll("\\", "/");
+
+let root: string;
+let backups: string;
+let env: NodeJS.ProcessEnv;
+
+const at = (...parts: string[]) => path.join(root, ...parts);
+const read = (name: string) => (fs.existsSync(at(name)) ? fs.readFileSync(at(name), "utf8") : "");
+const lines = (name: string) => read(name).split("\n").filter(Boolean);
+
+/** A command of this name that runs before the real one: `$STAND` is the test's folder. */
+function standIn(name: string, body: string) {
+  fs.mkdirSync(at("bin"), { recursive: true });
+  fs.writeFileSync(at("bin", name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+}
+
+async function bash(script: string, args: string[] = [], extra: NodeJS.ProcessEnv = {}) {
+  // The stand-ins go first from inside the shell: Git's bash puts its own folders ahead of whatever it is given.
+  fs.writeFileSync(at("with-stand-ins.sh"), `PATH="$(cd "${slashes(at("bin"))}" && pwd):$PATH" exec bash "$@"\n`);
+  try {
+    const running = run(BASH, [slashes(at("with-stand-ins.sh")), script, ...args], { env: { ...env, ...extra }, timeout: 200_000 });
+    running.child.stdin?.end();
+    const { stdout, stderr } = await running;
+    return { ok: true, output: stdout + stderr };
+  } catch (error) {
+    const failed = error as { stdout?: string; stderr?: string };
+    return { ok: false, output: `${failed.stdout}${failed.stderr}` };
+  }
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "server-scripts-"));
+  backups = at("backups");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  fs.writeFileSync(at("backup.pub"), publicKey);
+  fs.writeFileSync(at("backup-private.pem"), privateKey);
+  env = {
+    ...process.env,
+    STAND: slashes(root),
+    ENV_FILE: "/dev/null",
+    DB_HOST: "db",
+    MYSQL_DATABASE: "money",
+    MYSQL_PWD: "stand-in",
+    BACKUP_DIR: slashes(backups),
+    BACKUP_PUBLIC_KEY_FILE: slashes(at("backup.pub")),
+    BACKUP_PRIVATE_KEY_FILE: slashes(at("backup-private.pem")),
+    DISK_FULL_PERCENT: "101",
+  };
+  // A database of one table: 1000 rows live, and RESTORED_ROWS in the copy loaded beside it.
+  standIn(
+    "mysql",
+    `sql="$(cat)"
+case "$sql" in
+  *"'count.expenses'"*_restore_*) printf 'count.expenses\\t%s\\n' "\${RESTORED_ROWS:-1000}" ;;
+  *"'count.expenses'"*) printf 'count.expenses\\t1000\\n' ;;
+  *"SELECT table_name FROM"*) echo expenses ;;
+  *server_uuid*) echo uuid-1 ;;
+  *data_length*) echo 1000000 ;;
+  *"SELECT COUNT(*)"*) echo 0 ;;
+esac`,
+  );
+  standIn(
+    "mysqldump",
+    `sleep 2
+date +%s >"$STAND/dumped-at"
+echo "-- CHANGE REPLICATION SOURCE TO SOURCE_LOG_FILE='binlog.000001', SOURCE_LOG_POS=4;"
+echo "-- Dump completed on today"`,
+  );
+  standIn("curl", `cat >>"$STAND/sent" 2>/dev/null; echo >>"$STAND/sent"`);
+  standIn(
+    "docker",
+    `echo "$*" >>"$STAND/docker"
+case "$*" in
+  "ps -a"*) echo smartspend-app ;;
+  *"run --rm --no-deps migrate") exit "\${MIGRATION_EXIT:-0}" ;;
+esac`,
+  );
+});
+
+afterEach(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+
+describe("an update of the server", { timeout: 240_000 }, () => {
+  const compose = () => lines("docker").map((line) => line.replace("compose -f docker-compose.prod.yml ", ""));
+
+  it("migrates on its own before the running containers are replaced", async () => {
+    const updated = await bash("scripts/vps/update.sh", [], { STDIN: "" });
+    expect(updated.ok, updated.output).toBe(true);
+    expect(compose()).toEqual([
+      "build app",
+      "up -d --wait mysql redis",
+      "run --rm --no-deps migrate",
+      "up -d",
+      "restart proxy ops backup-offsite",
+    ]);
+  });
+
+  it("replaces nothing when the migration fails", async () => {
+    const updated = await bash("scripts/vps/update.sh", [], { MIGRATION_EXIT: "1" });
+    expect(updated.ok).toBe(false);
+    expect(updated.output).toContain("was not replaced");
+    expect(compose().at(-1)).toBe("run --rm --no-deps migrate");
+  });
+});
+
+describe("a full backup", { timeout: 240_000 }, () => {
+  const manifest = () => {
+    const [stamp] = fs.readdirSync(path.join(backups, "full"));
+    return fs.readFileSync(path.join(backups, "full", stamp, "manifest"), "utf8");
+  };
+
+  it("counts as of when its dump ended, so no restore to an earlier moment picks it", async () => {
+    const taken = await bash("scripts/vps/backup.sh", ["full"]);
+    expect(taken.ok, taken.output).toBe(true);
+    expect(Number(/created_epoch=(\d+)/.exec(manifest())![1])).toBeGreaterThanOrEqual(Number(read("dumped-at")));
+  });
+
+  it("is not started when the disk has no room for it", async () => {
+    // A limit of 0% is a disk with no room left at all.
+    const taken = await bash("scripts/vps/backup.sh", ["full"], { DISK_FULL_PERCENT: "0" });
+    expect(taken.ok).toBe(false);
+    expect(taken.output).toContain("no room for a full backup");
+    expect(read("dumped-at")).toBe("");
+  });
+
+  // Four looks of the real schedule, a minute apart to it, with a backup that always fails.
+  async function fourLooks(extra: NodeJS.ProcessEnv) {
+    fs.mkdirSync(at("ops"), { recursive: true });
+    for (const name of ["ops-loop.sh", "lib.sh"]) fs.copyFileSync(path.join("scripts/vps", name), at("ops", name));
+    fs.writeFileSync(at("ops", "backup.sh"), `[ "$1" != full ] || { echo try >>"$STAND/tries"; exit 1; }\n`);
+    fs.writeFileSync(at("ops", "watch.sh"), "exit 0\n");
+    standIn("sleep", `command -p sleep 1\necho look >>"$STAND/looks"\n[ "$(wc -l <"$STAND/looks")" -lt 4 ] || kill "$PPID"`);
+    await bash(slashes(at("ops", "ops-loop.sh")), [], {
+      ALERT_WEBHOOK_URL: "http://webhook.invalid",
+      HEARTBEAT_URL: "http://beat.invalid",
+      SMARTSPEND_DOMAIN: "api.example.com",
+      ...extra,
+    });
+    return { tries: lines("tries").length, alerts: lines("sent").length };
+  }
+
+  it("that failed waits before the next try, and rings once", async () => {
+    expect(await fourLooks({})).toEqual({ tries: 1, alerts: 1 });
+  });
+
+  it("is tried again after the pause, and still rings only once an hour", async () => {
+    const { tries, alerts } = await fourLooks({ BACKUP_RETRY_SECONDS: "0" });
+    expect(tries).toBeGreaterThan(1);
+    expect(alerts).toBe(1);
+  });
+});
+
+describe("a restore that refuses the copy", { timeout: 240_000 }, () => {
+  const restore = (args: string[], extra: NodeJS.ProcessEnv) =>
+    bash("scripts/vps/restore.sh", ["--yes", ...args], { APP_CONTAINERS: "smartspend-app", ...extra });
+
+  it("says the app is still stopped and how to start it", async () => {
+    await bash("scripts/vps/backup.sh", ["full"]);
+    const refused = await restore([], { RESTORED_ROWS: "10" });
+    expect(refused.ok).toBe(false);
+    expect(refused.output).toContain("came back with 10 rows");
+    expect(refused.output).toContain("start them with: docker start smartspend-app");
+    expect(lines("docker").filter((line) => line.startsWith("start"))).toEqual([]);
+  });
+
+  it("takes it when told the missing rows were checked", async () => {
+    await bash("scripts/vps/backup.sh", ["full"]);
+    const restored = await restore(["--accept-fewer-rows"], { RESTORED_ROWS: "10" });
+    expect(restored.ok, restored.output).toBe(true);
+    expect(restored.output).toContain("taken as it is");
+    expect(restored.output).not.toContain("stopped part way");
+    expect(lines("docker")).toContain("start smartspend-app");
+  });
+});
+
+describe("the copy off the server", { timeout: 240_000 }, () => {
+  it("compares each file once, when it arrives", async () => {
+    standIn(
+      "rclone",
+      `[ "$1" != check ] || { while [ "$1" != --files-from ]; do shift; done; cat "$2" >>"$STAND/compared"; echo -- >>"$STAND/compared"; }`,
+    );
+    const copy = (name: string) => {
+      const file = path.join(backups, "full", name, "manifest");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "created_epoch=1\n");
+    };
+    const pass = () => bash("scripts/vps/offsite.sh", ["once"], { BACKUP_REMOTE: "offsite:bucket" });
+    copy("first");
+    await pass();
+    await pass();
+    copy("second");
+    await pass();
+    expect(lines("compared")).toEqual(["full/first/manifest", "--", "full/second/manifest", "--"]);
+  });
+});

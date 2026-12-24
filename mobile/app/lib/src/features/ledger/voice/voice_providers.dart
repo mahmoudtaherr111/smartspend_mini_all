@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/preferences.dart';
 import 'audio_recorder_service.dart';
+import 'pending_voice_store.dart';
 
 /// Provides the active [AudioRecorderService] instance.
 final audioRecorderServiceProvider = Provider<AudioRecorderService>((ref) {
@@ -11,6 +12,11 @@ final audioRecorderServiceProvider = Provider<AudioRecorderService>((ref) {
   ref.onDispose(service.dispose);
   return service;
 });
+
+/// Temporary private store holding voice note audio until the server answers (or at most 24 hours).
+final pendingVoiceStoreProvider = Provider<PendingVoiceStore>(
+  (ref) => FilePendingVoiceStore(),
+);
 
 class TapToRecordNotifier extends Notifier<bool> {
   @override

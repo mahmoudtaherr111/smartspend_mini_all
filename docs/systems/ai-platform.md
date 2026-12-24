@@ -169,7 +169,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   costs in a Cairo day (`ai_daily_cost_cap_usd`, 50 USD when the admin never saved a value, read at most once a minute
   per process): `api/lib/feature-switches.ts`. The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince`, which
   leaves out bank messages and the live call (they have daily caps of their own). Past the ceiling AI stops until
-  midnight; a failed reading lets the call through.
+  midnight; a failed reading lets the call through. The first refusal of the day alerts the admins (`notifyAdmins`).
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is
   used up. Callers then shrink the output with `clampOutputTokens`.
@@ -359,4 +359,11 @@ The understanding reader uses the same classification routing tier and output al
 The recording admission service counts logical requests separately from provider attempts. It checks the recording request and token caps under the owner lock. A completed request can replay its saved result. Reconciliation accounts for provider attempts and speech usage against the reserved budget.
 
 A recording retried with a different payload under the same request key fails before it buys another transcription
-or reading. If finalizing a paid attempt fails, its paid or estimated tokens remain in the recording allowance.
+or reading. If finalizing a paid attempt fails, its paid or estimated tokens remain in the recording allowance, once a recording
+however often the phone sends it again.
+
+`FORBIDDEN` limit rejections across `api/lib/ai-usage-policy.ts`, `api/services/recording/admission.ts`,
+`api/services/recording/read-sentence.ts`, `api/ai-router.ts` and `api/middleware.ts` attach a typed `limitKind`
+(`voice_seconds`, `voice_duration`, `daily_recordings`, `monthly_recordings`, `recording_tokens`, `ai_tokens`,
+`feature_<name>`, `plan_pro`, `plan_ultra`) surfaced in tRPC error data so clients display the exact limit message,
+check remaining recordings before starting voice capture, and only offer an upgrade plan that lifts that limit.

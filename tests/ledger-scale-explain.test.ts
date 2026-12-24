@@ -402,7 +402,7 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
   }, 60_000);
 
   itWithDatabase("counts the purposes already saved when the counters are created", async () => {
-    const text = readFileSync("db/migrations/0070_ledger_layout_and_scale.sql", "utf8");
+    const text = readFileSync("db/migrations/0071_ledger_layout_and_scale.sql", "utf8");
     const statement = text.split("--> statement-breakpoint").find((part) => part.includes("INSERT INTO `user_purpose_counts`"))!;
     const id = BUSINESS_ONLY_USER;
     const mine = and(eq(expenses.userId, id), eq(expenses.userType, "local"));

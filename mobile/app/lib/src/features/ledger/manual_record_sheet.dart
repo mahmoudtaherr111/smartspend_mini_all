@@ -42,6 +42,8 @@ class ManualRecordSheet extends ConsumerStatefulWidget {
 class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
   // 'expense', 'income', 'transfer', 'investment', 'refund'
   String _type = 'expense';
+  // Direction for 'transfer' and 'investment' ('outgoing' or 'incoming').
+  String _direction = 'outgoing';
   String _amountBuffer = '';
   late String _category;
   String? _subCategory;
@@ -165,6 +167,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
     unawaited(SmartSpendHaptics.selection());
     setState(() {
       _type = newType;
+      _direction = 'outgoing';
       // Another type has other categories: the earlier pick does not carry over.
       _categoryChosen = false;
       final ledgerType = newType == 'refund' ? 'expense' : newType;
@@ -358,7 +361,11 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
         description: _noteController.text.trim().isNotEmpty
             ? _noteController.text.trim()
             : null,
-        direction: _type == 'refund' ? 'incoming' : null,
+        direction: switch (_type) {
+          'refund' => 'incoming',
+          'transfer' || 'investment' => _direction,
+          _ => null,
+        },
         contactId: _selectedContact?.id,
         personName: _selectedContact?.name,
         personRelationship: _selectedContact?.relation,
@@ -373,10 +380,10 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
           unawaited(SmartSpendHaptics.success());
           Navigator.of(context).pop(true);
           _showNoticeOnRecordScaffold(l10n.manualRecordSavedNotice);
-        case SubmitQueued():
+        case SubmitQueued(:final message):
           unawaited(SmartSpendHaptics.success());
           Navigator.of(context).pop(true);
-          _showNoticeOnRecordScaffold(l10n.manualRecordQueuedNotice);
+          _showNoticeOnRecordScaffold(message ?? l10n.manualRecordQueuedNotice);
         case SubmitFailed(:final message, :final kept):
           unawaited(SmartSpendHaptics.warning());
           if (kept) {
@@ -539,6 +546,35 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
                 ),
               ),
 
+              if (_type == 'transfer' || _type == 'investment') ...[
+                const SizedBox(height: SmartSpendSpacing.xs),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SmartSpendSpacing.lg,
+                  ),
+                  child: SegmentedButton<String>(
+                    segments: [
+                      ButtonSegment(
+                        value: 'outgoing',
+                        label: Text(l10n.editDirectionOut),
+                      ),
+                      ButtonSegment(
+                        value: 'incoming',
+                        label: Text(l10n.editDirectionIn),
+                      ),
+                    ],
+                    selected: {_direction},
+                    showSelectedIcon: false,
+                    onSelectionChanged: _saving
+                        ? null
+                        : (value) {
+                            unawaited(SmartSpendHaptics.selection());
+                            setState(() => _direction = value.first);
+                          },
+                  ),
+                ),
+              ],
+
               const SizedBox(height: SmartSpendSpacing.md),
 
               // Hero Amount Display
@@ -554,7 +590,11 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
                     style: Theme.of(context).textTheme.displayMedium!.copyWith(
                       color: _amountBuffer.isEmpty
                           ? colors.mutedForeground.withValues(alpha: 0.4)
-                          : (_type == 'income' || _type == 'refund')
+                          : (_type == 'income' ||
+                                _type == 'refund' ||
+                                ((_type == 'transfer' ||
+                                        _type == 'investment') &&
+                                    _direction == 'incoming'))
                           ? colors.accent
                           : colors.foreground,
                     ),

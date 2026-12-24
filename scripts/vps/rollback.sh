@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# SmartSpend AI — Zero-Loss Rollback Script (Application & Database)
-# Requirements: OPS-01, Feature 21, DEBT-23, DEBT-24
-# ==============================================================================
-
+# Goes back to another release:
+#
+#   rollback.sh --git-ref <ref>                    the code only; the data stays as it is
+#   rollback.sh --git-ref <ref> --db-backup <name> the data too, from that full backup (what was saved since is set aside)
+#
+# The code alone is the usual way: a migration only adds, so the release before it still runs on the new schema
+# (db/AGENTS.md).
 set -eo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,7 +15,7 @@ WORKER_CONTAINER="${WORKER_CONTAINER:-smartspend-worker}"
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/health}"
 
 TARGET_COMMIT_OR_TAG=""
-DB_SNAPSHOT_PATH=""
+DB_BACKUP=""
 FORCE_ROLLBACK=false
 
 while [[ "$#" -gt 0 ]]; do
@@ -22,8 +24,8 @@ while [[ "$#" -gt 0 ]]; do
       TARGET_COMMIT_OR_TAG="$2"
       shift 2
       ;;
-    --db-snapshot)
-      DB_SNAPSHOT_PATH="$2"
+    --db-backup)
+      DB_BACKUP="$2"
       shift 2
       ;;
     -f|--force|-y|--yes)
@@ -31,22 +33,20 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     *)
-      if [ -z "$TARGET_COMMIT_OR_TAG" ]; then
-        TARGET_COMMIT_OR_TAG="$1"
-      elif [ -z "$DB_SNAPSHOT_PATH" ]; then
-        DB_SNAPSHOT_PATH="$1"
-      fi
-      shift
+      echo "ERROR: unknown argument: $1" >&2
+      exit 1
       ;;
   esac
 done
 
-echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Initiating zero-loss rollback procedure..."
+if [ -z "${TARGET_COMMIT_OR_TAG}" ] && [ -z "${DB_BACKUP}" ]; then
+  echo "ERROR: name a release with --git-ref, a backup with --db-backup, or both." >&2
+  exit 1
+fi
 
-# 1. Confirm operator intention
 if [ "${FORCE_ROLLBACK}" != "true" ]; then
-  echo "Target Code Ref:      ${TARGET_COMMIT_OR_TAG:-'(none - keeping current code)'}"
-  echo "Database Snapshot:    ${DB_SNAPSHOT_PATH:-'(none - keeping current database)'}"
+  echo "Target Code Ref:  ${TARGET_COMMIT_OR_TAG:-'(none - keeping current code)'}"
+  echo "Database Backup:  ${DB_BACKUP:-'(none - keeping current database)'}"
   read -p "Proceed with rollback? (y/N): " -r CONFIRM
   if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
     echo "Rollback cancelled by operator."
@@ -54,17 +54,10 @@ if [ "${FORCE_ROLLBACK}" != "true" ]; then
   fi
 fi
 
-# 2. Revert Database if pre-migration snapshot provided
-if [ -n "${DB_SNAPSHOT_PATH}" ]; then
-  if [ ! -f "${DB_SNAPSHOT_PATH}" ]; then
-    echo "ERROR: Specified database snapshot does not exist: ${DB_SNAPSHOT_PATH}" >&2
-    exit 1
-  fi
-  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Reverting database using ${DB_SNAPSHOT_PATH}..."
-  "${SCRIPT_DIR}/restore.sh" --force "${DB_SNAPSHOT_PATH}"
+if [ -n "${DB_BACKUP}" ]; then
+  bash "${SCRIPT_DIR}/restore.sh" --yes --backup "${DB_BACKUP}"
 fi
 
-# 3. Rollback Git / Code if ref provided
 if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
   echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Checking out target code ref: ${TARGET_COMMIT_OR_TAG}..."
   cd "${PROJECT_ROOT}"
@@ -72,6 +65,7 @@ if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
 
   echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Rebuilding production container..."
   docker compose -f docker-compose.prod.yml build app
+  # --no-deps: the older release must not run its migration step against the newer database.
   # The API and the scheduled jobs are two containers of one image: one left behind would run the other release's code.
   if docker compose -f docker-compose.prod.yml config --services | grep -qx worker; then
     docker compose -f docker-compose.prod.yml up -d --no-deps app worker
@@ -82,7 +76,6 @@ if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
   fi
 fi
 
-# 4. Verify Health Endpoint
 echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Verifying post-rollback health status..."
 HEALTHY=false
 for i in $(seq 1 30); do
