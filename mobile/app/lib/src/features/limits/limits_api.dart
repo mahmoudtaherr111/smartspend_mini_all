@@ -38,7 +38,7 @@ final userLimitsProvider = FutureProvider<UserLimits>((ref) async {
 });
 
 /// What is left of the plan, for the usage card. It follows [userLimitsProvider], which is asked again after every
-/// recording.
+/// recording; it is also asked again when the app comes back, and when the More tab or the plans page is opened.
 final planAllowancesProvider = FutureProvider.autoDispose<List<PlanAllowance>>((
   ref,
 ) {

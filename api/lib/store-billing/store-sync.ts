@@ -7,6 +7,7 @@ import { createLogger } from "../log";
 import {
   fetchAppleSubscription,
   isAppStoreApiConfigured,
+  type ParsedAppleEvent,
   type VerifiedAppleTransaction,
 } from "./apple-app-store-verifier";
 import { grantsAccess, PAYING_STATES, type EntitlementState } from "./entitlement";
@@ -88,7 +89,26 @@ export async function recordAppleTransaction(tx: VerifiedAppleTransaction, owner
     eventId: `confirm:${tx.transactionId}:${state}`,
     eventType: "confirm",
     eventTime: tx.happenedAt,
+    takenBackPaymentAt: tx.revoked ? tx.paidAt : null,
     owner,
+  });
+}
+
+/** Records a notice Apple signed. */
+export async function recordAppleNotice(notice: ParsedAppleEvent): Promise<StoreEventResult> {
+  return applyStoreEvent({
+    store: "app_store",
+    purchaseKey: notice.originalTransactionId,
+    purchaseToken: notice.transactionId,
+    productId: notice.productId,
+    state: notice.state,
+    expiresAt: notice.expiresAt,
+    eventId: notice.notificationUUID,
+    eventType: `asn:${notice.notificationType}`,
+    eventTime: notice.signedAt,
+    takenBackPaymentAt: notice.state === "refunded" || notice.state === "revoked" ? notice.paidAt : null,
+    owner: null,
+    accountToken: notice.accountToken,
   });
 }
 

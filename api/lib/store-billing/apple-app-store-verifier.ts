@@ -274,6 +274,8 @@ export interface ParsedAppleEvent {
   productId: string;
   expiresAt: Date | null;
   signedAt: Date;
+  /** When the payment the notice names was made. */
+  paidAt: Date;
   accountToken: string | null;
   notificationType: string;
   state: EntitlementState;
@@ -334,6 +336,7 @@ export function parseAndVerifyAppleASN(envelope: AppleASNEnvelope, trustedRootPe
     productId: tx.productId,
     expiresAt: periodEnd(state, tx, renewal),
     signedAt: new Date(notification.signedDate),
+    paidAt: new Date(tx.purchaseDate ?? notification.signedDate),
     accountToken: tx.appAccountToken ?? null,
     notificationType: notification.notificationType,
     state,
@@ -352,6 +355,7 @@ export interface VerifiedAppleTransaction {
    * ones, so the time it is sent says nothing.
    */
   happenedAt: Date;
+  paidAt: Date;
 }
 
 /** Verifies a StoreKit 2 signed transaction from the app. There is no unsigned form. */
@@ -367,6 +371,7 @@ export function verifyAppleStoreKitTransaction(jws: string, trustedRootPem?: str
     accountToken: tx.appAccountToken ?? null,
     revoked: Boolean(tx.revocationDate),
     happenedAt: new Date(tx.revocationDate ?? tx.purchaseDate ?? tx.signedDate),
+    paidAt: new Date(tx.purchaseDate ?? tx.signedDate),
   };
 }
 

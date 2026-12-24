@@ -18,7 +18,7 @@ vi.mock("../api/lib/env", async (importOriginal) => {
 
 import { proRouter } from "../api/pro-router";
 import { runSubscriptionExpiryJob } from "../api/jobs/subscription-expiry-job";
-import { recordAppleTransaction, recordGooglePurchase, rememberStoreAccount, type VerifiedAppleTransaction } from "../api/lib/store-billing";
+import { recordAppleNotice, recordAppleTransaction, recordGooglePurchase, rememberStoreAccount, type VerifiedAppleTransaction } from "../api/lib/store-billing";
 import { db } from "../api/queries/connection";
 import { localUsers, storeAccounts, storePurchases, users } from "../db/schema";
 
@@ -248,6 +248,7 @@ withDatabase("a purchase the phone did not report", () => {
       accountToken: null,
       revoked: false,
       happenedAt: from((30 * month - 15) * DAY),
+      paidAt: from((30 * month - 15) * DAY),
       ...over,
     });
 
@@ -262,6 +263,48 @@ withDatabase("a purchase the phone did not report", () => {
       await recordAppleTransaction(transaction(0, { transactionId: `${token}-first` }), buyer);
       await recordAppleTransaction(transaction(0, { revoked: true, happenedAt: from(-HOUR) }), buyer);
       await expect(recordAppleTransaction(transaction(0), buyer)).resolves.toMatchObject({ outcome: "stale", state: "revoked" });
+      expect(await planOf(buyer)).toBe("free");
+    });
+
+    const notice = (month: number, state: "active" | "cancelled" | "refunded" | "revoked", signedAt: Date) => {
+      const { transactionId, originalTransactionId, productId, expiresAt, paidAt } = transaction(month);
+      return recordAppleNotice({
+        transactionId, originalTransactionId, productId, expiresAt, paidAt, signedAt, state,
+        notificationUUID: `${token}-${month}-${state}-${signedAt.getTime()}`,
+        accountToken: null,
+        notificationType: "TEST",
+      });
+    };
+
+    it("keeps this month when last month's payment is refunded", async () => {
+      await recordAppleTransaction(transaction(-1), buyer);
+      await notice(0, "active", from(-14 * DAY));
+      await expect(notice(-1, "refunded", from(-HOUR))).resolves.toMatchObject({ outcome: "stale", state: "active" });
+      expect(await planOf(buyer)).toBe("pro");
+      await expect(recordAppleTransaction(transaction(0), buyer)).resolves.toMatchObject({ state: "active" });
+      expect(await planOf(buyer)).toBe("pro");
+    });
+
+    it("gives the plan back when the refunded payment was the last one heard of and a later one is paid", async () => {
+      await recordAppleTransaction(transaction(-1), buyer);
+      await notice(-1, "refunded", from(-HOUR));
+      expect(await planOf(buyer)).toBe("free");
+      await expect(recordAppleTransaction(transaction(0), buyer)).resolves.toMatchObject({ outcome: "applied", plan: "pro" });
+    });
+
+    it("ends the plan when the payment it stands on is refunded, whatever is said of that payment later", async () => {
+      await recordAppleTransaction(transaction(-1), buyer);
+      await notice(0, "active", from(-14 * DAY));
+      await expect(notice(0, "refunded", from(-2 * HOUR))).resolves.toMatchObject({ outcome: "applied", plan: "free" });
+      for (const late of [() => recordAppleTransaction(transaction(0), buyer), () => recordAppleTransaction(transaction(-1), buyer), () => notice(0, "cancelled", from(-HOUR))]) {
+        await expect(late()).resolves.toMatchObject({ outcome: expect.stringMatching(/stale|replayed/), state: "refunded" });
+      }
+      expect(await planOf(buyer)).toBe("free");
+    });
+
+    it("hears of a refund of a renewal nobody announced", async () => {
+      await recordAppleTransaction(transaction(-1), buyer);
+      await expect(notice(0, "refunded", from(-HOUR))).resolves.toMatchObject({ outcome: "applied", state: "refunded" });
       expect(await planOf(buyer)).toBe("free");
     });
   });

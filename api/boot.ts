@@ -853,25 +853,13 @@ app.post("/api/webhooks/google-play", async (c) => {
 });
 
 app.post("/api/webhooks/apple-asn", async (c) => {
-  const { applyStoreEvent, parseAndVerifyAppleASN } = await import("./lib/store-billing");
+  const { parseAndVerifyAppleASN, recordAppleNotice } = await import("./lib/store-billing");
   const parsed = parseAndVerifyAppleASN(await c.req.json().catch(() => null));
   if (!parsed) {
     storeBillingLog.warn({ event: "apple_asn.webhook.rejected" }, "Rejected an App Store notification");
     return c.json({ error: "Invalid notification" }, 400);
   }
-  const result = await applyStoreEvent({
-    store: "app_store",
-    purchaseKey: parsed.originalTransactionId,
-    purchaseToken: parsed.transactionId,
-    productId: parsed.productId,
-    state: parsed.state,
-    expiresAt: parsed.expiresAt,
-    eventId: parsed.notificationUUID,
-    eventType: `asn:${parsed.notificationType}`,
-    eventTime: parsed.signedAt,
-    owner: null,
-    accountToken: parsed.accountToken,
-  });
+  const result = await recordAppleNotice(parsed);
   return c.json({ ok: true, outcome: result.outcome });
 });
 

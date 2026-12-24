@@ -130,7 +130,9 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   the purchase, refuses another account, drops an older delivery, and sets the plan (`ultra`, `pro`, or `free` via
   `entitlementForStoreProduct`) from everything the person pays for, `pro_subscriptions` included. An event is dated by when
   what it says happened: the moment Google was asked, the purchase or refund date inside an Apple transaction, or the date
-  Apple signed a notice. So a transaction a phone kept cannot undo a later renewal or refund. Nothing is kept in process
+  Apple signed a notice. So a transaction a phone kept cannot undo a later renewal or refund. Apple refunds one payment, not
+  the subscription (`takenBackPaymentAt`): the refund of an earlier payment leaves the current one as it is, a payment made
+  after the refunded one still gives the plan, and a refunded payment never comes back. Nothing is kept in process
   memory, so replicas agree; two deliveries that meet in MySQL go one after the other.
 - **Ownership.** `pro.storeBilling` gives the app a value for the account (`storeAccountToken`) and keeps it in
   `store_accounts`; the app asks for it at the moment of buying and passes it to the store. A store's notice carries it back,
@@ -147,7 +149,8 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   after the server answered. A payment the server did not confirm is told as being confirmed, sent again after a wait, and
   again whenever the app starts or comes back; on Android the app then asks Google Play for the purchases the account holds.
 - Every answer of the store's sheet ends the purchase: closed, refused, unavailable, pending, or already owned, which
-  confirms the earlier purchase instead. "Restore purchases" sends what the phone's store account holds.
+  confirms the earlier purchase instead. The App Store refuses to sell a product whose payment is not finished; that payment is
+  then sent to the server again, and its answer is the answer. "Restore purchases" sends what the phone's store account holds.
 - The plans page sells one card per product (`store_offer_card.dart`): the plan, the price and its period, that it renews by
   itself until cancelled and where to cancel, and what it gives, with links to the terms and the data and privacy page. A
   product the app cannot describe is not shown.
@@ -157,7 +160,9 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   offered Pro.
 - The usage card (`LimitsCard`) draws `ai.getAllowances` (`api/services/plan-allowances.ts`): one row for each limit that can
   refuse the person — recordings today and this month, voice recording, assistant messages, the assistant's month as a
-  percentage, calls, and payments from bank messages. The month's recordings already count what is left of the token budget.
+  percentage, calls, and payments from bank messages. The month's recordings already count what is left of the token budget, by
+  what a recording usually costs: the person's average this month, or last month's, or everyone's over the last day. The card
+  is asked again after a recording or an assistant's answer, when the app comes back, and when the More tab or the plans page opens.
   The card turns to a warning in the last fifth of a limit; the More tab shows only those rows.
 
 ## Tests
@@ -167,7 +172,7 @@ amount; granted only when correctly signed, settled and of the plan's amount (th
 `tests/store-billing.test.ts` attacks the store verifiers; `tests/store-billing-ledger.test.ts` and
 `tests/store-purchase-journey.test.ts` run the ledger, late notices, lost renewals and the expiry job against MySQL with the
 stores faked, and `tests/plan-allowances.test.ts` the usage card. In the app, `store_purchases_test.dart` runs the real
-Android store plugin with Google's side faked, and `plan_providers_test.dart` the plans page.
+Android store plugin with Google's side faked, and a fake that refuses as the App Store plugin does, and `plan_providers_test.dart` the plans page.
 
 ## Known issues
 Checked against the code; each one names where it lives.

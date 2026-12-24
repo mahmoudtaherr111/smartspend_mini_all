@@ -61,6 +61,8 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
       // A payment that completed while the app was away, and the plan as the server has it now.
       unawaited(ref.read(storePurchasesProvider).sendWaiting());
       ref.invalidate(userPlanProvider);
+      // A day or a month may have begun, and calls and bank payments use the plan with no word to this screen.
+      ref.invalidate(planAllowancesProvider);
     }
   }
 

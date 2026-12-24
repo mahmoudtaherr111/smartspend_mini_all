@@ -10,14 +10,14 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 1c538c29 | 2026-12-24 9261d299 | **none** | — | — | 3 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 0ae27421 | 2026-12-24 9261d299 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 05822548 | 2026-12-24 9261d299 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 0b2e4779 | 2026-12-24 0b2e4779 | 13 | — | — | 9 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 1c538c29 | 2026-12-24 05822548 | 12 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 1c538c29 | 2026-12-24 0b2e4779 | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 9261d299 | 2026-12-24 9261d299 | 14 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 1c538c29 | 2026-12-24 05822548 | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 1c538c29 | 2026-12-24 1c538c29 | 6 | — | — | 2 | 2 |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 0ae27421 | 2026-12-24 0ae27421 | 6 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 1c538c29 | 2026-12-24 1c538c29 | 5 | — | — | 8 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 20d932ae | 2026-12-24 ba06bfec | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 1c538c29 | 2026-12-24 1c538c29 | 11 | — | 2 | 7 | 5 |

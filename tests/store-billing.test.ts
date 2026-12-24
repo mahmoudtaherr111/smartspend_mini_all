@@ -258,7 +258,7 @@ describe("App Store signatures", () => {
         data: { bundleId: "com.smartspend.app", signedTransactionInfo: jws(transaction) },
       }),
     });
-    expect(parseAndVerifyAppleASN(notification("REFUND"), rootPem)?.state).toBe("refunded");
+    expect(parseAndVerifyAppleASN(notification("REFUND"), rootPem)).toMatchObject({ state: "refunded", paidAt: new Date(1), signedAt: new Date(1_800_000_000_000) });
     expect(parseAndVerifyAppleASN(notification("DID_FAIL_TO_RENEW", "GRACE_PERIOD"), rootPem)?.state).toBe("in_grace_period");
     expect(parseAndVerifyAppleASN(notification("DID_FAIL_TO_RENEW"), rootPem)?.state).toBe("on_hold");
     expect(parseAndVerifyAppleASN(notification("TEST"), rootPem)).toBeNull();
@@ -269,7 +269,7 @@ describe("App Store signatures", () => {
     const refunded = Date.parse("2026-10-09T00:00:00Z");
     const sent = { ...transaction, purchaseDate: bought, signedDate: refunded + 1 };
     expect(verifyAppleStoreKitTransaction(jws(sent), rootPem)?.happenedAt).toEqual(new Date(bought));
-    expect(verifyAppleStoreKitTransaction(jws({ ...sent, revocationDate: refunded }), rootPem)?.happenedAt).toEqual(new Date(refunded));
+    expect(verifyAppleStoreKitTransaction(jws({ ...sent, revocationDate: refunded }), rootPem)).toMatchObject({ happenedAt: new Date(refunded), paidAt: new Date(bought) });
   });
 
   describe("asking Apple about a subscription", () => {

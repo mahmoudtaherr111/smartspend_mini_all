@@ -52,9 +52,12 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
   @override
   void initState() {
     super.initState();
+    // What the More tab was told may be old.
+    final kept = ref.exists(planAllowancesProvider);
     // Opening the page again asks for what failed the last time.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (kept) ref.invalidate(planAllowancesProvider);
       for (final provider in [planCatalogProvider, storeProductsProvider]) {
         if (ref.read(provider).hasError) ref.invalidate(provider);
       }

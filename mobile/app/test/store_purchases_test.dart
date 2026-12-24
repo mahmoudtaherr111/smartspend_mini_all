@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
@@ -77,6 +78,54 @@ class _Google implements InAppPurchaseApi {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The App Store plugin (StoreKit 2) as `InAppPurchasePlugin+StoreKit2.swift` behaves: a product with an unfinished
+/// payment is refused with an exception, and a restored payment does not say it is unfinished.
+class _Apple extends InAppPurchasePlatform {
+  final _stream = StreamController<List<PurchaseDetails>>.broadcast();
+  final unfinished = <String>{};
+  int sheets = 0;
+
+  /// What the phone's Apple account is entitled to.
+  bool entitled = false;
+
+  PurchaseDetails _payment(PurchaseStatus status) => PurchaseDetails(
+    purchaseID: '7',
+    productID: 'pro_monthly',
+    verificationData: PurchaseVerificationData(
+      localVerificationData: '',
+      serverVerificationData: 'signed',
+      source: 'app_store',
+    ),
+    transactionDate: '1',
+    status: status,
+  )..pendingCompletePurchase = status == PurchaseStatus.purchased;
+
+  void deliver() => _stream.add([_payment(PurchaseStatus.purchased)]);
+
+  @override
+  Stream<List<PurchaseDetails>> get purchaseStream => _stream.stream;
+  @override
+  Future<bool> isAvailable() async => true;
+  @override
+  Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async {
+    if (unfinished.contains(purchaseParam.productDetails.id)) {
+      throw PlatformException(code: 'storekit_duplicate_product_object');
+    }
+    sheets++;
+    entitled = true;
+    unfinished.add(purchaseParam.productDetails.id);
+    deliver();
+    return true;
+  }
+
+  @override
+  Future<void> restorePurchases({String? applicationUserName}) async =>
+      _stream.add([if (entitled) _payment(PurchaseStatus.restored)]);
+  @override
+  Future<void> completePurchase(PurchaseDetails purchase) async =>
+      unfinished.remove(purchase.productID);
 }
 
 PlatformPurchase _purchase(
@@ -239,6 +288,71 @@ void main() {
     expect(sent(), ['cash']);
     expect(google.acknowledged, 0);
     expect(confirmed, 0);
+  });
+
+  group('an App Store payment the server did not hear', () {
+    late _Apple apple;
+    var down = true;
+
+    InAppStorePurchases opened() {
+      final store = InAppStorePurchases(
+        TrpcClient(
+          baseUri: Uri.parse('http://localhost:3000'),
+          httpClient: api.client,
+        ),
+        retryDelays: const [],
+      )..start(() => confirmed++);
+      addTearDown(store.stop);
+      return store;
+    }
+
+    setUp(() {
+      down = true;
+      purchases.stop();
+      apple = _Apple();
+      InAppPurchasePlatform.instance = apple;
+      api.answer('pro.verifyStorePurchase', (_) {
+        if (down) {
+          throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'restarting');
+        }
+        return {'state': 'active', 'plan': 'pro'};
+      });
+    });
+
+    test('is still being confirmed at the next tap, and is finished once it '
+        'is confirmed', () async {
+      purchases = opened();
+      expect(await buy(), PurchaseOutcome.confirming);
+      expect(await buy(), PurchaseOutcome.confirming);
+      expect(apple.unfinished, {'pro_monthly'});
+
+      down = false;
+      expect(await buy(), PurchaseOutcome.active);
+      expect(apple.sheets, 1);
+      expect(apple.unfinished, isEmpty);
+      expect(confirmed, 1);
+    });
+
+    test('is found after the app was closed, from what the store restores, '
+        'and finished', () async {
+      apple
+        ..entitled = true
+        ..unfinished.add('pro_monthly');
+      purchases = opened();
+      expect(await buy(), PurchaseOutcome.confirming);
+      expect(apple.sheets, 0);
+
+      down = false;
+      expect(await purchases.restore(), PurchaseOutcome.active);
+      expect(apple.unfinished, isEmpty);
+    });
+
+    test('with nothing paid to be found, the answer is a failure', () async {
+      apple.unfinished.add('pro_monthly');
+      purchases = opened();
+      expect(await buy(), PurchaseOutcome.failed);
+      expect(sent(), isEmpty);
+    });
   });
 
   test("another account's purchase is named as such and left alone", () async {

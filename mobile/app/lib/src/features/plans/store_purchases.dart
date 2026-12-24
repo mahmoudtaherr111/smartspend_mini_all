@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:smartspend_api/smartspend_api.dart';
@@ -105,6 +106,10 @@ final class InAppStorePurchases implements StorePurchases {
   /// Paid for, and not confirmed by the server yet, by token.
   final _waiting = <String, PurchaseDetails>{};
 
+  /// Products with a payment the store still waits to have finished. The App Store sells such a product to nobody, and
+  /// a payment it restores does not say it is unfinished.
+  final _unfinished = <String>{};
+
   /// Tokens the server answered about since the app started.
   final _answered = <String>{};
   Future<void> _tail = Future.value();
@@ -133,6 +138,7 @@ final class InAppStorePurchases implements StorePurchases {
     unawaited(_updates?.cancel());
     _updates = null;
     _waiting.clear();
+    _unfinished.clear();
     _answered.clear();
   }
 
@@ -233,9 +239,11 @@ final class InAppStorePurchases implements StorePurchases {
     if (state == 'pending') return PurchaseOutcome.pending;
     _answered.add(token);
     // Finished only after the server has it, so a lost answer is delivered again by the store.
-    if (purchase.pendingCompletePurchase) {
+    if (purchase.pendingCompletePurchase ||
+        _unfinished.contains(purchase.productID)) {
       try {
         await _store.completePurchase(purchase);
+        _unfinished.remove(purchase.productID);
       } on Object {
         // The server has it and tells Google itself; the App Store delivers it again.
       }
@@ -246,6 +254,7 @@ final class InAppStorePurchases implements StorePurchases {
   }
 
   PurchaseOutcome _keep(String token, PurchaseDetails purchase) {
+    if (purchase.pendingCompletePurchase) _unfinished.add(purchase.productID);
     if (_onConfirmed == null) return PurchaseOutcome.confirming;
     _waiting[token] = purchase;
     if (_retry?.isActive != true && _failures < retryDelays.length) {
@@ -280,9 +289,28 @@ final class InAppStorePurchases implements StorePurchases {
       // The store opened no sheet: the person may already have the subscription.
       if (!started) return await restore() ?? PurchaseOutcome.failed;
       return await answer.future;
+    } on PlatformException catch (error) {
+      if (error.code != 'storekit_duplicate_product_object') rethrow;
+      return await _settle(product.id);
     } finally {
       _buying = null;
     }
+  }
+
+  /// The App Store sold nothing: this product is already paid for and not finished. That payment is the answer.
+  Future<PurchaseOutcome> _settle(String productId) async {
+    _unfinished.add(productId);
+    final paid = [
+      for (final purchase in _waiting.values)
+        if (purchase.productID == productId) purchase,
+    ];
+    if (paid.isEmpty) return await restore() ?? PurchaseOutcome.failed;
+    var outcome = PurchaseOutcome.failed;
+    for (final purchase in paid) {
+      outcome = await _inTurn(() => _report(purchase));
+      if (outcome == PurchaseOutcome.active) break;
+    }
+    return outcome;
   }
 
   @override

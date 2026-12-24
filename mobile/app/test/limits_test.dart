@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/features/limits/limits_api.dart';
@@ -118,6 +119,47 @@ void main() {
         find.widgetWithText(SmartSpendButton, 'اشترك في Pro'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a new day, a call or a bank payment shows when the app comes '
+        'back, and when the More tab or the plans page is opened', (
+      tester,
+    ) async {
+      var left = 0;
+      final app = await open(
+        tester,
+        MoreScreen.path,
+        () => [row('recordings_day', 10, left)],
+      );
+      expect(find.text('وصلت للحد'), findsOneWidget);
+
+      left = 10;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('وصلت للحد'), findsNothing);
+
+      left = 1;
+      final bar = find.byType(SmartSpendNavigationBar);
+      final tabs = tester.widget<SmartSpendNavigationBar>(bar).onSelected;
+      tabs(0);
+      await tester.pumpAndSettle();
+      tester.widget<SmartSpendNavigationBar>(bar).onSelected(4);
+      await tester.pumpAndSettle();
+      expect(find.text('باقي 1 من 10'), findsOneWidget);
+
+      left = 0;
+      app.container.read(routerProvider).go(PlanScreen.path);
+      await tester.pumpAndSettle();
+      expect(find.text('باقي 0 من 10'), findsWidgets);
     });
 
     testWidgets('a person on Pro is not offered Pro', (tester) async {

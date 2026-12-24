@@ -269,7 +269,7 @@
       "files": {
         "api/ai-router.ts#ai.getAllowances": "f9faac3278aa",
         "api/ai-router.ts#rest-of-file": "e2585dbf8d73",
-        "api/boot.ts#POST /api/webhooks/apple-asn": "472dedbccd0e",
+        "api/boot.ts#POST /api/webhooks/apple-asn": "1020d3786d29",
         "api/boot.ts#POST /api/webhooks/google-play": "60e295bf5110",
         "api/boot.ts#POST /api/webhooks/paymob": "a2a247160b33",
         "api/boot.ts#job:renewal-reminders": "7faffdb1a18f",
@@ -277,21 +277,21 @@
         "api/jobs/subscription-expiry-job.ts": "03f30e47a832",
         "api/lib/paymob.ts": "026fedc0cf46",
         "api/lib/plan-catalog.ts": "4ca8e04110ca",
-        "api/lib/store-billing/apple-app-store-verifier.ts": "4c8b6bb12ad3",
+        "api/lib/store-billing/apple-app-store-verifier.ts": "c1b547bc700b",
         "api/lib/store-billing/entitlement.ts": "5e35810b3a12",
         "api/lib/store-billing/google-play-verifier.ts": "cac12fc4d1d7",
         "api/lib/store-billing/index.ts": "269956a61827",
-        "api/lib/store-billing/ledger.ts": "c6ef29d6d768",
-        "api/lib/store-billing/store-sync.ts": "da9946c2b751",
+        "api/lib/store-billing/ledger.ts": "b06f6eefbf33",
+        "api/lib/store-billing/store-sync.ts": "827b8ab4c2fa",
         "api/lib/subscription-service.ts": "46f3fba98110",
         "api/pro-router.ts": "1da67f690713",
         "api/services/plan-allowances.ts": "49e9c055dc79",
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-12-24 1c538c29",
-      "arabic": "7b9a27b9b4c9",
-      "arabicChecked": "2026-12-24 1c538c29"
+      "checked": "2026-12-24 0ae27421",
+      "arabic": "52b92253b326",
+      "arabicChecked": "2026-12-24 0ae27421"
     },
     "expense-capture": {
       "files": {
@@ -382,7 +382,7 @@
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
-        "api/services/recording/admission.ts": "ed55135da713",
+        "api/services/recording/admission.ts": "df86676e5172",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "a4281e8ddf24",
         "api/services/recording/read-sentence.ts": "94defd65ecb0",
@@ -395,7 +395,7 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-24 1c538c29",
+      "checked": "2026-12-24 0ae27421",
       "arabic": "f7dd8007f21c",
       "arabicChecked": "2026-12-24 9261d299"
     },

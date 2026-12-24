@@ -36,6 +36,11 @@ export interface StoreEvent {
   eventId: string;
   eventType: string;
   eventTime: Date;
+  /**
+   * When the payment this event takes back was made. Apple refunds one payment of a subscription, not the subscription;
+   * null for every other event.
+   */
+  takenBackPaymentAt?: Date | null;
   /** Who is claiming it. Null for what a store says by itself. */
   owner: StoreOwner | null;
   /** The value the purchase was made with: it names the account of a purchase no phone has reported. */
@@ -136,6 +141,16 @@ export async function applyStoreEvent(event: StoreEvent): Promise<StoreEventResu
   }
 }
 
+/** Whether the row already knows something later than this event. */
+function isOutdated(purchase: typeof storePurchases.$inferSelect, event: StoreEvent, at: Date): boolean {
+  const samePayment = purchase.purchaseToken === event.purchaseToken;
+  // Taking back the payment the row stands on always counts, however much was heard about it since.
+  if (event.takenBackPaymentAt && samePayment) return false;
+  // Nothing else said of a payment Apple took back brings it back: Google reads its whole subscription again instead.
+  if (event.store === "app_store" && samePayment && (purchase.status === "refunded" || purchase.status === "revoked")) return true;
+  return Boolean(purchase.lastEventAt && purchase.lastEventAt.getTime() > at.getTime());
+}
+
 async function writeStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
   const now = new Date();
   let afterCommit: (() => Promise<void>) | undefined;
@@ -192,7 +207,9 @@ async function writeStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
     const buyer = purchase ? null : event.owner ?? (await storeAccountOwner(event.accountToken, tx));
     if (!purchase && !buyer) return { outcome: "unknown_purchase" };
 
-    if (purchase?.lastEventAt && purchase.lastEventAt.getTime() > event.eventTime.getTime()) {
+    // A payment taken back stands in the order of payments by when it was made, so one made after it still counts.
+    const at = event.takenBackPaymentAt ?? event.eventTime;
+    if (purchase && isOutdated(purchase, event, at)) {
       return { outcome: "stale", state: purchase.status as EntitlementState, plan: null };
     }
 
@@ -204,7 +221,7 @@ async function writeStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
       purchaseToken: event.purchaseToken,
       status: event.state,
       expiresAt: event.expiresAt,
-      lastEventAt: event.eventTime,
+      lastEventAt: at,
     };
     if (purchase) {
       await tx.update(storePurchases).set(values).where(eq(storePurchases.id, purchase.id));
