@@ -99,7 +99,7 @@
         "api/services/agent/channels/chat-stream.ts": "da3650463845",
         "api/services/agent/channels/chat.ts": "2a8d3e9802d1",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
-        "api/services/agent/channels/whatsapp.ts": "f4a303f14e18",
+        "api/services/agent/channels/whatsapp.ts": "4b302fd4f173",
         "api/services/agent/chat-memory.ts": "93474731f0f4",
         "api/services/agent/explore-entries.ts": "d80731636993",
         "api/services/agent/guard.ts": "54cc2451dff4",
@@ -172,7 +172,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-24 0b2e4779",
+      "checked": "2026-12-24 86f8d18b",
       "arabic": "4e07ec0f06a8",
       "arabicChecked": "2026-12-24 0b2e4779"
     },
@@ -575,7 +575,7 @@
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "d988f5fdc271",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "021d9d555a64",
+        "api/middleware.ts": "954ba158d02e",
         "api/queries/connection.ts": "7423a9cdc9fe",
         "api/queries/limits.ts": "8bbed6e5fb66",
         "api/router.ts": "9a924c0ee273",
@@ -620,7 +620,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "8bcc8d742882"
       },
-      "checked": "2026-12-24 0b2e4779",
+      "checked": "2026-12-24 86f8d18b",
       "arabic": "e3f27ab8bb2a",
       "arabicChecked": "2026-12-24 0b2e4779"
     },
