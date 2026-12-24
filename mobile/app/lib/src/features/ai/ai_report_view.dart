@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/preferences.dart';
 import '../../l10n/app_localizations.dart';
 import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
@@ -29,16 +30,26 @@ class AiReportView extends ConsumerStatefulWidget {
 class _AiReportViewState extends ConsumerState<AiReportView> {
   bool _isRefreshing = false;
   bool _isExporting = false;
+  final Map<String, MonthlyInsights> _ephemeralReports = {};
+
+  String _reportKey(String month, AppLanguage language) =>
+      '${language.code}:$month';
 
   /// Makes the month's report, or a fresh one with [force]: the only place a report calls the model.
   Future<void> _handleRefresh(String month, {bool force = true}) async {
     if (_isRefreshing) return;
+    final key = _reportKey(month, ref.read(languageProvider));
     setState(() => _isRefreshing = true);
     try {
-      await ref
+      final generated = await ref
           .read(aiApiProvider)
           .generateMonthlyInsights(month: month, forceRefresh: force);
-      ref.invalidate(monthlyReportFamily(month));
+      if (generated.persisted) {
+        if (mounted) setState(() => _ephemeralReports.remove(key));
+        ref.invalidate(monthlyReportFamily(month));
+      } else if (mounted) {
+        setState(() => _ephemeralReports[key] = generated);
+      }
     } on Object catch (error) {
       if (mounted) {
         showSmartSpendNotice(
@@ -107,6 +118,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
       ),
       data: (currentMonth) {
         final month = monthBefore(currentMonth, monthsBack);
+        final language = ref.watch(languageProvider);
+        final ephemeral = _ephemeralReports[_reportKey(month, language)];
         final report = ref.watch(monthlyReportFamily(month));
         final words = DateWords.of(context);
         final cycleSubtitle = salaryDay != null && salaryDay > 1
@@ -143,9 +156,12 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
                   onRetry: () => ref.invalidate(monthlyReportFamily(month)),
                 ),
               ],
-              data: (data) => data == null
-                  ? [_notMadeYet(month)]
-                  : _reportContent(data, month),
+              data: (data) {
+                final displayed = ephemeral ?? data;
+                return displayed == null
+                    ? [_notMadeYet(month)]
+                    : _reportContent(displayed, month);
+              },
             ),
           ],
         );
@@ -214,17 +230,25 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
         ),
       ],
       const SizedBox(height: SmartSpendSpacing.lg),
+      if (report.persisted) ...[
+        SmartSpendButton(
+          label: l10n.aiExportTheReport,
+          icon: Icons.ios_share_rounded,
+          busy: _isExporting,
+          onPressed: () => _handleExport(month),
+        ),
+        const SizedBox(height: SmartSpendSpacing.sm),
+      ],
       SmartSpendButton(
-        label: l10n.aiExportTheReport,
-        icon: Icons.ios_share_rounded,
-        busy: _isExporting,
-        onPressed: () => _handleExport(month),
-      ),
-      const SizedBox(height: SmartSpendSpacing.sm),
-      SmartSpendButton(
-        label: l10n.aiAnalyzeAgain,
-        icon: Icons.refresh_rounded,
-        variant: ButtonVariant.secondary,
+        label: report.persisted && report.isPreCloseDraft
+            ? l10n.aiMakeTheReport
+            : l10n.aiAnalyzeAgain,
+        icon: report.persisted && report.isPreCloseDraft
+            ? Icons.auto_awesome_rounded
+            : Icons.refresh_rounded,
+        variant: report.persisted && report.isPreCloseDraft
+            ? ButtonVariant.primary
+            : ButtonVariant.secondary,
         busy: _isRefreshing,
         onPressed: () => _handleRefresh(month),
       ),

@@ -1039,6 +1039,8 @@ model {
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.ai.getCachedMonthlyInsights -[reads]-> smartspend.mysql.ai_summaries
   smartspend.api.trpc.ai.getCachedMonthlyInsights -[uses]-> smartspend.api.modules.ai-insights
+  smartspend.api.trpc.ai.getCachedMonthlyInsights -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.ai.getCachedMonthlyInsights -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.ai.getUserLimits -[reads]-> smartspend.mysql.voice_usage
   smartspend.api.trpc.ai.getUserLimits -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.ai.getUserLimits -[uses]-> smartspend.api.modules.platform

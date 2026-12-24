@@ -208,5 +208,17 @@ describe("AI cost policy", () => {
     const replaced = sanitizeReportTextAgainstFacts(allInvented, facts);
     expect(replaced.replaced).toBe(true);
     expect(replaced.droppedSentences).toBe(1);
+
+    const magnitudeInvented = "صرفت 5 آلاف جنيه على الأكل الشهر ده. استمر في التوفير والمحافظة على ميزانيتك.";
+    const magResult = sanitizeReportTextAgainstFacts(magnitudeInvented, facts);
+    expect(magResult.droppedSentences).toBe(1);
+    expect(magResult.text).not.toContain("5 آلاف");
+    expect(magResult.text).toContain("استمر في التوفير");
+
+    const enMagnitude = "You spent 5 thousand on travel this month. Keep saving consistently.";
+    const enMagResult = sanitizeReportTextAgainstFacts(enMagnitude, facts);
+    expect(enMagResult.droppedSentences).toBe(1);
+    expect(enMagResult.text).not.toContain("5 thousand");
+    expect(enMagResult.text).toContain("Keep saving");
   });
 });

@@ -258,6 +258,7 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
 
     const first = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11" });
     expect(first.model).toBe("backend");
+    expect(first.persisted).toBe(false);
     const parsed = JSON.parse(first.insights);
     expect(parsed.response_text).toContain("رصيد الذكاء الاصطناعي");
 
@@ -267,6 +268,24 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
       .from(aiSummaries)
       .where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
     expect(rows).toHaveLength(0);
+
+    // Legacy model="backend" rows already in ai_summaries must be ignored by getCachedMonthlyInsights and export
+    await db.insert(aiSummaries).values({
+      userId: user.userId,
+      userType: user.userType,
+      period: "monthly",
+      periodValue: "2026-11",
+      model: "backend",
+      content: JSON.stringify({ response_text: "تقرير قديم من السيرفر" }),
+      createdAt: new Date("2026-12-05T10:00:00Z"),
+    });
+    const cachedLegacy = await makeAiCaller({ plan: "pro" }).getCachedMonthlyInsights({ month: "2026-11" });
+    expect(cachedLegacy.exists).toBe(false);
+    expect(cachedLegacy.insights).toBeNull();
+    await expect(makeExportCaller({ plan: "pro" }).monthlyReportHtml({ month: "2026-11" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await db.delete(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
 
     // Restoring allowance lets the person retry immediately without a cooldown refusal
     await db.delete(systemSettings).where(eq(systemSettings.key, `user_token_limit_${user.userType}_${user.userId}`));
@@ -328,7 +347,7 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
     });
     expect(proUpgradeRes.insights).toBeTruthy();
 
-    // 5. A mid-month report generated before the closed month ended does not block the final closed-month report
+    // 5. A mid-month report generated before the closed month ended is flagged as pre-close and does not block the final closed-month report
     await db.insert(aiSummaries).values({
       userId: user.userId,
       userType: user.userType,
@@ -338,6 +357,9 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
       content: JSON.stringify({ response_text: "تقرير نص الشهر", ai_trace: { plan: "free" } }),
       createdAt: new Date(`${closedMonth}-15T10:00:00Z`),
     });
+    const cachedDraft = await makeAiCaller({ plan: "free" }).getCachedMonthlyInsights({ month: closedMonth });
+    expect(cachedDraft.exists).toBe(true);
+    expect(cachedDraft.isPreCloseDraft).toBe(true);
     const finalClosed = await makeAiCaller({ plan: "free" }).generateMonthlyInsights({
       month: closedMonth,
       forceRefresh: true,

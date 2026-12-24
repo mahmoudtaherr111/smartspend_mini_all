@@ -12,7 +12,7 @@ import { monthlySummaryPeriod } from "./services/report-language";
 import { translateText } from "./lib/messages/translate";
 import { db } from "./queries/connection";
 import { aiSummaries, expenses, users, localUsers } from "../db/schema";
-import { eq, and, desc, isNull, lt, lte, or, type SQL } from "drizzle-orm";
+import { eq, and, desc, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
 import { businessDateKey } from "./lib/app-time";
 import { XlsxWriter } from "./lib/xlsx-writer";
 import { financialBucket } from "../contracts/ledger-movement";
@@ -238,6 +238,7 @@ export const exportRouter = router({
             eq(aiSummaries.userType, ctx.user.type),
             eq(aiSummaries.period, monthlySummaryPeriod(language)),
             eq(aiSummaries.periodValue, input.month),
+            ne(aiSummaries.model, "backend"),
           ),
         )
         .limit(1);
@@ -253,6 +254,7 @@ export const exportRouter = router({
                 eq(aiSummaries.userType, ctx.user.type),
                 eq(aiSummaries.period, monthlySummaryPeriod(otherLanguage)),
                 eq(aiSummaries.periodValue, input.month),
+                ne(aiSummaries.model, "backend"),
               ),
             )
             .limit(1)

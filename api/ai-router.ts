@@ -21,7 +21,7 @@ import {
 } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
-import { eq, sql, count, and, gte, isNull, lt, or, sum } from "drizzle-orm";
+import { eq, sql, count, and, gte, isNull, lt, ne, or, sum } from "drizzle-orm";
 import { env } from "./lib/env";
 import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";
@@ -1632,7 +1632,7 @@ ${canComparePrevious ? `تغير إجمالي المصاريف عن الشهر �
 القسم 2 - تحليل تفصيلي عميق: أعلى الفئات الفرعية والأنماط المجمعة فقط. لا تسرد كل عملية فردية؛ استخدم evidence محدودا بحد أقصى 4 أمثلة إن كان متاحا.
 القسم 3 - الأنماط والتوجهات: تحليل سلوكي عميق مع شرح الأسباب المحتملة والمقارنة التاريخية.
 القسم 4 - المخاطر المالية: تحليل السيولة (Burn Rate) + نقاط الضعف + سيناريوهات محتملة.
-القسم 5 - خطة تحسين مفصلة: توصيات استراتيجية مع أرقام مقترحة لكل بند + جدول زمني + أهداف الشهر القادم.`;
+القسم 5 - خطة تحسين مفصلة: توصيات استراتيجية عملية مبنية على الأرقام المعطاة فقط بدون اختراع أرقام جديدة + خطوات تنفيذ + أولويات الشهر القادم.`;
               }
             }
 
@@ -2054,7 +2054,13 @@ ${personalizedSummaryForAI}
         }
       }
 
-      return { insights: insightsStr, cached: false, model: modelName, trace: responseJson?.ai_trace ?? null };
+      return {
+        insights: insightsStr,
+        cached: false,
+        model: modelName,
+        persisted: shouldPersistSummary,
+        trace: responseJson?.ai_trace ?? null,
+      };
     }),
 
   // ─── Compare Months ───
@@ -2435,18 +2441,27 @@ ${personalizedSummaryForAI}
             eq(aiSummaries.userType, ctx.user.type),
             eq(aiSummaries.period, monthlySummaryPeriod(ctx.language ?? "ar")),
             eq(aiSummaries.periodValue, input.month),
+            ne(aiSummaries.model, "backend"),
           ),
         )
         .limit(1);
 
       if (summary[0]) {
+        const userProfile = await getSmartProfile(ctx.user.id, ctx.user.type).catch(() => null);
+        const salaryDay = Number((userProfile?.financialInfo as { salaryDay?: unknown } | undefined)?.salaryDay) || 0;
+        const period = reportPeriod(input.month, salaryDay);
+        const isClosedMonth = businessDateKey(new Date()) > period.current.endDay;
+        const savedAfterClose = Boolean(
+          summary[0].createdAt && summary[0].createdAt.getTime() >= period.current.endUtc.getTime(),
+        );
         return {
           insights: summary[0].content,
           model: summary[0].model,
           createdAt: summary[0].createdAt,
+          isPreCloseDraft: isClosedMonth && !savedAfterClose,
           exists: true,
         };
       }
-      return { exists: false, insights: null };
+      return { exists: false, insights: null, isPreCloseDraft: false };
     }),
 });
