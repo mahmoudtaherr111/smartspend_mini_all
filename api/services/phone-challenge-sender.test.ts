@@ -32,7 +32,7 @@ vi.mock("../lib/settings-cache", () => ({
 }));
 
 vi.mock("../lib/redis-client", () => ({
-  executeSlidingWindowRateLimit: vi.fn(async (key: string, maxRequests: number, _windowMs: number) => {
+  executeSlidingWindowRateLimit: vi.fn(async (key: string, maxRequests: number) => {
     const count = (state.counters.get(key) ?? 0) + 1;
     state.counters.set(key, count);
     if (count > maxRequests) {

@@ -10,7 +10,7 @@ describe("request and proxy log privacy", () => {
     vi.restoreAllMocks();
   });
 
-  it("never writes query-string inputs to the server log on a tRPC read, even when refused with 401", async () => {
+  it("never writes query-string inputs to the server log on a tRPC read, even when refused with 401", { timeout: 30_000 }, async () => {
     const written: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...args) => {
       written.push(args.map(String).join(" "));

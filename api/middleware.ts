@@ -14,14 +14,13 @@ import { isPlanFeatureEnabled, type PlanFeature } from "../contracts/plan-featur
 const t = initTRPC.context<Context>().create({
   errorFormatter({ shape, error, ctx }) {
     const isProduction = process.env.NODE_ENV === "production";
+    const cause =
+      error.cause && typeof error.cause === "object"
+        ? (error.cause as { retryAfterSeconds?: unknown; challengeRequired?: unknown })
+        : undefined;
     const retryAfterSeconds =
-      error.cause && typeof (error.cause as any).retryAfterSeconds === "number"
-        ? (error.cause as any).retryAfterSeconds
-        : undefined;
-    const challengeRequired =
-      error.cause && (error.cause as any).challengeRequired === true
-        ? true
-        : undefined;
+      typeof cause?.retryAfterSeconds === "number" ? cause.retryAfterSeconds : undefined;
+    const challengeRequired = cause?.challengeRequired === true ? true : undefined;
 
     return {
       ...shape,

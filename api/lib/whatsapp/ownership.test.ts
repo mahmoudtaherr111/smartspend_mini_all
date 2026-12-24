@@ -103,7 +103,7 @@ vi.mock("../../queries/connection", () => {
         return chain;
       },
     }),
-    insert: (_table: unknown) => ({
+    insert: () => ({
       values: (values: Record<string, unknown>) => ({
         onDuplicateKeyUpdate: async ({ set }: { set: Record<string, unknown> }) => {
           state.writes.push({ op: "upsert", values, update: set });

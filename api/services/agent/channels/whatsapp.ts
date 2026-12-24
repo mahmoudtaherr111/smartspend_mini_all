@@ -652,7 +652,7 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const settings = await getSystemSettings();
   const last = rows[rows.length - 1];
   const first = rows[0];
-  let owner: Owner | null = first.userId && first.userType ? { userId: first.userId, userType: first.userType as Owner["userType"] } : null;
+  const owner: Owner | null = first.userId && first.userType ? { userId: first.userId, userType: first.userType as Owner["userType"] } : null;
 
   // Read link codes before acting as any existing owner so linking to a new account always takes precedence.
   {
