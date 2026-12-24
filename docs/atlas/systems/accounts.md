@@ -83,6 +83,7 @@ flowchart LR
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
     tbl_ledger_commitment_jobs[("ledger_commitment_jobs")]
+    tbl_ledger_day_checks[("ledger_day_checks")]
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
@@ -176,6 +177,7 @@ flowchart LR
   mod_accounts ==> tbl_in_app_notifications
   mod_accounts ==> tbl_installment_plans
   mod_accounts ==> tbl_ledger_commitment_jobs
+  mod_accounts ==> tbl_ledger_day_checks
   mod_accounts ==> tbl_local_users
   mod_accounts ==> tbl_monthly_behavior_snapshots
   mod_accounts ==> tbl_monthly_reports
@@ -389,6 +391,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `in_app_notifications` | D | `accounts` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
+| `ledger_day_checks` | D | `accounts` | — |
 | `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |

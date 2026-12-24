@@ -11,8 +11,8 @@
  *   balance move together.
  */
 import Decimal from "decimal.js";
-import { financialMovement, movementOf, type MovementRow } from "../../contracts/ledger-movement";
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { financialMovement, movementOf, type MovementInput, type StoredMovement } from "../../contracts/ledger-movement";
+import { and, eq, inArray, isNull, ne, not, sql, type SQL } from "drizzle-orm";
 import { db } from "../queries/connection";
 import { cashflowSettlements, expenses, scheduledCashflows, userContacts } from "../../db/schema";
 import { businessDateKey } from "../lib/app-time";
@@ -21,6 +21,12 @@ import { economicKindSql } from "./ledger-semantics";
 export const LOAN_CATEGORY = "تحويل";
 export const LOAN_SUBCATEGORY = "دين/سلفة";
 export const GAM3EYA_SUBCATEGORY = "جمعية";
+
+type Owner = { userId: number; userType: string };
+type Reader = Pick<typeof db, "select">;
+
+const own = <T extends { userId: typeof expenses.userId; userType: typeof expenses.userType }>(table: T, user: Owner) =>
+  and(eq(table.userId, user.userId), eq(table.userType, user.userType));
 
 export interface Gam3eyaStanding {
   /** Installments paid into the gam3eya. */
@@ -32,8 +38,8 @@ export interface Gam3eyaStanding {
   installments: number;
 }
 
-/** Pure: what a user put into their gam3eya and what they took out, from its transfers. */
-export function gam3eyaStanding(rows: Array<{ amount: string | number; direction: string | null }>): Gam3eyaStanding {
+/** Pure: what a user put into their gam3eya and what they took out, from its transfers (or sums of them: `entries`). */
+export function gam3eyaStanding(rows: Array<{ amount: string | number; direction: string | null; entries?: number }>): Gam3eyaStanding {
   let paid = new Decimal(0);
   let received = new Decimal(0);
   let installments = 0;
@@ -41,7 +47,7 @@ export function gam3eyaStanding(rows: Array<{ amount: string | number; direction
     const amount = Math.abs(Number(row.amount)) || 0;
     if (row.direction === "outgoing") {
       paid = paid.plus(amount);
-      installments += 1;
+      installments += row.entries ?? 1;
     } else if (row.direction === "incoming") {
       received = received.plus(amount);
     }
@@ -51,25 +57,23 @@ export function gam3eyaStanding(rows: Array<{ amount: string | number; direction
 
 /** The user's gam3eya standing across all its recorded payments and payouts. */
 export async function getGam3eyaStanding(userId: number, userType: string): Promise<Gam3eyaStanding> {
-  const rows = await db
-    .select({ amount: expenses.amount, type: expenses.type, parsedMetadata: expenses.parsedMetadata })
-    .from(expenses)
-    .where(
-      and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        isNull(expenses.businessId),
-        economicKindSql("gam3eya", LOAN_CATEGORY, GAM3EYA_SUBCATEGORY),
-        eq(expenses.status, "confirmed"),
-      ),
-    )
-    .limit(5000);
-  return gam3eyaStanding(
-    rows.map((row) => ({
-      amount: row.amount,
-      direction: movementOf(row) === "in" ? "incoming" : movementOf(row) === "out" ? "outgoing" : null,
-    })),
-  );
+  return gam3eyaStanding(await gam3eyaSums(db, { userId, userType }));
+}
+
+const directionOf = (movement: string | null) => movement === "in" ? "incoming" : movement === "out" ? "outgoing" : null;
+
+const isLoanSql = economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY);
+const isGam3eyaSql = economicKindSql("gam3eya", LOAN_CATEGORY, GAM3EYA_SUBCATEGORY);
+
+/** The personal, confirmed entries of one kind: a range of `expenses_owner_movement_idx`, however long the history is. */
+const personalOf = (user: Owner, kind: SQL) => and(own(expenses, user), kind, isNull(expenses.businessId), eq(expenses.status, "confirmed"));
+
+/** What a set of entries adds up to. */
+const sums = { amount: sql<string>`SUM(ABS(${expenses.amount}))`, entries: sql<number>`COUNT(*)`.mapWith(Number) };
+
+async function gam3eyaSums(reader: Reader, user: Owner) {
+  const rows = await reader.select({ movement: expenses.movement, ...sums }).from(expenses).where(personalOf(user, isGam3eyaSql)).groupBy(expenses.movement);
+  return rows.map(({ movement, ...row }) => ({ ...row, direction: directionOf(movement) }));
 }
 
 export interface LoanRow {
@@ -80,7 +84,10 @@ export interface LoanRow {
   contactName: string | null;
   description: string | null;
   direction: string | null;
+  /** When it happened; the latest one's time for a sum. */
   date: Date;
+  /** How many entries this row sums; one when left out. */
+  entries?: number;
 }
 
 export interface DebtBalance {
@@ -163,7 +170,7 @@ export function debtBalances(rows: LoanRow[], debts: DebtCommitment[] = []): Deb
     entry.balance = new Decimal(entry.lent).minus(entry.received).toDecimalPlaces(2).toNumber();
     const isNewer = row.date >= entry.lastDate;
     if (row.date > entry.lastDate) entry.lastDate = row.date;
-    entry.count += 1;
+    entry.count += row.entries ?? 1;
     if (row.contactId === null) {
       const desc = row.description?.trim();
       if (desc && (isNew || isNewer || !entry.note)) entry.note = desc;
@@ -202,14 +209,8 @@ export function debtBalances(rows: LoanRow[], debts: DebtCommitment[] = []): Deb
     .sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
 }
 
-type Owner = { userId: number; userType: string };
-type Reader = Pick<typeof db, "select">;
-
-const own = <T extends { userId: typeof expenses.userId; userType: typeof expenses.userType }>(table: T, user: Owner) =>
-  and(eq(table.userId, user.userId), eq(table.userType, user.userType));
-
 /** Whether a personal, confirmed ledger row is a loan that moved this way. */
-export function isLoanRow(row: MovementRow & { status?: string | null; businessId?: number | null }, direction: "incoming" | "outgoing"): boolean {
+export function isLoanRow(row: StoredMovement & MovementInput & { status?: string | null; businessId?: number | null }, direction: "incoming" | "outgoing"): boolean {
   if (row.businessId != null || (row.status != null && row.status !== "confirmed")) return false;
   const financial = financialMovement(row);
   const loan = financial ? financial.kind === "loan" : row.category === LOAN_CATEGORY && row.subCategory === LOAN_SUBCATEGORY;
@@ -256,7 +257,7 @@ type LedgerRow = typeof expenses.$inferSelect;
 /** The personal, confirmed loans with one person, oldest first. */
 async function loansWith(reader: Reader, user: Owner, contactId: number): Promise<LedgerRow[]> {
   const rows = await reader.select().from(expenses).where(and(
-    own(expenses, user), eq(expenses.contactId, contactId), isNull(expenses.businessId), eq(expenses.status, "confirmed"),
+    personalOf(user, isLoanSql), eq(expenses.contactId, contactId),
   )).orderBy(expenses.date, expenses.id);
   return rows.filter((row) => isLoanRow(row, "incoming") || isLoanRow(row, "outgoing"));
 }
@@ -322,8 +323,9 @@ export async function openingInLedger(reader: Reader, user: Owner, debt: {
 }
 
 /**
- * Every open person balance and the gam3eya standing, from one scan of the loans and gam3eyas in `expenses` and the
- * debts kept as commitments.
+ * Every open person balance and the gam3eya standing, from the loans and gam3eyas in `expenses` and the debts kept as
+ * commitments. The entries of each person are summed by MySQL, all of them; a loan that names nobody is read on its
+ * own, since it is shown on its own.
  */
 export async function getDebtAndGam3eyaStanding(
   userId: number,
@@ -334,70 +336,40 @@ export async function getDebtAndGam3eyaStanding(
 ): Promise<{ balances: DebtBalance[]; gam3eya: Gam3eyaStanding }> {
   const user = { userId, userType };
   const { debts, personOf } = await loadDebts(user, reader, exceptDebtId);
-  const rows = await reader
-    .select({
-      id: expenses.id,
-      amount: expenses.amount,
-      type: expenses.type,
-      category: expenses.category,
-      subCategory: expenses.subCategory,
-      contactId: expenses.contactId,
-      contactName: userContacts.name,
-      description: expenses.description,
-      parsedMetadata: expenses.parsedMetadata,
-      date: expenses.date,
-    })
+  const loans = personalOf(user, isLoanSql);
+  const named = await reader
+    .select({ contactId: expenses.contactId, contactName: userContacts.name, movement: expenses.movement, date: sql<Date>`MAX(${expenses.date})`.mapWith(expenses.date), ...sums })
     .from(expenses)
-    .leftJoin(
-      userContacts,
-      and(
-        eq(userContacts.id, expenses.contactId),
-        eq(userContacts.userId, userId),
-        eq(userContacts.userType, userType),
-      ),
-    )
-    .where(
-      and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        isNull(expenses.businessId),
-        or(
-          economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY),
-          economicKindSql("gam3eya", LOAN_CATEGORY, GAM3EYA_SUBCATEGORY),
-        ),
-        eq(expenses.status, "confirmed"),
-      ),
-    )
-    .limit(5000);
+    .leftJoin(userContacts, and(eq(userContacts.id, expenses.contactId), own(userContacts as never, user)))
+    .where(and(loans, not(isNull(expenses.contactId))))
+    .groupBy(expenses.contactId, userContacts.name, expenses.movement);
+  const unnamed = await reader
+    .select({ id: expenses.id, amount: expenses.amount, movement: expenses.movement, description: expenses.description, parsedMetadata: expenses.parsedMetadata, date: expenses.date })
+    .from(expenses)
+    .where(and(loans, isNull(expenses.contactId)))
+    .orderBy(expenses.date, expenses.id);
 
-  const loanRows: LoanRow[] = [];
-  const gam3eyaRows: Array<{ amount: string | number; direction: string | null }> = [];
-  for (const row of rows) {
-    const meta = row.parsedMetadata as { capture?: { details?: { identityKind?: string; memoryKey?: string } } } | null;
-    const kind = financialMovement(row)?.kind ?? (row.subCategory === GAM3EYA_SUBCATEGORY ? "gam3eya" : "loan");
-    const direction = movementOf(row) === "in" ? "incoming" : movementOf(row) === "out" ? "outgoing" : null;
-    if (kind === "gam3eya") {
-      gam3eyaRows.push({ amount: row.amount, direction });
-      continue;
-    }
-    const details = meta?.capture?.details;
-    const person = row.contactId === null ? personOf.get(row.id) : undefined;
-    loanRows.push({
-      id: row.id,
-      amount: row.amount,
-      contactId: person?.id ?? row.contactId,
-      contactName: person?.name ?? row.contactName,
-      description: row.description,
-      direction,
-      date: row.date,
-      unlinkedKey:
-        details?.identityKind === "phone" && /^p:[a-f0-9]{64}$/.test(details.memoryKey ?? "")
-          ? details!.memoryKey
-          : `row:${row.id}`,
-    });
-  }
-
-  return { balances: debtBalances(loanRows, debts), gam3eya: gam3eyaStanding(gam3eyaRows) };
+  const loanRows: LoanRow[] = [
+    ...named.map(({ movement, ...row }) => ({ ...row, description: null, direction: directionOf(movement) })),
+    ...unnamed.map((row) => {
+      const details = (row.parsedMetadata as { capture?: { details?: { identityKind?: string; memoryKey?: string } } } | null)?.capture?.details;
+      const person = personOf.get(row.id);
+      return {
+        id: row.id,
+        amount: row.amount,
+        contactId: person?.id ?? null,
+        contactName: person?.name ?? null,
+        description: row.description,
+        direction: directionOf(row.movement),
+        date: row.date,
+        unlinkedKey:
+          details?.identityKind === "phone" && /^p:[a-f0-9]{64}$/.test(details.memoryKey ?? "")
+            ? details.memoryKey
+            : `row:${row.id}`,
+      };
+    }),
+  ];
+  return { balances: debtBalances(loanRows, debts), gam3eya: gam3eyaStanding(await gam3eyaSums(reader, user)) };
 }
 
 /** Every open person balance (`getDebtAndGam3eyaStanding`). */

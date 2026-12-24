@@ -2,7 +2,7 @@ import { MOVEMENT_KINDS, movementOf, type MovementKind } from "../contracts/ledg
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
-import { ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
+import { beforeCursor, encodeExpenseCursor, ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, parseExpenseCursor, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
@@ -242,7 +242,7 @@ export async function saveClarifiedItems(
     classificationLogId?: number;
     /**
      * The items were read by the understanding engine in this request (never sent by a client): each one is saved
-     * with its reading's ledger kind, wallet and `parsed_metadata.reading`.
+     * with its reading's ledger kind, wallet and purpose.
      */
     fromReading?: boolean;
   },
@@ -265,7 +265,7 @@ export async function saveClarifiedItems(
     const fromReading: ReadingEnrichment = reading
       ? {
         movementKind: movementKindFor(reading, item.type),
-        parsedMetadata: withReadingMetadata(undefined, item.direction, reading, item.readingItemId),
+        parsedMetadata: withReadingMetadata(undefined, reading, items.length > 1 ? item.readingItemId : undefined),
         ...(reading.walletId ? { walletId: reading.walletId } : {}),
       }
       : {};
@@ -687,39 +687,6 @@ const SEARCH_DEFAULT_DAYS = 180;
 const SEARCH_MAX_SPAN_DAYS = 366;
 const SEARCH_PAGE = 20;
 
-/** Encodes a keyset cursor for `(date DESC, id DESC)` paging over the owner's clustered ledger. */
-export function encodeExpenseCursor(date: Date | string, id: number): string {
-  const instant = date instanceof Date ? date : new Date(date);
-  return `${instant.toISOString()}|${id}`;
-}
-
-/** Parses a keyset cursor ("<iso>|<id>") returned by `expense.list`. */
-export function parseExpenseCursor(raw: string): { date: Date; id: number } {
-  const sep = raw.lastIndexOf("|");
-  if (sep <= 0 || sep >= raw.length - 1) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
-  }
-  const datePart = raw.slice(0, sep);
-  const idPart = raw.slice(sep + 1);
-  if (!/^\d+$/.test(idPart)) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
-  }
-  const id = Number(idPart);
-  const date = new Date(datePart);
-  if (!Number.isSafeInteger(id) || id <= 0 || Number.isNaN(date.getTime())) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
-  }
-  return { date, id };
-}
-
-/** The entries after a cursor in `(date DESC, id DESC)` order. The first bound is the one the clustered key reads by. */
-function beforeCursor(cursor: { date: Date; id: number }) {
-  return and(
-    lte(expenses.date, cursor.date),
-    or(lt(expenses.date, cursor.date), lt(expenses.id, cursor.id)),
-  )!;
-}
-
 function assertValidSearchDate(raw: string, parsed: Date): Date {
   const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
   if (dayMatch) {
@@ -903,7 +870,7 @@ type ReadingEnrichment = { movementKind?: MovementKind; walletId?: number; parse
 /**
  * Under the understanding engine: each saved item's reading, from the user's own log row (loaded once for the
  * request), never from the client. An item saved as it was read takes the reading's ledger kind and wallet when the
- * client sent none, and keeps the reading in `parsed_metadata.reading`. A `reading` the client put in its metadata is
+ * client sent none, and carries the reading to the ledger writer. A `reading` the client put in its metadata is
  * dropped. A wallet that is no longer the user's is left out rather than failing the save.
  */
 async function enrichFromReadings(owner: { userId: number; userType: string }, items: ReadableSave[]): Promise<ReadingEnrichment[]> {
@@ -928,9 +895,10 @@ async function enrichFromReadings(owner: { userId: number; userType: string }, i
   return items.map((item, index) => {
     const found = matched[index];
     const reading = found && savedAsRead(found, item) ? found.reading : null;
-    const clientReading = Boolean(item.parsedMetadata && ("reading" in item.parsedMetadata || "readingItemId" in item.parsedMetadata));
+    const clientReading = Boolean(item.parsedMetadata && ["reading", "asRead", "readingItemId"].some((key) => key in item.parsedMetadata!));
+    const several = item.classificationLogId !== undefined && item.classificationLogId !== null && (logs.get(item.classificationLogId) as unknown[] | undefined)?.length !== 1;
     const enrichment: ReadingEnrichment = {};
-    if (reading || found?.readingItemId || clientReading) enrichment.parsedMetadata = withReadingMetadata(item.parsedMetadata, item.direction, reading, found?.readingItemId);
+    if (reading || found?.readingItemId || clientReading) enrichment.parsedMetadata = withReadingMetadata(item.parsedMetadata, reading, several ? found?.readingItemId : undefined);
     if (reading && !item.movementKind) enrichment.movementKind = movementKindFor(reading, item.type);
     if (reading?.walletId && !item.walletId && owned.has(reading.walletId)) enrichment.walletId = reading.walletId;
     return enrichment;
@@ -2468,7 +2436,8 @@ export const expenseRouter = router({
             rawText: expenses.rawText,
             source: expenses.source,
             date: expenses.date,
-            parsedMetadata: expenses.parsedMetadata,
+            movementKind: expenses.movementKind,
+            movement: expenses.movement,
           })
           .from(expenses)
           .where(

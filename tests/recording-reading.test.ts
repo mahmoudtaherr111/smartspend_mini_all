@@ -1,3 +1,4 @@
+import { filedAsRead } from "../api/services/recording/saved-reading";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
@@ -497,7 +498,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "ask", candidates: [{ cashflowId, amount: 5000 }] });
     expect(await db.select().from(cashflowSettlements).where(and(eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType)))).toHaveLength(0);
     const row = await savedRow(saved.ids![0]);
-    expect((row.parsedMetadata as { reading?: unknown }).reading).toMatchObject({ category: "education", sub: "school_fees", kind: "spending", flow: "out" });
+    expect(filedAsRead(row.parsedMetadata)).toBe(true);
   });
 
   itWithDatabase("settles the named school without borrowing its words for a same-value pharmacy item", async () => {
@@ -531,7 +532,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
 
     expect(saved.commitmentLinks?.[0]?.status).not.toBe("linked");
     const row = await savedRow(saved.id);
-    expect((row.parsedMetadata as { reading?: unknown } | null)?.reading).toBeUndefined();
+    expect(filedAsRead(row.parsedMetadata)).toBe(false);
   });
 
   itWithDatabase("leaves the reading out when the person changed the category before saving", async () => {
@@ -543,7 +544,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     });
 
     const row = await savedRow(saved.id);
-    expect((row.parsedMetadata as { reading?: unknown } | null)?.reading).toBeUndefined();
+    expect(filedAsRead(row.parsedMetadata)).toBe(false);
   });
 
   itWithDatabase("books a mixed reading once under concurrent retries and asks only about the missing purchase", async () => {
@@ -603,8 +604,8 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
       ...item, classificationLogId: logId, readingItemId: id, rawText: "فاكهة ٥٠ وشيبسي ٥٠",
     })));
     const [snacks, fruit] = saved.ids!;
-    expect((await savedRow(snacks)).parsedMetadata).toMatchObject({ readingItemId: pair[1].id, reading: { sub: pair[1].sub } });
-    expect((await savedRow(fruit)).parsedMetadata).toMatchObject({ readingItemId: pair[0].id, reading: { sub: pair[0].sub } });
+    expect((await savedRow(snacks))).toMatchObject({ purposeSubId: pair[1].sub, parsedMetadata: { readingItemId: pair[1].id, asRead: true } });
+    expect((await savedRow(fruit))).toMatchObject({ purposeSubId: pair[0].sub, parsedMetadata: { readingItemId: pair[0].id, asRead: true } });
     await ledger.update({ id: snacks, category: "سكن", subCategory: "منظفات" });
     await ledger.delete({ id: snacks });
     expect(await savedRow(snacks)).toBeUndefined();
@@ -854,7 +855,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
 
     expect(saved.commitmentLinks?.[0]?.status).not.toBe("linked");
     const row = await savedRow(saved.id);
-    expect((row.parsedMetadata as { reading?: unknown } | null)?.reading).toBeUndefined();
+    expect(filedAsRead(row.parsedMetadata)).toBe(false);
   });
 
   itWithDatabase("refuses a repeated clientRequestId with changed content and lets clients look up saved request ids", async () => {

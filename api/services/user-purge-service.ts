@@ -25,6 +25,7 @@ import {
   expenseDailyRollups,
   expenses,
   userPurposeCounts,
+  ledgerDayChecks,
   financialGoals,
   inAppNotifications,
   localUsers,
@@ -152,6 +153,7 @@ export async function purgeUserData(
 
   await tx.delete(ledgerCommitmentJobs).where(userScope(ledgerCommitmentJobs, userId, userType));
   await tx.delete(userPurposeCounts).where(userScope(userPurposeCounts, userId, userType));
+  await tx.delete(ledgerDayChecks).where(userScope(ledgerDayChecks, userId, userType));
   await tx.delete(expenses).where(userScope(expenses, userId, userType));
   await tx.delete(expenseDailyRollups).where(userScope(expenseDailyRollups, userId, userType));
   await tx.delete(aiCostMonthly).where(userScope(aiCostMonthly, userId, userType));

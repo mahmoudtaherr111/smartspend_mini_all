@@ -49,7 +49,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   in the user's profile, which the app keeps up to date (`api/lib/app-language-choice.ts`), and falls back to Arabic.
 - `sendPushToUser` given no language uses the saved one and translates a notice written in Arabic. A row of the bell is
   stored as it was written and `profile.getInAppNotifications` translates it for an app in English (decision 0088).
-- A templated notification is also stored in `in_app_notifications` for the bell and logged in `notification_logs`,
+- A templated notification is also stored in `in_app_notifications` for the bell (kept 180 days) and logged in `notification_logs`,
   one row per person: `push` when they have a device, `in_app` when they have none, and `failed` with the refusal codes
   when no device of theirs took it. A scheduled or activity run writes its log before sending, so a run that stops
   halfway never sends twice.
@@ -264,8 +264,7 @@ Checked against the code; each one names where it lives.
    recorded gets none.
 7. **Gap.** A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount
    that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-8. **Gap.** A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`.
-   It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no
+8. **Gap.** A device cannot be removed from the web. Bell items keep no
    type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts
    (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
 9. **Gap.** iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push

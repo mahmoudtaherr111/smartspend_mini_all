@@ -8,7 +8,7 @@
  * `api/expense-router.ts`): the only item, or the one item with the same amount. Pure.
  */
 import { TRPCError } from "@trpc/server";
-import { normalizeFinancialMovement, financialMovement, MOVEMENT_KINDS, type MovementKind } from "../../../contracts/ledger-movement";
+import { normalizeFinancialMovement, financialMovement, MOVEMENT_KINDS, type MovementKind, type StoredMovement } from "../../../contracts/ledger-movement";
 import { categoryAllowsKind, TAXONOMY_VERSION, taxonomyCategory, taxonomySub } from "../../../contracts/taxonomy";
 import { isUnambiguousFiling, storedFiling, storedShape, v2OfStored } from "../../lib/understanding/bridge";
 import type { PurposeLabels, ReadingSummary } from "./types";
@@ -121,26 +121,54 @@ export type SelectedPurpose = Pick<ReadingSummary, "category" | "sub">;
 
 export function selectPurpose(purpose: SelectedPurpose, row: PurposeRow & { direction?: string | null; amount?: number | string }, movementKind?: MovementKind) {
   const filing = storedFiling(purpose.category, purpose.sub);
-  const metadataDirection = (row.parsedMetadata as { direction?: unknown } | null | undefined)?.direction;
-  const direction = row.direction ?? (metadataDirection === "incoming" || metadataDirection === "outgoing" ? metadataDirection : row.type === "investment" ? "outgoing" : undefined);
-  const kind = movementKind ?? financialMovement(row)?.kind ?? normalizeFinancialMovement({ ...row, ...filing, direction })?.financial.kind;
+  const direction = row.direction ?? (row.movement ? undefined : row.type === "investment" ? "outgoing" : undefined);
+  const kind = movementKind ?? storedMovementOf(row)?.kind ?? normalizeFinancialMovement({ ...row, ...filing, direction })?.financial.kind;
   if (!kind || !categoryAllowsKind(purpose.category, kind) || !taxonomySub(purpose.category, purpose.sub)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "الغرض المختار مش مناسب لنوع الحركة." });
   }
   return { ...filing, purposeVersion: TAXONOMY_VERSION, purposeCategoryId: purpose.category, purposeSubId: purpose.sub };
 }
 
-type PurposeRow = Filing & { parsedMetadata?: unknown; businessId?: number | null };
+type PurposeRow = Filing & Partial<StoredMovement> & PurposeColumns & { parsedMetadata?: unknown; businessId?: number | null };
+type ReadMetadata = { reading?: { v?: string; category?: string; sub?: string }; asRead?: unknown } | null | undefined;
+
+const storedMovementOf = (row: Partial<StoredMovement>) => financialMovement({ movementKind: row.movementKind, movement: row.movement, counterWalletId: row.counterWalletId });
+
+/** Whether a stored row is filed as its reading proposed, and nobody refiled it since. */
+export function filedAsRead(parsedMetadata: unknown): boolean {
+  const metadata = parsedMetadata as ReadMetadata;
+  return metadata?.asRead === true || !!metadata?.reading;
+}
+
+/** Metadata about to be stored: a reading that says what the purpose columns say is kept as one mark, `asRead`. Null when nothing is left. */
+export function withoutRepeatedReading(parsedMetadata: Record<string, unknown> | null | undefined, columns: PurposeColumns): Record<string, unknown> | null {
+  const { reading, ...rest } = (parsedMetadata ?? {}) as Record<string, unknown> & { reading?: { v?: string; category?: string; sub?: string } };
+  if (reading) {
+    if (reading.v === columns.purposeVersion && reading.category === columns.purposeCategoryId && reading.sub === columns.purposeSubId) rest.asRead = true;
+    else rest.reading = reading;
+  }
+  return Object.keys(rest).length ? rest : null;
+}
+
+/** Metadata of a row the person refiled: nothing says it was filed as read any more. */
+export function supersedeReading(parsedMetadata: unknown): Record<string, unknown> | null {
+  const rest = { ...(parsedMetadata as Record<string, unknown> | null) };
+  delete rest.reading;
+  delete rest.asRead;
+  return Object.keys(rest).length ? rest : null;
+}
 
 /** Only a current, unedited reading that still agrees with the ledger can recover its precise leaf. */
 function currentPurpose(row: PurposeRow): Pick<ReadingSummary, "category" | "sub"> | null {
-  const metadata = row.parsedMetadata as { reading?: { v?: string; superseded?: boolean } } | null;
-  const stored = metadata?.reading;
-  if (stored?.v !== TAXONOMY_VERSION || stored.superseded) return null;
+  const metadata = row.parsedMetadata as ReadMetadata;
+  const stored = metadata?.asRead === true
+    ? { v: row.purposeVersion, category: row.purposeCategoryId, sub: row.purposeSubId, kind: row.movementKind, flow: row.movement }
+    : metadata?.reading;
+  if (stored?.v !== TAXONOMY_VERSION) return null;
   const reading = readingOf(stored);
   if (!reading || !taxonomySub(reading.category, reading.sub) || !categoryAllowsKind(reading.category, reading.kind)) return null;
   const expected = storedShape(reading);
-  const movement = financialMovement(row);
+  const movement = storedMovementOf(row);
   const typeMatches = movement
     ? movement.kind === movementKindFor(reading, expected.type) && movement.movement === reading.flow
     : expected.type === row.type;
@@ -149,7 +177,7 @@ function currentPurpose(row: PurposeRow): Pick<ReadingSummary, "category" | "sub
     ? reading : null;
 }
 
-export function savedPurposeLabels(row: PurposeRow & PurposeColumns): PurposeLabels | undefined {
+export function savedPurposeLabels(row: PurposeRow): PurposeLabels | undefined {
   const persisted = labelsFromColumns(row);
   if (persisted) return persisted;
   const reading = currentPurpose(row);
@@ -162,7 +190,7 @@ export function purposeColumnsFor(row: PurposeRow): Required<PurposeColumns> {
   let purpose = currentPurpose(row);
   if (!purpose && isUnambiguousFiling(filing)) {
     const pair = v2OfStored(filing.category, filing.subCategory);
-    const kind = financialMovement(row)?.kind ?? (row.type === "expense" ? "spending" : row.type === "income" ? "income" : row.type === "investment" ? "investment" : undefined);
+    const kind = storedMovementOf(row)?.kind ?? (row.type === "expense" ? "spending" : row.type === "income" ? "income" : row.type === "investment" ? "investment" : undefined);
     if (pair && kind && categoryAllowsKind(pair.category, kind)) purpose = pair;
   }
   return { purposeVersion: TAXONOMY_VERSION, purposeCategoryId: purpose?.category ?? null, purposeSubId: purpose?.sub ?? null };
@@ -177,24 +205,24 @@ export function movementKindFor(reading: Pick<ReadingSummary, "kind">, type: str
   return reading.kind === "refund" && type === "income" ? "income" : reading.kind;
 }
 
-/** What a saved row keeps of its reading in `parsed_metadata.reading`: the v2 answer, for when rows carry ids. */
+/** A reading as a save carries it to the ledger writer, which keeps it only where the purpose columns say something else. */
 export function readingMetadata(reading: ReadingSummary): { v: string; category: string; sub: string; kind: MovementKind; flow: "in" | "out" } {
   return { v: reading.taxonomyVersion ?? FIRST_TAXONOMY_VERSION, category: reading.category, sub: reading.sub, kind: reading.kind, flow: reading.flow };
 }
 
 /**
  * The metadata a saved row is written with: the client's own, without any `reading` it sent, plus
- * the reading from the log. A direction travels as it does when no metadata is sent, since the
- * writer stores `{ direction }` only when there is no metadata at all.
+ * the reading from the log. The item's id is kept only when its recording holds several items: a
+ * recording of one entry finds it without (`matchLogItem`).
  */
 export function withReadingMetadata(
   clientMetadata: Record<string, unknown> | undefined,
-  direction: "incoming" | "outgoing" | undefined,
   reading: ReadingSummary | null,
   readingItemId?: string,
 ): Record<string, unknown> | undefined {
-  const base: Record<string, unknown> = clientMetadata ? { ...clientMetadata } : direction ? { direction } : {};
+  const base: Record<string, unknown> = { ...clientMetadata };
   delete base.reading;
+  delete base.asRead;
   delete base.readingItemId;
   if (readingItemId) base.readingItemId = readingItemId;
   if (reading) base.reading = readingMetadata(reading);

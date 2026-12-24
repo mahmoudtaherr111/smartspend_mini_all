@@ -136,16 +136,17 @@ export function cycleKey(status: Pick<BudgetStatus, "cycleStart">): string {
 }
 
 /**
- * Sends the alerts each active budget owes and records them, so each is sent once per
- * cycle. Returns how many were sent. Never throws.
+ * Sends the alerts each active budget in `statuses` (`listBudgetStatuses`) owes and records them, so each is sent once
+ * per cycle. Returns how many were sent.
  */
 export async function checkBudgetAlerts(
   userId: number,
   userType: string,
+  statuses: BudgetStatus[],
   notify: (alert: BudgetAlert, status: BudgetStatus) => Promise<void>,
 ): Promise<number> {
   let sentCount = 0;
-  for (const status of await listBudgetStatuses(userId, userType)) {
+  for (const status of statuses) {
     const metadata = (status.metadata ?? {}) as { alerts?: Record<string, BudgetAlert[]> } & Record<string, unknown>;
     const key = cycleKey(status);
     const sent = metadata.alerts?.[key] ?? [];

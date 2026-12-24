@@ -20,7 +20,7 @@ import { exploreEntriesTool } from "./explore-entries";
 
 const row = (id: number, amount: number, at: string, description: string, category = "أكل وشرب") => ({
   id, type: "expense", amount: amount.toFixed(2), category, subCategory: null, description,
-  rawText: null, placeHint: null, contactId: null, parsedMetadata: null, date: new Date(at),
+  rawText: null, placeHint: null, contactId: null, movementKind: null, movement: null, date: new Date(at),
 });
 
 let ctx: ToolContext;

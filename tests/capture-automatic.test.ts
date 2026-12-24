@@ -634,7 +634,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")(
       fake.reply = { ...reply, kind: "transfer", fee: null, feeIncluded: null, balance: null, party: null, partyType: "unknown", category: "transfer", method: "bank_transfer" };
       await send("synthetic-transfer-category", "Successful transfer. Sent EGP 100.");
       const [row] = await db.select().from(expenses).where(own(expenses)); expect(row).toBeTruthy();
-      expect(row.parsedMetadata).toMatchObject({ financial: { kind: "personal_transfer", excluded: false } });
+      expect(row.movementKind).toBe("personal_transfer");
       expect(row.subCategory).toBe("تحويل بنكي"); expect((await getFinanceSummary(owner)).totalExpense).toBe(100);
       const question = (await caller.nextQuestion())!;
       await caller.answerQuestion({ questionId: question.questionId, action: "set", movementKind: "own_transfer" });
@@ -684,8 +684,8 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")(
       const wallets = walletRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free" } } as never);
       expect(await wallets.getWalletMonth({ walletId: bank.insertId })).toMatchObject({ moneyOut: 100 });
       expect(await wallets.getWalletMonth({ walletId: cash.insertId })).toMatchObject({ moneyIn: 95 });
-      const incoming = await wallets.getWalletTransactions({ walletId: cash.insertId, groupLinkedFees: true, limit: 20, offset: 0 });
-      expect(incoming[0].bundle).toMatchObject({ totalAmount: "95.00", feeAmount: "0.00" });
+      const incoming = await wallets.getWalletTransactions({ walletId: cash.insertId, groupLinkedFees: true, limit: 20 });
+      expect(incoming.items[0].bundle).toMatchObject({ totalAmount: "95.00", feeAmount: "0.00" });
       expect(await getFinanceSummary(owner)).toMatchObject({ totalExpense: 5, totalIncome: 0 });
       const [usage] = await db.select().from(captureUsage).where(own(captureUsage)); expect(usage.reserved).toBe(1);
     });

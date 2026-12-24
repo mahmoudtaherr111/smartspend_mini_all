@@ -355,6 +355,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/recording/types.ts` | [expense-capture](expense-capture.md) |
 | `api/services/report-language.ts` | [insights](insights.md) |
 | `api/services/report-personalization-engine.ts` | [insights](insights.md) |
+| `api/services/rollup-reconciliation.ts` | [money](money.md) |
 | `api/services/scheduler-lock.ts` | [platform](platform.md) |
 | `api/services/server-status.ts` | [platform](platform.md) |
 | `api/services/site-guide/embedding.ts` | [ai-center](ai-center.md) |

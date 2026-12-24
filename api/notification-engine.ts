@@ -737,8 +737,9 @@ export async function checkUserBudgetExceeded(userId: number, userType: string) 
     // again past its limit, once per cycle. Only a user without budgets is compared with
     // the monthly income in their profile.
     const { checkBudgetAlerts, listBudgetStatuses } = await import("./services/budget-status");
-    if ((await listBudgetStatuses(userId, userType)).length > 0) {
-      await checkBudgetAlerts(userId, userType, async (alert, status) => {
+    const statuses = await listBudgetStatuses(userId, userType);
+    if (statuses.length > 0) {
+      await checkBudgetAlerts(userId, userType, statuses, async (alert, status) => {
         await triggerEventNotification(
           alert === "exceeded" ? "budget_category_exceeded" : "budget_near_limit",
           { id: userId, type: userType },

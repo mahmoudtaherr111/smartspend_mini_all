@@ -4,7 +4,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { db } from "./queries/connection";
-import { lockLedgerOwner } from "./services/ledger-writer";
+import { lockLedgerOwner, moveContactEntriesInTx } from "./services/ledger-writer";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
 import { economicKindSql } from "./services/ledger-semantics";
 import { mergeIdentityContact, removeIdentityContact } from "./lib/capture/identity-links";
@@ -1050,7 +1050,7 @@ export const profileRouter = router({
         const [lent] = await tx.select({ id: expenses.id }).from(expenses).where(and(theirs, loan)).limit(1);
         const [debt] = await tx.select({ id: scheduledCashflows.id }).from(scheduledCashflows)
           .where(and(schedules, eq(scheduledCashflows.contactId, input.id), eq(scheduledCashflows.kind, "debt"))).limit(1);
-        await tx.update(expenses).set({ contactId: null }).where(and(theirs, sql`NOT ${loan}`));
+        await moveContactEntriesInTx(tx, owner, input.id, null, loan);
         await tx.update(scheduledCashflows).set({ contactId: null }).where(and(schedules, eq(scheduledCashflows.contactId, input.id), ne(scheduledCashflows.kind, "debt")));
         await tx.update(scheduledCashflows).set({ beneficiaryContactId: null }).where(and(schedules, eq(scheduledCashflows.beneficiaryContactId, input.id)));
 
@@ -1148,14 +1148,7 @@ export const profileRouter = router({
         const current = await tx.select({ id: userContacts.id }).from(userContacts).where(and(eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType), sql`${userContacts.id} IN (${primary.id}, ${secondary.id})`)).for("update");
         if (current.length !== 2) throw new TRPCError({ code: "NOT_FOUND", message: "الشخص مش موجود في حسابك." });
         if ((await getSystemSettings(tx, { keys: ["capture_financial_version"] })).capture_financial_version === "cashflow-v1") await mergeIdentityContact(tx, owner, secondary.id, primary.id);
-        await tx
-          .update(expenses)
-          .set({ contactId: primary.id })
-          .where(and(
-            eq(expenses.contactId, secondary.id),
-            eq(expenses.userId, ctx.user.id as number),
-            eq(expenses.userType, ctx.user.type),
-          ));
+        await moveContactEntriesInTx(tx, owner, secondary.id, primary.id);
 
         await tx.update(scheduledCashflows).set({ contactId: primary.id }).where(and(
           eq(scheduledCashflows.contactId, secondary.id), eq(scheduledCashflows.userId, ctx.user.id as number), eq(scheduledCashflows.userType, ctx.user.type),

@@ -100,6 +100,7 @@ flowchart LR
   mod_capture_intake --> sys_expense_capture
   mod_capture_intake --> sys_money
   mod_capture_intake --> sys_platform
+  mod_capture_intake -.-> tbl_expenses
   mod_capture_intake -.-> tbl_local_users
   mod_capture_intake -.-> tbl_user_contacts
   mod_capture_intake -.-> tbl_users
@@ -115,7 +116,6 @@ flowchart LR
   mod_capture_intake ==> tbl_capture_usage
   mod_capture_intake ==> tbl_capture_user_pairs
   mod_capture_intake ==> tbl_cashflow_settlements
-  mod_capture_intake ==> tbl_expenses
   mod_capture_intake ==> tbl_in_app_notifications
   mod_capture_intake ==> tbl_system_settings
   mod_capture_intake ==> tbl_user_wallets
@@ -225,7 +225,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_usage` | C | `capture-intake` | `capture-intake` |
 | `capture_user_pairs` | A | `capture-intake` | `capture-intake` |
 | `cashflow_settlements` | C | `capture-intake` | — |
-| `expenses` | B | `capture-intake` | `capture-intake` |
+| `expenses` | B | — | `capture-intake` |
 | `in_app_notifications` | D | `capture-intake` | — |
 | `local_users` | A | — | `capture-ai-reader`, `capture-intake` |
 | `subscription_catalog` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSubscription`, `captureAdmin.setSubscriptionStatus` | `capture-catalog`, `captureAdmin.catalog`, `captureAdmin.refreshSubscriptionLogo`, `captureAdmin.restoreSeed`, `captureAdmin.saveSubscription`, `captureAdmin.setSubscriptionStatus` |

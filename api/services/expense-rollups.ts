@@ -1,12 +1,7 @@
 import { sql } from "drizzle-orm";
 import Decimal from "decimal.js";
-import { createLogger } from "../lib/log";
-
-const log = createLogger("expense-rollups");
-import { expenseDailyRollups, expenses } from "../../db/schema";
-import { db } from "../queries/connection";
-import { businessDateKey, startOfBusinessDay } from "../lib/app-time";
-import { financialBucket } from "../../contracts/ledger-movement";
+import { businessDateKey } from "../lib/app-time";
+import { financialBucket, type StoredMovement } from "../../contracts/ledger-movement";
 
 export type ExpenseRollupDelta = {
   userId: number;
@@ -60,7 +55,7 @@ export function toDayString(date: Date | string): string {
  * Only confirmed transactions contribute non-zero deltas.
  */
 export function expenseToRollupDelta(
-  expense: {
+  expense: StoredMovement & {
     userId: number;
     userType: string;
     businessId?: number | null;
@@ -69,7 +64,6 @@ export function expenseToRollupDelta(
     amount: number | string | Decimal;
     source?: string | null;
     status?: string | null;
-    parsedMetadata?: unknown;
   },
   multiplier: 1 | -1 = 1,
 ): ExpenseRollupDelta {
@@ -123,9 +117,8 @@ export function expenseToRollupDelta(
 }
 
 /**
- * Applies a rollup delta atomically inside any MySQL transaction or pool (§3.2).
- * GREATEST(0, ...) removed per specification so signed values and discrepancies
- * are preserved and alerted rather than silently swallowed.
+ * Applies a rollup delta atomically inside any MySQL transaction or pool (§3.2), and leaves the day for the nightly
+ * check. Signed values are kept as they come, so a discrepancy stays visible until that check repairs it.
  */
 export async function applyExpenseRollupDelta(
   executor: any,
@@ -177,33 +170,16 @@ export async function applyExpenseRollupDelta(
       txn_count = txn_count + VALUES(txn_count)
   `);
 
-  // Refunds legitimately make spending negative on a later day; alert only impossible non-spending totals.
-  try {
-    const [checkRows] = await executor.execute(sql`
-      SELECT income, expense, transfer, investment, automated_income, automated_expense, txn_count
-      FROM expense_daily_rollups
-      WHERE user_id = ${delta.userId}
-        AND user_type = ${delta.userType}
-        AND business_id = ${businessId}
-        AND day = ${delta.day}
-      LIMIT 1
-    `);
-    const r = (checkRows as any)?.[0];
-    if (r) {
-      const hasNegative =
-        new Decimal(r.income || 0).isNegative() ||
-        new Decimal(r.transfer || 0).isNegative() ||
-        new Decimal(r.investment || 0).isNegative() ||
-        new Decimal(r.automated_income || 0).isNegative() ||
-        Number(r.txn_count || 0) < 0;
+  await markDayForCheck(executor, delta);
+}
 
-      if (hasNegative) {
-        log.warn({ event: "rollup.invalid_negative", userId: delta.userId, userType: delta.userType, businessId, day: delta.day }, "Rollup needs reconciliation");
-      }
-    }
-  } catch {
-    // Non-blocking alert check
-  }
+/**
+ * Leaves the day for the nightly check (`rollup-reconciliation.ts`). Read first, since only the day's first change adds
+ * the mark, and an insert that meets an existing key would hold the gap where the account beside this one saves.
+ */
+async function markDayForCheck(executor: any, { userId, userType, day }: ExpenseRollupDelta): Promise<void> {
+  const [marked] = await executor.execute(sql`SELECT 1 FROM ledger_day_checks WHERE user_id = ${userId} AND user_type = ${userType} AND day = ${day}`);
+  if (!(marked as unknown[]).length) await executor.execute(sql`INSERT IGNORE INTO ledger_day_checks (user_id, user_type, day) VALUES (${userId}, ${userType}, ${day})`);
 }
 
 /**
@@ -265,257 +241,3 @@ export async function transferBusinessRollupsToPersonal(
       AND business_id = ${businessId}
   `);
 }
-
-/**
- * Nightly reconciliation job for daily rollups (§3.2 / P3 Gate).
- * Detects any discrepancy between raw ledger (expenses) and rollups in Cairo business timezone,
- * cleans orphaned/ghost rollup rows, and restores true sums.
- */
-export async function reconcileRollupsForRange(
-  userId: number,
-  userType: string,
-  startDate: string, // "YYYY-MM-DD"
-  endDate: string,   // "YYYY-MM-DD"
-): Promise<{ repairedDays: number; driftDetected: boolean }> {
-  // 1. Compute Cairo business day start and end bounds in UTC for ledger query
-  const [sY, sM, sD] = startDate.split("-").map(Number);
-  const startUtc = startOfBusinessDay(new Date(Date.UTC(sY, sM - 1, sD, 12)));
-
-  const [eY, eM, eD] = endDate.split("-").map(Number);
-  const nextDayNoon = new Date(Date.UTC(eY, eM - 1, eD + 1, 12));
-  const endUtc = startOfBusinessDay(nextDayNoon);
-
-  // 2. Fetch raw ledger expenses in the range (only confirmed status matches rollups)
-  const [rawExpenses] = await db.execute(sql`
-    SELECT
-      id,
-      COALESCE(business_id, 0) AS business_id,
-      date,
-      type,
-      amount,
-      source,
-      parsed_metadata,
-      status
-    FROM expenses
-    WHERE user_id = ${userId}
-      AND user_type = ${userType}
-      AND (status IS NULL OR status = 'confirmed')
-      AND date >= ${startUtc}
-      AND date < ${endUtc}
-  `);
-
-  type ExpenseRecord = {
-    parsed_metadata?: unknown;
-    id: number;
-    business_id: number | string;
-    date: Date | string;
-    type: string;
-    amount: string | number;
-    source?: string | null;
-    status?: string | null;
-  };
-
-  const expensesList = (rawExpenses as unknown as ExpenseRecord[]) || [];
-
-  // Group raw expenses by `${day}_${businessId}` in Cairo timezone
-  type DayTruth = {
-    day: string;
-    businessId: number;
-    income: Decimal;
-    expense: Decimal;
-    transfer: Decimal;
-    investment: Decimal;
-    automatedIncome: Decimal;
-    automatedExpense: Decimal;
-    txnCount: number;
-  };
-
-  const truthMap = new Map<string, DayTruth>();
-
-  for (const exp of expensesList) {
-    const dayStr = toDayString(exp.date);
-    if (dayStr < startDate || dayStr > endDate) continue;
-
-    const busId = Number(exp.business_id) || 0;
-    const key = `${dayStr}_${busId}`;
-
-    let item = truthMap.get(key);
-    if (!item) {
-      item = {
-        day: dayStr,
-        businessId: busId,
-        income: new Decimal(0),
-        expense: new Decimal(0),
-        transfer: new Decimal(0),
-        investment: new Decimal(0),
-        automatedIncome: new Decimal(0),
-        automatedExpense: new Decimal(0),
-        txnCount: 0,
-      };
-      truthMap.set(key, item);
-    }
-
-    const amt = new Decimal(exp.amount || 0);
-    const isSms = exp.source === "sms";
-
-    switch (financialBucket({ ...exp, parsedMetadata: exp.parsed_metadata })) {
-      case "income":
-        item.income = item.income.plus(amt);
-        if (isSms) item.automatedIncome = item.automatedIncome.plus(amt);
-        break;
-      case "expense":
-        item.expense = item.expense.plus(amt);
-        if (isSms) item.automatedExpense = item.automatedExpense.plus(amt);
-        break;
-      case "transfer":
-        item.transfer = item.transfer.plus(amt);
-        break;
-      case "investment":
-        item.investment = item.investment.plus(amt);
-        break;
-    }
-    item.txnCount++;
-  }
-
-  // 3. Query existing rollup rows in this range
-  const [existingRows] = await db.execute(sql`
-    SELECT
-      day,
-      COALESCE(business_id, 0) AS business_id,
-      income,
-      expense,
-      transfer,
-      investment,
-      automated_income,
-      automated_expense,
-      txn_count
-    FROM expense_daily_rollups
-    WHERE user_id = ${userId}
-      AND user_type = ${userType}
-      AND day >= ${startDate}
-      AND day <= ${endDate}
-  `);
-
-  type ExistingRollup = {
-    day: string | Date;
-    business_id: number | string;
-    income: string | number;
-    expense: string | number;
-    transfer: string | number;
-    investment: string | number;
-    automated_income: string | number;
-    automated_expense: string | number;
-    txn_count: number;
-  };
-
-  const rollupsList = (existingRows as unknown as ExistingRollup[]) || [];
-  const existingMap = new Map<string, ExistingRollup>();
-
-  for (const r of rollupsList) {
-    const dayStr = toDayString(r.day);
-    const busId = Number(r.business_id) || 0;
-    const key = `${dayStr}_${busId}`;
-    existingMap.set(key, r);
-  }
-
-  let repairedDays = 0;
-  let driftDetected = false;
-
-  // 4. Reconcile union of keys
-  const allKeys = new Set([...truthMap.keys(), ...existingMap.keys()]);
-
-  for (const key of allKeys) {
-    const truth = truthMap.get(key);
-    const existing = existingMap.get(key);
-    const [dayStr, busIdStr] = key.split("_");
-    const busId = Number(busIdStr);
-
-    if (!truth) {
-      // Key exists in rollups, but has 0 records in raw ledger (ghost / orphaned row)
-      const hasExistingValues =
-        Number(existing?.txn_count || 0) !== 0 ||
-        !new Decimal(existing?.income || 0).isZero() ||
-        !new Decimal(existing?.expense || 0).isZero() ||
-        !new Decimal(existing?.transfer || 0).isZero() ||
-        !new Decimal(existing?.investment || 0).isZero() ||
-        !new Decimal(existing?.automated_income || 0).isZero() ||
-        !new Decimal(existing?.automated_expense || 0).isZero();
-
-      if (hasExistingValues) {
-        driftDetected = true;
-        repairedDays++;
-      }
-      // Purge orphaned/ghost row from daily rollups
-      await db.execute(sql`
-        DELETE FROM expense_daily_rollups
-        WHERE user_id = ${userId}
-          AND user_type = ${userType}
-          AND business_id = ${busId}
-          AND day = ${dayStr}
-      `);
-    } else if (!existing) {
-      // Missing rollup row for days that have expenses
-      driftDetected = true;
-      repairedDays++;
-      await db.execute(sql`
-        INSERT INTO expense_daily_rollups (
-          user_id, user_type, business_id, day,
-          income, expense, transfer, investment,
-          automated_income, automated_expense, txn_count
-        ) VALUES (
-          ${userId}, ${userType}, ${busId}, ${dayStr},
-          ${truth.income.toFixed(2)}, ${truth.expense.toFixed(2)},
-          ${truth.transfer.toFixed(2)}, ${truth.investment.toFixed(2)},
-          ${truth.automatedIncome.toFixed(2)}, ${truth.automatedExpense.toFixed(2)},
-          ${truth.txnCount}
-        )
-      `);
-    } else {
-      // Both exist: check if values match to the piastre
-      const hasDiscrepancy =
-        !new Decimal(existing.income || 0).equals(truth.income) ||
-        !new Decimal(existing.expense || 0).equals(truth.expense) ||
-        !new Decimal(existing.transfer || 0).equals(truth.transfer) ||
-        !new Decimal(existing.investment || 0).equals(truth.investment) ||
-        !new Decimal(existing.automated_income || 0).equals(truth.automatedIncome) ||
-        !new Decimal(existing.automated_expense || 0).equals(truth.automatedExpense) ||
-        Number(existing.txn_count) !== truth.txnCount;
-
-      if (hasDiscrepancy) {
-        driftDetected = true;
-        repairedDays++;
-        await db.execute(sql`
-          UPDATE expense_daily_rollups
-          SET
-            income = ${truth.income.toFixed(2)},
-            expense = ${truth.expense.toFixed(2)},
-            transfer = ${truth.transfer.toFixed(2)},
-            investment = ${truth.investment.toFixed(2)},
-            automated_income = ${truth.automatedIncome.toFixed(2)},
-            automated_expense = ${truth.automatedExpense.toFixed(2)},
-            txn_count = ${truth.txnCount}
-          WHERE user_id = ${userId}
-            AND user_type = ${userType}
-            AND business_id = ${busId}
-            AND day = ${dayStr}
-        `);
-      }
-    }
-  }
-
-  // Invalidate consumer caches if any drift was detected and repaired
-  if (driftDetected) {
-    try {
-      const { cacheIncr } = await import("../lib/redis-client");
-      const { CacheKeys } = await import("../lib/cache-keys");
-      const { invalidateFinanceUserCache } = await import("./finance-semantic-layer");
-      await cacheIncr(CacheKeys.cacheGen(userType, userId));
-      await invalidateFinanceUserCache(userId, userType);
-    } catch {
-      // Non-blocking cache invalidation
-    }
-  }
-
-  return { repairedDays, driftDetected };
-}
-

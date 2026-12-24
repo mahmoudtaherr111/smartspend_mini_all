@@ -12938,6 +12938,12 @@ abstract class AppLocalizations {
   /// **'صفّي بالشهر'**
   String get monthFilterTooltip;
 
+  /// The button under an account's transactions that adds the older ones.
+  ///
+  /// In ar, this message translates to:
+  /// **'اعرض العمليات الأقدم'**
+  String get showOlderAction;
+
   /// No description provided for @searchOlderAction.
   ///
   /// In ar, this message translates to:

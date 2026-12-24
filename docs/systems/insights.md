@@ -218,6 +218,6 @@ Checked against the code; each one names where it lives.
 - [Notifications and WhatsApp](notifications.md): the WhatsApp service the monthly report is sent with.
 
 
-The export formatter now accepts versioned financial metadata and labels internal transfers/investments by economic kind, retaining signed refunds. Its income/expense filter uses the same SQL bucket as month totals.
+The export formatter reads the kind and direction columns and labels internal transfers/investments by economic kind, retaining signed refunds. Its income/expense filter uses the same SQL bucket as month totals.
 
 Finance breakdowns that read saved purpose ids use their taxonomy labels. A historical filing with ambiguous meaning remains broad. A report comparing category distributions must keep these general rows in its denominator.

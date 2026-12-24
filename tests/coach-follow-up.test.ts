@@ -239,7 +239,7 @@ describe("dated debt links stay consistent with the ledger", () => {
     return row.id;
   }
   async function loan(contactId: number, direction: "incoming" | "outgoing", amount = 800, patch: Partial<typeof expenses.$inferInsert> = {}) {
-    const [row] = await db.insert(expenses).values({ ...user, type: "transfer", amount: amount.toFixed(2), category: "تحويل", subCategory: "دين/سلفة", contactId, parsedMetadata: { direction }, description: "رد السلفة", date: new Date(`${dueDay}T10:00:00Z`), ...patch });
+    const [row] = await db.insert(expenses).values({ ...user, type: "transfer", amount: amount.toFixed(2), category: "تحويل", subCategory: "دين/سلفة", contactId, movement: direction === "incoming" ? "in" : "out", description: "رد السلفة", date: new Date(`${dueDay}T10:00:00Z`), ...patch });
     return Number(row.insertId);
   }
 
@@ -264,7 +264,7 @@ describe("dated debt links stay consistent with the ledger", () => {
       await loan(ali, "outgoing"), await loan(khaled, "incoming"),
       await loan(khaled, "outgoing", 800, { status: "pending" }),
       await loan(khaled, "outgoing", 800, { businessId: 88931 }),
-      await loan(khaled, "outgoing", 800, { parsedMetadata: null }),
+      await loan(khaled, "outgoing", 800, { movement: null }),
       await loan(khaled, "outgoing", 800, { subCategory: "جمعية" }),
       await loan(khaled, "outgoing", 800, { type: "expense", category: "سكن" }),
     ]) await expect(settle(user, { cashflowId: out, dueDay, expenseId })).rejects.toThrow("مناسبة للالتزام وصاحبه");

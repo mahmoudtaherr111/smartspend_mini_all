@@ -4,6 +4,7 @@
  * the admin's own ledger, and comes back with every step's result. It writes only to the signed-in admin's account,
  * through its own simulator device; the web app then shows the result as any user would see it.
  */
+import { financialMovement } from "../../../contracts/ledger-movement";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { captureAiJobs, captureEvents, captureSignals, expenses } from "../../../db/schema";
@@ -59,7 +60,7 @@ export async function simulateCaptureMessage(owner: CaptureOwner, input: Simulat
     : [];
   const fee = event ? await db.select().from(expenses).where(and(mine(expenses), eq(expenses.clientRequestId, `cap:e${event.id}:fee`))).limit(1) : [];
   const row = rows[0];
-  const meta = (row?.parsedMetadata ?? {}) as { financial?: { kind?: string; excluded?: boolean }; capture?: { details?: Record<string, unknown> } };
+  const meta = (row?.parsedMetadata ?? {}) as { capture?: { details?: Record<string, unknown> } };
   return {
     admission: { result: admitted.result, reason: admitted.reason ?? null },
     redacted: kept?.textRedacted ?? null,
@@ -68,7 +69,7 @@ export async function simulateCaptureMessage(owner: CaptureOwner, input: Simulat
     event: event ? { id: event.id, status: event.status, possibleDuplicate: event.possibleDuplicateOf !== null, sourceSlug: event.sourceSlug } : null,
     ledger: row ? {
       id: row.id, type: row.type, amount: row.amount, category: row.category, subCategory: row.subCategory, description: row.description,
-      date: row.date, feeAmount: fee[0]?.amount ?? null, excludedFromTotals: meta.financial?.excluded === true, movementKind: meta.financial?.kind ?? null,
+      date: row.date, feeAmount: fee[0]?.amount ?? null, excludedFromTotals: financialMovement(row)?.excluded === true, movementKind: row.movementKind,
       method: meta.capture?.details?.via ?? null, party: meta.capture?.details?.party ?? null,
     } : null,
     tookMs: Date.now() - started,

@@ -7555,6 +7555,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get monthFilterTooltip => 'Filter by month';
 
   @override
+  String get showOlderAction => 'Show older transactions';
+
+  @override
   String get searchOlderAction => 'Search older transactions';
 
   @override

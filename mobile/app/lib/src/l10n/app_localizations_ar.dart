@@ -7507,6 +7507,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get monthFilterTooltip => 'صفّي بالشهر';
 
   @override
+  String get showOlderAction => 'اعرض العمليات الأقدم';
+
+  @override
   String get searchOlderAction => 'دوّر في العمليات الأقدم';
 
   @override

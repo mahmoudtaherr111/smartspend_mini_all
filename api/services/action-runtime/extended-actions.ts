@@ -1,4 +1,4 @@
-import { financialMovement, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
+import { MOVEMENT_KINDS, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
 import { createLedgerEntry, deleteLedgerEntryInTx, updateLedgerEntry } from "../ledger-writer";
 import { businessDateKey } from "../../lib/app-time";
 import { z } from "zod";
@@ -606,7 +606,7 @@ async function executeExpenseRecategorize(
   const previous = {
     category: existing.category,
     subCategory: existing.subCategory,
-    parsedMetadata: existing.parsedMetadata,
+    movementKind: existing.movementKind,
   };
   // The old subcategory belongs to the old category: it is kept only when the new category
   // has it, otherwise the item becomes عام there instead of carrying a stray subcategory.
@@ -901,8 +901,8 @@ async function undoAction(
     if (!current) throw new Error("Expense not found");
     const category = String(previous.category || "uncategorized");
     const subCategory = previous.subCategory ? String(previous.subCategory) : "عام";
-    const previousKind = financialMovement({ parsedMetadata: previous.parsedMetadata })?.kind
-      ?? normalizeFinancialMovement({ ...current, category, subCategory, parsedMetadata: previous.parsedMetadata,
+    const previousKind = MOVEMENT_KINDS.find((kind) => kind === previous.movementKind)
+      ?? normalizeFinancialMovement({ ...current, movementKind: null, category, subCategory,
         direction: movementOf(current) === "in" ? "incoming" : "outgoing" })?.financial.kind;
     await updateLedgerEntry(owner, expenseId, { category, subCategory, movementKind: previousKind });
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseId };

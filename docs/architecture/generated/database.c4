@@ -389,7 +389,7 @@ model {
     }
     expenses = table 'expenses' {
       #classB #dualOwner
-      description '26 columns, 9 indexes, storage class B.'
+      description '29 columns, 10 indexes, storage class B.'
       metadata {
         export 'expenses'
         storageClass 'B'
@@ -424,6 +424,14 @@ model {
       description '4 columns, 2 indexes, storage class D.'
       metadata {
         export 'ledgerCommitmentJobs'
+        storageClass 'D'
+      }
+    }
+    ledger_day_checks = table 'ledger_day_checks' {
+      #classD #dualOwner
+      description '3 columns, 1 indexes, storage class D.'
+      metadata {
+        export 'ledgerDayChecks'
         storageClass 'D'
       }
     }

@@ -10,7 +10,7 @@
  * `buildMoneyPicture` is pure (tested without a database); `getMoneyPicture` reads its inputs, cached like every other
  * finance answer; `addMoneyPictureFacts` turns it into facts with refs and lines the chat, the call and the analyst read.
  */
-import { and, eq, isNull, min, or } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { expenses } from "../../../db/schema";
 import { businessDateKey } from "../../lib/app-time";
 import { arabicDisplayName, canonicalCategoryId } from "../../lib/category-registry";
@@ -181,16 +181,18 @@ export async function firstRecordedDay(ctx: FinanceContext): Promise<string | nu
   const key = financeCacheKey(ctx.userId, ctx.userType, "first_recorded_day");
   return withFinanceCache(key, 60 * 60, async () => {
     const [row] = await db
-      .select({ first: min(expenses.date) })
+      .select({ first: expenses.date })
       .from(expenses)
       .where(
         and(
           eq(expenses.userId, ctx.userId),
           eq(expenses.userType, ctx.userType as "oauth" | "local"),
-          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+          isNull(expenses.businessId),
         ),
-      );
-    return row?.first ? businessDateKey(new Date(row.first as unknown as string | Date)) : null;
+      )
+      .orderBy(asc(expenses.date))
+      .limit(1);
+    return row ? businessDateKey(row.first) : null;
   });
 }
 

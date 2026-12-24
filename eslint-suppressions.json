@@ -117,14 +117,6 @@
       "count": 3
     }
   },
-  "api/jobs/rollup-reconciliation-job.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 4
-    }
-  },
   "api/lib/ai-gateway.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 10
@@ -427,9 +419,6 @@
   "api/services/expense-rollups.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "api/services/lifestyle-inference-engine.ts": {
@@ -688,7 +677,7 @@
   },
   "src/components/expenses/RecentExpenses.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -878,11 +867,6 @@
     }
   },
   "src/lib/biometricAuth.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/lib/transactionDisplay.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }

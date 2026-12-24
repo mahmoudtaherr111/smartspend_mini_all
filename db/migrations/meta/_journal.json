@@ -505,6 +505,13 @@
       "when": 1798110355037,
       "tag": "0071_ledger_layout_and_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "5",
+      "when": 1798112340112,
+      "tag": "0072_ledger_movement_columns",
+      "breakpoints": true
     }
   ]
 }

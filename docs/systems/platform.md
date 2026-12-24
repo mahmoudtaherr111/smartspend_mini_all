@@ -111,7 +111,8 @@ storage, the contracts shared with the web app, and the retention job that prune
   whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
-  trail and live voice calls; chat messages after ninety
+  trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
+  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions; chat messages after ninety
   days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
   in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.

@@ -1,3 +1,4 @@
+import { movementColumns } from "../../contracts/ledger-movement";
 import "dotenv/config";
 
 import { fileURLToPath } from "node:url";
@@ -322,7 +323,7 @@ async function seedExpenses(userId: number): Promise<number> {
     })),
   ];
 
-  await db.insert(expenses).values(rows);
+  await db.insert(expenses).values(rows.map((row) => ({ ...row, ...movementColumns(row, null) })));
   await invalidateFinanceUserCache(userId, AI_CENTER_QA_USER_TYPE);
   return rows.length;
 }

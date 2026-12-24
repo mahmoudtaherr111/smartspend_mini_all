@@ -3,6 +3,7 @@
  * transactions after it, only the owner's, a move between two own accounts counted on both, and a balance whose time
  * is unknown left alone.
  */
+import { movementColumns } from "../contracts/ledger-movement";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db, mysqlPool } from "../api/queries/connection";
@@ -25,7 +26,7 @@ async function clean() {
 }
 
 async function row(
-  values: { type: string; amount: number; date: string; walletId?: number | null; status?: string; metadata?: unknown },
+  values: { type: string; amount: number; date: string; walletId?: number | null; status?: string; movement?: Partial<typeof expenses.$inferInsert> },
   who: typeof owner = owner,
 ) {
   await db.insert(expenses).values({
@@ -40,7 +41,8 @@ async function row(
     date: new Date(values.date),
     walletId: values.walletId === undefined ? CARD : values.walletId,
     ...(values.status ? { status: values.status } : {}),
-    ...(values.metadata ? { parsedMetadata: values.metadata } : {}),
+    ...movementColumns(values, null),
+    ...values.movement,
   });
 }
 
@@ -70,7 +72,7 @@ describe("a card's balance now", () => {
       type: "transfer",
       amount: 200,
       date: "2026-12-07T10:00:00Z",
-      metadata: { direction: "outgoing", financial: { version: 1, kind: "own_transfer", movement: "out", counterWalletId: WALLET } },
+      movement: { movementKind: "own_transfer", movement: "out", counterWalletId: WALLET },
     });
     const now = await walletBalancesNow(owner, [
       { id: CARD, balance: "1000", balanceObservedAt: OBSERVED },

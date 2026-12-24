@@ -177,20 +177,6 @@ export function getProviderMeta(provider: string | null | undefined) {
   };
 }
 
-function getTypeMeta(
-  type: string | null | undefined,
-  category?: string | null,
-  parsedMetadata?: any,
-  amount?: string | number | null,
-) {
-  return getTransactionDisplayMeta({
-    type,
-    category,
-    parsedMetadata,
-    amount,
-  });
-}
-
 export function RecentExpenses({
   onRefresh,
   limit = 100,
@@ -458,6 +444,8 @@ function ExpenseItem({
     rawText: string | null;
     source: string;
     date: string | Date;
+    movementKind: string | null;
+    movement: string | null;
     parsedMetadata?:
       | {
           sms_id?: string | null;
@@ -475,12 +463,7 @@ function ExpenseItem({
   isDeleting: boolean;
 }) {
   const date = new Date(expense.date);
-  const typeMeta = getTypeMeta(
-    expense.type,
-    expense.category,
-    expense.parsedMetadata,
-    expense.amount,
-  );
+  const typeMeta = getTransactionDisplayMeta(expense);
   const dateStr = date.toLocaleDateString("ar-EG", {
     day: "numeric",
     month: "short",

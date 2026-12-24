@@ -24,8 +24,8 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 | Fact | Count |
 | --- | --- |
-| Tables | 99 |
-| Tables with relations | 80 |
+| Tables | 100 |
+| Tables with relations | 81 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 34 |
 | tRPC procedures | 330 |
@@ -37,7 +37,7 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Scheduled jobs | 29 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 623 |
+| Runtime source files | 624 |
 | Clusters | 48 |
 | External systems in use | 21 |
 | Validated server env vars | 67 |

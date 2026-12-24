@@ -68,12 +68,15 @@ flowchart LR
     tbl_chat_conversations[("chat_conversations")]
     tbl_chat_messages[("chat_messages")]
     tbl_classification_logs[("classification_logs")]
+    tbl_commitment_questions[("commitment_questions")]
+    tbl_commitment_reminders[("commitment_reminders")]
     tbl_expense_categories[("expense_categories")]
     tbl_expense_daily_rollups[("expense_daily_rollups")]
     tbl_expenses[("expenses")]
     tbl_financial_goals[("financial_goals")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
+    tbl_ledger_day_checks[("ledger_day_checks")]
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
@@ -180,6 +183,7 @@ flowchart LR
   mod_api_routers -.-> tbl_capture_signals
   mod_api_routers -.-> tbl_cashflow_settlements
   mod_api_routers -.-> tbl_expense_daily_rollups
+  mod_api_routers -.-> tbl_expenses
   mod_api_routers -.-> tbl_onboarding_questions
   mod_api_routers -.-> tbl_sessions
   mod_api_routers -.-> tbl_store_events
@@ -204,7 +208,6 @@ flowchart LR
   mod_api_routers ==> tbl_chat_messages
   mod_api_routers ==> tbl_classification_logs
   mod_api_routers ==> tbl_expense_categories
-  mod_api_routers ==> tbl_expenses
   mod_api_routers ==> tbl_financial_goals
   mod_api_routers ==> tbl_in_app_notifications
   mod_api_routers ==> tbl_installment_plans
@@ -237,6 +240,7 @@ flowchart LR
   mod_api_routers ==> tbl_whatsapp_contacts
   mod_api_routers ==> tbl_whatsapp_messages
   mod_database --> ext_mysql
+  mod_database --> mod_contracts
   mod_database --> mod_platform
   mod_jobs --> mod_api_routers
   mod_jobs --> mod_contracts
@@ -248,12 +252,13 @@ flowchart LR
   mod_jobs --> sys_insights
   mod_jobs --> sys_money
   mod_jobs --> sys_notifications
-  mod_jobs -.-> tbl_expense_daily_rollups
+  mod_jobs -.-> tbl_expenses
   mod_jobs -.-> tbl_local_users
   mod_jobs -.-> tbl_user_profiles
   mod_jobs -.-> tbl_users
   mod_jobs -.-> tbl_whatsapp_contacts
   mod_jobs ==> tbl_ad_clicks
+  mod_jobs ==> tbl_ad_impressions
   mod_jobs ==> tbl_ad_stats_daily
   mod_jobs ==> tbl_ai_action_audit_logs
   mod_jobs ==> tbl_ai_cost_monthly
@@ -271,7 +276,10 @@ flowchart LR
   mod_jobs ==> tbl_capture_signals
   mod_jobs ==> tbl_chat_messages
   mod_jobs ==> tbl_classification_logs
-  mod_jobs ==> tbl_expenses
+  mod_jobs ==> tbl_commitment_questions
+  mod_jobs ==> tbl_commitment_reminders
+  mod_jobs ==> tbl_in_app_notifications
+  mod_jobs ==> tbl_ledger_day_checks
   mod_jobs ==> tbl_monthly_reports
   mod_jobs ==> tbl_notification_logs
   mod_jobs ==> tbl_pending_clarifications
@@ -356,7 +364,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `ad_clicks` | E | `api-routers`, `jobs` | `jobs` |
-| `ad_impressions` | E | `api-routers` | `api-routers` |
+| `ad_impressions` | E | `api-routers`, `jobs` | `api-routers` |
 | `ad_stats_daily` | C | `jobs` | — |
 | `admin_audit_logs` | B | — | `api-routers` |
 | `ads` | A | `api-routers` | `api-routers` |
@@ -388,12 +396,15 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `chat_conversations` | G | `api-routers` | `api-routers` |
 | `chat_messages` | G | `api-routers`, `jobs` | `api-routers` |
 | `classification_logs` | E | `api-routers`, `jobs` | `api-routers` |
+| `commitment_questions` | D | `jobs` | — |
+| `commitment_reminders` | E | `jobs` | — |
 | `expense_categories` | A | `api-routers` | `api-routers` |
-| `expense_daily_rollups` | C | — | `api-routers`, `jobs` |
-| `expenses` | B | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `expense_daily_rollups` | C | — | `api-routers` |
+| `expenses` | B | — | `api-routers`, `jobs` |
 | `financial_goals` | C | `api-routers` | `api-routers` |
-| `in_app_notifications` | D | `api-routers`, `platform` | `api-routers`, `platform` |
+| `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `platform` |
 | `installment_plans` | C | `api-routers` | `api-routers` |
+| `ledger_day_checks` | D | `jobs` | `jobs` |
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `monthly_behavior_snapshots` | C | `api-routers` | — |
 | `monthly_reports` | C | `jobs` | `jobs` |

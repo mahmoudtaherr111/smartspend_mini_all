@@ -8,13 +8,17 @@
  * user's finance caches are invalidated, and new spending is checked against the budgets. Each procedure that
  * saved used to write these steps out itself; a new writer would have had to copy them and could miss one.
  *
+ * What a row is (its kind, its direction and the other account of a move) is stored in columns this file writes and
+ * nobody else (docs/decisions/0095): every statement that adds, changes or removes a row of `expenses` is here, which
+ * `tests/ledger-one-writer.test.ts` holds. `parsed_metadata` keeps only details no total and no filter reads.
+ *
  * Callers still decide what is written: the ownership of referenced wallets, businesses and contacts
  * (`assertEntityOwnership`), finding or creating the contact, and the category the taxonomy holds stay with them.
  */
 import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
-import { purposeColumnsFor, selectPurpose, type SelectedPurpose } from "./recording/saved-reading";
+import { purposeColumnsFor, selectPurpose, supersedeReading, withoutRepeatedReading, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
 import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
@@ -25,9 +29,9 @@ import { cacheIncr } from "../lib/redis-client";
 import { checkUserBudgetExceeded } from "../notification-engine";
 import { db, getDb } from "../queries/connection";
 import { reconcileSettlementsOf, releaseSettlementsOf } from "./coach/cashflows";
-import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "./expense-rollups";
+import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount, transferBusinessRollupsToPersonal } from "./expense-rollups";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer";
-import { normalizeFinancialMovement, financialMovement, movementOf, type MovementKind } from "../../contracts/ledger-movement";
+import { EXCLUDED_KINDS, financialMovement, movementColumns, movementOf, movementOfDirection, normalizeFinancialMovement, type MovementKind } from "../../contracts/ledger-movement";
 import { addWalletDigits, atmCashSetting, cashAccountOf, setWalletSender, walletLinksOf } from "../lib/capture/wallet-links";
 import { sameDigits } from "../lib/capture/wallet-choice";
 import { getCaptureCatalog } from "../lib/capture/catalog";
@@ -75,7 +79,7 @@ export interface NewLedgerEntry {
   parentExpenseId?: number | null;
   /** The caller's idempotency key, unique per user (`expenses_user_client_request_unique`). */
   clientRequestId?: string | null;
-  /** Stored as given; without it a direction is kept as `{ direction }`. */
+  /** Details of the entry. Its direction, kind and filing go to columns, so a client's `direction` or `financial` is not kept here. */
   parsedMetadata?: Record<string, unknown> | null;
 }
 
@@ -169,27 +173,28 @@ export async function ledgerEntriesByRequestId(owner: LedgerOwner, clientRequest
 export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, entries: NewLedgerEntry[]): Promise<number[]> {
   if (entries.length === 0) return [];
   await lockLedgerOwner(tx, owner);
-  await assertWalletsInTx(tx, owner, entries.flatMap((entry) => [entry.walletId, entry.counterWalletId, financialMovement(entry)?.counterWalletId]));
+  await assertWalletsInTx(tx, owner, entries.flatMap((entry) => [entry.walletId, entry.counterWalletId]));
   const financialEnabled = (await getSystemSettings(tx, { keys: ["capture_financial_version"], lock: true })).capture_financial_version === "cashflow-v1";
   const normalized = entries.map((input) => {
-    const metadataDirection = input.parsedMetadata?.direction;
-    const direction = input.direction ?? (metadataDirection === "incoming" || metadataDirection === "outgoing" ? metadataDirection : input.type === "investment" ? "outgoing" : undefined);
-    const withDirection = direction ? { ...input, direction } : input;
+    const details: Record<string, unknown> = { ...input.parsedMetadata };
+    const metadataDirection = details.direction;
+    delete details.direction;
+    delete details.financial;
+    const direction = input.direction ?? (metadataDirection === "incoming" || metadataDirection === "outgoing" ? metadataDirection : input.type === "investment" ? "outgoing" as const : undefined);
+    const withDirection = { ...input, direction, parsedMetadata: details };
     const entry = withDirection.purpose ? { ...withDirection, ...selectPurpose(withDirection.purpose, withDirection, withDirection.movementKind) } : withDirection;
     if (!financialEnabled) {
       if (entry.counterWalletId) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "التحويل بين المحافظ لسه بيتجهز." });
-      const metadata = { ...entry.parsedMetadata };
-      const capture = metadata.capture as { details?: { promptVersion?: string } } | undefined;
+      const capture = entry.parsedMetadata.capture as { details?: { promptVersion?: string } } | undefined;
       if (isModelCapture(capture?.details?.promptVersion)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "تسجيل رسايل البنك لسه بيتجهز." });
-      delete metadata.financial;
-      return { ...entry, parsedMetadata: entry.parsedMetadata ? metadata : null };
+      return { ...entry, ...movementColumns({ type: entry.type, amount: ledgerAmount(entry.type, direction, entry.amount), direction }, null) };
     }
-    const financial = normalizeFinancialMovement({ ...entry, direction }, entry.movementKind);
+    const financial = normalizeFinancialMovement({ type: entry.type, amount: entry.amount, category: entry.category, subCategory: entry.subCategory, parsedMetadata: details, direction }, entry.movementKind);
     if (!financial) throw new TRPCError({ code: "BAD_REQUEST", message: "حدد حركة الفلوس داخلة ولا خارجة." });
     if (entry.counterWalletId && financial.financial.excluded) financial.financial.counterWalletId = entry.counterWalletId;
     if (entry.counterWalletId === entry.walletId && entry.walletId) throw new TRPCError({ code: "BAD_REQUEST", message: "اختار محفظتين مختلفتين للتحويل." });
     return { ...entry, type: financial.type, direction: financial.financial.movement === "in" ? "incoming" as const : "outgoing" as const,
-      parsedMetadata: { ...entry.parsedMetadata, direction: financial.financial.movement === "in" ? "incoming" : "outgoing", financial: financial.financial } };
+      ...movementColumns(entry, financial.financial) };
   });
   // Money taken out of a machine lands in the person's cash, when they asked for it (decision 0069): the row moves
   // between the card or account and their cash account, out of the totals either way.
@@ -198,34 +203,38 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
     const cash = await atmCashSetting(owner, tx) ? await cashAccountOf(tx, owner, true, first) : null;
     if (cash) {
       for (const entry of normalized) {
-        if (!withdrawalWithoutCash(entry) || entry.walletId === cash) continue;
-        const financial = (entry.parsedMetadata as { financial: Record<string, unknown> }).financial;
-        financial.counterWalletId = cash;
+        if (withdrawalWithoutCash(entry) && entry.walletId !== cash) entry.counterWalletId = cash;
       }
     }
   }
-  const values = normalized.map((entry) => ({
-    userId: owner.userId,
-    userType: owner.userType,
-    type: entry.type,
-    amount: ledgerAmount(entry.type, entry.direction, entry.amount).toString(),
-    category: entry.category,
-    subCategory: entry.subCategory || "عام",
-    ...(entry.purpose ? { purposeVersion: TAXONOMY_VERSION, purposeCategoryId: entry.purpose.category, purposeSubId: entry.purpose.sub } : purposeColumnsFor(entry)),
-    description: entry.description,
-    rawText: entry.rawText ?? null,
-    placeHint: entry.placeHint ?? null,
-    paymentMethod: entry.paymentMethod ?? null,
-    source: entry.source,
-    parsedMetadata: entry.parsedMetadata || (entry.direction ? { direction: entry.direction } : null),
-    contactId: entry.contactId ?? null,
-    classificationLogId: entry.classificationLogId ?? null,
-    businessId: entry.businessId || null,
-    walletId: entry.walletId || null,
-    parentExpenseId: entry.parentExpenseId ?? null,
-    clientRequestId: entry.clientRequestId || null,
-    date: entry.date,
-  }));
+  const values = normalized.map((entry) => {
+    const purpose = entry.purpose ? { purposeVersion: TAXONOMY_VERSION, purposeCategoryId: entry.purpose.category, purposeSubId: entry.purpose.sub } : purposeColumnsFor(entry);
+    return {
+      userId: owner.userId,
+      userType: owner.userType,
+      type: entry.type,
+      amount: ledgerAmount(entry.type, entry.direction, entry.amount).toString(),
+      category: entry.category,
+      subCategory: entry.subCategory || "عام",
+      ...purpose,
+      movementKind: entry.movementKind,
+      movement: entry.movement,
+      counterWalletId: entry.counterWalletId,
+      description: entry.description,
+      rawText: entry.rawText ?? null,
+      placeHint: entry.placeHint ?? null,
+      paymentMethod: entry.paymentMethod ?? null,
+      source: entry.source,
+      parsedMetadata: withoutRepeatedReading(entry.parsedMetadata, purpose),
+      contactId: entry.contactId ?? null,
+      classificationLogId: entry.classificationLogId ?? null,
+      businessId: entry.businessId || null,
+      walletId: entry.walletId || null,
+      parentExpenseId: entry.parentExpenseId ?? null,
+      clientRequestId: entry.clientRequestId || null,
+      date: entry.date,
+    };
+  });
 
   const [result] = await tx.insert(expenses).values(values);
   // One INSERT of several rows takes consecutive ids from the first.
@@ -248,7 +257,8 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
           type: value.type,
           amount: value.amount,
           source: value.source,
-          parsedMetadata: value.parsedMetadata,
+          movementKind: value.movementKind,
+          movement: value.movement,
         },
         1,
       ),
@@ -333,7 +343,7 @@ export async function applyPurposeCountDeltasInTx(
  * Moves a deleted business's saved purpose counts from `'business'` scope to `'personal'` scope inside the caller's
  * transaction (companion to `transferBusinessRollupsToPersonal`). Must run BEFORE `expenses.business_id` is nulled.
  */
-export async function transferBusinessPurposeCountsToPersonal(
+async function transferBusinessPurposeCountsToPersonal(
   tx: LedgerTx,
   owner: LedgerOwner,
   businessId: number,
@@ -501,7 +511,7 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     set.amount = ledgerAmount(type, refund ? "incoming" : null, change.amount ?? Math.abs(Number(row.amount))).toString();
   }
 
-  const financialEnabled = (await getSystemSettings(tx, { keys: ["capture_financial_version"], lock: true })).capture_financial_version === "cashflow-v1" || !!(row.parsedMetadata as { financial?: unknown } | null)?.financial;
+  const financialEnabled = (await getSystemSettings(tx, { keys: ["capture_financial_version"], lock: true })).capture_financial_version === "cashflow-v1" || row.movementKind !== null;
   const wasRefundMovement = row.type === "expense" && Number(row.amount) < 0;
   const refundChanged = change.refund === true || (change.refund === false && wasRefundMovement);
   const sentKind = change.movementKind ?? (!refundChanged ? undefined : change.refund ? "refund" : (change.type ?? row.type) === "income" ? "income" : "spending");
@@ -523,12 +533,12 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     if (financial.financial.counterWalletId && financial.financial.counterWalletId === (change.walletId ?? row.walletId)) throw new TRPCError({ code: "BAD_REQUEST", message: "اختار محفظتين مختلفتين للتحويل." });
     set.type = financial.type;
     set.amount = ledgerAmount(financial.type, financial.financial.movement === "in" ? "incoming" : "outgoing", set.amount ?? row.amount).toString();
-    set.parsedMetadata = { ...(row.parsedMetadata as Record<string, unknown> | null), financial: financial.financial,
-      direction: financial.financial.movement === "in" ? "incoming" : "outgoing" };
+    Object.assign(set, movementColumns(financial, financial.financial));
   } else if (financialEnabled && (change.amount !== undefined || change.type !== undefined || change.direction !== undefined || change.movementKind !== undefined)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "حدد حركة الفلوس داخلة ولا خارجة." });
   }
-  if (!financialEnabled && change.direction) set.parsedMetadata = { ...(row.parsedMetadata as Record<string, unknown> | null), direction: change.direction };
+  // A ledger whose kinds are not kept yet follows its type, sign and direction.
+  if (!financialEnabled) set.movement = movementOf({ type: set.type ?? row.type, amount: set.amount ?? row.amount, movement: movementOfDirection(direction) ?? row.movement });
 
   const capturedMetadata = row.parsedMetadata as { capture?: { details?: Record<string, unknown> } } | null;
   // The person said which wallet a captured payment was from: the question is answered, and that wallet learns the
@@ -549,16 +559,12 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
         ...(change.capturePurpose ? { purpose: change.capturePurpose.trim().slice(0, 200) } : {}) } } };
   }
 
-  // Keep the original reading for history, but a later refiling must take precedence, even if
-  // the row is eventually filed back under the same legacy pair.
+  // Once the person refiles a row its reading speaks for it no more, even if the row is eventually filed back under
+  // the same legacy pair. The reading itself stays with its recording log.
   const meaningChanged = financial && (financialMovement(row)?.kind !== financial.financial.kind ||
     financialMovement(row)?.movement !== financial.financial.movement);
   if (filingChanged || meaningChanged || (set.type !== undefined && set.type !== row.type)) {
-    const metadata = (set.parsedMetadata ?? row.parsedMetadata) as Record<string, unknown> | null;
-    const reading = metadata?.reading;
-    if (reading && typeof reading === "object" && !Array.isArray(reading)) {
-      set.parsedMetadata = { ...metadata, reading: { ...reading, superseded: true } };
-    }
+    set.parsedMetadata = supersedeReading(set.parsedMetadata ?? row.parsedMetadata);
     if (!change.purpose) Object.assign(set, purposeColumnsFor({ ...row, ...set }));
   }
   await tx.update(expenses).set(set).where(ledgerRowKey(row));
@@ -599,9 +605,54 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
 }
 
 /** A move of cash in or out of an account that names no cash account yet. */
-function withdrawalWithoutCash(entry: { parsedMetadata?: unknown }): boolean {
-  const financial = (entry.parsedMetadata as { financial?: { kind?: unknown; counterWalletId?: unknown } } | null | undefined)?.financial;
-  return financial?.kind === "cash_transfer" && !financial.counterWalletId;
+function withdrawalWithoutCash(entry: { movementKind?: string | null; counterWalletId?: number | null }): boolean {
+  return entry.movementKind === "cash_transfer" && !entry.counterWalletId;
+}
+
+/** What a rule or a repair may change of a stored row; an edit by the person goes through `updateLedgerEntry`. */
+export type LedgerRowPatch = Partial<Pick<typeof expenses.$inferInsert,
+  "type" | "amount" | "category" | "subCategory" | "purposeCategoryId" | "purposeSubId" | "purposeVersion"
+  | "movementKind" | "movement" | "counterWalletId" | "parentExpenseId" | "clientRequestId" | "parsedMetadata">>;
+
+/**
+ * Writes a patch on a row already read under its owner's lock, and moves the daily totals and the familiar purposes
+ * from the old values to the new ones. Returns the row as it is now.
+ */
+export async function patchLedgerRowInTx(tx: LedgerTx, row: LedgerRow, patch: LedgerRowPatch): Promise<LedgerRow> {
+  const after: LedgerRow = { ...row, ...patch };
+  await tx.update(expenses).set(patch).where(ledgerRowKey(row));
+  if (after.type !== row.type || Number(after.amount) !== Number(row.amount) || after.movementKind !== row.movementKind) {
+    await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
+    await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
+  }
+  await applyPurposeCountDeltasInTx(tx, row, [{ row, delta: -1 }, { row: after, delta: 1 }]);
+  return after;
+}
+
+/**
+ * Moves what is filed on one account, and the moves whose other side it is, to another account, or to none. A move
+ * between the two is inside one account now, so it keeps no other side. Amounts and totals stay as they are.
+ */
+export async function moveWalletEntriesInTx(tx: LedgerTx, owner: LedgerOwner, fromId: number, intoId: number | null): Promise<void> {
+  const mine = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
+  const otherSide = (walletId: number) => and(mine, inArray(expenses.movementKind, [...EXCLUDED_KINDS]), eq(expenses.counterWalletId, walletId));
+  if (intoId !== null) await tx.update(expenses).set({ counterWalletId: null }).where(and(otherSide(intoId), eq(expenses.walletId, fromId)));
+  await tx.update(expenses).set({ counterWalletId: intoId === null ? null : sql`IF(${expenses.walletId} <=> ${intoId}, NULL, ${intoId})` }).where(otherSide(fromId));
+  await tx.update(expenses).set({ walletId: intoId }).where(and(mine, eq(expenses.walletId, fromId)));
+}
+
+/** Names another person, or nobody, on one person's entries; with `except`, the entries it matches keep theirs. */
+export async function moveContactEntriesInTx(tx: LedgerTx, owner: LedgerOwner, fromId: number, intoId: number | null, except?: SQL): Promise<void> {
+  await tx.update(expenses).set({ contactId: intoId })
+    .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.contactId, fromId), ...(except ? [not(except)] : [])));
+}
+
+/** A deleted business's entries become personal, with their daily totals and familiar purposes. */
+export async function moveBusinessEntriesToPersonalInTx(tx: LedgerTx, owner: LedgerOwner, businessId: number): Promise<void> {
+  await transferBusinessRollupsToPersonal(tx, owner.userId, owner.userType, businessId);
+  await transferBusinessPurposeCountsToPersonal(tx, owner, businessId);
+  await tx.update(expenses).set({ businessId: null })
+    .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.businessId, businessId)));
 }
 
 /**

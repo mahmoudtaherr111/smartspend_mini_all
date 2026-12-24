@@ -328,9 +328,8 @@ void main() {
             'subCategory': 'دين/سلفة',
             'description': 'سلفت أحمد',
             'date': '2026-12-17T03:30:00.000Z',
-            'parsedMetadata': {
-              'financial': {'version': 1, 'kind': 'loan', 'movement': 'out'},
-            },
+            'movementKind': 'loan',
+            'movement': 'out',
           },
         );
         api.answer('wallet.getWallets', (_) => <Object?>[]);
@@ -389,13 +388,8 @@ void main() {
                 'subCategory': 'دين/سلفة',
                 'description': 'سلفت أحمد',
                 'date': '2026-12-17T03:30:00.000Z',
-                'parsedMetadata': {
-                  'financial': {
-                    'version': 1,
-                    'kind': 'loan',
-                    'movement': 'out',
-                  },
-                },
+                'movementKind': 'loan',
+                'movement': 'out',
               },
             ],
             'total': 1,

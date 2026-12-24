@@ -20,6 +20,7 @@ import {
   localUsers,
   expenses,
   userPurposeCounts,
+  ledgerDayChecks,
   expenseCategories,
   sessions,
   userWallets,
@@ -288,6 +289,11 @@ export const recordingRequestsRelations = relations(recordingRequests, ({ one })
 export const recordingUsageMonthlyRelations = relations(recordingUsageMonthly, ({ one }) => ({
   localUser: one(localUsers, { fields: [recordingUsageMonthly.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [recordingUsageMonthly.userId], references: [users.id] }),
+}));
+
+export const ledgerDayChecksRelations = relations(ledgerDayChecks, ({ one }) => ({
+  localUser: one(localUsers, { fields: [ledgerDayChecks.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [ledgerDayChecks.userId], references: [users.id] }),
 }));
 
 export const userPurposeCountsRelations = relations(userPurposeCounts, ({ one }) => ({

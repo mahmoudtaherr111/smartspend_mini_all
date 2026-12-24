@@ -3981,6 +3981,10 @@
   "monthPickerTitle": "اختار الشهر",
   "monthPickerAllMonths": "كل الشهور",
   "monthFilterTooltip": "صفّي بالشهر",
+  "showOlderAction": "اعرض العمليات الأقدم",
+  "@showOlderAction": {
+    "description": "The button under an account's transactions that adds the older ones."
+  },
   "searchOlderAction": "دوّر في العمليات الأقدم",
   "searchedBackTo": "دوّرنا لحد {date}.",
   "@searchedBackTo": {

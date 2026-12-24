@@ -3,7 +3,7 @@
  * the one before, and a few facts about the account. Read by code, cached like every finance answer, and never a reason
  * for a turn to fail: when anything cannot be read the context is empty and only the basics are suggested.
  */
-import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, lte, or } from "drizzle-orm";
 import { expenses, localUsers, userBudgets, users } from "../../../../db/schema";
 import { businessDateKey } from "../../../lib/app-time";
 import { arabicDisplayName, canonicalCategoryId } from "../../../lib/category-registry";
@@ -14,7 +14,7 @@ import { financeRowCategoryName } from "../../finance-semantic-layer/category-ma
 import { getMoneyPicture, type MoneyPicture } from "../../finance-semantic-layer/money-picture";
 import { resolveFinancePeriod } from "../../finance-semantic-layer/period-resolver";
 import { isSpendingRow } from "../../finance-semantic-layer/row-aggregators";
-import { ledgerBucketSql } from "../../ledger-semantics";
+import { spendingRowSql } from "../../ledger-semantics";
 import { comparableBefore } from "../../voice/brain/tools/money-query";
 
 const log = createLogger("agent");
@@ -46,7 +46,7 @@ export interface StarterContext {
   entries: StarterEntry[];
   /** Spending entries of the previous cycle over the same number of days. */
   before: StarterEntry[];
-  /** Spending entries in all. */
+  /** Spending entries in all, counted up to five: whether the person has begun is all a suggestion asks. */
   totalEntries: number;
   /** Registry ids of the categories with an active budget over all of them (one for groceries alone leaves food open). */
   budgetCategories: string[];
@@ -79,7 +79,8 @@ async function loadEntries(user: StarterUser, from: Date, to: Date): Promise<Sta
         purposeCategoryId: expenses.purposeCategoryId,
         purposeSubId: expenses.purposeSubId,
         purposeVersion: expenses.purposeVersion,
-        parsedMetadata: expenses.parsedMetadata,
+        movementKind: expenses.movementKind,
+        movement: expenses.movement,
         description: expenses.description,
         source: expenses.source,
         date: expenses.date,
@@ -102,16 +103,15 @@ async function loadEntries(user: StarterUser, from: Date, to: Date): Promise<Sta
   });
 }
 
+/** Two probes that stop at the first rows they need. Every entry recorded from a bank message carries its event's key. */
 async function loadTotals(user: StarterUser): Promise<{ spending: number; bank: number }> {
   return withFinanceCache(financeCacheKey(user.userId, user.userType, "starter_totals"), 5 * 60, async () => {
-    const [row] = await db
-      .select({
-        spending: sql<string>`COALESCE(SUM(CASE WHEN ${ledgerBucketSql} = 'expense' THEN 1 ELSE 0 END), 0)`,
-        bank: sql<string>`COALESCE(SUM(CASE WHEN ${expenses.source} = 'sms' THEN 1 ELSE 0 END), 0)`,
-      })
-      .from(expenses)
-      .where(and(...personalConfirmed(user)));
-    return { spending: Number(row?.spending) || 0, bank: Number(row?.bank) || 0 };
+    const mine = and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType));
+    const [spending, bank] = await Promise.all([
+      db.select({ id: expenses.id }).from(expenses).where(and(mine, isNull(expenses.businessId), eq(expenses.status, "confirmed"), spendingRowSql)).limit(5),
+      db.select({ id: expenses.id }).from(expenses, { forceIndex: "expenses_user_client_request_unique" }).where(and(mine, like(expenses.clientRequestId, "cap:e%"))).limit(1),
+    ]);
+    return { spending: spending.length, bank: bank.length };
   });
 }
 

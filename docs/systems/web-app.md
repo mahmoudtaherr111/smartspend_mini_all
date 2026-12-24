@@ -178,7 +178,7 @@ Checked against the code; each one names where it lives.
 - [Server platform and data](platform.md): the API the client talks to, and the origins it is allowed from.
 
 
-The shared transaction display reads validated financial metadata before legacy category-name heuristics. Canonical loans display as spending/income; internal movements display as transfers/investments. Editing preserves this meaning unless the user deliberately changes kind.
+The shared transaction display reads the stored kind and direction before legacy category-name heuristics. Canonical loans display as spending/income; internal movements display as transfers/investments. Editing preserves this meaning unless the user deliberately changes kind.
 
 
 The shared money formatter preserves up to two decimal places instead of rounding bank amounts to whole pounds.

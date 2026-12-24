@@ -2358,6 +2358,7 @@
   "monthPickerTitle": "Choose a month",
   "monthPickerAllMonths": "All months",
   "monthFilterTooltip": "Filter by month",
+  "showOlderAction": "Show older transactions",
   "searchOlderAction": "Search older transactions",
   "searchedBackTo": "Searched back to {date}.",
   "recordingDailyLimitReached": "You've reached today's smart recording limit ({limit}). It resets tomorrow.",
