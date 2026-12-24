@@ -63,15 +63,15 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
       return;
     }
 
-    if (!await ensureAiConsent(context, ref) || !mounted) return;
-    setState(() {
-      _analyzing = true;
-      _error = null;
-    });
-
     try {
       final notifier = ref.read(goalsProvider.notifier);
-      await notifier.analyzeGoal(goal.id);
+      await withAiConsent(context, ref, () {
+        setState(() {
+          _analyzing = true;
+          _error = null;
+        });
+        return notifier.analyzeGoal(goal.id);
+      });
       if (mounted) {
         setState(() => _analyzing = false);
       }

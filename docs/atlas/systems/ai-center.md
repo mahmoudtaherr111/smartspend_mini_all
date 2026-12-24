@@ -122,6 +122,7 @@ flowchart LR
   mod_ai_agent ==> tbl_whatsapp_inbound
   mod_ai_agent ==> tbl_whatsapp_messages
   mod_ai_memory --> ext_qdrant
+  mod_ai_memory --> sys_accounts
   mod_ai_memory --> sys_ai_platform
   mod_ai_memory --> sys_expense_capture
   mod_ai_memory --> sys_insights

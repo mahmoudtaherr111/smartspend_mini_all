@@ -17,6 +17,9 @@ typedef LanguageReader = String Function();
 /// Told when the server refused the session token a call carried: it expired, was revoked, or its account is gone.
 typedef SessionRejectedListener = void Function(ApiException error);
 
+/// Told what a refused call ran into, when the server named it: a plan's limit, or a consent it needs.
+typedef LimitListener = void Function(String limitKind);
+
 /// Calls the SmartSpend tRPC API (`/api/trpc/*` in `api/boot.ts`) over plain HTTP and JSON.
 ///
 /// The server has no transformer, so inputs and answers are ordinary JSON: a query is
@@ -33,6 +36,7 @@ final class TrpcClient {
     this._readLanguage,
     this._userAgent,
     this._onSessionRejected,
+    this._onLimit,
     this.timeout = const Duration(seconds: 30),
   }) : _http = httpClient ?? http.Client();
 
@@ -49,6 +53,9 @@ final class TrpcClient {
   /// Called before the error is thrown, only for a call that sent a token: a sign-in that fails with
   /// `UNAUTHORIZED` (a wrong password) sends none and ends no session.
   final SessionRejectedListener? _onSessionRejected;
+
+  /// Called before a refusal that names what it ran into ([ApiException.limitKind]) is thrown.
+  final LimitListener? _onLimit;
 
   /// How long a call may take before it fails with [ApiNetworkException].
   final Duration timeout;
@@ -115,6 +122,7 @@ final class TrpcClient {
       if (error.isUnauthorized && token != null && token.isNotEmpty) {
         _onSessionRejected?.call(error);
       }
+      if (error.limitKind case final kind?) _onLimit?.call(kind);
       throw error;
     }
     try {
@@ -151,6 +159,11 @@ final class TrpcClient {
             _readable(error['message']) ??
             friendlyHttpMessage(status, language: language),
         path: path,
+        limitKind: switch (error) {
+          {'limitKind': final String kind} => kind,
+          {'data': {'limitKind': final String kind}} => kind,
+          _ => null,
+        },
       );
     }
     return ApiException(
@@ -215,6 +228,7 @@ final class TrpcClient {
     if (error.isUnauthorized && token != null && token.isNotEmpty) {
       _onSessionRejected?.call(error);
     }
+    if (error.limitKind case final kind?) _onLimit?.call(kind);
     throw error;
   }
 

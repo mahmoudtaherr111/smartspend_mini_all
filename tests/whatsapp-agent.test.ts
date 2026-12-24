@@ -399,7 +399,7 @@ describe("the assistant on WhatsApp", () => {
       await acceptWhatsAppMessages([inbound("wamid.Y2", "صرفت كام؟")]);
       await settle(key);
       expect(turns).toEqual([]);
-      expect(sent.map((message) => message.text)).toEqual([expect.stringContaining("البيانات والخصوصية")]);
+      expect(sent.map((message) => message.text)).toEqual([expect.stringMatching(/ماتسجلتش.*البيانات والخصوصية.*ابعتلي تاني/)]);
     });
 
     itWithDatabase("puts a message back when its turn is still running, and handles the same batch again", async () => {

@@ -8,6 +8,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
+import '../privacy/ai_consent.dart';
 import 'agent_blocks.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
@@ -24,6 +25,11 @@ final class ChatSendFailure {
       message = null;
   const ChatSendFailure.dailyLimit()
     : kind = ChatSendFailureKind.dailyLimit,
+      message = null;
+
+  /// The server needs the person's yes to AI reading first.
+  const ChatSendFailure.consent()
+    : kind = ChatSendFailureKind.consent,
       message = null;
 
   /// The message before it is still being answered.
@@ -49,6 +55,7 @@ enum ChatSendFailureKind {
   empty,
   offline,
   dailyLimit,
+  consent,
   busy,
   earlierArrived,
   server,
@@ -589,6 +596,9 @@ class ChatTurns {
   }
 
   ChatSendFailure _failureOf(ApiException error) {
+    if (error.limitKind == aiConsentLimitKind) {
+      return const ChatSendFailure.consent();
+    }
     if (error.code != 'TOO_MANY_REQUESTS') {
       return ChatSendFailure.server(error.message);
     }

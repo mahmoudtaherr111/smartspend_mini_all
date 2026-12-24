@@ -1,0 +1,1 @@
+ALTER TABLE `ai_consents` ADD `companies` json NOT NULL;

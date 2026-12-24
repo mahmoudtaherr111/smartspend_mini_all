@@ -7515,7 +7515,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String aiConsentWhoBody(String companies) {
-    return '$companies. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو القايمة اتغيّرت هتلاقيها في سياسة الخصوصية.';
+    return '$companies. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو زادت عليهم شركة هنسألك تاني.';
   }
 
   @override
@@ -7646,7 +7646,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get capturePickedSenderRemove => 'وقّف';
 
   @override
-  String get captureNewSendersRow => 'فيه مرسل جديد محتاج رأيك';
+  String get captureNewSendersRow =>
+      'رسايل من مرسل جديد مش بتتسجل لحد ما تقول هو بنك ولا لأ';
+
+  @override
+  String get captureNewSendersValue => 'مستنية ردك';
 
   @override
   String get captureKeepRunningTitle => 'خلّي التسجيل شغّال دايمًا';

@@ -9,6 +9,7 @@
  * An answer that breaks one is dropped, and the joined text stays until the next night.
  */
 import { z } from "zod";
+import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { assertDailyAiCost } from "../../lib/feature-switches";
 import { createLogger } from "../../lib/log";
@@ -53,9 +54,10 @@ export interface DigestAsk {
   (owner: { userId: number; userType: string }, month: string, source: string): Promise<string | null>;
 }
 
-/** Rewrites one month's joined summaries; null when the budget is spent, the model failed, or its answer was refused. */
+/** Rewrites one month's joined summaries; null when the person's yes to AI reading does not hold, the budget is spent, the model failed, or its answer was refused. */
 export const askDigestModel: DigestAsk = async (owner, month, source) => {
   try {
+    if (!(await hasAiConsent({ id: owner.userId, type: owner.userType }))) return null;
     await assertDailyAiCost();
   } catch {
     return null;

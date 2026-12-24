@@ -93,6 +93,7 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
             val settings = CaptureSettings(context)
             val owner = settings.ownerKey ?: return
             settings.decideSender(name, send)
+            CaptureNotifier.cancelSender(context, name)
             val config = settings.config ?: return
             val queue = CaptureQueue(context)
             val freed = try {

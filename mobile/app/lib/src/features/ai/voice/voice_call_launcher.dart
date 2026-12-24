@@ -62,8 +62,13 @@ Future<void> startVoiceCallFlow(
       permission = await audio.requestMicrophonePermission();
     }
 
-    final result = await api.startVoiceCall(persona: persona);
     if (!context.mounted) return;
+    final result = await withAiConsent(
+      context,
+      ref,
+      () => api.startVoiceCall(persona: persona),
+    );
+    if (!context.mounted || result == null) return;
     switch (result) {
       case VoiceStartBlocked(canNotify: true, :final message):
         final choice = await showVoiceBusySheet(

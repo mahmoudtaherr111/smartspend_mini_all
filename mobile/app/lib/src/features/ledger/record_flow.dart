@@ -340,12 +340,15 @@ Future<void> answerAndSave(
     }
     final answer = choice is String ? choice : null;
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
-    if (!await ensureAiConsent(context, ref) || !context.mounted) return;
     final ClarificationResult result;
     try {
-      result = await ref
-          .read(outboxProvider.notifier)
-          .answer(current, answer.trim());
+      final answered = await withAiConsent(
+        context,
+        ref,
+        () => ref.read(outboxProvider.notifier).answer(current, answer.trim()),
+      );
+      if (answered == null) return;
+      result = answered;
     } on ApiException catch (error) {
       if (context.mounted) showSmartSpendNotice(context, error.message);
       return;
@@ -402,12 +405,13 @@ Future<void> answerPartialQuestion(
     }
     final answer = choice is String ? choice : null;
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
-    if (!await ensureAiConsent(context, ref) || !context.mounted) return;
     try {
-      final result = await ref
-          .read(ledgerApiProvider)
-          .answer(question.id, answer.trim());
-      if (!context.mounted) return;
+      final result = await withAiConsent(
+        context,
+        ref,
+        () => ref.read(ledgerApiProvider).answer(question.id, answer.trim()),
+      );
+      if (!context.mounted || result == null) return;
       refreshLedger(ref);
       if (result.savedIds.isNotEmpty) {
         announceSaved(

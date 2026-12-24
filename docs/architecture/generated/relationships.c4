@@ -208,6 +208,7 @@ model {
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.profile_learning_events
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_profiles
+  smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-consent
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-providers
@@ -751,6 +752,7 @@ model {
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.recording_requests
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-actions
+  smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-consent
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-providers

@@ -39,6 +39,13 @@ class SenderGate(known: Collection<String>, picked: Collection<String>, refused:
 
     companion object {
         private const val PHONE_DIGITS = 8
+        private const val ASK_AGAIN_MS = 7L * 24 * 3600 * 1000
+
+        /**
+         * Whether a held message is worth a notification about its sender: the first one, and one a week later while the
+         * person has not said, since held messages are too old to send after 30 days.
+         */
+        fun asksNow(askedAt: Long?, now: Long): Boolean = askedAt == null || now - askedAt >= ASK_AGAIN_MS
 
         /** The name as a person reads it: ASCII digits, without the direction marks an Arabic phone wraps it in. */
         fun clean(sender: String): String =

@@ -58,7 +58,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   «الجودة», the quality of the
   period beside the one before (`admin.getClassificationQuality`: saved on its own, the silent mistakes — saved on its
   own and changed later —, review, questions, the share sent to a model, the time), and «جرّب جملة», which sends a
-  sentence through `ai.parseExpense` as the admin with `skipClarification`, so nothing is saved and no question is left.
+  sentence through `ai.parseExpense` as the admin with `skipClarification`, so nothing is saved and no question is left. An admin who has not said yes to AI reading is asked
+  there first ([accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)).
 - «الموصلات» (`admin/src/pages/Connectors.tsx`) adds a provider from a short list of known services (Claude first,
   then Gemini, OpenRouter, Groq, DeepSeek, Fireworks, NVIDIA) or any OpenAI-compatible address after testing the key
   (`admin.validateApiKey`, which lists the models the key reaches), pauses, re-keys, checks the health of all

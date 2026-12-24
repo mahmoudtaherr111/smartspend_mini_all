@@ -104,6 +104,7 @@ class BankNotificationListener : NotificationListenerService() {
                     settings.lastCaptureAt = now
                     CaptureScheduler.sendSoon(this)
                 }
+                if (fresh && verdict == SenderVerdict.ASK) CaptureNotifier.askAboutSender(this, settings, read.sender.orEmpty(), now)
             }
         }
     }

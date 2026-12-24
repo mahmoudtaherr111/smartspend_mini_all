@@ -25,6 +25,7 @@ internal object CaptureNotifier {
     const val EXTRA_ROUTE = "route"
     const val SYNC_NOTIFICATION_ID = 7_400_001
     private const val STOPPED_NOTIFICATION_ID = 7_400_002
+    private const val SENDER_NOTIFICATION_ID = 7_400_003
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
@@ -111,12 +112,52 @@ internal object CaptureNotifier {
     }
     fun clearCapture(context: Context) {
         for (posted in manager(context).activeNotifications) {
-            if (posted.tag == CAPTURE_TAG || posted.id == SYNC_NOTIFICATION_ID || posted.id == STOPPED_NOTIFICATION_ID ||
+            if (posted.tag == CAPTURE_TAG || posted.id == SYNC_NOTIFICATION_ID || posted.id == STOPPED_NOTIFICATION_ID || posted.id == SENDER_NOTIFICATION_ID ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && posted.notification.channelId in listOf(REVIEW_CHANNEL, SYNC_CHANNEL))) {
                 manager(context).cancel(posted.tag, posted.id)
             }
         }
     }
+
+    /**
+     * Asks who a sender the phone does not know is: its messages wait on the phone, unrecorded, until the person says.
+     * Opens the page with the answer's buttons. The lock screen does not show the name.
+     */
+    fun askAboutSender(context: Context, settings: CaptureSettings, sender: String, now: Long = System.currentTimeMillis()) {
+        if (!SenderGate.asksNow(settings.askedAt(sender), now) || !canNotify(context)) return
+        val arabic = settings.language != "en"
+        ensureChannels(context, arabic)
+        val name = SenderGate.clean(sender)
+        val title = if (arabic) "«$name» بنك أو محفظة؟" else "Is “$name” a bank or wallet?"
+        val body = if (arabic) {
+            "جالك منه كلام عن فلوس، ورسايله مش بتتسجل لحد ما تقول. اضغط وجاوب."
+        } else {
+            "It wrote to you about money, and its messages are not recorded until you say. Tap to answer."
+        }
+        val publicVersion = builder(context, REVIEW_CHANNEL)
+            .setSmallIcon(smallIcon())
+            .setContentTitle(if (arabic) "مرسل جديد محتاج رأيك" else "A new sender needs your answer")
+            .build()
+        val notification = builder(context, REVIEW_CHANNEL)
+            .setSmallIcon(smallIcon())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+        try {
+            manager(context).notify(senderTag(sender), SENDER_NOTIFICATION_ID, notification.build())
+            settings.noteAsked(sender, now)
+        } catch (_: SecurityException) {
+            // Not shown, so not noted: the next message asks.
+        }
+    }
+
+    fun cancelSender(context: Context, sender: String) = manager(context).cancel(senderTag(sender), SENDER_NOTIFICATION_ID)
+
+    private fun senderTag(sender: String) = "$CAPTURE_TAG.sender.${SenderGate.key(sender)}"
 
     /** Says capture stopped because the app may no longer read notifications; opening it leads back to the card. */
     fun showStopped(context: Context, language: String) {

@@ -1049,10 +1049,6 @@ class Outbox extends AsyncNotifier<OutboxView> {
     final reading = pending.parse == null;
     if (reading && refusal.limitKind != null) {
       ref.invalidate(userLimitsProvider);
-      // Taken back on another phone: the next thing sent asks again.
-      if (refusal.limitKind == aiConsentLimitKind) {
-        ref.invalidate(aiConsentProvider);
-      }
     }
     var setback = setbackOf(refusal, reading: reading);
     var errors = pending.serverErrors;

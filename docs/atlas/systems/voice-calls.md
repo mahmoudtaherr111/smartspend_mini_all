@@ -61,6 +61,7 @@ flowchart LR
   mod_voice --> ext_anthropic
   mod_voice --> ext_gemini
   mod_voice --> mod_market_data
+  mod_voice --> sys_accounts
   mod_voice --> sys_ai_center
   mod_voice --> sys_ai_platform
   mod_voice --> sys_expense_capture

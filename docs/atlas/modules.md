@@ -10,7 +10,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | --- | --- | --- | --- | --- | --- |
 | `api-core` | API server core | 6 | `ai-agent`, `ai-consent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | `ai-agent`, `ai-consent`, `api-routers` | — |
 | `api-routers` | tRPC routers and HTTP sub-apps | 35 | `accounts`, `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `arabic-nlp`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `receipt-parsing`, `security`, `understanding`, `voice`, `whatsapp` | `ai-actions`, `api-core`, `jobs` | `gemini`, `google-oauth`, `groq` |
-| `ai-consent` | Consent to AI reading and the public pages | 3 | `api-core`, `contracts`, `database`, `platform` | `ai-agent`, `api-core`, `api-routers` | — |
+| `ai-consent` | Consent to AI reading and the public pages | 3 | `api-core`, `contracts`, `database`, `platform` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `voice` | — |
 | `auth` | Authentication and sessions | 6 | `capture-intake`, `database`, `platform`, `security` | `api-core`, `api-routers`, `billing`, `capture-intake`, `jobs` | `google-oauth` |
 | `security` | Request security | 14 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `platform` | `turnstile` |
 | `platform` | Platform services | 20 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
@@ -24,7 +24,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `notifications` | Notifications | 2 | `contracts`, `database`, `ledger`, `platform` | `ai-agent`, `api-core`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `platform`, `voice` | `firebase`, `web-push` |
 | `whatsapp` | WhatsApp | 4 | `database`, `platform` | `ai-agent`, `api-core`, `api-routers`, `coaching`, `jobs`, `platform` | `whatsapp` |
 | `personas` | Assistants | 3 | `contracts`, `database`, `platform` | `ai-agent`, `api-routers`, `voice` | — |
-| `voice` | Voice | 50 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `site-guide` | `ai-agent`, `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
+| `voice` | Voice | 50 | `ai-actions`, `ai-consent`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `site-guide` | `ai-agent`, `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
 | `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | `voice` | `exchange-rates`, `gemini`, `gold-api` |
 | `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-agent`, `ai-governance`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
 | `ai-governance` | AI usage and cost governance | 3 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `market-data`, `understanding` | — |
@@ -39,7 +39,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `ai-kernel` | Shared AI fact & artifact types | 1 | — | — | — |
 | `ai-agent` | AI assistant agent (chat and WhatsApp) | 31 | `ai-consent`, `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `site-guide`, `voice`, `whatsapp` | `api-core`, `api-routers` | `anthropic`, `fireworks`, `gemini` |
 | `ai-actions` | AI action runtime | 7 | `ai-governance`, `ai-insights`, `ai-memory`, `api-routers`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `api-routers`, `voice` | — |
-| `ai-memory` | AI memory | 21 | `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
+| `ai-memory` | AI memory | 21 | `ai-consent`, `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
 | `finance-semantic-layer` | Finance semantic layer | 12 | `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `voice` | — |
 | `site-guide` | Site guide | 6 | — | `ai-agent`, `platform`, `voice` | — |
 | `storage` | File storage | 5 | `platform` | `api-core`, `capture-catalog`, `platform` | `object-storage` |
@@ -147,7 +147,7 @@ The person's yes to an AI company reading what they write, say, photograph and a
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/lib/ai-consent.ts` | `database` | — | `ai_consents`, `ai_providers`, `local_users`, `users` | `ai_consents` |
+| `api/lib/ai-consent.ts` | `database`, `platform` | — | `ai_consents`, `ai_providers`, `local_users`, `users` | `ai_consents` |
 | `api/public-pages.ts` | `api-core`, `contracts`, `platform` | — | — | — |
 | `contracts/ai-consent.ts` | — | — | — | — |
 
@@ -415,7 +415,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/gateway/socket.ts` | `contracts`, `platform` | — | — | — |
 | `api/services/voice/gateway/start-call.ts` | `ai-providers`, `database`, `personas`, `platform` | — | `voice_calls` | `voice_calls` |
 | `api/services/voice/gateway/store.ts` | `platform` | — | — | — |
-| `api/services/voice/post-call.ts` | `ai-memory`, `ai-providers`, `database`, `personas`, `platform` | — | `ai_memory_items`, `voice_calls` | `ai_memory_items`, `voice_calls` |
+| `api/services/voice/post-call.ts` | `ai-consent`, `ai-memory`, `ai-providers`, `database`, `personas`, `platform` | — | `ai_memory_items`, `voice_calls` | `ai_memory_items`, `voice_calls` |
 | `api/services/voice/text-model.ts` | `ai-providers`, `platform` | `gemini` | — | — |
 
 ### `market-data` — Market data
@@ -666,7 +666,7 @@ Answers a chat or WhatsApp message with the voice call's tools: one streamed mod
 | `api/services/agent/channels/chat.ts` | `ai-governance`, `ai-memory`, `contracts`, `database`, `personas`, `platform`, `voice` | — | `ai_token_ledgers`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages` |
 | `api/services/agent/channels/whatsapp-buttons.ts` | — | — | — | — |
 | `api/services/agent/channels/whatsapp.ts` | `ai-consent`, `contracts`, `database`, `ledger`, `notifications`, `platform`, `voice`, `whatsapp` | — | `push_subscriptions`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` |
-| `api/services/agent/chat-memory.ts` | `ai-memory`, `ai-providers`, `database`, `platform`, `voice` | — | `ai_memory_items` | `ai_memory_items` |
+| `api/services/agent/chat-memory.ts` | `ai-consent`, `ai-memory`, `ai-providers`, `database`, `platform`, `voice` | — | `ai_memory_items` | `ai_memory_items` |
 | `api/services/agent/explore-entries.ts` | `finance-semantic-layer`, `platform`, `voice` | — | — | — |
 | `api/services/agent/guard.ts` | `voice` | — | — | — |
 | `api/services/agent/instructions.ts` | `contracts`, `personas` | — | — | — |
@@ -713,10 +713,10 @@ Long-term memory about each user: conversation capsules and running summaries, m
 | --- | --- | --- | --- | --- |
 | `api/services/ai-memory/call-brief.ts` | `database`, `platform` | — | `ai_memory_items` | `ai_memory_items` |
 | `api/services/ai-memory/caps.ts` | `database`, `platform` | — | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` |
-| `api/services/ai-memory/consolidation.ts` | `ai-insights`, `database`, `platform` | — | `ai_memory_items` | `ai_memory_items` |
-| `api/services/ai-memory/digest-model.ts` | `ai-governance`, `ai-providers`, `platform`, `voice` | — | — | — |
-| `api/services/ai-memory/embedding-backfill.ts` | `database` | — | `ai_memory_embeddings`, `ai_memory_items` | `ai_memory_embeddings` |
-| `api/services/ai-memory/embedding-client.ts` | `ai-governance`, `ai-providers`, `platform` | — | — | — |
+| `api/services/ai-memory/consolidation.ts` | `ai-consent`, `ai-insights`, `database`, `platform` | — | `ai_memory_items` | `ai_memory_items` |
+| `api/services/ai-memory/digest-model.ts` | `ai-consent`, `ai-governance`, `ai-providers`, `platform`, `voice` | — | — | — |
+| `api/services/ai-memory/embedding-backfill.ts` | `ai-consent`, `database` | — | `ai_memory_embeddings`, `ai_memory_items` | `ai_memory_embeddings` |
+| `api/services/ai-memory/embedding-client.ts` | `ai-consent`, `ai-governance`, `ai-providers`, `platform` | — | — | — |
 | `api/services/ai-memory/embedding-settings.ts` | `ai-providers`, `platform` | — | — | — |
 | `api/services/ai-memory/episodes.ts` | — | — | — | — |
 | `api/services/ai-memory/index.ts` | — | — | — | — |

@@ -219,7 +219,8 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`. A receipt
   push (`expense_receipt`) carries an Android tag and an iOS collapse id, so each one replaces the one before it.
 - **The yes to AI reading** ([accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)): linking needs it, and an inbound
-  message from a person who has not given it is read by no model; WhatsApp says once a day where to give it.
+  message from a person who has not given it is read by no model; WhatsApp answers, at most once in ten minutes, that it
+  was not recorded, where to give the yes, and to send it again after.
 - **The person's settings** (`api/whatsapp-router.ts`): `whatsapp.status` (linked, masked number, consents, whether
   the business number is set), `whatsapp.setConsents` (reports, reminders, marketing, with when and where).
 

@@ -238,17 +238,22 @@ Then, per procedure:
 
 ## The yes to AI reading, and the public pages
 Decision [0094](../decisions/0094-ai-reads-only-after-a-yes.md).
-- `ai_consents` keeps one row per yes: the version of the text (`AI_CONSENT_TEXT_VERSION`), when it was given and when it
-  was taken back. `assertAiConsent` reads it from the database on each request, for the exact identity pair and the
-  current version. It stands in `aiProcedure`, `proAiProcedure`, the receipt, goal-analysis and business AI builders,
+- `ai_consents` keeps one row per yes: the version of the text (`AI_CONSENT_TEXT_VERSION`), the companies it named, when
+  it was given and when it was taken back. `assertAiConsent` reads it from the database on each request, for the exact
+  identity pair, the current version and every company the server sends to now: switching a new one on asks everyone again. It stands in `aiProcedure`, `proAiProcedure`, the receipt, goal-analysis and business AI builders,
   `voice.startCall`, `whatsapp.linkCode` and the answer to a question about a sentence; the streamed chat and WhatsApp's
   inbound messages check `hasAiConsent`. Confirming, cancelling or undoing what an answer offered needs none
-  (`aiFollowUpProcedure`). The refusal is `FORBIDDEN` with `limitKind` `ai_consent`.
-- `privacy.aiConsent` says whether it is given and names the companies (`aiCompanies`: Google, and every active provider of
-  the console); `privacy.setAiConsent` gives it for the version shown, or takes it back.
+  (`aiFollowUpProcedure`). Work done later on a person's words asks too: memory vectors (`MemoryEmbeddingClient` and the
+  backfill's `ownerAgreed`), monthly digests, what the chat keeps, and call summaries, whose waiting words are deleted when
+  the yes is gone. The refusal is `FORBIDDEN` with `limitKind` `ai_consent`.
+- `privacy.aiConsent` says whether it is given and names the companies (`aiCompanies`: Google, every active provider of
+  the console, and the built-in ones with a key); `privacy.setAiConsent` gives it for the version and companies shown, or
+  takes it back. The console asks the same question before «جرّب جملة».
 - In the app `ensureAiConsent` shows the question the first time a sentence, a recording, a receipt, a question, a call
-  or a report would be sent. A known yes is noted in the phone's preferences for a start without a network, named by
-  account and version, and forgotten on signing out. A sentence the server refuses for want of it waits in the outbox and
+  or a report would be sent. A known yes is noted in the phone's preferences, named by account and version, and
+  forgotten on signing out: with it the app sends at once, online or not, while the server is asked behind it. A refusal
+  with `ai_consent` on any call (`onLimit` in `trpcClientProvider`) drops the note, and `withAiConsent` and the chat show
+  the question again and send once more. A sentence the server refuses for want of it waits in the outbox and
   goes once it is given. «البيانات والخصوصية» in Settings shows the text again with its switch.
 - `/privacy`, `/terms` and `/delete-account` are written by `api/public-pages.ts` in Arabic, or English with `?lang=en`,
   without scripts. Sign-in, sign-up, the terms screen and the consent link to them. `/delete-account` takes a phone number,

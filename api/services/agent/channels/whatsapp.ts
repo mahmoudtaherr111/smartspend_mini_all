@@ -726,10 +726,11 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   }
   if (!content.length) return { outcome: "done", owner, sends };
 
-  // Nothing is read, transcribed or answered by a model before the person's yes, which only the app takes; said once a day.
+  // Nothing is read, transcribed or answered by a model before the person's yes, which only the app takes. Said
+  // again to whoever goes on writing, so nobody takes silence for "recorded".
   if (!(await hasAiConsent(user))) {
-    if (await stateClaim(`wa:noconsent:${owner.userType}:${owner.userId}`, 86_400)) {
-      tell(to, worded("عشان أقدر أقرا رسايلك وأرد عليك، افتح التطبيق ووافق الأول من «الإعدادات» ثم «البيانات والخصوصية»."));
+    if (await stateClaim(`wa:noconsent:${owner.userType}:${owner.userId}`, 600)) {
+      tell(to, worded("الرسالة دي ماتسجلتش. عشان أقدر أقرا رسايلك، افتح التطبيق ووافق من «الإعدادات» ثم «البيانات والخصوصية». بعدها ابعتلي تاني كل اللي بعته هنا قبل الموافقة."));
     }
     return { outcome: "ignored", owner, sends };
   }

@@ -64,6 +64,7 @@ class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
         value.method != CaptureMethod.notificationListener) {
       return IosBankEntry(status: value);
     }
+    final asks = value?.newSenders?.isNotEmpty ?? false;
     // Only in automatic mode does the messages page hold the settings too (`CaptureReviewScreen`).
     if (widget.compactWhenOn &&
         server?.automatic == true &&
@@ -74,13 +75,14 @@ class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
           GroupedRow(
             icon: Icons.sms_outlined,
             title: l10n.walletCaptureLog,
-            subtitle: (value.newSenders?.isNotEmpty ?? false)
-                ? l10n.captureNewSendersRow
-                : l10n.captureOnRow,
+            subtitle: asks ? l10n.captureNewSendersRow : l10n.captureOnRow,
             value: Text(
-              l10n.captureOn,
-              style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(color: context.smartSpendColors.accent),
+              asks ? l10n.captureNewSendersValue : l10n.captureOn,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: asks
+                    ? context.smartSpendColors.warning
+                    : context.smartSpendColors.accent,
+              ),
             ),
             onTap: () => context.push(CaptureReviewScreen.path),
           ),

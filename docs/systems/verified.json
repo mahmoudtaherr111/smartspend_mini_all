@@ -10,7 +10,7 @@
         "api/lib/access-control.ts": "4b630d3b31f0",
         "api/lib/admin-audit.ts": "6e3a0d07448e",
         "api/lib/admin-safe-fields.ts": "cfb73d6bbe66",
-        "api/lib/ai-consent.ts": "aa659a0aff5c",
+        "api/lib/ai-consent.ts": "f916a2be7752",
         "api/lib/anonymizer.ts": "0d3e75dd9dd8",
         "api/lib/get-client-ip.ts": "2c33f3fb534a",
         "api/lib/google-id-token.ts": "219f290d6998",
@@ -27,7 +27,7 @@
         "api/lib/ssrf-guard.ts": "d32d1992bee4",
         "api/local-auth-router.ts": "494c6a750527",
         "api/local-auth-utils.ts": "f17d28e30127",
-        "api/privacy-router.ts": "2d37d697b8dc",
+        "api/privacy-router.ts": "082b43ef460a",
         "api/profile-router.ts#profile.confirmPhoneChange": "d49e0d210176",
         "api/profile-router.ts#profile.deleteMyAccount": "1dada0eaa8c8",
         "api/profile-router.ts#profile.getMyProfile": "f179af96f735",
@@ -60,9 +60,9 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-24 c096058a",
-      "arabic": "449ce3dfeddf",
-      "arabicChecked": "2026-12-24 c096058a"
+      "checked": "2026-12-24 dfb2b379",
+      "arabic": "e4ea528dd006",
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "admin": {
       "files": {
@@ -78,9 +78,9 @@
         "api/support-router.ts": "2edae8dfe837",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-23 8d779205",
-      "arabic": "af89787ee3a5",
-      "arabicChecked": "2026-12-23 8d779205"
+      "checked": "2026-12-24 dfb2b379",
+      "arabic": "80929fa23be3",
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "ai-center": {
       "files": {
@@ -103,8 +103,8 @@
         "api/services/agent/channels/chat-stream.ts": "2bd09ea3c8d4",
         "api/services/agent/channels/chat.ts": "2a8d3e9802d1",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
-        "api/services/agent/channels/whatsapp.ts": "5de108461305",
-        "api/services/agent/chat-memory.ts": "93474731f0f4",
+        "api/services/agent/channels/whatsapp.ts": "98a0d703c754",
+        "api/services/agent/chat-memory.ts": "eba1a16b5ac5",
         "api/services/agent/explore-entries.ts": "d80731636993",
         "api/services/agent/guard.ts": "54cc2451dff4",
         "api/services/agent/instructions.ts": "f2eb38b2713e",
@@ -131,10 +131,10 @@
         "api/services/ai-kernel/types.ts": "152c3885727c",
         "api/services/ai-memory/call-brief.ts": "841bfa6cf3e5",
         "api/services/ai-memory/caps.ts": "8f39baaca4cf",
-        "api/services/ai-memory/consolidation.ts": "5df88b04d15f",
-        "api/services/ai-memory/digest-model.ts": "30d6be012c3f",
-        "api/services/ai-memory/embedding-backfill.ts": "bfb865759e02",
-        "api/services/ai-memory/embedding-client.ts": "06adaf357651",
+        "api/services/ai-memory/consolidation.ts": "491fe9cc535a",
+        "api/services/ai-memory/digest-model.ts": "3e7e80c83185",
+        "api/services/ai-memory/embedding-backfill.ts": "8bffe32f17e3",
+        "api/services/ai-memory/embedding-client.ts": "36ef050428a9",
         "api/services/ai-memory/embedding-settings.ts": "5858ad27f0b6",
         "api/services/ai-memory/episodes.ts": "c5907ffdbc4f",
         "api/services/ai-memory/index.ts": "8a8f019e662a",
@@ -176,9 +176,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-24 c096058a",
-      "arabic": "0a55d47c1ba9",
-      "arabicChecked": "2026-12-24 c096058a"
+      "checked": "2026-12-24 dfb2b379",
+      "arabic": "14c0c8bf088d",
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "ai-platform": {
       "files": {
@@ -262,9 +262,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-24 c096058a",
-      "arabic": "e377760ed288",
-      "arabicChecked": "2026-12-24 c096058a"
+      "checked": "2026-12-24 dfb2b379",
+      "arabic": "2f2f08e79573",
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "billing": {
       "files": {
@@ -543,9 +543,9 @@
         "api/whatsapp-router.ts": "8d23d569cc20",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-24 c096058a",
-      "arabic": "da919a2f124b",
-      "arabicChecked": "2026-12-24 c096058a"
+      "checked": "2026-12-24 dfb2b379",
+      "arabic": "b5301c7248e8",
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "platform": {
       "files": {
@@ -572,7 +572,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "5d302e133ea0",
+        "api/lib/messages/english.ts": "650ee09830b7",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "fd80114ebf7d",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -620,14 +620,14 @@
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/relations.ts": "141b61724bfe",
-        "db/schema.ts": "ebd8c8d26e1d",
+        "db/schema.ts": "274219c8d0fa",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "dd55a0e6cae2"
       },
-      "checked": "2026-12-24 c096058a",
+      "checked": "2026-12-24 dfb2b379",
       "arabic": "3aa02372ae0f",
-      "arabicChecked": "2026-12-24 c096058a"
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "voice-calls": {
       "files": {
@@ -698,14 +698,14 @@
         "api/services/voice/gateway/socket.ts": "2928bdeffa51",
         "api/services/voice/gateway/start-call.ts": "365da67a7ed9",
         "api/services/voice/gateway/store.ts": "3975cbe57ad5",
-        "api/services/voice/post-call.ts": "614070aab32c",
+        "api/services/voice/post-call.ts": "36b5ab6650b6",
         "api/services/voice/text-model.ts": "2135b367f650",
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-24 c096058a",
-      "arabic": "aaa6dc54a35a",
-      "arabicChecked": "2026-12-24 c096058a"
+      "checked": "2026-12-24 dfb2b379",
+      "arabic": "0b58656bf65e",
+      "arabicChecked": "2026-12-24 dfb2b379"
     },
     "web-app": {
       "files": {

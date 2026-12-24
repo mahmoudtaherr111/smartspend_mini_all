@@ -455,13 +455,16 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 | --- | --- | --- |
 | `ALLOWED_ORIGINS` | yes | `api/lib/origin-policy.ts` |
 | `APP_URL` | yes | `api/lib/origin-policy.ts` |
+| `FIREWORKS_API_KEY` | yes | `api/lib/ai-consent.ts` |
 | `FRONTEND_URL` | yes | `api/lib/origin-policy.ts` |
+| `GROQ_API_KEY` | yes | `api/lib/ai-consent.ts` |
 | `JWT_SECRET` | yes | `api/lib/login-protection.ts`, `api/lib/session-validation.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
 | `LOGIN_ACCOUNT_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_IP_BURST_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_IP_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_PAIR_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `NODE_ENV` | yes | `api/lib/login-protection.ts`, `api/lib/origin-policy.ts`, `api/lib/security-logger.ts`, `api/local-auth-utils.ts`, `api/services/turnstile-service.ts` |
+| `NVIDIA_API_KEY` | yes | `api/lib/ai-consent.ts` |
 | `PORT` | yes | `api/lib/origin-policy.ts` |
 | `RATE_LIMIT_KEY_SECRET` | yes | `api/lib/login-protection.ts` |
 | `SUPPORT_EMAIL` | yes | `api/public-pages.ts` |

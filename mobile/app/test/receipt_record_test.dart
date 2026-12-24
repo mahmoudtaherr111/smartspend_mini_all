@@ -10,6 +10,7 @@ import 'package:smartspend_app/src/features/ledger/record_composer.dart';
 import 'package:smartspend_app/src/features/ledger/record_flow.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
+import 'package:smartspend_app/src/features/privacy/ai_consent.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/device_fakes.dart';
@@ -370,6 +371,70 @@ void main() {
       expect((batch[0] as Map)['receiptMeta'], isA<Map<Object?, Object?>>());
     },
   );
+
+  testWidgets('the same photo is read after a yes the server asked for again', (
+    tester,
+  ) async {
+    var granted = true;
+    final fakeApi = FakeApi()
+      ..answer('localAuth.me', (_) => phoneUser())
+      ..answer(
+        'privacy.aiConsent',
+        (_) => {
+          'granted': granted,
+          'textVersion': aiConsentTextVersion,
+          'companies': ['Invented AI'],
+        },
+      )
+      ..answer('privacy.setAiConsent', (_) {
+        granted = true;
+        return {'granted': true};
+      });
+    answerSampleMonth(fakeApi);
+    fakeApi.answer('image.parseReceipt', (_) {
+      throw granted
+          ? const TrpcFailure('UNPROCESSABLE_CONTENT', 422, 'read this time')
+          : const TrpcFailure(
+              'FORBIDDEN',
+              403,
+              'refused for want of the yes',
+              limitKind: aiConsentLimitKind,
+            );
+    });
+    final app = TestApp(
+      token: 'stored-token',
+      api: fakeApi,
+      overrides: [
+        userPlanProvider.overrideWith(
+          (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+        ),
+        receiptImagePickerProvider.overrideWithValue(
+          FakeReceiptImagePickerService(
+            mockImage: PickedReceiptImage(
+              bytes: Uint8List.fromList(List.filled(200, 42)),
+              mimeType: 'image/jpeg',
+            ),
+          ),
+        ),
+      ],
+    );
+    await app.pump(tester);
+
+    granted = false;
+    await tester.tap(find.byTooltip('صوّر فاتورة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الكاميرا'));
+    await tester.pumpAndSettle();
+    expect(find.text('refused for want of the yes'), findsNothing);
+    await tester.ensureVisible(find.text('موافق، كمّل'));
+    await tester.tap(find.text('موافق، كمّل'));
+    await tester.pumpAndSettle();
+    expect(
+      fakeApi.paths.where((path) => path == 'image.parseReceipt'),
+      hasLength(2),
+    );
+    expect(find.text('read this time'), findsOneWidget);
+  });
 
   testWidgets('foreign currency server rejection shows exact server message', (
     tester,

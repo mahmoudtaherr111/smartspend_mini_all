@@ -104,16 +104,21 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
       return;
     }
 
-    if (!await ensureAiConsent(context, ref) || !mounted) return;
-    setState(() => _suggesting = true);
     try {
-      final suggestions = await ref
-          .read(businessApiProvider)
-          .suggestCategories(
-            businessName: name,
-            businessType: _selectedType,
-            description: _descController.text.trim(),
-          );
+      final suggestions = await withAiConsent(context, ref, () {
+        setState(() => _suggesting = true);
+        return ref
+            .read(businessApiProvider)
+            .suggestCategories(
+              businessName: name,
+              businessType: _selectedType,
+              description: _descController.text.trim(),
+            );
+      });
+      if (suggestions == null) {
+        if (mounted) setState(() => _suggesting = false);
+        return;
+      }
       if (mounted) {
         setState(() {
           _suggestedCategories = suggestions;

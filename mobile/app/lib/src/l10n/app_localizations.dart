@@ -12947,7 +12947,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiConsentWhoBody.
   ///
   /// In ar, this message translates to:
-  /// **'{companies}. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو القايمة اتغيّرت هتلاقيها في سياسة الخصوصية.'**
+  /// **'{companies}. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو زادت عليهم شركة هنسألك تاني.'**
   String aiConsentWhoBody(String companies);
 
   /// No description provided for @aiConsentWhyTitle.
@@ -13169,8 +13169,14 @@ abstract class AppLocalizations {
   /// No description provided for @captureNewSendersRow.
   ///
   /// In ar, this message translates to:
-  /// **'فيه مرسل جديد محتاج رأيك'**
+  /// **'رسايل من مرسل جديد مش بتتسجل لحد ما تقول هو بنك ولا لأ'**
   String get captureNewSendersRow;
+
+  /// No description provided for @captureNewSendersValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية ردك'**
+  String get captureNewSendersValue;
 
   /// No description provided for @captureKeepRunningTitle.
   ///

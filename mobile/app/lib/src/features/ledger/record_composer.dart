@@ -349,7 +349,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     if (outcome != null && mounted) await _finish(outcome, isVoice: true);
   }
 
-  /// The question about AI reading is open: a second tap opens no second one.
+  /// Whether AI may read is being settled: a second tap asks nothing twice.
   bool _asking = false;
 
   Future<void> _submit() async {
@@ -364,6 +364,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     final allowed = await ensureAiConsent(
       context,
       ref,
+      whileAsking: _working,
     ).whenComplete(() => _asking = false);
     if (!allowed || !mounted) return;
     final outbox = ref.read(outboxProvider.notifier);

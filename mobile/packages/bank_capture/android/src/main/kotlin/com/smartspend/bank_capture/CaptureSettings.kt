@@ -86,8 +86,14 @@ internal class CaptureSettings(context: Context) {
         prefs.edit()
             .putStringSet(KEY_PICKED, if (send) picked + name else picked)
             .putStringSet(KEY_REFUSED, if (send) refused else refused + name)
+            .remove(KEY_ASKED + key)
             .apply()
     }
+
+    /** When the person was last asked in a notification who this sender is; null when never, or since they answered. */
+    fun askedAt(sender: String): Long? = prefs.getLong(KEY_ASKED + SenderGate.key(sender), 0).takeIf { it > 0 }
+
+    fun noteAsked(sender: String, at: Long) = prefs.edit().putLong(KEY_ASKED + SenderGate.key(sender), at).apply()
 
     fun senderGate(config: CaptureConfig) = SenderGate(config.senderNames, pickedSenders, refusedSenders)
 
@@ -113,6 +119,7 @@ internal class CaptureSettings(context: Context) {
         const val KEY_AUTOSTART_OPENED = "autostart_opened"
         const val KEY_PICKED = "picked_senders"
         const val KEY_REFUSED = "refused_senders"
+        const val KEY_ASKED = "asked_sender_"
     }
 }
 

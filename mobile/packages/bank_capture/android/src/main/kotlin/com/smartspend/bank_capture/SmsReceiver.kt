@@ -76,7 +76,11 @@ internal object SmsCapture {
             } finally {
                 queue.close()
             }
-            if (verdict == SenderVerdict.ASK) return false
+            if (verdict == SenderVerdict.ASK) {
+                // An import is started from the page that lists the new senders.
+                if (!imported) CaptureNotifier.askAboutSender(context, settings, sender)
+                return false
+            }
             settings.lastCaptureAt = System.currentTimeMillis()
         }
         if (!imported) CaptureScheduler.sendSoon(context)

@@ -66,7 +66,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   bool get _chatStopped =>
       ref.read(remoteConfigProvider).value?.aiOff.contains('chat') ?? false;
 
-  Future<void> _handleSend([String? prompt]) async {
+  /// [asked]: the question about AI reading was just asked again for this message, so it is not asked a third time.
+  Future<void> _handleSend([String? prompt, bool asked = false]) async {
     final text = (prompt ?? _textController.text).trim();
     if (text.isEmpty || _chatStopped) return;
     final l10n = AppLocalizations.of(context);
@@ -102,6 +103,10 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
         showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
       case ChatSendFailureKind.server:
         showSmartSpendNotice(context, failure.message ?? l10n.aiNoAnswer);
+      case ChatSendFailureKind.consent:
+        if (asked || !await askAiConsentAgain(context, ref) || !mounted) return;
+        // Words typed meanwhile joined the message, and go when the person sends them.
+        if (since.trim().isEmpty) await _handleSend(prompt, true);
       case ChatSendFailureKind.busy:
         showSmartSpendNotice(context, l10n.aiStillAnswering);
       case ChatSendFailureKind.earlierArrived:

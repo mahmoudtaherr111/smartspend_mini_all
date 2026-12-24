@@ -33,6 +33,14 @@ class SenderGateTest {
     }
 
     @Test
+    fun `asks about a stranger at its first message, and again a week later while nobody answered`() {
+        val week = 7L * 24 * 3600 * 1000
+        assertEquals(true, SenderGate.asksNow(askedAt = null, now = week))
+        assertEquals(false, SenderGate.asksNow(askedAt = week, now = 2 * week - 1))
+        assertEquals(true, SenderGate.asksNow(askedAt = week, now = 2 * week))
+    }
+
+    @Test
     fun `a notification posted again is one message, and a second payment in the same words is another`() {
         val first = Sighting.identity("0|bank|7|null|10", "تم خصم 250 جنيه", 1_000)
         assertEquals(first, Sighting.identity("0|bank|7|null|10", "تم خصم 250 جنيه", 1_000))

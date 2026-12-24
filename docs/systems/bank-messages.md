@@ -45,8 +45,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    until a config arrives. A message (an SMS, or a messaging app's notification) is then judged by its sender
    (`SenderGate.judge`): a phone number, an e-mail address or a name in Arabic letters is a person and is dropped; a name
    the catalog lists (`senderNames`: the sender ids, slug, English name and aliases) or the person picked is sent; any
-   other is kept encrypted on the phone (`held`, the latest 20 of each sender, 30 days) and never sent until the person
-   answers in the card (`decideSender`), or the catalog learns it. The iPhone's App Intent drops the same people's
+   other is kept encrypted on the phone (`held`, the latest 300 of each sender, 30 days) and never sent until the person
+   answers in the card (`decideSender`), or the catalog learns it. The first such message asks in a notification that opens
+   the card, and one a week later asks again (`CaptureNotifier.askAboutSender`); the More tab's row says it waits. The iPhone's App Intent drops the same people's
    messages (`CaptureSharedStore.isPerson`). Each notification is kept once, by its key, its own time and its text
    (`Sighting`), and when the system binds the listener (`onListenerConnected`) what is still on the screen since capture
    was turned on is read too, every message of a conversation with its own time. Signals wait encrypted in `CaptureQueue` and are sent

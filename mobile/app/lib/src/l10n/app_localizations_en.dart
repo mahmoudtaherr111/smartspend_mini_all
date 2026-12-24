@@ -7563,7 +7563,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aiConsentWhoBody(String companies) {
-    return '$companies. These are AI companies with servers outside Egypt. If the list changes, you will find it in the privacy policy.';
+    return '$companies. These are AI companies with servers outside Egypt. If a company is added, we ask you again.';
   }
 
   @override
@@ -7693,7 +7693,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get capturePickedSenderRemove => 'Stop';
 
   @override
-  String get captureNewSendersRow => 'A new sender needs your answer';
+  String get captureNewSendersRow =>
+      'A new sender\'s messages are not recorded until you say if it is a bank';
+
+  @override
+  String get captureNewSendersValue => 'Needs you';
 
   @override
   String get captureKeepRunningTitle => 'Keep recording running';

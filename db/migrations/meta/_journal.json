@@ -505,6 +505,13 @@
       "when": 1798110481576,
       "tag": "0071_ai_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "5",
+      "when": 1798127399111,
+      "tag": "0072_consent_companies",
+      "breakpoints": true
     }
   ]
 }

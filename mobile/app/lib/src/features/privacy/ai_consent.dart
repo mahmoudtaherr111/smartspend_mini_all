@@ -42,17 +42,30 @@ final class AiConsentStatus {
   final List<String> companies;
 }
 
+/// No waiting between tries: whoever is about to send is told at once that the answer did not come.
 final aiConsentProvider =
     AsyncNotifierProvider<AiConsentController, AiConsentStatus>(
       AiConsentController.new,
+      retry: (_, _) => null,
     );
 
-/// Asks the server once a session and keeps a yes on the phone, so a person who agreed can write without a network.
-/// The server still decides each time.
+/// How long a person who is not known to have agreed waits for the server to say.
+const _answerWithin = Duration(seconds: 10);
+
+/// What the server says about the yes, with a note of it on the phone: a person who agreed writes at once, on a slow
+/// network or none, while the server is asked behind them. The server still decides each time, and what it says replaces
+/// the note.
 class AiConsentController extends AsyncNotifier<AiConsentStatus> {
   TrpcClient get _client => ref.read(trpcClientProvider);
 
-  /// Names the account and the text, so a yes never counts for another person or another text.
+  /// The server itself said yes, so the note may be written; a status taken from the note proves nothing new.
+  bool _confirmed = false;
+
+  /// The person answered here since the server was asked: what it says of the time before is old.
+  bool _answered = false;
+
+  /// Names the account and the text, so a yes never counts for another person or another text. Null while the app has
+  /// opened on a stored token and does not know yet whose it is.
   String? get _mark => switch (ref.read(sessionProvider)) {
     SignedIn(:final user?) => '${accountKeyOf(user)}@$aiConsentTextVersion',
     _ => null,
@@ -60,38 +73,78 @@ class AiConsentController extends AsyncNotifier<AiConsentStatus> {
 
   @override
   Future<AiConsentStatus> build() async {
-    ref.watch(trpcClientProvider);
-    try {
-      final status = AiConsentStatus.fromJson(
-        await _client.query(Procedures.privacy.aiConsent),
-      );
+    // The server may answer about the yes before it says who the person is: the note waits for the name.
+    ref.listen(sessionProvider, (_, _) {
+      if (_confirmed) unawaited(_remember(true));
+    });
+    final kept = (await ref.read(preferencesStoreProvider).read()).aiConsent;
+    final mark = _mark;
+    // Without a name yet, the note is this person's: signing out forgets it.
+    final agreed =
+        kept != null &&
+        (mark == null ? kept.endsWith('@$aiConsentTextVersion') : kept == mark);
+    if (!agreed) return _ask();
+    unawaited(_check());
+    return const AiConsentStatus(granted: true);
+  }
+
+  Future<AiConsentStatus> _ask() async {
+    final status = AiConsentStatus.fromJson(
+      await _client.query(Procedures.privacy.aiConsent).timeout(_answerWithin),
+    );
+    if (ref.mounted && !_answered) {
+      _confirmed = status.granted;
       await _remember(status.granted);
-      return status;
-    } on ApiNetworkException {
-      final kept = (await ref.read(preferencesStoreProvider).read()).aiConsent;
-      // Opened offline, the app does not know the person's name yet; signing out forgets the mark, so it is theirs.
-      if (kept != null &&
-          (kept == _mark ||
-              (_mark == null && kept.endsWith('@$aiConsentTextVersion')))) {
-        return const AiConsentStatus(granted: true);
-      }
-      rethrow;
+    }
+    return status;
+  }
+
+  /// Puts the server's answer in place of the note's.
+  Future<void> _check() async {
+    try {
+      final status = await _ask();
+      if (!ref.mounted) return;
+      // After the note's own status is in place.
+      await future;
+      if (ref.mounted && !_answered) state = AsyncData(status);
+    } on Object {
+      // Not reached: the note stands, and the server refuses what it should.
     }
   }
 
-  Future<void> set({required bool granted}) async {
+  /// The server refused for want of the yes: taken back on another phone, or the text or the companies changed. The
+  /// note goes, and the server is asked what to show.
+  Future<void> refused() async {
+    _answered = true;
+    _confirmed = false;
+    await _remember(false);
+    if (ref.mounted) ref.invalidateSelf();
+  }
+
+  /// Keeps the answer to the question as it was shown, with [companies].
+  Future<void> set({
+    required bool granted,
+    List<String> companies = const [],
+  }) async {
     await _client.mutate(
       Procedures.privacy.setAiConsent,
       input: {
         'granted': granted,
-        if (granted) 'textVersion': aiConsentTextVersion,
+        if (granted) ...{
+          'textVersion': aiConsentTextVersion,
+          'companies': companies,
+        },
       },
     );
+    if (!ref.mounted) return;
+    _answered = true;
+    _confirmed = granted;
     await _remember(granted);
+    if (!ref.mounted) return;
     state = AsyncData(
       AiConsentStatus(
         granted: granted,
-        companies: state.value?.companies ?? const [],
+        companies: granted ? companies : state.value?.companies ?? const [],
       ),
     );
     // What waited for the yes goes now.
@@ -99,9 +152,11 @@ class AiConsentController extends AsyncNotifier<AiConsentStatus> {
   }
 
   Future<void> _remember(bool granted) async {
+    final mark = granted ? _mark : null;
+    // Agreed, by someone not named yet: written once the name is known.
+    if (granted && mark == null) return;
     final store = ref.read(preferencesStoreProvider);
     final stored = await store.read();
-    final mark = granted ? _mark : null;
     if (stored.aiConsent != mark) await store.write(stored.withAiConsent(mark));
   }
 }
@@ -112,24 +167,16 @@ void warmAiConsent(WidgetRef ref) =>
 
 /// Whether AI may read what the person is about to send: at once when they agreed before, else after asking them now.
 /// False leaves everything where it was; the caller sends nothing.
-Future<bool> ensureAiConsent(BuildContext context, WidgetRef ref) async {
-  AiConsentStatus status;
-  try {
-    // A failed read is asked again; a read in progress is waited for.
-    if (ref.read(aiConsentProvider).hasError) ref.invalidate(aiConsentProvider);
-    status = await ref.read(aiConsentProvider.future);
-  } on ApiException catch (error) {
-    if (context.mounted) showSmartSpendNotice(context, error.message);
-    return false;
-  } on Object {
-    if (context.mounted) {
-      showSmartSpendNotice(
-        context,
-        AppLocalizations.of(context).aiConsentNeedsNetwork,
-      );
-    }
-    return false;
-  }
+/// [whileAsking] runs the wait for the server, so the caller can show it.
+Future<bool> ensureAiConsent(
+  BuildContext context,
+  WidgetRef ref, {
+  Future<AiConsentStatus?> Function(Future<AiConsentStatus?> Function() ask)?
+  whileAsking,
+}) async {
+  Future<AiConsentStatus?> ask() => _knownStatus(context, ref);
+  final status = await (whileAsking == null ? ask() : whileAsking(ask));
+  if (status == null) return false;
   if (status.granted) return true;
   if (!context.mounted) return false;
   return await showSmartSpendSheet<bool>(
@@ -138,6 +185,57 @@ Future<bool> ensureAiConsent(BuildContext context, WidgetRef ref) async {
         builder: (context) => AiConsentSheet(companies: status.companies),
       ) ??
       false;
+}
+
+/// Null when the server could not be asked, which the person has then been told.
+Future<AiConsentStatus?> _knownStatus(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  try {
+    // A failed read is asked again; a read in progress is waited for.
+    if (ref.read(aiConsentProvider).hasError) ref.invalidate(aiConsentProvider);
+    final status = await ref.read(aiConsentProvider.future);
+    // The question names the companies, so it is never asked without them.
+    if (!status.granted && status.companies.isEmpty && context.mounted) {
+      return await ref.refresh(aiConsentProvider.future);
+    }
+    return status;
+  } on ApiException catch (error) {
+    if (context.mounted) showSmartSpendNotice(context, error.message);
+    return null;
+  } on Object {
+    if (context.mounted) {
+      showSmartSpendNotice(
+        context,
+        AppLocalizations.of(context).aiConsentNeedsNetwork,
+      );
+    }
+    return null;
+  }
+}
+
+/// Asks again after the server refused what was sent for want of the yes. True once the person agreed.
+Future<bool> askAiConsentAgain(BuildContext context, WidgetRef ref) async {
+  await ref.read(aiConsentProvider.notifier).refused();
+  return context.mounted && await ensureAiConsent(context, ref);
+}
+
+/// Runs [send], which a model answers, once the person has agreed. When the server says the yes no longer holds, the
+/// question is shown again and [send] runs once more after a new yes. Null when they did not agree.
+Future<T?> withAiConsent<T extends Object>(
+  BuildContext context,
+  WidgetRef ref,
+  Future<T> Function() send,
+) async {
+  if (!await ensureAiConsent(context, ref) || !context.mounted) return null;
+  try {
+    return await send();
+  } on ApiException catch (error) {
+    if (error.limitKind != aiConsentLimitKind || !context.mounted) rethrow;
+  }
+  if (!await askAiConsentAgain(context, ref) || !context.mounted) return null;
+  return send();
 }
 
 /// The question itself: what is sent, to whom, why, and how to stop. Agreeing is one tap, and so is not agreeing.
@@ -161,7 +259,9 @@ class _AiConsentSheetState extends ConsumerState<AiConsentSheet> {
       _error = null;
     });
     try {
-      await ref.read(aiConsentProvider.notifier).set(granted: true);
+      await ref
+          .read(aiConsentProvider.notifier)
+          .set(granted: true, companies: widget.companies);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);

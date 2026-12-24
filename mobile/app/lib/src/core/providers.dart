@@ -7,6 +7,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../config/app_config.dart';
 import '../features/auth/session_controller.dart';
+import '../features/privacy/ai_consent.dart';
 import 'preferences.dart';
 import 'session_store.dart';
 
@@ -38,6 +39,13 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     // A late answer to the account that left says nothing about the one signed in now.
     onSessionRejected: (_) {
       if (ref.mounted) unawaited(ref.read(sessionProvider.notifier).expire());
+    },
+    // The yes to AI reading was taken back elsewhere, or no longer covers what the server does: every screen that
+    // waits for it shows the question again.
+    onLimit: (kind) {
+      if (ref.mounted && kind == aiConsentLimitKind) {
+        unawaited(ref.read(aiConsentProvider.notifier).refused());
+      }
     },
   );
 });

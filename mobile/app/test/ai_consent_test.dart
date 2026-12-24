@@ -29,10 +29,14 @@ FakeApi _undecided() {
     });
 }
 
-Future<void> _write(WidgetTester tester, String sentence) async {
+Future<void> _write(
+  WidgetTester tester,
+  String sentence, {
+  IconData send = Icons.arrow_upward,
+}) async {
   await tester.enterText(find.byType(TextField).first, sentence);
   await tester.pump();
-  await tester.tap(find.byIcon(Icons.arrow_upward));
+  await tester.tap(find.byIcon(send));
   await tester.pumpAndSettle();
 }
 
@@ -64,6 +68,7 @@ void main() {
       expect(api.lastInput('privacy.setAiConsent'), {
         'granted': true,
         'textVersion': aiConsentTextVersion,
+        'companies': ['Google (Gemini)', 'Invented AI'],
       });
       expect(api.paths, contains('ai.parseExpense'));
       expect(
@@ -72,6 +77,123 @@ void main() {
       );
     },
   );
+
+  group('a yes already given', () {
+    const note = 'phone:42@$aiConsentTextVersion';
+
+    TestApp agreed(FakeApi api) {
+      final app = TestApp(token: 'stored-token', api: api);
+      app.preferences.preferences = const DevicePreferences(aiConsent: note);
+      return app;
+    }
+
+    testWidgets('stays on the phone when it is answered before the name', (
+      tester,
+    ) async {
+      final api = _undecided()
+        ..answer(
+          'privacy.aiConsent',
+          (_) => {
+            'granted': true,
+            'textVersion': aiConsentTextVersion,
+            'companies': ['Google (Gemini)'],
+          },
+        );
+      final name = api.hold('localAuth.me');
+      final app = agreed(api);
+      await app.pump(tester);
+      expect(api.paths, contains('privacy.aiConsent'));
+      expect(app.preferences.preferences.aiConsent, note);
+      name.complete();
+      await tester.pumpAndSettle();
+      expect(app.preferences.preferences.aiConsent, note);
+    });
+
+    testWidgets('is noted once the name comes, when the phone had no note', (
+      tester,
+    ) async {
+      final api = _undecided()
+        ..answer(
+          'privacy.aiConsent',
+          (_) => {'granted': true, 'textVersion': aiConsentTextVersion},
+        );
+      final name = api.hold('localAuth.me');
+      final app = TestApp(token: 'stored-token', api: api);
+      await app.pump(tester);
+      expect(app.preferences.preferences.aiConsent, isNull);
+      name.complete();
+      await tester.pumpAndSettle();
+      expect(app.preferences.preferences.aiConsent, note);
+    });
+
+    testWidgets('sends at once while the server is still asked about it', (
+      tester,
+    ) async {
+      final api = _undecided();
+      final held = api.hold('privacy.aiConsent');
+      await agreed(api).pump(tester);
+      await _write(tester, 'قهوة 40');
+      expect(api.paths, contains('ai.parseExpense'));
+      held.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('goes when the server says it was taken back', (tester) async {
+      final app = agreed(_undecided());
+      await app.pump(tester);
+      expect(app.preferences.preferences.aiConsent, isNull);
+      await _write(tester, 'قهوة 40');
+      expect(find.textContaining('Invented AI'), findsOneWidget);
+    });
+
+    testWidgets('taken back on another phone: the question, then the send', (
+      tester,
+    ) async {
+      var granted = true;
+      final api = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'privacy.aiConsent',
+          (_) => {
+            'granted': granted,
+            'textVersion': aiConsentTextVersion,
+            'companies': ['Invented AI'],
+          },
+        )
+        ..answer('privacy.setAiConsent', (_) {
+          granted = true;
+          return {'granted': true};
+        })
+        ..answer('chat.sendMessage', (_) {
+          if (!granted) {
+            throw const TrpcFailure(
+              'FORBIDDEN',
+              403,
+              'refused for want of the yes',
+              limitKind: aiConsentLimitKind,
+            );
+          }
+          return {'response': 'رد المساعد', 'conversationId': 5};
+        });
+      final app = agreed(api);
+      await app.pump(tester);
+      await tester.tap(find.text('مركز AI').last);
+      await tester.pumpAndSettle();
+
+      granted = false;
+      await _write(tester, 'صرفت كام؟', send: Icons.arrow_upward_rounded);
+      expect(find.text('refused for want of the yes'), findsNothing);
+      expect(find.textContaining('Invented AI'), findsOneWidget);
+      await tester.ensureVisible(find.text('موافق، كمّل'));
+      await tester.tap(find.text('موافق، كمّل'));
+      await tester.pumpAndSettle();
+      expect(
+        api.paths.where((path) => path == 'chat.sendMessage'),
+        hasLength(2),
+      );
+      expect(find.textContaining('رد المساعد'), findsOneWidget);
+    });
+  });
 
   testWidgets('sign-in and sign-up link the policy and the terms', (
     tester,
@@ -227,5 +349,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.bankCapture.pickedSenders, ['NewBank']);
     expect(app.bankCapture.refusedSenders, ['Ahmed']);
+  });
+
+  testWidgets('a phone that records says when a new sender waits for a word', (
+    tester,
+  ) async {
+    final api = FakeApi()
+      ..answer('localAuth.me', (_) => phoneUser())
+      ..answer(
+        'capture.status',
+        (_) => {
+          'enabled': true,
+          'mode': 'automatic',
+          'consent': {'capture': true, 'aiReading': true},
+          'consentTextVersion': '2026-12-24',
+        },
+      );
+    final app = TestApp(token: 'stored-token', api: api);
+    app.bankCapture
+      ..access = CaptureAccess.granted
+      ..setup = CaptureSetup(
+        baseUrl: 'https://api.example.test',
+        deviceToken: 'cap_x',
+        ownerKey: 'local:42',
+        language: 'ar',
+      )
+      ..newSenders = [CaptureSender(name: 'NewBank', messages: 2)];
+    await app.pump(tester);
+    await tester.tap(find.text('المزيد').last);
+    await tester.pumpAndSettle();
+    expect(find.text('مستنية ردك'), findsOneWidget);
+    expect(find.text('شغّالة'), findsNothing);
   });
 }

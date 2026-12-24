@@ -29,16 +29,18 @@ void main() {
 
   test('streams a route with the session token, and throws the server error of a refused one', () async {
     late http.BaseRequest seen;
+    final limits = <String>[];
     final client = TrpcClient(
       baseUri: Uri.parse('https://api.example.com'),
       readSessionToken: () => 'tok',
+      onLimit: limits.add,
       httpClient: MockClient.streaming((request, _) async {
         seen = request;
         if ((request as http.Request).body.contains('refuse')) {
           return http.StreamedResponse(
             Stream.value(
               utf8.encode(
-                '{"error":{"code":"TOO_MANY_REQUESTS","message":"وصلت حد النهارده."}}',
+                '{"error":{"code":"TOO_MANY_REQUESTS","message":"وصلت حد النهارده.","limitKind":"daily_messages"}}',
               ),
             ),
             429,
@@ -64,9 +66,11 @@ void main() {
       throwsA(
         isA<ApiException>()
             .having((e) => e.code, 'code', 'TOO_MANY_REQUESTS')
-            .having((e) => e.message, 'message', 'وصلت حد النهارده.'),
+            .having((e) => e.message, 'message', 'وصلت حد النهارده.')
+            .having((e) => e.limitKind, 'limitKind', 'daily_messages'),
       ),
     );
+    expect(limits, ['daily_messages']);
   });
 
   test('a streamed route shows what the proxy says while the server is being worked on', () async {

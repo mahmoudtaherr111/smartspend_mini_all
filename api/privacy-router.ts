@@ -12,17 +12,20 @@ export const privacyRouter = router({
     return { granted: grantedAt !== null, grantedAt, textVersion: AI_CONSENT_TEXT_VERSION, companies };
   }),
 
-  /** A yes names the version of the text that was on the screen: one the server no longer uses is not a yes to it. */
+  /**
+   * A yes names the version of the text and the companies that were on the screen: a version the server no longer uses is
+   * not a yes to it, and a company that was not shown waits for another.
+   */
   setAiConsent: authedProcedure
     .input(z.discriminatedUnion("granted", [
-      z.object({ granted: z.literal(true), textVersion: z.string().max(20) }),
+      z.object({ granted: z.literal(true), textVersion: z.string().max(20), companies: z.array(z.string().max(100)).max(50) }),
       z.object({ granted: z.literal(false) }),
     ]))
     .mutation(async ({ ctx, input }) => {
       if (input.granted && input.textVersion !== AI_CONSENT_TEXT_VERSION) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "نص الموافقة اتغيّر. حدّث التطبيق وجرّب تاني." });
       }
-      await setAiConsent(ctx.user, input.granted);
+      await setAiConsent(ctx.user, input.granted, input.granted ? input.companies : undefined);
       return { granted: input.granted };
     }),
 });

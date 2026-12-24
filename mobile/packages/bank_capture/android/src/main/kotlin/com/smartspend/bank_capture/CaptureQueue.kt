@@ -85,7 +85,7 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
         }
         writableDatabase.insert("signals", null, row)
         if (held) {
-            // A shop that writes every day does not fill the phone while nobody answers.
+            // Room for ten messages a day until they are too old to send; a sender that writes more does not fill the phone.
             writableDatabase.execSQL(
                 "DELETE FROM signals WHERE held = 1 AND owner = ?1 AND sender = ?2 AND id NOT IN " +
                     "(SELECT id FROM signals WHERE held = 1 AND owner = ?1 AND sender = ?2 ORDER BY posted_at DESC LIMIT $HELD_PER_SENDER)",
@@ -191,6 +191,6 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
 
     private companion object {
         const val MAX_AGE_MS = Sighting.MAX_AGE_MS
-        const val HELD_PER_SENDER = 20
+        const val HELD_PER_SENDER = 300
     }
 }
