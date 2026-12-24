@@ -217,10 +217,7 @@ final class AuthApi {
   }) async {
     await _client.mutate(
       Procedures.localAuth.changePassword,
-      input: {
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-      },
+      input: {'currentPassword': currentPassword, 'newPassword': newPassword},
     );
   }
 

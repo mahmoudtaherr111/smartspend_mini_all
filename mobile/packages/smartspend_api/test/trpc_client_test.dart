@@ -96,31 +96,34 @@ void main() {
   });
 
   group('queries', () {
-    test('with input are a POST with the input as a JSON body and no query string', () async {
-      final client = clientAnswering(
-        (_) => _json({
-          'result': {'data': <Object?>[]},
-        }, 200),
-        token: 'session-token',
-      );
+    test(
+      'with input are a POST with the input as a JSON body and no query string',
+      () async {
+        final client = clientAnswering(
+          (_) => _json({
+            'result': {'data': <Object?>[]},
+          }, 200),
+          token: 'session-token',
+        );
 
-      await client.query(
-        _list,
-        input: {'month': '2026-10', 'note': 'أكل وشرب'},
-      );
+        await client.query(
+          _list,
+          input: {'month': '2026-10', 'note': 'أكل وشرب'},
+        );
 
-      final request = sent.single;
-      expect(request.method, 'POST');
-      expect(request.url.path, '/api/trpc/expense.list');
-      expect(request.url.hasQuery, isFalse);
-      expect(request.headers['content-type'], startsWith('application/json'));
-      expect(jsonDecode(request.body), {
-        'month': '2026-10',
-        'note': 'أكل وشرب',
-      });
-      expect(request.headers['authorization'], 'Bearer session-token');
-      expect(request.headers['user-agent'], 'SmartSpend/0.1.0 (test)');
-    });
+        final request = sent.single;
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/trpc/expense.list');
+        expect(request.url.hasQuery, isFalse);
+        expect(request.headers['content-type'], startsWith('application/json'));
+        expect(jsonDecode(request.body), {
+          'month': '2026-10',
+          'note': 'أكل وشرب',
+        });
+        expect(request.headers['authorization'], 'Bearer session-token');
+        expect(request.headers['user-agent'], 'SmartSpend/0.1.0 (test)');
+      },
+    );
 
     test(
       'without input send no input parameter and, signed out, no token',

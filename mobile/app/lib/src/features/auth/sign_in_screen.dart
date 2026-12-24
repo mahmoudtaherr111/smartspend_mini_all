@@ -71,9 +71,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     if (_needsHumanCheck &&
         humanCheck != null &&
         (turnstileToken == null || turnstileToken.isEmpty)) {
-      setState(
-        () => _error = AppLocalizations.of(context).humanCheckPending,
-      );
+      setState(() => _error = AppLocalizations.of(context).humanCheckPending);
       return;
     }
     if (_needsHumanCheck && humanCheck != null) {
