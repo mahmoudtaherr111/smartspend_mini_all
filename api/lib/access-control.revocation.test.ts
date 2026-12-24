@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
     token: string | null;
     tokenHash: string;
     installationId?: string | null;
+    expiresAt?: Date;
   }>,
   pushes: [] as Array<{
     id: number;
@@ -74,6 +75,7 @@ vi.mock("../queries/connection", () => {
         const camel = col.name.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
         if (txt.includes("is null")) out.push({ col: camel, op: "isNull" });
         else if (txt.includes("<>") || txt.includes("!=")) out.push({ col: camel, op: "ne", val: param?.value });
+        else if (txt.includes(">")) out.push({ col: camel, op: "gt", val: param?.value });
         else if (param) out.push({ col: camel, op: "eq", val: param.value });
       }
     }
@@ -98,6 +100,7 @@ vi.mock("../queries/connection", () => {
     return conds.every((c) => {
       if (c.op === "isNull") return row[c.col!] == null;
       if (c.op === "ne") return row[c.col!] !== c.val;
+      if (c.op === "gt") return Number(row[c.col!]) > Number(c.val);
       return row[c.col!] === c.val;
     });
   }
@@ -142,6 +145,11 @@ vi.mock("./redis-client", () => ({
     state.cacheDelCalls.push(key);
   }),
   executeSlidingWindowRateLimit: vi.fn(async () => ({ allowed: true })),
+  releaseSlidingWindowHit: vi.fn(async () => undefined),
+  stateGet: vi.fn(async () => null),
+  stateSet: vi.fn(async () => undefined),
+  stateDel: vi.fn(async () => undefined),
+  stateClaim: vi.fn(async () => true),
 }));
 
 vi.mock("./session-validation", () => ({
@@ -164,9 +172,11 @@ vi.mock("./capture/devices", () => ({
   }),
 }));
 
-import { revokeAllSessions, revokeOtherSessions, revokeSession } from "./access-control";
+import { replaceSessionsOfInstallation, revokeAllSessions, revokeOtherSessions, revokeSession } from "./access-control";
 import { webauthnRouter } from "../webauthn-router";
 import { env } from "./env";
+
+const soon = new Date(Date.now() + 86_400_000);
 
 beforeEach(() => {
   state.sessions = [];
@@ -237,6 +247,37 @@ describe("ending sessions also ends passkeys, pushes and capture devices", () =>
       fn: "revokeCaptureDeviceByInstallation",
       args: [{ userId: 7, userType: "local" }, "inst-lost"],
     });
+  });
+});
+
+describe("a phone that signed in again without its earlier session ending", () => {
+  const twice = () => {
+    state.sessions.push(
+      { id: 1, userId: 7, userType: "local", token: null, tokenHash: "h-old", installationId: "inst-1", expiresAt: soon },
+      { id: 2, userId: 7, userType: "local", token: null, tokenHash: "h-now", installationId: "inst-1", expiresAt: soon },
+    );
+    state.pushes.push({ id: 10, userId: 7, userType: "local", installationId: "inst-1" });
+  };
+
+  it("keeps its pushes and bank messages when the earlier entry is ended, and loses them with the last one", async () => {
+    twice();
+    await revokeSession({ sessionId: 1, owner: { userId: 7, userType: "local" } });
+    expect(state.sessions.map((s) => s.id)).toEqual([2]);
+    expect(state.pushes).toHaveLength(1);
+    expect(state.captureCalls).toEqual([]);
+
+    await revokeSession({ sessionId: 2, owner: { userId: 7, userType: "local" } });
+    expect(state.pushes).toHaveLength(0);
+    expect(state.captureCalls.map((call) => call.fn)).toEqual(["revokeCaptureDeviceByInstallation"]);
+  });
+
+  it("is one entry after signing in: the new session replaces that person's earlier ones on the phone", async () => {
+    twice();
+    state.sessions.push({ id: 3, userId: 8, userType: "local", token: null, tokenHash: "h-other", installationId: "inst-1", expiresAt: soon });
+    await replaceSessionsOfInstallation("local", 7, "inst-1", "h-now");
+    expect(state.sessions.map((s) => s.id)).toEqual([2, 3]);
+    expect(state.pushes).toHaveLength(1);
+    expect(state.captureCalls).toEqual([]);
   });
 });
 

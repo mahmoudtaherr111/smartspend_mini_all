@@ -1,11 +1,13 @@
 import { TRPCError } from "@trpc/server";
-import { executeSlidingWindowRateLimit } from "./redis-client";
+import { executeSlidingWindowRateLimit, releaseSlidingWindowHit } from "./redis-client";
 
 /** How many hits pass between two sweeps of a limiter's in-process map: often enough to bound it, rarely enough to cost nothing. */
 const SWEEP_EVERY = 1_000;
 
 export type RateLimiter = {
   hit: (key: string, message?: string) => Promise<void> | void;
+  /** Takes back the last hit of `key`: what it counted did not happen. */
+  giveBack: (key: string) => Promise<void>;
   /** How many keys this process is counting; lets a test see the sweep work. */
   trackedKeys: () => number;
 };
@@ -62,6 +64,10 @@ export function createRateLimiter(max: number, windowMs: number): RateLimiter {
 
       // Return promise for async callers that await it
       return redisPromise;
+    },
+    async giveBack(key: string) {
+      inMemoryWindows.get(key)?.pop();
+      await releaseSlidingWindowHit(`rl:${key}`);
     },
     trackedKeys: () => inMemoryWindows.size,
   };

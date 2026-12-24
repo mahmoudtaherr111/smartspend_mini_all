@@ -20,7 +20,7 @@ import { whatsappOtpCodes } from "../../db/schema";
 import { businessDateKey } from "../lib/app-time";
 import { env } from "../lib/env";
 import { createRateLimiter } from "../lib/rate-limit";
-import { executeSlidingWindowRateLimit, stateClaim } from "../lib/redis-client";
+import { executeSlidingWindowRateLimit, releaseSlidingWindowHit, stateClaim } from "../lib/redis-client";
 import { getSystemSettings } from "../lib/settings-cache";
 import { WhatsAppApiError, whatsAppConfig } from "../lib/whatsapp/client";
 import { sendMessageNow, type MessageOwner } from "../lib/whatsapp/outbox";
@@ -178,6 +178,11 @@ export async function consumePhoneChallenge(
   return Number((result as { affectedRows?: number }).affectedRows ?? 0) === 1;
 }
 
+/** Ends every open challenge of a number, so a ticket already given out proves nothing any more. */
+export async function closePhoneChallenges(phone: string): Promise<void> {
+  await db.delete(whatsappOtpCodes).where(eq(whatsappOtpCodes.phone, phone));
+}
+
 /** Nightly: challenges nobody finished. */
 export async function purgeExpiredPhoneChallenges(now = new Date()): Promise<void> {
   await db.delete(whatsappOtpCodes).where(lt(whatsappOtpCodes.expiresAt, now));
@@ -192,10 +197,45 @@ export interface SendVerificationCodeInput {
   startChallenge?: typeof startPhoneChallenge;
 }
 
+const CODE_NOT_SENT = "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.";
+
+/** Counts one code against the day's ceiling for everybody and returns the key it was counted under; null without one. */
+async function takeFromDailyCeiling(): Promise<string | null> {
+  const settings = await getSystemSettings();
+  const globalCap = Math.max(0, Number.parseInt(settings["whatsapp_otp_daily_global_cap"] ?? "1000", 10) || 0);
+  if (globalCap === 0) return null;
+  const dayKey = businessDateKey(new Date());
+  const key = `otp-global-day:${dayKey}`;
+  const check = await executeSlidingWindowRateLimit(key, globalCap, DAY_MS);
+  const used = globalCap - check.remaining;
+  if (used >= Math.ceil(globalCap / 2) && (await stateClaim(`otp-global-half:${dayKey}`, 24 * 3600))) {
+    const { notifyAdmins } = await import("./admin-alerts");
+    void notifyAdmins(
+      "أكواد واتساب وصلت نص الحد اليومي",
+      `اتبعَت ${used} كود توثيق النهارده من أصل سقف ${globalCap} (whatsapp_otp_daily_global_cap).`,
+      `otp-global-half:${dayKey}`,
+      24 * 3600,
+    ).catch(() => undefined);
+  }
+  if (check.allowed) return key;
+  if (await stateClaim(`otp-global-cap:${dayKey}`, 24 * 3600)) {
+    const { notifyAdmins } = await import("./admin-alerts");
+    void notifyAdmins(
+      "أكواد واتساب وصلت الحد اليومي",
+      `أكواد التوثيق على واتساب وصلت للسقف اليومي (${globalCap}) ووقفت لحد بكره.`,
+      `otp-global-cap:${dayKey}`,
+      24 * 3600,
+    ).catch(() => undefined);
+  }
+  throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: CODE_NOT_SENT });
+}
+
 /**
  * Single sender for every WhatsApp verification code (sign-up, password reset, login by code, and phone change).
- * Enforces Turnstile, WhatsApp availability, per-recipient (1/min, 5/day), per-account (1/min, 5/day),
- * carrier-friendly per-IP (25/10min), and a global daily ceiling that alerts admins at half and full capacity.
+ * Enforces Turnstile, WhatsApp availability, carrier-friendly per-IP (25/10min), per-recipient (1/min, 5/day),
+ * per-account (1/min, 5/day) and a global daily ceiling that alerts admins at half and full capacity. A code that was
+ * refused or that WhatsApp did not take is given back to every count but the minute's, so an outage never uses up the
+ * person's codes for the day. A number with no WhatsApp keeps its count.
  */
 export async function sendPhoneVerificationCode(
   input: SendVerificationCodeInput,
@@ -204,70 +244,33 @@ export async function sendPhoneVerificationCode(
 
   const whatsapp = whatsAppConfig();
   if (!whatsapp) {
-    throw new TRPCError({
-      code: "SERVICE_UNAVAILABLE",
-      message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-    });
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: CODE_NOT_SENT });
   }
 
-  await otpPhoneMinuteLimiter.hit(
-    `otp-phone-min:${input.phone}`,
-    "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.",
-  );
-  await otpPhoneDayLimiter.hit(
-    `otp-phone-day:${input.phone}`,
-    "وصلت الحد اليومي لأكواد التوثيق للرقم ده. جرّب بكره.",
-  );
-  if (input.owner) {
-    await otpAccountMinuteLimiter.hit(
-      `otp-acct-min:${input.owner.userType}:${input.owner.userId}`,
-      "استنى دقيقة قبل ما تطلب كود جديد.",
-    );
-    await otpAccountDayLimiter.hit(
-      `otp-acct-day:${input.owner.userType}:${input.owner.userId}`,
-      "وصلت الحد اليومي لطلب أكواد التوثيق. جرّب بكره.",
-    );
-  }
-  await otpIpLimiter.hit(
-    `otp-ip-10m:${input.clientIp}`,
-    "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.",
-  );
+  const giveBacks: Array<() => Promise<void>> = [];
 
-  const settings = await getSystemSettings();
-  const globalCap = Math.max(0, Number.parseInt(settings["whatsapp_otp_daily_global_cap"] ?? "1000", 10) || 0);
-  if (globalCap > 0) {
-    const dayKey = businessDateKey(new Date());
-    const globalCheck = await executeSlidingWindowRateLimit(`otp-global-day:${dayKey}`, globalCap, DAY_MS);
-    const used = globalCap - globalCheck.remaining;
-    if (used >= Math.ceil(globalCap / 2) && (await stateClaim(`otp-global-half:${dayKey}`, 24 * 3600))) {
-      const { notifyAdmins } = await import("./admin-alerts");
-      void notifyAdmins(
-        "أكواد واتساب وصلت نص الحد اليومي",
-        `اتبعَت ${used} كود توثيق النهارده من أصل سقف ${globalCap} (whatsapp_otp_daily_global_cap).`,
-        `otp-global-half:${dayKey}`,
-        24 * 3600,
-      ).catch(() => undefined);
-    }
-    if (!globalCheck.allowed) {
-      if (await stateClaim(`otp-global-cap:${dayKey}`, 24 * 3600)) {
-        const { notifyAdmins } = await import("./admin-alerts");
-        void notifyAdmins(
-          "أكواد واتساب وصلت الحد اليومي",
-          `أكواد التوثيق على واتساب وصلت للسقف اليومي (${globalCap}) ووقفت لحد بكره.`,
-          `otp-global-cap:${dayKey}`,
-          24 * 3600,
-        ).catch(() => undefined);
-      }
-      throw new TRPCError({
-        code: "SERVICE_UNAVAILABLE",
-        message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-      });
-    }
-  }
-
-  const start = input.startChallenge ?? startPhoneChallenge;
-  const challenge = await start(input.phone);
+  let challenge: StartedChallenge;
   try {
+    const ipKey = `otp-ip-10m:${input.clientIp}`;
+    await otpIpLimiter.hit(ipKey, "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.");
+    giveBacks.push(() => otpIpLimiter.giveBack(ipKey));
+
+    await otpPhoneMinuteLimiter.hit(`otp-phone-min:${input.phone}`, "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.");
+    const phoneKey = `otp-phone-day:${input.phone}`;
+    await otpPhoneDayLimiter.hit(phoneKey, "وصلت الحد اليومي لأكواد التوثيق للرقم ده. جرّب بكره.");
+    giveBacks.push(() => otpPhoneDayLimiter.giveBack(phoneKey));
+
+    if (input.owner) {
+      const account = `${input.owner.userType}:${input.owner.userId}`;
+      await otpAccountMinuteLimiter.hit(`otp-acct-min:${account}`, "استنى دقيقة قبل ما تطلب كود جديد.");
+      const accountKey = `otp-acct-day:${account}`;
+      await otpAccountDayLimiter.hit(accountKey, "وصلت الحد اليومي لطلب أكواد التوثيق. جرّب بكره.");
+      giveBacks.push(() => otpAccountDayLimiter.giveBack(accountKey));
+    }
+    const countedToday = await takeFromDailyCeiling();
+    if (countedToday) giveBacks.push(() => releaseSlidingWindowHit(countedToday));
+
+    challenge = await (input.startChallenge ?? startPhoneChallenge)(input.phone);
     await sendMessageNow(
       {
         ...(input.owner ? { owner: input.owner } : {}),
@@ -284,10 +287,9 @@ export async function sendPhoneVerificationCode(
         message: "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني.",
       });
     }
-    throw new TRPCError({
-      code: "SERVICE_UNAVAILABLE",
-      message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-    });
+    for (const giveBack of giveBacks) await giveBack();
+    if (error instanceof TRPCError) throw error;
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: CODE_NOT_SENT });
   }
 
   return {

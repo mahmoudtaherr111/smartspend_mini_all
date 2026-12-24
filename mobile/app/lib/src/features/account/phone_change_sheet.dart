@@ -134,7 +134,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
     }
   }
 
-  Future<void> _confirmChallenge() async {
+  Future<void> _confirmChallenge({bool takeNumber = false}) async {
     final l10n = AppLocalizations.of(context);
     final code = normalizeArabicDigits(_codeController.text.trim())
         .replaceAll(RegExp(r'\D'), '');
@@ -156,6 +156,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
           .confirmPhoneChange(
             code: code,
             verificationTicket: _verificationTicket ?? '',
+            takeNumber: takeNumber,
           );
 
       if (!mounted) return;
@@ -166,6 +167,18 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.code == 'PRECONDITION_FAILED' && !takeNumber) {
+        setState(() => _busy = false);
+        final move = await confirmInSheet(
+          context: context,
+          title: l10n.numberOnOtherAccountTitle,
+          message: l10n.numberOnOtherAccountBody,
+          confirmLabel: l10n.numberOnOtherAccountMove,
+          cancelLabel: l10n.numberOnOtherAccountLeave,
+        );
+        if (!mounted) return;
+        if (move) return _confirmChallenge(takeNumber: true);
+      }
       setState(() {
         _busy = false;
         _errorMessage = e.message;
@@ -292,7 +305,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
               SmartSpendButton(
                 label: l10n.profileSave,
                 busy: _busy,
-                onPressed: _confirmChallenge,
+                onPressed: () => _confirmChallenge(),
               ),
             ],
             if (_errorMessage != null) ...[

@@ -2462,9 +2462,19 @@ model {
       }
     }
     localAuth = router 'localAuth' {
-      description 'api/local-auth-router.ts — 14 procedures.'
+      description 'api/local-auth-router.ts — 16 procedures.'
       metadata {
         file 'api/local-auth-router.ts'
+      }
+      answerPasswordReset = procedure 'localAuth.answerPasswordReset' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/local-auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
       }
       changePassword = procedure 'localAuth.changePassword' {
         #mutation #authed #uncalled
@@ -2604,6 +2614,16 @@ model {
           file 'api/local-auth-router.ts'
           builder 'strictPublicProcedure'
           procedureKind 'mutation'
+        }
+      }
+      waitingPasswordReset = procedure 'localAuth.waitingPasswordReset' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/local-auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
     }

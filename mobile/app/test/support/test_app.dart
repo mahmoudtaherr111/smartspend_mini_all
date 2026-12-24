@@ -58,6 +58,7 @@ final class FakeApi {
     answer('localAuth.getVerificationSettings', (_) => {'enabled': false});
     answer('localAuth.getBotPhoneNumber', (_) => '201555000111');
     answer('localAuth.logout', (_) => {'success': true});
+    answer('localAuth.waitingPasswordReset', (_) => null);
     // An account with nothing recorded yet: the record tab asks these as it opens.
     answer(
       'profile.getSmartProfile',

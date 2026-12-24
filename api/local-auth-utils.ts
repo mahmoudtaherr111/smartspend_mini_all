@@ -112,9 +112,10 @@ export async function comparePassword(
 /** How long an idle session lives (90 days), extended automatically while the person keeps using the app. */
 export const SESSION_SECONDS = 60 * 60 * 24 * 90;
 
-/** Upper bound on a signed JWT's lifetime (365 days) so sliding session renewal works across months. */
-const TOKEN_MAX_SECONDS = 60 * 60 * 24 * 365;
-
+/**
+ * A signed name for a session. It carries no end date: the session's row decides how long it lives, slides forward while
+ * the app is used (`maybeRenewSession`) and is what a sign-out deletes, and no token opens anything without its row.
+ */
 export async function generateToken(
   userId: number,
   userType: "oauth" | "local",
@@ -124,7 +125,6 @@ export async function generateToken(
       userId,
       userType,
       jti: randomUUID(),
-      exp: Math.floor(Date.now() / 1000) + TOKEN_MAX_SECONDS,
     },
     env.JWT_SECRET,
   );
@@ -146,9 +146,13 @@ function arrivedOverHttps(req: SessionRequest): boolean {
  * `Secure` in production and whenever the request came over https. The mobile app keeps the token from the answer in
  * the Keychain or Keystore and sends it as a Bearer header instead.
  */
-export function sessionCookie(token: string, req: SessionRequest): string {
+export function sessionCookie(
+  token: string,
+  req: SessionRequest,
+  name: "smartspend_token" | "google_session" = "smartspend_token",
+): string {
   const secure = env.NODE_ENV === "production" || arrivedOverHttps(req) ? "; Secure" : "";
-  return `smartspend_token=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secure}`;
+  return `${name}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secure}`;
 }
 
 export async function createSession(
@@ -171,6 +175,11 @@ export async function createSession(
     ipAddress: metadata.ipAddress || null,
     userAgent: metadata.userAgent || null,
   });
+
+  if (metadata.installationId) {
+    const { replaceSessionsOfInstallation } = await import("./lib/access-control");
+    await replaceSessionsOfInstallation(userType, userId, metadata.installationId, tokenHash);
+  }
 }
 
 export async function invalidateSession(token: string) {

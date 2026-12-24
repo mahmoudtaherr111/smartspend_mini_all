@@ -1605,6 +1605,8 @@ export const captureSamples = mysqlTable(
 export const captureAiDays = mysqlTable("capture_ai_days", {
   day: varchar("day", { length: 10 }).primaryKey(),
   costUsd: decimal("cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
+  // The part of it that free accounts' messages cost.
+  freeCostUsd: decimal("free_cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
   createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 export const captureAiAccounts = mysqlTable("capture_ai_accounts", {

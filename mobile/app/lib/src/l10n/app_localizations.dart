@@ -11666,6 +11666,120 @@ abstract class AppLocalizations {
   /// **'خرجت من كل الأجهزة التانية.'**
   String get sessionsRevokeOthersDone;
 
+  /// No description provided for @passwordResetAskedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'حد طلب باسورد جديد لحسابك'**
+  String get passwordResetAskedTitle;
+
+  /// No description provided for @passwordResetAskedBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الطلب جه بكود على رقم تليفونك. لو إنت، وافق وكمّل من التليفون التاني. لو مش إنت، ارفض وغيّر الباسورد من «الملف الشخصي».'**
+  String get passwordResetAskedBody;
+
+  /// No description provided for @passwordResetMine.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده أنا، وافق'**
+  String get passwordResetMine;
+
+  /// No description provided for @passwordResetNotMine.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش أنا، ارفض'**
+  String get passwordResetNotMine;
+
+  /// No description provided for @passwordResetApproved.
+  ///
+  /// In ar, this message translates to:
+  /// **'وافقت. قدامك ساعة تختار الباسورد الجديد من التليفون التاني.'**
+  String get passwordResetApproved;
+
+  /// No description provided for @passwordResetRefused.
+  ///
+  /// In ar, this message translates to:
+  /// **'رفضنا الطلب. غيّر الباسورد دلوقتي عشان حسابك يبقى في أمان.'**
+  String get passwordResetRefused;
+
+  /// No description provided for @changePasswordTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'غيّر الباسورد'**
+  String get changePasswordTitle;
+
+  /// No description provided for @changePasswordBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هنخرّج كل الأجهزة التانية من حسابك.'**
+  String get changePasswordBody;
+
+  /// No description provided for @changePasswordCurrent.
+  ///
+  /// In ar, this message translates to:
+  /// **'الباسورد الحالي'**
+  String get changePasswordCurrent;
+
+  /// No description provided for @changePasswordDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتغيّر الباسورد، وخرجت من كل الأجهزة التانية.'**
+  String get changePasswordDone;
+
+  /// No description provided for @changePasswordFields.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب الباسورد الحالي والجديد.'**
+  String get changePasswordFields;
+
+  /// No description provided for @numberHasAccountTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرقم ده عليه حساب'**
+  String get numberHasAccountTitle;
+
+  /// No description provided for @numberHasAccountBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'ممكن يكون حسابك القديم، ومصاريفك لسه فيه. لو نسيت الباسورد، اختار «نسيت الباسورد؟» من صفحة الدخول. لو بدأت حساب جديد، مش هتقدر تدخل الحساب القديم بالرقم ده.'**
+  String get numberHasAccountBody;
+
+  /// No description provided for @numberHasAccountMine.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده حسابي، هدخل عليه'**
+  String get numberHasAccountMine;
+
+  /// No description provided for @numberHasAccountNew.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش حسابي، ابدأ حساب جديد'**
+  String get numberHasAccountNew;
+
+  /// No description provided for @numberOnOtherAccountTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرقم ده على حساب تاني'**
+  String get numberOnOtherAccountTitle;
+
+  /// No description provided for @numberOnOtherAccountBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو الحساب التاني بتاعك، ادخل عليه وهتلاقي مصاريفك. لو نقلت الرقم لحسابك ده، مش هتقدر تدخل الحساب التاني بيه.'**
+  String get numberOnOtherAccountBody;
+
+  /// No description provided for @numberOnOtherAccountMove.
+  ///
+  /// In ar, this message translates to:
+  /// **'انقل الرقم لحسابي ده'**
+  String get numberOnOtherAccountMove;
+
+  /// No description provided for @numberOnOtherAccountLeave.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيبه مكانه'**
+  String get numberOnOtherAccountLeave;
+
   /// No description provided for @sessionsDeviceBrowserNamed.
   ///
   /// In ar, this message translates to:

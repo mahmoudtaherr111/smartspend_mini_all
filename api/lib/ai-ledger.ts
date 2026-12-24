@@ -100,9 +100,9 @@ export async function ledgerTotalCostUsdSince(since: Date): Promise<number> {
 /**
  * What AI cost since [since] on everything the general daily ceiling guards: bank messages (`capture`) and the live call
  * (`voice`, `voice_*`) have daily caps of their own, so they never stop the chat, receipts or recordings.
- * When `plan` is named, sums only that plan's users so Free usage cannot stop Pro or Ultra accounts.
+ * With `plan`, only what that plan's users cost.
  */
-export async function generalCostUsdSince(since: Date, plan?: "free" | "pro" | "ultra"): Promise<number> {
+export async function generalCostUsdSince(since: Date, plan?: "free"): Promise<number> {
   const baseWhere = and(
     gte(aiTokenLedgers.createdAt, since),
     sql`${aiTokenLedgers.channel} <> ${"capture"}`,

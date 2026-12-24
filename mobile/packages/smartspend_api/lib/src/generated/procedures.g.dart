@@ -286,6 +286,7 @@ final class ImageProcedures {
 final class LocalAuthProcedures {
   const LocalAuthProcedures._();
 
+  ApiMutation get answerPasswordReset => const ApiMutation('localAuth.answerPasswordReset', builder: 'authedProcedure', hasInput: true);
   ApiMutation get changePassword => const ApiMutation('localAuth.changePassword', builder: 'authedProcedure', hasInput: true);
   ApiMutation get confirmVerificationCode => const ApiMutation('localAuth.confirmVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get generateVerificationCode => const ApiMutation('localAuth.generateVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
@@ -296,6 +297,7 @@ final class LocalAuthProcedures {
   ApiMutation get register => const ApiMutation('localAuth.register', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get resetPassword => const ApiMutation('localAuth.resetPassword', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyOtp => const ApiMutation('localAuth.verifyOtp', builder: 'strictPublicProcedure', hasInput: true);
+  ApiQuery get waitingPasswordReset => const ApiQuery('localAuth.waitingPasswordReset', builder: 'authedProcedure');
 }
 
 /// The `pro` router, `api/pro-router.ts`.

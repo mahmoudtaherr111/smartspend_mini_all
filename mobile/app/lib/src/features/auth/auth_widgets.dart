@@ -100,6 +100,7 @@ class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
     required this.controller,
+    this.label,
     this.helperText,
     this.newPassword = false,
     this.textInputAction = TextInputAction.done,
@@ -107,6 +108,9 @@ class PasswordField extends StatefulWidget {
   });
 
   final TextEditingController controller;
+
+  /// What the field asks for when it is not simply "Password".
+  final String? label;
   final String? helperText;
 
   /// Whether the password is being chosen, for the phone's password manager.
@@ -134,7 +138,7 @@ class _PasswordFieldState extends State<PasswordField> {
         widget.newPassword ? AutofillHints.newPassword : AutofillHints.password,
       ],
       decoration: InputDecoration(
-        labelText: l10n.passwordLabel,
+        labelText: widget.label ?? l10n.passwordLabel,
         helperText: widget.helperText,
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(

@@ -165,7 +165,7 @@ model {
     }
     capture_ai_days = table 'capture_ai_days' {
       #classD
-      description '3 columns, 0 indexes, storage class D.'
+      description '4 columns, 0 indexes, storage class D.'
       metadata {
         export 'captureAiDays'
         storageClass 'D'

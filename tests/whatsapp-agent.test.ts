@@ -271,6 +271,20 @@ describe("the assistant on WhatsApp", () => {
     expect(sent[5]?.text).toContain("حاولت بكود ربط كتير");
   });
 
+  itWithDatabase("answers a linked person's six-letter word, and links by a code sent alone", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await acceptWhatsAppMessages([inbound("wamid.WD1", "thanks")]);
+    await settle(`u:local:${user.userId}`);
+    expect(turns).toEqual([{ message: "thanks", channel: "whatsapp" }]);
+    expect(sent).toMatchObject([{ kind: "text", text: "رد على thanks" }]);
+
+    sent.length = 0;
+    const { code } = await createLinkCode(user);
+    await acceptWhatsAppMessages([inbound("wamid.WD2", code, stranger)]);
+    await settle(`s:${stranger}`);
+    expect(sent[0].text).toContain("اتربط");
+  });
+
   itWithDatabase("ignores an unproved phone account, reads a link code before any owner, and refuses a changed Meta identity", async () => {
     // Unproved account (phoneVerifiedAt is null) holds 01055554444.
     const unprovedIntl = "201055554444";

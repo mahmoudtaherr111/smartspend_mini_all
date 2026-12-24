@@ -28,6 +28,15 @@ const FIELDS = [
   ["mobile_store_url_ios", "رابط التطبيق على App Store", "https://apps.apple.com/app/…", ""],
 ] as const;
 
+/** What else holds the day's cost and the sign-ups; the defaults are the registry's (api/lib/system-settings-registry.ts). */
+const LIMITS = [
+  { key: "ai_daily_free_share_percent", label: "نصيب الباقة المجانية من السقف", unit: "%", fallback: "80", hint: "لما المجاني يوصل لنصيبه بيقف لبكره، والمشتركين بيكملوا. بيتطبق كمان على سقف رسايل البنوك." },
+  { key: "voice_daily_global_cost_cap_usd", label: "سقف تكلفة المكالمات في اليوم", unit: "$", fallback: "25", hint: "لكل الناس مع بعض. بعده المكالمات بتقف لبكره. 0 = من غير سقف." },
+  { key: "free_new_account_token_limit", label: "رصيد الحساب المجاني الجديد", unit: "توكن", fallback: "0", hint: "رصيد أقل في أول أيام الحساب. رسالة الشات الواحدة بتاخد حوالي 15,000. 0 = رصيد الباقة كله من أول يوم." },
+  { key: "free_new_account_days", label: "الحساب بيتحسب جديد لمدة", unit: "يوم", fallback: "3", hint: "المدة اللي الرصيد الأقل بيتطبق فيها." },
+  { key: "whatsapp_otp_daily_global_cap", label: "أكواد واتساب في اليوم", unit: "كود", fallback: "1000", hint: "لكل الناس مع بعض. بعده مفيش أكواد لبكره. 0 = من غير حد." },
+  { key: "password_reset_wait_hours", label: "انتظار تغيير الباسورد بالكود", unit: "ساعة", fallback: "24", hint: "لو الحساب داخل من جهاز تاني، بنسأل الجهاز ده الأول ونستنى. 0 = من غير انتظار." },
+] as const;
 
 /** The controls for a bad day and for app releases, and the record of what every admin changed. */
 export function Operations() {
@@ -54,6 +63,7 @@ export function Operations() {
   if (!settings.data) return <LoadError message="ماقدرناش نجيب الإعدادات." onRetry={() => settings.refetch()} />;
 
   const cap = value("ai_daily_cost_cap_usd", "50");
+  const freeCap = (Number(cap) * Math.min(Number(value("ai_daily_free_share_percent", "80")) || 80, 100)) / 100;
 
   return (
     <div>
@@ -91,8 +101,23 @@ export function Operations() {
           <span className="text-sm">$</span>
           <Input id="cap" dir="ltr" inputMode="decimal" className="w-32" value={cap} onChange={(e) => set("ai_daily_cost_cap_usd", e.target.value.replace(/[^\d.]/g, ""))} />
           <span className="text-sm text-muted-foreground">
-            {Number(cap) > 0 ? `لما تكلفة كل الناس توصل $${cap} في اليوم، الذكاء بيقف لحد نص الليل بتوقيت القاهرة، والتسجيل اليدوي بيفضل شغال. رسايل البنوك والمكالمة مش محسوبين هنا: ليهم سقفهم.` : "صفر يعني من غير سقف، وده خطر لو حصل استخدام غلط."}
+            {Number(cap) > 0 ? `لما تكلفة كل الناس توصل $${cap} في اليوم، الذكاء بيقف عند الكل لحد نص الليل بتوقيت القاهرة، والتسجيل اليدوي بيفضل شغال. رسايل البنوك والمكالمة مش محسوبين هنا: ليهم سقفهم.` : "صفر يعني من غير سقف، وده خطر لو حصل استخدام غلط."}
           </span>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {LIMITS.map(({ key, label, unit, fallback, hint }) => (
+            <div key={key} className="space-y-1.5">
+              <Label htmlFor={key}>{label}</Label>
+              <div className="flex items-center gap-2">
+                <Input id={key} dir="ltr" inputMode="decimal" className="w-32" value={value(key, fallback)} onChange={(e) => set(key, e.target.value.replace(/[^\d.]/g, ""))} />
+                <span className="text-sm text-muted-foreground">{unit}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {hint}
+                {key === "ai_daily_free_share_percent" && Number(cap) > 0 && ` دلوقتي: $${freeCap.toFixed(2)} في اليوم.`}
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 

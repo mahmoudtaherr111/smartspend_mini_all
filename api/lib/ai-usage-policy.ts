@@ -278,32 +278,11 @@ export async function assertAiAbuseGuard(
   }
 }
 
-async function readAccountStanding(
-  user: Pick<AiUsageUser, "id" | "type">,
-): Promise<{ createdAt: Date | null; phoneVerifiedAt: Date | null } | null> {
+async function accountCreatedAt(user: Pick<AiUsageUser, "id" | "type">): Promise<Date | null> {
   try {
-    if (user.type === "oauth") {
-      const [row] = await db
-        .select({ createdAt: users.createdAt })
-        .from(users)
-        .where(eq(users.id, user.id))
-        .limit(1);
-      if (!row) return null;
-      return {
-        createdAt: row.createdAt ? new Date(row.createdAt) : null,
-        phoneVerifiedAt: row.createdAt ? new Date(row.createdAt) : null,
-      };
-    }
-    const [row] = await db
-      .select({ createdAt: localUsers.createdAt, phoneVerifiedAt: localUsers.phoneVerifiedAt })
-      .from(localUsers)
-      .where(eq(localUsers.id, user.id))
-      .limit(1);
-    if (!row) return null;
-    return {
-      createdAt: row.createdAt ? new Date(row.createdAt) : null,
-      phoneVerifiedAt: row.phoneVerifiedAt ? new Date(row.phoneVerifiedAt) : null,
-    };
+    const table = user.type === "oauth" ? users : localUsers;
+    const [row] = await db.select({ createdAt: table.createdAt }).from(table).where(eq(table.id, user.id)).limit(1);
+    return row?.createdAt ? new Date(row.createdAt) : null;
   } catch {
     return null;
   }
@@ -320,13 +299,13 @@ export async function getAiBudget(
   const overrideLimit = parseSafeInt(config[userLimitKey(user)], -1);
   let limit = options?.recordingBudget?.limit ??
     (overrideLimit >= 0 ? overrideLimit : resolvePlanTokenLimit(config, plan));
-  // Newly created free accounts start with a smaller token allowance during their first days.
+  // An admin may give newly created free accounts a smaller token allowance during their first days.
   if (plan === "free" && overrideLimit < 0 && !options?.recordingBudget && limit > 0) {
     const newDays = parseSafeInt(config.free_new_account_days, 3);
-    const newLimit = parseSafeInt(config.free_new_account_token_limit, 10_000);
+    const newLimit = parseSafeInt(config.free_new_account_token_limit, 0);
     if (newDays > 0 && newLimit > 0 && newLimit < limit) {
-      const standing = await readAccountStanding(user);
-      if (standing?.createdAt && Date.now() - standing.createdAt.getTime() < newDays * 86_400_000) {
+      const createdAt = await accountCreatedAt(user);
+      if (createdAt && Date.now() - createdAt.getTime() < newDays * 86_400_000) {
         limit = Math.min(limit, newLimit);
       }
     }
@@ -378,19 +357,6 @@ export async function assertAiBudget(
   // Bank messages have their own switch and cap (api/lib/capture/ai-reader.ts).
   if (channel !== "sms") await assertAiSwitchOn(options?.switchName ?? channel, config);
   await assertDailyAiCost(config, plan);
-  if (
-    plan === "free" &&
-    user.type === "local" &&
-    (config.whatsapp_otp_enabled === "true" || config.ai_require_verified_phone === "true")
-  ) {
-    const standing = await readAccountStanding(user);
-    if (standing && !standing.phoneVerifiedAt) {
-      throw new TRPCError({
-        code: "FORBIDDEN",
-        message: "وثّق رقم تليفونك على واتساب الأول عشان تستخدم المساعد.",
-      });
-    }
-  }
   await assertAiAbuseGuard(user, channel);
   const budget = await getAiBudget(user, channel, config, options);
 

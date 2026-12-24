@@ -76,6 +76,7 @@ vi.mock("./services/phone-challenge", async (importOriginal) => {
     consumePhoneChallenge: mocks.consumePhoneChallenge,
     startPhoneChallenge: mocks.startPhoneChallenge,
     confirmPhoneChallenge: mocks.confirmPhoneChallenge,
+    closePhoneChallenges: vi.fn(async () => undefined),
   };
 });
 
@@ -98,6 +99,7 @@ vi.mock("./local-auth-utils", () => ({
   validatePhone: vi.fn(() => ({ valid: true })),
   generateReferralCode: vi.fn(() => "SSTEST"),
   cleanPhoneNumber: vi.fn((phone: string) => phone.replace(/\D/g, "")),
+  readInstallationId: vi.fn(() => undefined),
   getSessionMetadata: vi.fn((_req, ip: string) => ({ ipAddress: ip })),
   sessionCookie: vi.fn((token: string) => `smartspend_token=${token}; HttpOnly; SameSite=Lax; Path=/`),
   invalidateSession: vi.fn(),
@@ -106,6 +108,7 @@ vi.mock("./local-auth-utils", () => ({
 vi.mock("./lib/settings-cache", () => ({ getSystemSettings: vi.fn(async () => mocks.settings) }));
 vi.mock("./lib/redis-client", () => ({
   executeSlidingWindowRateLimit: vi.fn(async () => ({ allowed: true })),
+  releaseSlidingWindowHit: vi.fn(async () => undefined),
   stateGet: vi.fn(async (key: string) => mocks.stateStore.get(key) ?? null),
   stateSet: vi.fn(async (key: string, _ttl: number, value: string) => {
     mocks.stateStore.set(key, value);
@@ -204,11 +207,18 @@ describe("signing up with verification on", () => {
     expect(mocks.readPhoneChallenge).not.toHaveBeenCalled();
   });
 
-  it("lets someone who proves their number take it over from an unproved account", async () => {
+  it("asks before taking a proved number from an unproved account, and changes nothing until the answer", async () => {
     mocks.readPhoneChallenge.mockResolvedValue(challenge());
     mocks.findLocalUser.mockResolvedValue({ id: 99, phone: "01012345678", phoneVerifiedAt: null });
 
-    await expect(signUp("7.ticket")).resolves.toMatchObject({ success: true });
+    await expect(signUp("7.ticket")).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(mocks.consumePhoneChallenge).not.toHaveBeenCalled();
+    expect(mocks.updatedRows).toHaveLength(0);
+    expect(mocks.insertedUsers).toHaveLength(0);
+
+    await expect(
+      caller().register({ name: "Mona", phone: "01012345678", password: "secret-pass", verificationTicket: "7.ticket", startNew: true }),
+    ).resolves.toMatchObject({ success: true });
     expect(mocks.updatedRows.some((u) => (u.values as Record<string, unknown>).phone === "u_99")).toBe(true);
     expect(mocks.insertedUsers[0]).toMatchObject({ phone: "01012345678", phoneVerifiedAt: expect.any(Date) });
   });
@@ -257,35 +267,6 @@ describe("signing in by WhatsApp", () => {
     });
     expect(mocks.sendPushToUser).toHaveBeenCalledTimes(1);
     expect(mocks.createSession).not.toHaveBeenCalled();
-  });
-});
-
-describe("resetting a forgotten password when a phone is signed in", () => {
-  it("notifies the signed-in phone first and waits before replacing the password", async () => {
-    mocks.readPhoneChallenge.mockResolvedValue(challenge());
-    mocks.findLocalUser.mockResolvedValue({
-      id: 5,
-      name: "Mona",
-      phone: "01012345678",
-      password: "old",
-      role: "user",
-      plan: "free",
-      lastSignInAt: new Date(),
-    });
-    mocks.activeSessions.push({ id: 101 });
-
-    await expect(
-      caller().resetPassword({ verificationTicket: "7.ticket", newPassword: "new-password" }),
-    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-    expect(mocks.sendPushToUser).toHaveBeenCalledTimes(1);
-    expect(mocks.consumePhoneChallenge).not.toHaveBeenCalled();
-
-    // Once the wait window passes, the same verified ticket completes the reset.
-    mocks.stateStore.set("pwd-reset-notice:local:5", String(Date.now() - 120_000));
-    await expect(
-      caller().resetPassword({ verificationTicket: "7.ticket", newPassword: "new-password" }),
-    ).resolves.toMatchObject({ success: true });
-    expect(mocks.consumePhoneChallenge).toHaveBeenCalledTimes(1);
   });
 });
 

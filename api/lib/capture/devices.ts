@@ -1,6 +1,6 @@
 /**
  * The phones that send captured notifications (decision 0028). A device token is separate from the session: a capture
- * has to keep working while the app is closed and after the seven-day session ends, and the token can do nothing but
+ * has to keep working while the app is closed and after the session ends, and the token can do nothing but
  * send signals, read the capture config and answer its own notifications.
  *
  * The token is shown once, when the app registers the installation, and stored only as its SHA-256. Registering the

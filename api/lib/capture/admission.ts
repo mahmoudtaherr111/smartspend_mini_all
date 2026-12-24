@@ -10,11 +10,14 @@ import { businessDateKey } from "../app-time";
 const requestSchema = z.strictObject({
   userId: z.number().int().positive(), userType: z.enum(["oauth", "local"]),
   tokens: z.number().int().min(1).max(12000), costUsd: z.number().positive().max(100),
-  dailyCapUsd: z.number().positive().max(100000), monthlyTokens: z.number().int().min(0).max(2_000_000_000),
+  dailyCapUsd: z.number().positive().max(100000),
+  /** On a free person's call: what the free plan may spend of the day, so its use never stops paying people's messages. */
+  freeDailyCapUsd: z.number().positive().max(100000).optional(),
+  monthlyTokens: z.number().int().min(0).max(2_000_000_000),
   concurrency: z.number().int().min(1).max(1000),
 });
 export type CaptureAdmissionRequest = z.infer<typeof requestSchema>;
-export type CaptureReservation = { id: string; userId: number; userType: "oauth" | "local" };
+export type CaptureReservation = { id: string; userId: number; userType: "oauth" | "local"; free?: boolean };
 export type CaptureAdmission = { ok: true; reservation: CaptureReservation } | { ok: false; reason: "capacity" | "daily_cap" | "monthly_budget" | "gone" };
 
 /** No provider or external I/O is permitted inside this transaction. Pending/expired calls retain their cost. */
@@ -33,13 +36,18 @@ export async function reserveCaptureCall(input: CaptureAdmissionRequest, now = n
       .where(and(eq(captureAiReservations.status, "reserved"), gt(captureAiReservations.leaseUntil, now)));
     if (active >= request.concurrency) return { ok: false, reason: "capacity" } as const;
     if (new Decimal(daily.costUsd).plus(cost).gt(request.dailyCapUsd)) return { ok: false, reason: "daily_cap" } as const;
+    const free = request.freeDailyCapUsd !== undefined;
+    if (free && new Decimal(daily.freeCostUsd).plus(cost).gt(request.freeDailyCapUsd!)) return { ok: false, reason: "daily_cap" } as const;
     const mine = and(eq(captureAiAccounts.userId, request.userId), eq(captureAiAccounts.userType, request.userType), eq(captureAiAccounts.period, period));
     await tx.insert(captureAiAccounts).values({ userId: request.userId, userType: request.userType, period }).onDuplicateKeyUpdate({ set: { period } });
     const [account] = await tx.select().from(captureAiAccounts).where(mine).for("update");
     if (request.monthlyTokens > 0 && account.tokens + request.tokens > request.monthlyTokens) return { ok: false, reason: "monthly_budget" } as const;
-    const reservation = { id: randomUUID(), userId: request.userId, userType: request.userType };
-    await tx.insert(captureAiReservations).values({ ...reservation, day, period, tokens: request.tokens, costUsd: cost.toFixed(8), leaseUntil: new Date(now.getTime() + 60_000) });
-    await tx.update(captureAiDays).set({ costUsd: new Decimal(daily.costUsd).plus(cost).toFixed(8) }).where(eq(captureAiDays.day, day));
+    const reservation = { id: randomUUID(), userId: request.userId, userType: request.userType, free };
+    await tx.insert(captureAiReservations).values({ id: reservation.id, userId: request.userId, userType: request.userType, day, period, tokens: request.tokens, costUsd: cost.toFixed(8), leaseUntil: new Date(now.getTime() + 60_000) });
+    await tx.update(captureAiDays).set({
+      costUsd: new Decimal(daily.costUsd).plus(cost).toFixed(8),
+      ...(free ? { freeCostUsd: new Decimal(daily.freeCostUsd).plus(cost).toFixed(8) } : {}),
+    }).where(eq(captureAiDays.day, day));
     await tx.update(captureAiAccounts).set({ tokens: account.tokens + request.tokens }).where(mine);
     return { ok: true, reservation } as const;
   });
@@ -59,7 +67,10 @@ export async function settleCaptureCall(reservation: CaptureReservation, actual:
     if (!daily || !account || !row || row.status !== "reserved") return;
     if (actual) {
       const cost = new Decimal(actual.costUsd).toDecimalPlaces(8, Decimal.ROUND_CEIL);
-      await tx.update(captureAiDays).set({ costUsd: new Decimal(daily.costUsd).minus(row.costUsd).plus(cost).toFixed(8) }).where(eq(captureAiDays.day, row.day));
+      await tx.update(captureAiDays).set({
+        costUsd: new Decimal(daily.costUsd).minus(row.costUsd).plus(cost).toFixed(8),
+        ...(reservation.free ? { freeCostUsd: new Decimal(daily.freeCostUsd).minus(row.costUsd).plus(cost).toFixed(8) } : {}),
+      }).where(eq(captureAiDays.day, row.day));
       await tx.update(captureAiAccounts).set({ tokens: account.tokens - row.tokens + actual.tokens }).where(mine);
       await tx.update(captureAiReservations).set({ tokens: actual.tokens, costUsd: cost.toFixed(8), status: "settled" }).where(scope);
     } else {

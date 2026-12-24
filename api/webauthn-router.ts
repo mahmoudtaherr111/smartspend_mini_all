@@ -21,7 +21,6 @@ import { getDb } from "./queries/connection";
 import {
   userCredentials,
   authChallenges,
-  inAppNotifications,
   localUsers,
   users,
 } from "../db/schema";
@@ -33,7 +32,9 @@ import {
   getSessionMetadata,
   sessionCookie,
 } from "./local-auth-utils";
-import { sendPushToUser } from "./notification-engine";
+import { tellAccount } from "./services/account-security";
+import { countPasswordGuess } from "./lib/password-guesses";
+import { currentSessionHash } from "./lib/current-session";
 import { env } from "./lib/env";
 import { getIncomingHeader } from "./lib/get-client-ip";
 import { createOriginPolicy } from "./lib/origin-policy";
@@ -126,6 +127,7 @@ export const webauthnRouter = router({
           message: "اكتب الباسورد الحالي عشان تضيف مفتاح دخول.",
         });
       }
+      await countPasswordGuess(`session:${currentSessionHash(ctx.req) ?? `local:${userId}`}`);
       if (!(await comparePassword(input.password, u.password))) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "الباسورد مش صح." });
       }
@@ -247,18 +249,14 @@ export const webauthnRouter = router({
         .where(eq(authChallenges.id, `reg-${userType}-${userId}`));
 
       // Notify the account owner whenever a new passkey is added.
-      const noticeTitle = "تم إضافة مفتاح دخول جديد";
-      const noticeBody = "اتضاف مفتاح دخول لحسابك. لو مش إنت، غيّر الباسورد واقفل الأجهزة التانية دلوقتي.";
-      await db
-        .insert(inAppNotifications)
-        .values({ userId, userType, title: noticeTitle, body: noticeBody, actionUrl: "/settings" })
-        .catch(() => undefined);
-      await sendPushToUser(userId, userType, {
-        title: noticeTitle,
-        body: noticeBody,
-        actionUrl: "/settings",
-        type: "general",
-      }).catch(() => undefined);
+      await tellAccount(
+        { userId, userType },
+        {
+          title: "اتضاف مفتاح دخول لحسابك",
+          body: "لو مش إنت اللي ضفته، غيّر الباسورد من «الملف الشخصي» دلوقتي، وده هيخرّج كل الأجهزة التانية.",
+          actionUrl: "/profile",
+        },
+      );
 
       return { success: true };
     }),

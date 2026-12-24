@@ -685,6 +685,23 @@ export async function executeSlidingWindowRateLimit(
   }
 }
 
+/** Takes back the newest hit counted under `key`, for something that was counted and then did not happen. */
+export async function releaseSlidingWindowHit(key: string): Promise<void> {
+  const client = await getRedisClient();
+  if (client) {
+    try {
+      await client.zPopMax(key);
+      return;
+    } catch (err) {
+      log.warn(
+        { event: "rate_limit.release_failed", limiter: rateLimiterName(key), err },
+        "Redis refused to take back a rate limit hit",
+      );
+    }
+  }
+  memoryRateWindows.get(key)?.pop();
+}
+
 /**
  * Maintenance/Admin ONLY keyspace pattern scan.
  * NEVER call this on normal user request or mutation paths!

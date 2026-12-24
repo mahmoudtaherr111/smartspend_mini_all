@@ -29,6 +29,9 @@
         "api/lib/access-control.ts",
         "api/lib/google-id-token.ts",
         "api/services/phone-challenge.ts",
+        "api/services/account-security.ts",
+        "api/lib/current-session.ts",
+        "api/lib/password-guesses.ts",
         "api/local-auth-utils.ts",
         "api/lib/session-validation.ts",
         "api/lib/login-protection.ts"

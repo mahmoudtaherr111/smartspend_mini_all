@@ -223,10 +223,15 @@ final class AccountRepository {
   Future<Map<String, Object?>> confirmPhoneChange({
     required String code,
     required String verificationTicket,
+    bool takeNumber = false,
   }) async {
     final res = await _client.mutate(
       Procedures.profile.confirmPhoneChange,
-      input: {'code': code, 'verificationTicket': verificationTicket},
+      input: {
+        'code': code,
+        'verificationTicket': verificationTicket,
+        if (takeNumber) 'takeNumber': true,
+      },
     );
     return res is Map<String, Object?> ? res : const {};
   }
@@ -251,6 +256,17 @@ final class AccountRepository {
 
   Future<void> revokeOtherSessions() async {
     await _client.mutate(Procedures.session.revokeOthers);
+  }
+
+  /// Whether someone asked for a new password by code and waits for this account's answer.
+  Future<bool> passwordResetWaiting() async =>
+      await _client.query(Procedures.localAuth.waitingPasswordReset) != null;
+
+  Future<void> answerPasswordReset({required bool mine}) async {
+    await _client.mutate(
+      Procedures.localAuth.answerPasswordReset,
+      input: {'mine': mine},
+    );
   }
 
   Future<void> deleteMyAccount({
@@ -318,6 +334,10 @@ final userProfileProvider = FutureProvider.autoDispose<UserProfile>((
 ) async {
   return ref.watch(accountRepositoryProvider).getMyProfile();
 });
+
+final passwordResetWaitingProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(accountRepositoryProvider).passwordResetWaiting(),
+);
 
 final userSessionsProvider = FutureProvider.autoDispose<List<UserSession>>((
   ref,

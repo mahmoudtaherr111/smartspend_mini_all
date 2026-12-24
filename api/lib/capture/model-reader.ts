@@ -8,6 +8,7 @@ import { recordAiLedger } from "../ai-ledger";
 import { costAtRates, ratesFor } from "../ai-pricing";
 import { asPlan, estimateTokensFromText } from "../ai-usage-policy";
 import { env } from "../env";
+import { freePlanShare } from "../feature-switches";
 import { asLlmProtocol, executeLlmChain, LlmChainError, type LlmAttempt, type LlmRoute, type StructuredSchema } from "../llm-router";
 import { mapModelName } from "../model-mapper";
 import { getSystemSettings } from "../settings-cache";
@@ -63,23 +64,11 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
   const settings = await getSystemSettings();
   if (settings.sms_ai_enabled === "false") return { outcome: "disabled" };
   const plan = asPlan(user.plan ?? undefined);
-  const globalDailyCap = positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
-  const freeDailyCap =
-    plan === "free"
-      ? positive(settings.capture_ai_daily_cost_cap_usd_free, 10, 100000)
-      : null;
-  const dailyCap =
-    globalDailyCap === null
-      ? null
-      : plan === "free"
-        ? freeDailyCap === null
-          ? null
-          : Math.min(globalDailyCap, freeDailyCap)
-        : globalDailyCap;
+  const dailyCap = positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
   let tokenCap = plan === "free" ? positive(settings.capture_ai_tokens_free, 2_000_000, 2_000_000_000) : 0;
   if (plan === "free" && tokenCap !== null && tokenCap > 0) {
     const newDays = Number.parseInt(settings.free_new_account_days ?? "3", 10) || 0;
-    const newCap = positive(settings.capture_ai_tokens_free_new_account, 50_000, 2_000_000_000);
+    const newCap = positive(settings.capture_ai_tokens_free_new_account || "0", 0, 2_000_000_000);
     if (newDays > 0 && newCap !== null && newCap < tokenCap) {
       const { getDb } = await import("../../queries/connection");
       const { localUsers, users } = await import("../../../db/schema");
@@ -111,7 +100,7 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
     const worstCost = costAtRates(rates, { promptTokens: inputTokens, completionTokens: maxOutput });
     const reservation = await reserveCaptureCall({
       userId: user.userId, userType: user.userType, tokens: inputTokens + maxOutput, costUsd: Math.max(worstCost, 0.00000001),
-      dailyCapUsd: dailyCap, monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
+      dailyCapUsd: dailyCap, ...(plan === "free" ? { freeDailyCapUsd: dailyCap * freePlanShare(settings) } : {}), monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
     });
     if (!reservation.ok) return { outcome: reservation.reason };
     let attempts: LlmAttempt[] = [];

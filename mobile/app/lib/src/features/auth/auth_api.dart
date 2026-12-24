@@ -55,7 +55,11 @@ final class AppUser {
       kind: kind,
       name: text('name') ?? '',
       email: text('email'),
-      phone: text('phone'),
+      // An account whose number moved to its owner holds a placeholder there until a new number is added.
+      phone: switch (text('phone')) {
+        final String number when number.startsWith('0') => number,
+        _ => null,
+      },
       avatarUrl: text('avatar'),
       role: text('role') ?? 'user',
       plan: text('plan') ?? 'free',
@@ -127,13 +131,15 @@ final class AuthApi {
   }
 
   /// Creates a phone account. With WhatsApp verification on, [verificationTicket] must be the ticket of a
-  /// challenge whose code was confirmed for this very number.
+  /// challenge whose code was confirmed for this very number. [startNew] says the person was told the number has an
+  /// account and answered that it is not theirs; without it the server answers `PRECONDITION_FAILED` for such a number.
   Future<SignedInAnswer> register({
     required String name,
     required String phone,
     required String password,
     String? verificationTicket,
     String? turnstileToken,
+    bool startNew = false,
   }) async {
     final data = await _client.mutate(
       Procedures.localAuth.register,
@@ -143,6 +149,7 @@ final class AuthApi {
         'password': password,
         'verificationTicket': ?verificationTicket,
         'turnstileToken': ?turnstileToken,
+        if (startNew) 'startNew': true,
       },
     );
     return _signedIn(data, AccountKind.phone);

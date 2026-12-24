@@ -28,7 +28,7 @@ import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
 import { translateText } from "../../../lib/messages/translate";
-import { executeSlidingWindowRateLimit, stateClaim, stateLease, stateSet, stateTake } from "../../../lib/redis-client";
+import { executeSlidingWindowRateLimit, stateClaim, stateLease } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import {
   downloadMedia,
@@ -40,6 +40,7 @@ import {
   WhatsAppApiError,
   type WhatsAppCloudConfig,
 } from "../../../lib/whatsapp/client";
+import { issueLinkCode, linkCodeOfStranger, linkRequestIn, takeLinkCode } from "../../../lib/whatsapp/link-code";
 import { ownerOfSender } from "../../../lib/whatsapp/outbox";
 import { isOptOut, type WebhookEvent } from "../../../lib/whatsapp/webhook";
 import { sendPushToUser } from "../../../notification-engine";
@@ -61,21 +62,7 @@ type Owner = { userId: number; userType: "oauth" | "local" };
 
 /** A person's lock while their messages are handled: renewed while the work runs, free this long after a stop. */
 const DRAIN_LOCK_SECONDS = 30;
-const LINK_CODE = /(?:^|\s|:)([A-HJ-NP-Z2-9]{6})(?:\s|$)/;
-const EXPLICIT_LINK_CODE = /^(?:اربط\s+حسابي\s*:?\s*([A-HJ-NP-Z2-9]{6})|link\s*:?\s*([A-HJ-NP-Z2-9]{6})|([A-HJ-NP-Z2-9]{6}))$/i;
-const LINK_TTL_SECONDS = 600;
 const UNLINK_WORDS = new Set(["الغاء الربط", "إلغاء الربط", "فك الربط", "unlink"]);
-
-/** Reads a 6-character link code from message text; when an owner is already known, requires explicit link phrasing. */
-export function extractLinkCode(text: string | null | undefined, explicitOnly: boolean): string | null {
-  if (!text) return null;
-  const trimmed = text.trim();
-  if (explicitOnly) {
-    const match = EXPLICIT_LINK_CODE.exec(trimmed);
-    return (match?.[1] ?? match?.[2] ?? match?.[3])?.toUpperCase() ?? null;
-  }
-  return trimmed.toUpperCase().match(LINK_CODE)?.[1] ?? null;
-}
 
 function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: string | null }): string {
   return owner ? `u:${owner.userType}:${owner.userId}` : `s:${row.bsuid ?? row.sender ?? "unknown"}`;
@@ -98,8 +85,8 @@ export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<vo
     if (event.messageType === "text" && isOptOut(event.text)) continue;
     try {
       // Explicit link commands are resolved before any existing account match so a link code never lands in another account.
-      const isExplicitLink = event.messageType === "text" && Boolean(extractLinkCode(event.text, true));
-      const owner = isExplicitLink ? null : ((await ownerOfSender(event)) as Owner | null);
+      const asksToLink = event.messageType === "text" && (await linkRequestIn(event.text)) !== null;
+      const owner = asksToLink ? null : ((await ownerOfSender(event)) as Owner | null);
       await db
         .insert(whatsappInbound)
         .values({
@@ -416,17 +403,12 @@ const LINK_ATTEMPT_WINDOW_MS = 15 * 60_000;
 
 /** A code the app shows and the person sends from WhatsApp: whoever sends it links that WhatsApp to the account. */
 export async function createLinkCode(owner: Owner): Promise<{ code: string; expiresInSeconds: number }> {
-  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  const code = [...bytes].map((byte) => alphabet[byte % alphabet.length]).join("");
-  await stateSet(`wa:link:${code}`, LINK_TTL_SECONDS, JSON.stringify(owner));
-  return { code, expiresInSeconds: LINK_TTL_SECONDS };
+  return issueLinkCode(owner);
 }
 
 async function linkWith(code: string, row: Row): Promise<Owner | null> {
-  const stored = await stateTake(`wa:link:${code}`);
-  if (!stored) return null;
-  const owner = JSON.parse(stored) as Owner;
+  const owner = await takeLinkCode(code);
+  if (!owner) return null;
   const now = new Date();
   // A WhatsApp belongs to one account: linking it here unlinks it from any other.
   if (row.bsuid) await db.update(whatsappContacts).set({ bsuid: null }).where(eq(whatsappContacts.bsuid, row.bsuid));
@@ -659,7 +641,7 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
     const senderId = last.bsuid ?? last.sender ?? "unknown";
     let triedCode = false;
     for (const row of rows) {
-      const code = row.kind === "text" ? extractLinkCode(row.body, Boolean(owner)) : null;
+      const code = row.kind === "text" ? await (owner ? linkRequestIn(row.body) : linkCodeOfStranger(row.body)) : null;
       if (!code) continue;
       triedCode = true;
       const attempt = await executeSlidingWindowRateLimit(`wa:link-try:${senderId}`, LINK_ATTEMPT_LIMIT, LINK_ATTEMPT_WINDOW_MS);

@@ -30,12 +30,8 @@ import {
   userBusinesses,
   userContacts,
   adClicks,
-  sessions,
-  pushSubscriptions,
-  inAppNotifications,
-  whatsappContacts,
 } from "../db/schema";
-import { eq, count, sum, sql, like, desc, and, gt, isNull } from "drizzle-orm";
+import { eq, count, sum, sql, like, desc } from "drizzle-orm";
 import {
   hashPassword,
   comparePassword,
@@ -46,6 +42,7 @@ import {
   generateReferralCode,
   cleanPhoneNumber,
   getSessionMetadata,
+  readInstallationId,
   sessionCookie,
   invalidateSession,
 } from "./local-auth-utils";
@@ -58,12 +55,22 @@ import {
   startPhoneChallenge,
   type PhoneChallenge,
 } from "./services/phone-challenge";
-import { createRateLimiter } from "./lib/rate-limit";
+import {
+  approvePasswordReset,
+  assertPasswordResetAllowed,
+  codeAloneIsNotEnough,
+  forgetPasswordReset,
+  releaseUnprovedNumber,
+  stopPasswordReset,
+  tellAccount,
+  tellNumberReleased,
+  waitingPasswordReset,
+} from "./services/account-security";
+import { countPasswordGuess } from "./lib/password-guesses";
+import { currentSessionHash, currentSessionToken } from "./lib/current-session";
 import { guardOtpGeneration, verifyTurnstileToken } from "./services/turnstile-service";
 
 import { getSystemSettings } from "./lib/settings-cache";
-import { stateDel, stateGet, stateSet } from "./lib/redis-client";
-import { sendPushToUser } from "./notification-engine";
 import { purgeUserData } from "./services/user-purge-service";
 import {
   beginLoginAttempt,
@@ -74,7 +81,6 @@ import {
   setLoginRateLimitHeaders,
 } from "./lib/login-protection";
 import { invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
-import { hashSessionToken } from "./lib/session-validation";
 
 // A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
 // verification path as incorrect passwords without deriving a hash during each request.
@@ -82,61 +88,15 @@ const INVALID_ACCOUNT_PASSWORD_HASH =
   "$scrypt$16384$8$1$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const INVALID_LOGIN_MESSAGE = "رقم التليفون أو الباسورد غلط";
 const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عبر واتساب أولاً";
-
-const changePasswordChecks = createRateLimiter(5, 15 * 60 * 1000);
-const registerPerIp = createRateLimiter(20, 15 * 60 * 1000);
+/** Sent with PRECONDITION_FAILED, which is how the app knows to ask the person which of the two they mean. */
+const NUMBER_HAS_ACCOUNT_MESSAGE =
+  "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.";
 
 /** The challenge a ticket names, when it is open and the right code was typed for it. */
 async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChallenge | null> {
   if (!ticket) return null;
   const challenge = await readPhoneChallenge(ticket);
   return challenge?.verified ? challenge : null;
-}
-
-/** Dormant threshold after which a code-only sign-in or reset asks for extra confirmation. */
-const DORMANT_ACCOUNT_MS = 90 * 24 * 60 * 60 * 1000;
-
-async function hasSignedInDevice(userId: number, now = new Date()): Promise<boolean> {
-  const [activeSession] = await db
-    .select({ id: sessions.id })
-    .from(sessions)
-    .where(and(eq(sessions.userId, userId), eq(sessions.userType, "local"), gt(sessions.expiresAt, now)))
-    .limit(1);
-  if (activeSession) return true;
-  const [pushDevice] = await db
-    .select({ id: pushSubscriptions.id })
-    .from(pushSubscriptions)
-    .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.userType, "local")))
-    .limit(1);
-  return Boolean(pushDevice);
-}
-
-function isDormantAccount(
-  user: { lastSignInAt?: Date | null; createdAt?: Date | null },
-  now = new Date(),
-): boolean {
-  const lastActive = user.lastSignInAt ?? user.createdAt;
-  if (!lastActive) return false;
-  return now.getTime() - new Date(lastActive).getTime() > DORMANT_ACCOUNT_MS;
-}
-
-async function notifyAccountSecurityAlert(userId: number, title: string, body: string): Promise<void> {
-  await db
-    .insert(inAppNotifications)
-    .values({
-      userId,
-      userType: "local",
-      title,
-      body,
-      actionUrl: "/settings",
-    })
-    .catch(() => undefined);
-  await sendPushToUser(userId, "local", {
-    title,
-    body,
-    actionUrl: "/settings",
-    type: "general",
-  }).catch(() => undefined);
 }
 
 function loginRequestId(req: Parameters<typeof getIncomingHeader>[0]): string {
@@ -158,14 +118,11 @@ export const localAuthRouter = router({
         verificationTicket: z.string().max(200).optional(),
         /** Human check token when registering without a WhatsApp verification ticket. */
         turnstileToken: z.string().max(2_048).optional(),
+        /** The person was told this number has an account, and said it is not theirs. */
+        startNew: z.boolean().optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await registerPerIp.hit(
-        `reg-ip:${ctx.ip}`,
-        "حصل تسجيل حسابات كتير من نفس الشبكة. استنى شوية وجرّب تاني.",
-      );
-
       const phoneValidation = validatePhone(input.phone);
       if (!phoneValidation.valid) {
         throw new TRPCError({
@@ -191,8 +148,8 @@ export const localAuthRouter = router({
         await guardOtpGeneration(input.turnstileToken, ctx.ip);
       }
 
-      // Check if phone already exists in local users. Someone who proved this number via WhatsApp may reclaim it
-      // from an unproved account (phoneVerifiedAt is null); a proved account is never taken over.
+      // Someone who proved this number may take it from an account that never did (phoneVerifiedAt is null), but only
+      // after saying that account is not theirs: most often it is, and its entries are what they came for.
       const existingUser = await db.query.localUsers.findFirst({
         where: eq(localUsers.phone, cleanPhone),
       });
@@ -204,6 +161,9 @@ export const localAuthRouter = router({
           code: "CONFLICT",
           message: "رقم التليفون مسجل بالفعل",
         });
+      }
+      if (canReclaimUnproved && !input.startNew) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: NUMBER_HAS_ACCOUNT_MESSAGE });
       }
 
       const hashedPassword = await hashPassword(input.password);
@@ -217,21 +177,7 @@ export const localAuthRouter = router({
           throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
         }
         if (canReclaimUnproved && existingUser) {
-          // Release the unproved number without deleting the row's data, and clear any number-matched WhatsApp identity.
-          await tx
-            .update(localUsers)
-            .set({ phone: `u_${existingUser.id}` })
-            .where(eq(localUsers.id, existingUser.id));
-          await tx
-            .update(whatsappContacts)
-            .set({ bsuid: null, waNumber: null, updatedAt: new Date() })
-            .where(
-              and(
-                eq(whatsappContacts.userId, existingUser.id),
-                eq(whatsappContacts.userType, "local"),
-                isNull(whatsappContacts.linkedAt),
-              ),
-            );
+          await releaseUnprovedNumber(tx, existingUser.id);
         }
         const [created] = await tx
           .insert(localUsers)
@@ -251,6 +197,7 @@ export const localAuthRouter = router({
 
       if (canReclaimUnproved && existingUser) {
         await invalidatePrincipal("local", existingUser.id);
+        await tellNumberReleased(existingUser.id);
       }
 
       const token = await generateToken(newUser.id, "local");
@@ -309,24 +256,6 @@ export const localAuthRouter = router({
         turnstileToken: input.turnstileToken,
         startChallenge: startPhoneChallenge,
       });
-
-      // On password reset, alert any signed-in device immediately so the notice clock starts while the user reads the code.
-      if (input.purpose === "reset") {
-        const existing = await db.query.localUsers.findFirst({
-          where: eq(localUsers.phone, cleanPhone),
-        });
-        if (existing && ((await hasSignedInDevice(existing.id)) || isDormantAccount(existing))) {
-          const noticeKey = `pwd-reset-notice:local:${existing.id}`;
-          if (!(await stateGet(noticeKey))) {
-            await stateSet(noticeKey, 3600, String(Date.now()));
-            await notifyAccountSecurityAlert(
-              existing.id,
-              "طلب تغيير باسورد الحساب",
-              "في طلب لتغيير باسورد حسابك بكود واتساب. لو مش إنت، غيّر الباسورد وراجع أجهزتك دلوقتي.",
-            );
-          }
-        }
-      }
 
       return {
         success: true,
@@ -508,19 +437,22 @@ export const localAuthRouter = router({
         });
       }
 
-      const needsSecondFactor = (await hasSignedInDevice(user.id)) || isDormantAccount(user);
-      if (needsSecondFactor) {
+      if (await codeAloneIsNotEnough(user, readInstallationId(ctx.req))) {
         if (!input.password) {
-          await notifyAccountSecurityAlert(
-            user.id,
-            "محاولة دخول بكود واتساب",
-            "في محاولة لتسجيل الدخول لحسابك بكود واتساب. لو مش إنت، غيّر الباسورد من الإعدادات.",
+          await tellAccount(
+            { userId: user.id, userType: "local" },
+            {
+              title: "محاولة دخول بكود واتساب",
+              body: "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».",
+              actionUrl: "/profile",
+            },
           );
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message: "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.",
           });
         }
+        await countPasswordGuess(`code-login:${user.id}`);
         const valid = await comparePassword(input.password, user.password);
         if (!valid) {
           throw new TRPCError({
@@ -564,9 +496,8 @@ export const localAuthRouter = router({
     }),
 
   /**
-   * Reset forgotten password with a verified phone challenge ticket (AUTH-04, GAP-22, GAP-23, GAP-27, GAP-29).
-   * When a signed-in device exists or the account has been dormant for months, notifies the device first and enforces
-   * a short wait window before completing the reset.
+   * Sets a new password with a verified phone challenge ticket. When the account is signed in elsewhere or was left for
+   * months, its phones are asked first and the reset waits (`api/services/account-security.ts`).
    */
   resetPassword: strictPublicProcedure
     .input(
@@ -592,33 +523,7 @@ export const localAuthRouter = router({
         });
       }
 
-      const settings = await getSystemSettings();
-      const waitSeconds = Math.max(0, Number.parseInt(settings["password_reset_notify_wait_seconds"] ?? "60", 10) || 0);
-      const noticeKey = `pwd-reset-notice:local:${user.id}`;
-      const needsNotice = (await hasSignedInDevice(user.id)) || isDormantAccount(user);
-      if (needsNotice && waitSeconds > 0) {
-        const noticedAtRaw = await stateGet(noticeKey);
-        const noticedAt = noticedAtRaw ? Number.parseInt(noticedAtRaw, 10) : 0;
-        const nowMs = Date.now();
-        if (!noticedAt) {
-          await stateSet(noticeKey, 3600, String(nowMs));
-          await notifyAccountSecurityAlert(
-            user.id,
-            "طلب تغيير باسورد الحساب",
-            "في طلب لتغيير باسورد حسابك بكود واتساب. لو مش إنت، غيّر الباسورد وراجع أجهزتك دلوقتي.",
-          );
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.",
-          });
-        }
-        if (nowMs - noticedAt < waitSeconds * 1000) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.",
-          });
-        }
-      }
+      await assertPasswordResetAllowed(user, readInstallationId(ctx.req));
 
       const hashedPassword = await hashPassword(input.newPassword);
       const now = new Date();
@@ -634,7 +539,7 @@ export const localAuthRouter = router({
           .where(eq(localUsers.id, user.id));
       });
 
-      await stateDel(noticeKey);
+      await forgetPasswordReset(user.id);
 
       // Revoke all existing sessions for this user on password reset (GAP-27)
       await revokeAllSessions("local", user.id);
@@ -663,7 +568,25 @@ export const localAuthRouter = router({
       };
     }),
 
-  /** Changes the password of a signed-in phone account after verifying the current password, and signs out other devices. */
+  /** Whether someone asked for a new password by code and waits for this account's answer. */
+  waitingPasswordReset: authedProcedure.query(async ({ ctx }) =>
+    ctx.user.type === "local" ? await waitingPasswordReset(ctx.user.id) : null,
+  ),
+
+  /** The answer of a signed-in phone: `mine` lets the new password be set now; otherwise the request and its codes end. */
+  answerPasswordReset: authedProcedure.input(z.object({ mine: z.boolean() })).mutation(async ({ ctx, input }) => {
+    if (ctx.user.type !== "local" || !(await waitingPasswordReset(ctx.user.id))) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "مفيش طلب لتغيير الباسورد دلوقتي." });
+    }
+    if (input.mine) await approvePasswordReset(ctx.user.id);
+    else await stopPasswordReset(ctx.user.id);
+    return { success: true };
+  }),
+
+  /**
+   * Changes the password of a signed-in phone account after verifying the current one, signs out the other devices and
+   * refuses a new password someone was waiting for by code.
+   */
   changePassword: authedProcedure
     .input(
       z.object({
@@ -686,12 +609,10 @@ export const localAuthRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "الحساب غير موجود" });
       }
 
+      const sessionHash = currentSessionHash(ctx.req);
+      await countPasswordGuess(`session:${sessionHash ?? `local:${ctx.user.id}`}`);
       const valid = await comparePassword(input.currentPassword, user.password);
       if (!valid) {
-        await changePasswordChecks.hit(
-          `change-pwd:local:${ctx.user.id}`,
-          "جربت كتير. استنى ربع ساعة وجرّب تاني.",
-        );
         // BAD_REQUEST rather than UNAUTHORIZED so the app does not treat a mistyped password as an expired session.
         throw new TRPCError({ code: "BAD_REQUEST", message: "الباسورد مش صح." });
       }
@@ -702,29 +623,20 @@ export const localAuthRouter = router({
         .set({ password: hashedPassword })
         .where(eq(localUsers.id, user.id));
 
-      let currentToken: string | undefined;
-      const authHeader = getIncomingHeader(ctx.req, "Authorization");
-      if (authHeader?.startsWith("Bearer ")) {
-        currentToken = authHeader.slice(7).trim();
-      } else {
-        const cookieHeader = getIncomingHeader(ctx.req, "cookie");
-        const match = cookieHeader?.match(/(?:^|;\s*)smartspend_token=([^;]*)/);
-        if (match) {
-          const raw = match[1].trim();
-          currentToken = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
-        }
-      }
-
-      if (currentToken) {
-        await revokeOtherSessions("local", user.id, hashSessionToken(currentToken).hex);
+      await stopPasswordReset(user.id, { byPassword: true });
+      if (sessionHash) {
+        await revokeOtherSessions("local", user.id, sessionHash);
       } else {
         await revokeAllSessions("local", user.id);
       }
 
-      await notifyAccountSecurityAlert(
-        user.id,
-        "اتغيّر باسورد حسابك",
-        "تم تغيير باسورد حسابك بنجاح. لو مش إنت، غيّره تاني من صفحة الدخول.",
+      await tellAccount(
+        { userId: user.id, userType: "local" },
+        {
+          title: "اتغيّر باسورد حسابك",
+          body: "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.",
+          actionUrl: "/sessions",
+        },
       );
 
       return { success: true };
@@ -754,22 +666,8 @@ export const localAuthRouter = router({
       );
     }
 
-    let token: string | undefined;
-    const authHeader = getIncomingHeader(ctx.req, "Authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    } else {
-      const cookieHeader = getIncomingHeader(ctx.req, "cookie");
-      const match = cookieHeader?.match(/(?:^|;\s*)smartspend_token=([^;]*)/);
-      if (match) {
-        const raw = match[1].trim();
-        token = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
-      }
-    }
-
-    if (token) {
-      await invalidateSession(token);
-    }
+    const token = currentSessionToken(ctx.req);
+    if (token) await invalidateSession(token);
 
     return { success: true };
   }),

@@ -90,7 +90,6 @@ export const ENGLISH: Record<string, string> = {
   "استهلكت حد الذكاء الاصطناعي المتاح ({} توكن). الترقية إلى {} تفتح حدًا أعلى.": "You've used your AI allowance ({} tokens). Upgrading to {} gives you a higher limit.",
   "هذه الميزة غير مفعلة في خطتك الحالية.": "This feature isn't turned on in your current plan.",
   "حجم الطلب كبير جداً. قلّل النص أو الصورة وحاول مرة أخرى.": "The request is too large. Shorten the text or use a smaller image and try again.",
-  "وثّق رقم تليفونك على واتساب الأول عشان تستخدم المساعد.": "Verify your phone number on WhatsApp first to use the assistant.",
   // api/lib/capture/account-removal.ts
   "الحساب ده مش موجود في حسابك.": "This account isn't in your accounts.",
   "الحساب ده مش مربوط برسايل بنك، فمفيش رسايل نتجاهلها. لو مش بتاعك امسحه.": "This account isn't linked to bank messages, so there's nothing to ignore. If it isn't yours, delete it.",
@@ -199,10 +198,23 @@ export const ENGLISH: Record<string, string> = {
   "رقم التليفون أو الباسورد غلط": "Wrong phone number or password",
   "برجاء توثيق رقم التليفون عبر واتساب أولاً": "Please verify the phone number over WhatsApp first",
   "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.": "For your account's safety, enter your password along with the code to sign in.",
-  "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.": "We notified the phone signed in to this account. Wait a moment and try again.",
+  // api/services/account-security.ts
+  "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو اطلب كود جديد بعد {} ساعة.": "For your account's safety, we notified the device signed in to it. Approve from there, or ask for a new code in {} hours.",
+  "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو استنى كام ساعة واطلب كود جديد.": "For your account's safety, we notified the device signed in to it. Approve from there, or wait a few hours and ask for a new code.",
+  "الباسورد اتغيّر من جهاز داخل على الحساب بعد ما طلبت تغيّره. ادخل بالباسورد، أو جرّب بعد أسبوع.": "The password was changed on a device signed in to the account after you asked for a new one. Sign in with the password, or try again in a week.",
+  "طلب تغيير باسورد حسابك": "A request to change your password",
+  "حد طلب باسورد جديد بكود على رقمك. وافق أو ارفض من «الأجهزة اللي داخل منها». ولو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone asked for a new password with a code sent to your number. Approve or refuse in \"Signed-in devices\". If the number is no longer yours, change it in \"Profile\".",
+  "رقم تليفونك اتنقل لحساب تاني": "Your phone number moved to another account",
+  "صاحب الرقم أكّده بكود واتساب. مصاريفك زي ما هي. ضيف رقمك من «الملف الشخصي» عشان تعرف تدخل حسابك بعدين.": "The number's owner confirmed it with a WhatsApp code. Your expenses are as they were. Add your number in \"Profile\" so you can sign in later.",
+  // api/local-auth-router.ts
+  "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.": "This number already has an account. If it's yours, sign in with the password or use \"Forgot password?\" and you'll find your expenses as they were.",
+  "محاولة دخول بكود واتساب": "A sign-in try with a WhatsApp code",
+  "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
+  "اتغيّر باسورد حسابك": "Your password was changed",
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
+  "مفيش طلب لتغيير الباسورد دلوقتي.": "There's no request to change the password right now.",
   "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
   "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
-  "حصل تسجيل حسابات كتير من نفس الشبكة. استنى شوية وجرّب تاني.": "Too many sign-ups from this network. Wait a little and try again.",
   // api/local-auth-utils.ts
   "رقم التليفون لازم يكون 11 رقم ويبدأ بـ 01": "The phone number must be 11 digits and start with 01",
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
@@ -744,6 +756,10 @@ export const ENGLISH: Record<string, string> = {
   "اختار حساب تاني.": "Choose a different account.",
   // api/webauthn-router.ts
   "مصدر الطلب غير مسموح به": "This request's origin isn't allowed",
+  "اتضاف مفتاح دخول لحسابك": "A passkey was added to your account",
+  "لو مش إنت اللي ضفته، غيّر الباسورد من «الملف الشخصي» دلوقتي، وده هيخرّج كل الأجهزة التانية.": "If you didn't add it, change your password in \"Profile\" now. That signs out all other devices.",
+  // api/profile-router.ts
+  "الرقم ده على حساب تاني. لو الحساب التاني بتاعك، ادخل بيه وهتلاقي مصاريفه زي ما هي.": "This number is on another account. If that account is yours, sign in to it and you'll find its expenses as they were.",
   "مفاتيح الدخول مش متاحة دلوقتي.": "Passkeys aren't available right now.",
   "اكتب الباسورد الحالي عشان تضيف مفتاح دخول.": "Enter your current password to add a passkey.",
   // api/whatsapp-router.ts

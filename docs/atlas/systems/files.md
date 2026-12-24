@@ -110,6 +110,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/confidence-calibration.generated.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/confidence-calibrator.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/correction-rules.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/current-session.ts` | [accounts](accounts.md) |
 | `api/lib/deepseek-client.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/direction-governed-taxonomy.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/egyptian-names-dictionary.ts` | [expense-capture](expense-capture.md) |
@@ -154,6 +155,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/nvidia-client.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/origin-policy.ts` | [accounts](accounts.md) |
 | `api/lib/ownership-guard.ts` | [accounts](accounts.md) |
+| `api/lib/password-guesses.ts` | [accounts](accounts.md) |
 | `api/lib/paymob.ts` | [billing](billing.md) |
 | `api/lib/person-resolver.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/pipeline-person.ts` | [expense-capture](expense-capture.md) |
@@ -214,6 +216,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/voice-intake-gate.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/voice-settings.ts` | [platform](platform.md) |
 | `api/lib/whatsapp/client.ts` | [notifications](notifications.md) |
+| `api/lib/whatsapp/link-code.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/outbox.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/templates.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/webhook.ts` | [notifications](notifications.md) |
@@ -229,6 +232,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/router.ts` | [platform](platform.md) |
 | `api/seo-router.ts` | [admin](admin.md) |
 | `api/server.ts` | [voice-calls](voice-calls.md): `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
+| `api/services/account-security.ts` | [accounts](accounts.md) |
 | `api/services/action-runtime/artifacts.ts` | [ai-center](ai-center.md) |
 | `api/services/action-runtime/chat-recording.ts` | [ai-center](ai-center.md) |
 | `api/services/action-runtime/confirmation-phrases.ts` | [ai-center](ai-center.md) |

@@ -1,14 +1,14 @@
 /**
- * Per-plan AI daily cost isolation, 50% early-warning alerts, global daily voice ceiling,
- * new-account ramp and verified-phone gating before AI calls.
+ * The day's AI cost: one ceiling for everybody, the free plan's share of it, the calls' own, the alerts at half and at
+ * the end, and what a new free account may use.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  planUsd: { free: 0, pro: 0, ultra: 0, all: 0 } as Record<string, number>,
+  planUsd: { free: 0, all: 0 } as Record<string, number>,
   voiceUsd: 0,
   alerts: [] as Array<{ title: string; body: string; key: string }>,
-  localUser: { id: 10, phone: "01055551234", phoneVerifiedAt: null as Date | null, createdAt: new Date() },
+  createdAt: new Date(),
 }));
 
 vi.mock("../api/lib/ai-ledger", () => ({
@@ -29,7 +29,7 @@ vi.mock("../api/lib/settings-cache", () => ({
 vi.mock("../api/queries/connection", () => ({
   db: {
     select: () => {
-      const row = [{ tokens: 0, count: 0, phoneVerifiedAt: state.localUser.phoneVerifiedAt, createdAt: state.localUser.createdAt }];
+      const row = [{ tokens: 0, count: 0, createdAt: state.createdAt }];
       const chain = {
         from: () => chain,
         where: () => chain,
@@ -43,39 +43,47 @@ vi.mock("../api/queries/connection", () => ({
 
 import * as featureSwitches from "../api/lib/feature-switches";
 import { assertAiBudget, getAiBudget } from "../api/lib/ai-usage-policy";
+import { settingDefaults } from "../api/lib/system-settings-registry";
 
 beforeEach(() => {
-  state.planUsd = { free: 0, pro: 0, ultra: 0, all: 0 };
+  state.planUsd = { free: 0, all: 0 };
   state.voiceUsd = 0;
   state.alerts = [];
-  state.localUser = { id: 10, phone: "01055551234", phoneVerifiedAt: null, createdAt: new Date() };
+  state.createdAt = new Date();
   featureSwitches.forgetDailyCostReading();
 });
 
-describe("per-plan daily AI cost ceilings", () => {
-  it("isolates Free spending so exhausting Free's ceiling leaves Pro accounts working and writes alerts", async () => {
-    state.planUsd = { free: 12, pro: 2, ultra: 0, all: 14 };
-    const settings = {
-      ai_daily_cost_cap_usd_free: "10",
-      ai_daily_cost_cap_usd_pro: "30",
-      ai_daily_cost_cap_usd: "50",
-    };
+describe("the daily AI cost ceiling", () => {
+  const settings = { ai_daily_cost_cap_usd: "50", ai_daily_free_share_percent: "20" };
 
-    const check = featureSwitches.assertDailyAiCost as (cfg?: Record<string, string>, plan?: string) => Promise<void>;
-    await expect(check(settings, "free")).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
-    await expect(check(settings, "pro")).resolves.toBeUndefined();
-    await vi.waitFor(() => expect(state.alerts.some((a) => a.key.includes("free"))).toBe(true));
+  it("stops free use at the free plan's share while Pro goes on, and tells the admins", async () => {
+    state.planUsd = { free: 10, all: 14 };
+    await expect(featureSwitches.assertDailyAiCost(settings, "free")).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(featureSwitches.assertDailyAiCost(settings, "pro")).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(state.alerts.some((a) => a.key.startsWith("ai-daily-cap:free"))).toBe(true));
   });
 
-  it("alerts admins at half of a plan's daily ceiling before stopping anyone", async () => {
-    state.planUsd = { free: 5.5, pro: 0, ultra: 0, all: 5.5 };
-    const settings = { ai_daily_cost_cap_usd_free: "10" };
+  it("stops everybody, on every plan, at the one number the console shows", async () => {
+    state.planUsd = { free: 1, all: 5 };
+    const emergency = { ...settings, ai_daily_cost_cap_usd: "1" };
+    for (const plan of ["free", "pro", "ultra"]) {
+      await expect(assertAiBudget({ id: 10, type: "local", plan }, "parse", 10, emergency)).rejects.toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+      });
+    }
+  });
 
-    const check = featureSwitches.assertDailyAiCost as (cfg?: Record<string, string>, plan?: string) => Promise<void>;
-    await expect(check(settings, "free")).resolves.toBeUndefined();
-    await vi.waitFor(() =>
-      expect(state.alerts.some((a) => a.key.includes("half") && a.key.includes("free"))).toBe(true),
-    );
+  it("alerts admins at half of the free share before stopping anyone", async () => {
+    state.planUsd = { free: 6.5, all: 6.5 };
+    await expect(featureSwitches.assertDailyAiCost(settings, "free")).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(state.alerts.some((a) => a.key.startsWith("ai-daily-half:free"))).toBe(true));
+  });
+
+  it("reads a missing or unreadable share as the default, never as nothing", () => {
+    expect(featureSwitches.freePlanShare({})).toBe(0.8);
+    expect(featureSwitches.freePlanShare({ ai_daily_free_share_percent: "x" })).toBe(0.8);
+    expect(featureSwitches.freePlanShare({ ai_daily_free_share_percent: "0" })).toBe(0.8);
+    expect(featureSwitches.freePlanShare({ ai_daily_free_share_percent: "250" })).toBe(1);
   });
 
   it("enforces a global daily ceiling for live voice calls and alerts admins at half and full", async () => {
@@ -100,31 +108,23 @@ describe("per-plan daily AI cost ceilings", () => {
   });
 });
 
-describe("new free account AI ramp and verified phone gate", () => {
-  it("gives a brand-new free account a smaller token allowance during its first days", async () => {
-    state.localUser.createdAt = new Date(); // brand-new account today
-    state.localUser.phoneVerifiedAt = new Date();
-    const budget = await getAiBudget(
-      { id: 10, type: "local", plan: "free" },
-      "parse",
-      {
-        free_token_limit: "50000",
-        free_new_account_days: "3",
-        free_new_account_token_limit: "10000",
-      },
-    );
+describe("a new free account", () => {
+  const free = { id: 10, type: "local" as const, plan: "free" };
+
+  it("has the free plan's whole allowance from its first day", async () => {
+    expect((await getAiBudget(free, "parse", settingDefaults())).limit).toBe(50_000);
+  });
+
+  it("starts with less only when an admin says so", async () => {
+    const budget = await getAiBudget(free, "parse", {
+      free_token_limit: "50000",
+      free_new_account_days: "3",
+      free_new_account_token_limit: "10000",
+    });
     expect(budget.limit).toBe(10_000);
   });
 
-  it("refuses AI calls from an unproved free phone account when verification is required", async () => {
-    state.localUser.phoneVerifiedAt = null;
-    await expect(
-      assertAiBudget(
-        { id: 10, type: "local", plan: "free" },
-        "parse",
-        100,
-        { whatsapp_otp_enabled: "true", ai_daily_cost_cap_usd_free: "10" },
-      ),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  it("keeps its AI when sign-up verification is switched on after it was made", async () => {
+    await expect(assertAiBudget(free, "parse", 100, { whatsapp_otp_enabled: "true" })).resolves.toMatchObject({ plan: "free" });
   });
 });

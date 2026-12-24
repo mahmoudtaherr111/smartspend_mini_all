@@ -288,4 +288,5 @@ Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archi
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
 (decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check. Migration 0071 adds
 `local_users.phone_verified_at` and clears unlinked `whatsapp_contacts.bsuid` rows. Migration 0072 adds
-`installation_id` and owner-installation indexes to `sessions` and `push_subscriptions`.
+`installation_id` and owner-installation indexes to `sessions` and `push_subscriptions`. Migration 0073 adds
+`capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day.

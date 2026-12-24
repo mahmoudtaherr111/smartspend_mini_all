@@ -70,26 +70,15 @@ describe("sms-v6 transport", () => {
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "configuration" });
     expect(state.requests).toHaveLength(0); expect(reserveCaptureCall).not.toHaveBeenCalled();
   });
-  it.each(["0", "-1", "not-a-number"])("fails closed on invalid free cost cap %s", async (value) => {
-    state.settings.capture_ai_daily_cost_cap_usd_free = value;
-    expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "configuration" });
-    expect(state.requests).toHaveLength(0); expect(reserveCaptureCall).not.toHaveBeenCalled();
-  });
-  it("caps free accounts at the lower of the free and global daily capture ceilings", async () => {
-    state.settings.capture_ai_daily_cost_cap_usd = "50";
-    state.settings.capture_ai_daily_cost_cap_usd_free = "10";
-    state.replies.push(reply());
+  it("holds a free person to the free plan's share of the day, and a paying one to the whole of it", async () => {
+    state.settings.capture_ai_daily_cost_cap_usd = "20";
+    state.settings.ai_daily_free_share_percent = "60";
+    state.replies.push(reply(), reply());
     await readCaptureWithModel(prepared(), user);
-    expect(vi.mocked(reserveCaptureCall).mock.calls[0][0]).toMatchObject({ dailyCapUsd: 10 });
-
-    state.settings.capture_ai_daily_cost_cap_usd = "5";
-    state.replies.push(reply());
-    await readCaptureWithModel(prepared(), user);
-    expect(vi.mocked(reserveCaptureCall).mock.calls[1][0]).toMatchObject({ dailyCapUsd: 5 });
-
-    state.settings.capture_ai_daily_cost_cap_usd = "50";
-    state.replies.push(reply());
     await readCaptureWithModel(prepared(), { ...user, plan: "pro" });
-    expect(vi.mocked(reserveCaptureCall).mock.calls[2][0]).toMatchObject({ dailyCapUsd: 50 });
+    const [free, pro] = vi.mocked(reserveCaptureCall).mock.calls.map(([request]) => request);
+    expect(free).toMatchObject({ dailyCapUsd: 20, freeDailyCapUsd: 12 });
+    expect(pro.dailyCapUsd).toBe(20);
+    expect(pro.freeDailyCapUsd).toBeUndefined();
   });
 });

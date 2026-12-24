@@ -83,8 +83,8 @@ model {
     auth = module 'Authentication and sessions' {
       description 'Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google’s signature, issuer, expiry, and an audience and authorized party that are the app’s own client ids).'
       metadata {
-        files '6'
-        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/login-protection.ts'
+        files '9'
+        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/services/account-security.ts, api/lib/current-session.ts, api/lib/password-guesses.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/login-protection.ts'
       }
     }
     billing = module 'Billing' {
@@ -237,7 +237,7 @@ model {
     whatsapp = module 'WhatsApp' {
       description 'WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`).'
       metadata {
-        files '4'
+        files '5'
         paths 'api/lib/whatsapp/**'
       }
     }

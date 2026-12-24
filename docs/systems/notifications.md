@@ -199,8 +199,9 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   soon as Meta takes a newer one (a push does not go through Meta and says nothing about it); such an early try that
   fails uses up none of the three. When handling fails every time the person is told to send the message again. A row
   still `processing` when the lease is free was left by a server that stopped, and is picked up first.
-- **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): explicit link commands are processed first, before any
-  existing account match. Otherwise it matches Meta's user id in `whatsapp_contacts`, then a linked number (`wa_number`),
+- **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): a message that asks to link is processed first, before any
+  existing account match (`api/lib/whatsapp/link-code.ts`): our phrase with a code, or a code alone while the app is
+  showing it, so a six-letter word such as «thanks» reaches the assistant. Otherwise it matches Meta's user id in `whatsapp_contacts`, then a linked number (`wa_number`),
   then a phone account whose number was proved (`phone_verified_at IS NOT NULL`). If the matched account already holds
   a different Meta identity (`bsuid`), `ownerOfSender` returns null and asks the sender to link from the app instead of
   answering from the old account. Linking: `whatsapp.linkCode` stores a six-character code for ten minutes and returns

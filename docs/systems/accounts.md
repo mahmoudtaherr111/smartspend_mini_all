@@ -79,19 +79,23 @@ The app shows the Google button only when the build has `GOOGLE_SERVER_CLIENT_ID
 
 ### Phone number and password
 - **Register** (`localAuth.register`): an Egyptian mobile number starting with 010, 011, 012 or 015
-  (`api/local-auth-utils.ts#validatePhone`, Arabic digits accepted), capped at 20 sign-ups per IP per 15 minutes; a
+  (`api/local-auth-utils.ts#validatePhone`, Arabic digits accepted); a
   password of at least six characters, hashed off the main thread with Node `scrypt` (`$scrypt$...`); an optional
   referral code of another phone user. When `whatsapp_otp_enabled` is `true`, the request must carry the ticket of a
   challenge verified for this very number, the challenge is spent in the transaction that creates the account, and
-  `local_users.phone_verified_at` is stamped (a verified person may reclaim a number held by an unproved account). When
+  `local_users.phone_verified_at` is stamped. When a proved number already belongs to an account that never proved it,
+  the answer is `PRECONDITION_FAILED` and nothing changes: the app asks whose account it is, because most often it is the
+  person's own, forgotten. Only with `startNew` does the number move (`releaseUnprovedNumber`): the earlier account keeps
+  its entries and signed-in phones under the placeholder number `u_<id>` and is told to add its own. When
   `whatsapp_otp_enabled` is `false`, registration still passes Cloudflare Turnstile (`guardOtpGeneration`).
 - **Login** (`localAuth.login`): the attempt passes login protection first; an unknown number is compared with a fixed
   hash, so it fails with the same message and takes as long as a wrong password. Legacy bcrypt hashes still verify and
   are upgraded transparently to `scrypt` on a successful sign-in.
-- **Change password** (`localAuth.changePassword`): a signed-in phone account confirms its current password (at most
-  five wrong tries per 15 minutes), saves the new `scrypt` hash, signs out other devices and notifies the account.
-- Both sign-in and registration create a 90-day session (sliding forward whenever fewer than 60 days remain, up to a
-  365-day JWT ceiling), set the `smartspend_token` cookie (`sessionCookie` in `api/local-auth-utils.ts`: HttpOnly,
+- **Change password** (`localAuth.changePassword`): a signed-in phone account confirms its current password (five
+  tries per 15 minutes from one session, counted before the password is compared: `api/lib/password-guesses.ts`), saves
+  the new `scrypt` hash, signs out other devices, refuses a new password someone was waiting for by code
+  ([below](#forgotten-password)) and notifies the account. In the app: `ChangePasswordSheet`, from the profile.
+- Both sign-in and registration create a 90-day session (sliding forward whenever fewer than 60 days remain), set the `smartspend_token` cookie (`sessionCookie` in `api/local-auth-utils.ts`: HttpOnly,
   `SameSite=Lax`, 90 days, `Secure` in production or over https) and return the token. The website signs in with the
   cookie alone and never stores, reads or sends the token; the mobile app keeps it in the Keychain or Keystore and
   sends it as a Bearer header ([decision 0037](../decisions/0037-website-session-cookie-only.md)) alongside its stable
@@ -108,7 +112,8 @@ when the person hides it behind a WhatsApp username.
    `TURNSTILE_SECRET_KEY`), WhatsApp availability (`whatsAppConfig()`), then limits across replicas: one per minute
    and five per day per receiving number, one per minute and five per day per asking account, 25 per ten minutes per IP
    (accommodating mobile carrier NAT), and a global daily ceiling (`whatsapp_otp_daily_global_cap`, default 1,000) that
-   alerts admins at half and full capacity. Password reset codes (`purpose: "reset"`) go out whenever WhatsApp is
+   alerts admins at half and full capacity. A code that was refused, or that WhatsApp did not take, is given back to every
+   count but the minute's (`RateLimiter.giveBack`); a number without WhatsApp keeps its count. Password reset codes (`purpose: "reset"`) go out whenever WhatsApp is
    configured, even while `whatsapp_otp_enabled` is `false`.
 2. It opens a challenge in `whatsapp_otp_codes`, valid for ten minutes, holding only an HMAC of the code under a key
    derived from `JWT_SECRET`, and sends the code in the `smartspend_verification` authentication template
@@ -120,8 +125,8 @@ when the person hides it behind a WhatsApp username.
    codes close the challenge even when guessed in parallel; the answer says how many tries are left, then asks for a
    new code.
 4. `localAuth.register` then takes the ticket; `localAuth.verifyOtp` does the same for an existing account and returns
-   a session (asking for the password too and notifying signed-in devices when an active session already exists or after
-   long inactivity). Both spend the challenge with a conditional delete, so a ticket works once. Challenges nobody
+   a session. It asks for the password too, five tries per 15 minutes, and tells the account when it is signed in on
+   another installation or was left for 90 days (`codeAloneIsNotEnough`). Both spend the challenge with a conditional delete, so a ticket works once. Challenges nobody
    finished are deleted by the nightly `daily-auth-cleanup`.
 
 The Login screen shows a six-box code field (`autocomplete="one-time-code"`) that confirms itself when full, the time
@@ -134,16 +139,19 @@ push keys never offers an unusable permission prompt after sign-in.
 ### Passkeys
 - Passkey registration and authentication in `api/webauthn-router.ts` stay switched off (`SERVICE_UNAVAILABLE`) while
   the website is parked (`SERVE_WEB_APP !== "true"`). When enabled, registering a passkey requires confirming the
-  account password for phone accounts and notifies the account of the new passkey; signing in notifies the account too.
+  account password for phone accounts and notifies the account of the new passkey.
   Signed-in users can always revoke passkey credentials via `webauthn.deletePasskey`, and revoking sessions deletes
   passkeys automatically.
 
 ## Sessions
 - **Token.** A JWT signed with `JWT_SECRET` (production refuses to start with one under 32 characters, as with
   `AI_GATEWAY_SECRET` and `RATE_LIMIT_KEY_SECRET` when they are set: `parseServerEnv` in `api/lib/env.ts`) that names the user and its type, carries a random id (`jti`, so two sign-ins in the same second
-  never get the same token) and has a 365-day JWT ceiling (`generateToken`), plus a `sessions` row storing the SHA-256
-  hash of the token with a 90-day sliding expiry, IP, user agent and `installation_id` (`createSession`). Active
-  sessions automatically renew to 90 days forward once fewer than 60 days remain (`maybeRenewSession`).
+  never get the same token) and no end date (`generateToken`), plus a `sessions` row storing the SHA-256
+  hash of the token with a 90-day sliding expiry, IP, user agent and `installation_id` (`createSession`). The row alone
+  decides how long the session lives: it renews to 90 days forward once fewer than 60 days remain
+  (`maybeRenewSession`), and no token opens anything without it. A browser's cookie is set again for 90 days each time
+  its session is read from the database (`createContext`). Signing in on an installation replaces that person's earlier
+  sessions on it (`replaceSessionsOfInstallation`), so the devices list shows a phone once.
 - **Resolving the caller** (`createContext`): a Bearer header first, then the `smartspend_token` or older
   `local_session` cookie, then the `google_session` cookie. The resolved user is cached in Redis for up to 15 minutes
   under the token hash together with the user's auth version. Without a cached copy, the JWT is verified, the session
@@ -152,7 +160,8 @@ push keys never offers an unusable permission prompt after sign-in.
   keeps its session.
 - **Revocation.** `sessions`, `push_subscriptions` and capture devices share the phone's `installation_id` (sent via
   `x-installation-id`, migration 0072). Logout (`revokeSessionByToken`) and single-device revocation (`revokeSession`)
-  remove the session row, its cached copy, and the matching installation's push subscription and capture device.
+  remove the session row, its cached copy, and the matching installation's push subscription and capture device, unless
+  another live session of the same person runs on that installation (`stopInstallationOf`).
   `session.listMine` returns only active (non-expired) sessions and flags the caller's current token. Bumping the auth
   version (`bumpAuthVersion`) drops every cached session of a user at once; phone changes, `session.revokeMine`, and
   `session.revokeOthers` (`revokeOtherSessions`, which ends every other session, other installations' push
@@ -253,6 +262,7 @@ Then, per procedure:
 | Passkeys | `api/webauthn-router.ts`, `src/components/auth/PasskeySettings.tsx` | |
 | How a request becomes a user | `api/context.ts`, `api/lib/session-validation.ts` | `tests/security/r5-session-hashing.test.ts`, `api/admin-authentication.security.test.ts` |
 | Allowed origins and headers | `api/lib/origin-policy.ts`, `api/lib/security-headers.ts` | `api/lib/origin-policy.test.ts`, `tests/security/r7-security-headers.test.ts`, `tests/security/csp-inline-scripts.test.ts` |
+| Changing or resetting a password, a number that moves to another account | `api/services/account-security.ts`, `api/lib/password-guesses.ts`, `mobile/app/lib/src/features/account/change_password_sheet.dart`, `sessions_screen.dart` and `phone_change_sheet.dart` beside it | `tests/account-takeover.test.ts` (database), `mobile/app/test/account_password_and_number_test.dart`, `mobile/app/test/sessions_screen_test.dart` |
 | Rate limits | `api/middleware.ts`, `api/lib/rate-limit.ts` | `api/middleware.test.ts`, `api/lib/rate-limit.test.ts` |
 | Ownership checks | `api/lib/ownership-guard.ts` | `tests/security/r6-bola-idor.test.ts` |
 | What account deletion removes | `api/services/user-purge-service.ts` | `tests/knowledge/architecture.test.ts` |
@@ -275,7 +285,7 @@ Then, per procedure:
 
 ## Tests
 `api/local-auth-router.security.test.ts`, `api/local-auth-router.phone.test.ts`, `tests/phone-challenge.test.ts`
-(database), `api/admin-authentication.security.test.ts`,
+and `tests/account-takeover.test.ts` (database), `api/admin-authentication.security.test.ts`,
 `api/admin-router.security.test.ts`, `api/business-router.security.test.ts`, `api/middleware.test.ts`,
 `api/lib/login-protection.test.ts`, `api/lib/login-protection.integration.test.ts`, `api/lib/origin-policy.test.ts`,
 `api/lib/get-client-ip.test.ts`, `api/lib/rate-limit.test.ts`, the suites in `tests/security/` and, for the app lock,
@@ -285,17 +295,28 @@ Then, per procedure:
 `mobile/packages/smartspend_api` (the client's session hook and the challenge stream).
 
 ## Forgotten password
-`localAuth.resetPassword` takes a verified phone challenge and a new password, notifies any active signed-in device and
-waits (`password_reset_notify_wait_seconds`, 60 seconds by default) before spending the challenge in the transaction
-that updates the password and stamps `phone_verified_at`, ends every session, push registration, passkey and capture
-device of the account, and opens a new session.
+`localAuth.resetPassword` takes a verified phone challenge and a new password. The challenge is spent in the transaction
+that updates the password and stamps `phone_verified_at`; every session, push registration, passkey and capture device of
+the account ends, and a new session opens.
+
+A number can pass to someone else, so a code alone is not enough while the account is signed in on another installation
+or was left for 90 days (`assertPasswordResetAllowed` in `api/services/account-security.ts`). The first try tells the
+account's phones and starts a wait of `password_reset_wait_hours` (24 by default, 0 for none); a code proved after the
+wait sets the password. Meanwhile the signed-in phone sees the question in its devices screen
+(`localAuth.waitingPasswordReset`, `localAuth.answerPasswordReset`):
+- «ده أنا» lets the new password be set within the hour.
+- «مش أنا», or signing out the other devices, ends the request and every code open for the number (`stopPasswordReset`);
+  asking again starts from the beginning.
+- Changing the password with the current one does the same and refuses new requests by code for a week.
+
+The request is shared state in Redis; losing it only starts the wait again.
 
 ## Known issues
 Checked against the code; each one names where it lives.
 1. **Gap.** Verification is the setting `whatsapp_otp_enabled` (shown and switched in the admin console's WhatsApp tab,
    [notifications](notifications.md)): while it is off any number registers without proof that it belongs to the person
-   (though unproved numbers never match WhatsApp messages or receive WhatsApp reports, and a verified owner can reclaim
-   the number).
+   (though unproved numbers never match WhatsApp messages or receive WhatsApp reports, and whoever proves the number can
+   take it).
 2. **Gap.** In production, verification needs both Turnstile keys: `TURNSTILE_SECRET_KEY` on the server and
    `VITE_TURNSTILE_SITE_KEY` in the web build. With verification on and either missing, nobody can sign up with a phone
    number.

@@ -56,6 +56,7 @@ import {
   sendPhoneVerificationCode,
   startPhoneChallenge,
 } from "./services/phone-challenge";
+import { forgetPasswordReset, releaseUnprovedNumber, tellNumberReleased } from "./services/account-security";
 import { invalidatePrincipal } from "./lib/access-control";
 import { validateBusinessOwnership } from "./lib/ownership-guard";
 import { assertSafePublicHttpsUrl, isBrowserPushHost } from "./lib/ssrf-guard";
@@ -63,6 +64,9 @@ import { assertSafePublicHttpsUrl, isBrowserPushHost } from "./lib/ssrf-guard";
 
 const ONLY_PHONE_ACCOUNTS = "تغيير الرقم متاح لحسابات رقم التليفون بس.";
 const NUMBER_TAKEN = "الرقم ده مسجّل لحساب تاني.";
+/** Sent with PRECONDITION_FAILED, which is how the app knows to ask before moving the number. */
+const NUMBER_ON_ANOTHER_ACCOUNT =
+  "الرقم ده على حساب تاني. لو الحساب التاني بتاعك، ادخل بيه وهتلاقي مصاريفه زي ما هي.";
 
 // ─── Strict Profile Validation Schemas (Eliminating z.any() wildcards) ───
 
@@ -526,6 +530,8 @@ export const profileRouter = router({
       z.object({
         verificationTicket: z.string().min(1).max(200),
         code: z.string().trim().regex(/^[0-9٠-٩]{6}$/, "الكود 6 أرقام"),
+        /** The person was told the number is on another account, and said to move it here. */
+        takeNumber: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -555,23 +561,14 @@ export const profileRouter = router({
         const taken = await tx.query.localUsers.findFirst({ where: eq(localUsers.phone, challenge.phone) });
         if (taken && taken.id !== ctx.user.id) {
           if (taken.phoneVerifiedAt !== null) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+          if (!input.takeNumber) throw new TRPCError({ code: "PRECONDITION_FAILED", message: NUMBER_ON_ANOTHER_ACCOUNT });
           reclaimedUserId = taken.id;
         }
         if (!(await consumePhoneChallenge(challenge, { tx }))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "الكود ده اتستخدم قبل كده. اطلب كود جديد." });
         }
         if (reclaimedUserId !== null) {
-          await tx.update(localUsers).set({ phone: `u_${reclaimedUserId}` }).where(eq(localUsers.id, reclaimedUserId));
-          await tx
-            .update(whatsappContacts)
-            .set({ bsuid: null, waNumber: null, updatedAt: new Date() })
-            .where(
-              and(
-                eq(whatsappContacts.userId, reclaimedUserId),
-                eq(whatsappContacts.userType, "local"),
-                isNull(whatsappContacts.linkedAt),
-              ),
-            );
+          await releaseUnprovedNumber(tx, reclaimedUserId);
         }
         await tx
           .update(localUsers)
@@ -593,7 +590,11 @@ export const profileRouter = router({
 
       // The phone is part of the cached principal, so the cache has to resolve again.
       await invalidatePrincipal("local", ctx.user.id);
-      if (reclaimedUserId !== null) await invalidatePrincipal("local", reclaimedUserId);
+      await forgetPasswordReset(ctx.user.id);
+      if (reclaimedUserId !== null) {
+        await invalidatePrincipal("local", reclaimedUserId);
+        await tellNumberReleased(reclaimedUserId);
+      }
       return { success: true, phone: challenge.phone };
     }),
 

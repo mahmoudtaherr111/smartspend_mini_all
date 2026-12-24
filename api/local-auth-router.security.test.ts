@@ -57,6 +57,11 @@ vi.mock("./lib/login-protection", () => ({
 
 vi.mock("./lib/redis-client", () => ({
   executeSlidingWindowRateLimit: mocks.executeSlidingWindowRateLimit,
+  releaseSlidingWindowHit: vi.fn(async () => undefined),
+  stateGet: vi.fn(async () => null),
+  stateSet: vi.fn(async () => undefined),
+  stateDel: vi.fn(async () => undefined),
+  stateClaim: vi.fn(async () => true),
 }));
 
 vi.mock("./lib/settings-cache", () => ({

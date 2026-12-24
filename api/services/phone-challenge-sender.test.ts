@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   claimed: new Set<string>(),
   sent: [] as Array<{ to: string; owner?: unknown }>,
   alerts: [] as Array<{ title: string; key: string }>,
+  whatsappDown: false,
   settings: {
     whatsapp_otp_enabled: "true",
     whatsapp_otp_daily_global_cap: "1000",
@@ -39,6 +40,9 @@ vi.mock("../lib/redis-client", () => ({
       return { allowed: false, remaining: 0, resetMs: 60_000 };
     }
     return { allowed: true, remaining: maxRequests - count, resetMs: 60_000 };
+  }),
+  releaseSlidingWindowHit: vi.fn(async (key: string) => {
+    state.counters.set(key, Math.max(0, (state.counters.get(key) ?? 0) - 1));
   }),
   stateClaim: vi.fn(async (key: string) => {
     if (state.claimed.has(key)) return false;
@@ -75,6 +79,7 @@ vi.mock("../lib/whatsapp/client", async (importOriginal) => {
 
 vi.mock("../lib/whatsapp/outbox", () => ({
   sendMessageNow: vi.fn(async (input: { to: string; owner?: unknown }) => {
+    if (state.whatsappDown) throw new Error("WhatsApp is down");
     state.sent.push({ to: input.to, owner: input.owner });
     return { id: state.sent.length, messageId: `wamid.${state.sent.length}` };
   }),
@@ -100,6 +105,7 @@ beforeEach(() => {
   state.claimed.clear();
   state.sent.length = 0;
   state.alerts.length = 0;
+  state.whatsappDown = false;
   state.settings = {
     whatsapp_otp_enabled: "true",
     whatsapp_otp_daily_global_cap: "1000",
@@ -163,6 +169,33 @@ describe("unified WhatsApp verification code rate limits", () => {
       await expect(sixthCaller.generateVerificationCode({ phone: target })).rejects.toMatchObject({
         code: "TOO_MANY_REQUESTS",
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives back the day's count of a code that was never sent", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    const ask = () => {
+      vi.advanceTimersByTime(65_000);
+      for (const key of [...state.counters.keys()]) if (key.includes("-min:")) state.counters.delete(key);
+      return localAuthRouter
+        .createCaller({
+          user: null,
+          req: new Request("http://localhost/api/trpc/localAuth.generateVerificationCode", { method: "POST" }),
+          ip: "197.38.5.1",
+        } as unknown as Context)
+        .generateVerificationCode({ phone: "01099990003" });
+    };
+    try {
+      state.whatsappDown = true;
+      for (let attempt = 0; attempt < 7; attempt++) await expect(ask()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      expect([...state.counters].filter(([key, count]) => !key.includes("-min:") && !key.includes("strict:") && !key.includes("pub:") && count > 0)).toEqual([]);
+
+      state.whatsappDown = false;
+      for (let attempt = 0; attempt < 5; attempt++) await expect(ask()).resolves.toMatchObject({ success: true });
+      await expect(ask()).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     } finally {
       vi.useRealTimers();
     }

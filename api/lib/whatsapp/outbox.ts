@@ -19,6 +19,7 @@ import {
   type TemplateMessage,
   type WhatsAppCloudConfig,
 } from "./client";
+import { linkRequestIn } from "./link-code";
 import { isOptOut, type DeliveryStatus, type WebhookEvent } from "./webhook";
 
 const log = createLogger("whatsapp");
@@ -322,13 +323,6 @@ function localNumber(international: string): string {
   return international.startsWith("20") && international.length === 12 ? `0${international.slice(2)}` : international;
 }
 
-const EXPLICIT_LINK_TEXT = /^(?:اربط\s+حسابي\s*:?\s*[A-HJ-NP-Z2-9]{6}|link\s*:?\s*[A-HJ-NP-Z2-9]{6}|[A-HJ-NP-Z2-9]{6})$/i;
-
-/** Whether a message is explicitly a WhatsApp account link command so its sender identity is not bound to a prior account. */
-export function isExplicitLinkText(text?: string | null): boolean {
-  return Boolean(text && EXPLICIT_LINK_TEXT.test(text.trim()));
-}
-
 /**
  * The account a person who wrote to us belongs to: by Meta's user id first, then a linked WhatsApp number, then a
  * phone account whose number was proved. If the matched account already holds a different Meta identity (`bsuid`),
@@ -388,7 +382,7 @@ export async function recordInbound(
 ): Promise<{ known: boolean; optedOut: boolean }> {
   const optedOut = isOptOut(event.text);
   // Explicit link commands are handled by the link flow before any account match so they never bind bsuid to an old owner.
-  if (!optedOut && isExplicitLinkText(event.text)) {
+  if (!optedOut && (await linkRequestIn(event.text))) {
     return { known: false, optedOut: false };
   }
   const owner = await ownerOfSender(event);

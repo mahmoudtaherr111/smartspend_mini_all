@@ -76,14 +76,11 @@ describe("non-blocking password hashing", () => {
 });
 
 describe("long-lived sliding sessions", () => {
-  it("issues 90-day sessions and cookies and a token that survives sliding renewal", async () => {
+  it("issues 90-day sessions and cookies and a token with no end of its own", async () => {
     dbMocks.inserted.length = 0;
     const token = await generateToken(42, "local");
-    const decoded = decode(token);
-    const exp = Number(decoded.payload.exp);
-    const nowSec = Math.floor(Date.now() / 1000);
-    // Token exp covers at least 90 days (365 days ceiling for sliding renewal).
-    expect(exp - nowSec).toBeGreaterThanOrEqual(89 * 86_400);
+    // The session's row decides how long it lives: the token names no last day of its own.
+    expect(decode(token).payload.exp).toBeUndefined();
 
     const cookie = sessionCookie(token, new Request("http://localhost:3000/api/trpc/localAuth.login"));
     expect(cookie).toContain(`Max-Age=${90 * 86_400}`);
