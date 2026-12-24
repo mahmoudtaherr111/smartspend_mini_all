@@ -212,6 +212,31 @@ final class ParsedItem {
     receiptMeta: receiptMeta,
   );
 
+  /// Returns a copy carrying [businessId] when this item does not already have one.
+  ParsedItem withBusinessId(int? businessId) =>
+      this.businessId != null || businessId == null
+      ? this
+      : ParsedItem(
+          amount: amount,
+          type: type,
+          category: category,
+          subCategory: subCategory,
+          description: description,
+          date: date,
+          direction: direction,
+          contactId: contactId,
+          personName: personName,
+          personRelationship: personRelationship,
+          walletId: walletId,
+          businessId: businessId,
+          source: source,
+          reviewReasons: reviewReasons,
+          purposeLabels: purposeLabels,
+          purpose: purpose,
+          readingItemId: readingItemId,
+          receiptMeta: receiptMeta,
+        );
+
   /// Whether `expense.create` would accept it (`api/expense-router.ts`: a positive amount and a category).
   bool get isSavable => amount > 0 && category.trim().isNotEmpty;
 

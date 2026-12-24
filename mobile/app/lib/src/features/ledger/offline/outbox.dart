@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../../core/cairo_time.dart';
 import '../../auth/session_controller.dart';
 import '../../business/business_providers.dart';
 import '../ledger_models.dart';
@@ -228,17 +229,19 @@ class Outbox extends AsyncNotifier<OutboxView> {
   /// Keeps what was read from a receipt photo (REC-06) for the same review card a sentence gets. Like a voice note,
   /// it has no typed sentence to put back in the composer, and its save carries this item's id as its request id,
   /// so a save retried after a lost answer is stored once.
-  Future<SubmitOutcome> submitReceipt(String label, ParsedItem item) =>
-      _submitParsed(
-        OutboxItem(
-          id: ref.read(ledgerApiProvider).newRequestId(),
-          text: label,
-          createdAt: clock.now(),
-          state: OutboxState.sending,
-          parse: ParseResult(decision: ParseDecision.review, items: [item]),
-          isVoice: true,
-        ),
-      );
+  Future<SubmitOutcome> submitReceipt(String label, ParsedItem item) {
+    final scoped = item.withBusinessId(ref.read(activeBusinessIdProvider));
+    return _submitParsed(
+      OutboxItem(
+        id: ref.read(ledgerApiProvider).newRequestId(),
+        text: label,
+        createdAt: clock.now(),
+        state: OutboxState.sending,
+        parse: ParseResult(decision: ParseDecision.review, items: [scoped]),
+        isVoice: true,
+      ),
+    );
+  }
 
   /// Saves receipt items already reviewed and confirmed inside [ReceiptReviewSheet] through the outbox
   /// so they carry stable `clientRequestId`s and return their saved ids for one-tap undo.
@@ -246,17 +249,21 @@ class Outbox extends AsyncNotifier<OutboxView> {
     String label,
     List<ParsedItem> items,
   ) async {
+    final activeBusinessId = ref.read(activeBusinessIdProvider);
+    final scopedItems = [
+      for (final entry in items) entry.withBusinessId(activeBusinessId),
+    ];
     final item = OutboxItem(
       id: ref.read(ledgerApiProvider).newRequestId(),
       text: label,
       createdAt: clock.now(),
       state: OutboxState.sending,
-      parse: ParseResult(decision: ParseDecision.review, items: items),
+      parse: ParseResult(decision: ParseDecision.review, items: scopedItems),
       isVoice: true,
     );
     await _change((entries) => [...entries, item]);
     final ids = await confirm(item);
-    return SubmitSaved(items, ids, automatic: false);
+    return SubmitSaved(scopedItems, ids, automatic: false);
   }
 
   /// Records a manual transaction directly with known values (REC-12).
@@ -283,11 +290,12 @@ class Outbox extends AsyncNotifier<OutboxView> {
         ? description!.trim()
         : '$category ${amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2)}';
     final now = clock.now();
+    final cairoToday = cairoNowDate(now);
     final isToday =
         date != null &&
-        date.year == now.year &&
-        date.month == now.month &&
-        date.day == now.day;
+        date.year == cairoToday.year &&
+        date.month == cairoToday.month &&
+        date.day == cairoToday.day;
     final dateIso = date == null
         ? null
         : isToday

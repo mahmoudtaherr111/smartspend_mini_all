@@ -172,5 +172,14 @@ describe("the finance layer's ledger scope", () => {
     const personalExport = await exporter.myExpenses({ format: "json", businessId: null });
     expect(personalExport.format).toBe("json");
     if (personalExport.format === "json") expect(personalExport.data).toHaveLength(1);
+
+    // Search follows the scope too: personal search hides work rows, work search hides personal rows
+    const personalSearch = await ledger.searchTransactions({ query: "بضاعة", businessId: null });
+    expect(personalSearch).toHaveLength(0);
+    const bizSearch = await ledger.searchTransactions({ query: "بضاعة", businessId: bizId });
+    expect(bizSearch).toHaveLength(1);
+    expect(bizSearch[0].businessId).toBe(bizId);
+    const bizSearchPersonalWord = await ledger.searchTransactions({ query: "بقالة", businessId: bizId });
+    expect(bizSearchPersonalWord).toHaveLength(0);
   });
 });

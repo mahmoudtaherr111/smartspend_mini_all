@@ -7,6 +7,7 @@ import 'package:smartspend_app/src/features/contacts/contacts_screen.dart';
 import 'package:smartspend_app/src/features/contacts/delete_contact_dialog.dart';
 import 'package:smartspend_app/src/features/contacts/merge_contacts_sheet.dart';
 import 'package:smartspend_app/src/features/contacts/person_transactions_sheet.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/transaction_detail_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -484,6 +485,55 @@ void main() {
         expect(listInput?['contactId'], 7);
         expect(api.paths, isNot(contains('expense.searchTransactions')));
         expect(find.text('سلفة قديمة'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'unlinked loans query sends contactId null and loanOnly true without type transfer',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        Map<String, Object?>? listInput;
+        api.answer('expense.list', (input) {
+          listInput = input as Map<String, Object?>?;
+          return {
+            'items': [
+              {
+                'id': 21,
+                'amount': '400.00',
+                'type': 'expense',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفة من غير اسم',
+                'date': '2026-08-01T10:00:00.000Z',
+                'contactId': null,
+                'parsedMetadata': {
+                  'direction': 'outgoing',
+                  'financial': {
+                    'version': 1,
+                    'kind': 'loan',
+                    'movement': 'out',
+                    'excluded': false,
+                  },
+                },
+              },
+            ],
+            'nextCursor': null,
+            'total': null,
+          };
+        });
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+
+        final entries = await app.container.read(
+          personTransactionsProvider((contactId: 0, name: '')).future,
+        );
+        expect(listInput?['contactId'], isNull);
+        expect(listInput?['loanOnly'], isTrue);
+        expect(listInput?.containsKey('type'), isFalse);
+        expect(entries, hasLength(1));
+        expect(entries.first.description, 'سلفة من غير اسم');
       },
     );
   });

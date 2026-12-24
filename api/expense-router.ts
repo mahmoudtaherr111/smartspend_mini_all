@@ -1,7 +1,8 @@
 import { MOVEMENT_KINDS, type MovementKind } from "../contracts/ledger-movement";
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
-import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { economicKindSql, spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
 import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -1403,6 +1404,8 @@ export const expenseRouter = router({
           spendingCategory: spendingCategorySchema.optional(),
           businessId: z.number().int().positive().nullable().optional(),
           contactId: z.number().int().positive().nullable().optional(),
+          /** Keep only loans (both legacy transfers and cashflow-v1 loan rows). */
+          loanOnly: z.boolean().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
           cursor: z.number().optional(),
@@ -1441,6 +1444,8 @@ export const expenseRouter = router({
           conditions.push(isNull(expenses.contactId));
         else if (input?.contactId !== undefined)
           conditions.push(eq(expenses.contactId, input.contactId));
+        if (input?.loanOnly)
+          conditions.push(economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY));
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
         const pageConditions = input?.cursor ? [...conditions, lt(expenses.id, input.cursor)] : conditions;
@@ -1474,7 +1479,12 @@ export const expenseRouter = router({
     }),
 
   searchTransactions: authedProcedure
-    .input(z.object({ query: z.string().min(2).max(100) }))
+    .input(
+      z.object({
+        query: z.string().min(2).max(100),
+        businessId: z.number().int().positive().nullable().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -1495,10 +1505,17 @@ export const expenseRouter = router({
           like(expenses.rawText, q),
         ];
       });
+      const scopeConditions = [];
+      if (input.businessId === null) {
+        scopeConditions.push(or(isNull(expenses.businessId), eq(expenses.businessId, 0))!);
+      } else if (typeof input.businessId === "number") {
+        scopeConditions.push(eq(expenses.businessId, input.businessId));
+      }
       const conditions = and(
         eq(expenses.userId, userId),
         eq(expenses.userType, userType),
         or(...textConditions),
+        ...scopeConditions,
       );
 
       const items = await db

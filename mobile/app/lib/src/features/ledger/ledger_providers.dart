@@ -256,7 +256,7 @@ final personTransactionsProvider =
               )
             : await api.list(
                 unlinkedContact: true,
-                type: 'transfer',
+                loanOnly: true,
                 limit: 100,
                 before: cursor,
               );
@@ -482,25 +482,43 @@ final transactionSearchResultsProvider =
       }
 
       final online = ref.watch(networkStatusProvider);
+      final businessId = ref.watch(activeBusinessIdProvider);
       if (!online) {
-        return _searchOfflineCache(ref, trimmed);
+        return _searchOfflineCache(ref, trimmed, businessId: businessId);
       }
 
       try {
         final api = ref.watch(ledgerApiProvider);
-        final entries = await api.searchTransactions(trimmed);
+        final entries = await api.searchTransactions(
+          trimmed,
+          businessId: businessId,
+          personalOnly: businessId == null,
+        );
         ref.read(networkStatusProvider.notifier).reached();
         return SearchResult(query: trimmed, entries: entries, isOffline: false);
       } on ApiNetworkException {
         ref.read(networkStatusProvider.notifier).unreachable();
-        return _searchOfflineCache(ref, trimmed);
+        return _searchOfflineCache(ref, trimmed, businessId: businessId);
       }
     });
 
-Future<SearchResult> _searchOfflineCache(Ref ref, String query) async {
+Future<SearchResult> _searchOfflineCache(
+  Ref ref,
+  String query, {
+  int? businessId,
+}) async {
+  // Offline cache only holds the personal recent page; never leak personal rows into Work Mode.
+  if (businessId != null) {
+    return SearchResult(query: query, entries: const [], isOffline: true);
+  }
   final local = ref.watch(localLedgerProvider);
   final stored = await local.snapshot();
-  final cachedEntries = [if (stored.recent != null) ...stored.recent!.entries];
+  final cachedEntries = [
+    if (stored.recent != null)
+      ...stored.recent!.entries.where(
+        (entry) => entry.businessId == null || entry.businessId == 0,
+      ),
+  ];
 
   final seen = <int>{};
   final unique = <LedgerEntry>[];

@@ -6,6 +6,7 @@ import 'package:smartspend_app/src/features/business/business_providers.dart';
 import 'package:smartspend_app/src/features/business/business_screen.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
+import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
 import 'package:smartspend_app/src/features/stats/stats_providers.dart';
@@ -309,6 +310,44 @@ void main() {
           parsed,
         ], rawText: 'مبيعات 9000');
         expect(api.lastInput('expense.create'), containsPair('businessId', 42));
+
+        // Work Mode transaction search sends businessId: 42; Personal Mode sends businessId: null.
+        api.answer('expense.searchTransactions', (_) => <Object?>[]);
+        await app.container.read(
+          transactionSearchResultsProvider('بضاعة').future,
+        );
+        expect(
+          api.lastInput('expense.searchTransactions'),
+          containsPair('businessId', 42),
+        );
+
+        // Receipt confirmation in Work Mode stamps the active businessId onto items.
+        api.answer('expense.create', (_) => {'id': 902});
+        await app.container.read(outboxProvider.future);
+        await app.container.read(outboxProvider.notifier).confirmReceipt(
+          'فاتورة مورد',
+          [
+            const ParsedItem(
+              amount: 250,
+              type: 'expense',
+              category: 'بضاعة',
+              description: 'خامات',
+              source: 'image',
+            ),
+          ],
+        );
+        expect(api.lastInput('expense.create'), containsPair('businessId', 42));
+
+        // Back to Personal Mode: search sends explicit businessId: null.
+        app.container.read(isBusinessModeActiveProvider.notifier).set(false);
+        await tester.pumpAndSettle();
+        await app.container.read(
+          transactionSearchResultsProvider('بقالة').future,
+        );
+        expect(api.lastInput('expense.searchTransactions'), {
+          'query': 'بقالة',
+          'businessId': null,
+        });
       },
     );
   });

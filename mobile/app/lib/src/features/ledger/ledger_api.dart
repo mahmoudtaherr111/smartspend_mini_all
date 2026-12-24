@@ -265,6 +265,7 @@ class LedgerApi {
     bool personalOnly = false,
     int? contactId,
     bool unlinkedContact = false,
+    bool loanOnly = false,
     String? type,
     String? startDate,
     String? endDate,
@@ -283,6 +284,7 @@ class LedgerApi {
         else if (personalOnly)
           'businessId': null,
         if (unlinkedContact) 'contactId': null else 'contactId': ?contactId,
+        if (loanOnly) 'loanOnly': true,
         'type': ?type,
         'startDate': ?startDate,
         'endDate': ?endDate,
@@ -294,13 +296,23 @@ class LedgerApi {
 
   /// Searches transactions across category, subcategory, description and original sentence:
   /// `expense.searchTransactions` (`query` must be 2–100 characters).
-  Future<List<LedgerEntry>> searchTransactions(String query) async {
+  Future<List<LedgerEntry>> searchTransactions(
+    String query, {
+    int? businessId,
+    bool personalOnly = false,
+  }) async {
     final trimmed = query.trim();
     if (trimmed.length < 2) return const [];
     final safe = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
     final data = await _client.query(
       Procedures.expense.searchTransactions,
-      input: {'query': safe},
+      input: {
+        'query': safe,
+        if (businessId != null)
+          'businessId': businessId
+        else if (personalOnly)
+          'businessId': null,
+      },
     );
     return [
       for (final item in data as List<Object?>? ?? const [])

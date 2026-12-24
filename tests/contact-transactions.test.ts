@@ -147,4 +147,61 @@ describe("contact-scoped transaction listing", () => {
     expect(unlinkedPage.items.length).toBe(20);
     expect(unlinkedPage.items.every((r) => r.contactId === null)).toBe(true);
   });
+
+  itWithDatabase("filters unlinked cashflow-v1 loans with loanOnly instead of type transfer", async () => {
+    await db.insert(expenses).values([
+      {
+        userId: user.userId,
+        userType: user.userType,
+        type: "expense",
+        amount: "400.00",
+        category: "تحويل",
+        subCategory: "دين/سلفة",
+        description: "سلفة من غير اسم",
+        rawText: "سلفة 400",
+        source: "manual",
+        date: new Date("2026-08-01T10:00:00Z"),
+        contactId: null,
+        parsedMetadata: {
+          direction: "outgoing",
+          financial: { version: 1, kind: "loan", movement: "out", excluded: false },
+        },
+      },
+      {
+        userId: user.userId,
+        userType: user.userType,
+        type: "income",
+        amount: "150.00",
+        category: "تحويل",
+        subCategory: "دين/سلفة",
+        description: "رد سلفة من غير اسم",
+        rawText: "رد سلفة 150",
+        source: "manual",
+        date: new Date("2026-08-10T10:00:00Z"),
+        contactId: null,
+        parsedMetadata: {
+          direction: "incoming",
+          financial: { version: 1, kind: "loan", movement: "in", excluded: false },
+        },
+      },
+      {
+        userId: user.userId,
+        userType: user.userType,
+        type: "expense",
+        amount: "60.00",
+        category: "أكل وشرب",
+        subCategory: "عام",
+        description: "غداء عادي",
+        rawText: "غداء 60",
+        source: "manual",
+        date: new Date("2026-08-11T10:00:00Z"),
+        contactId: null,
+      },
+    ]);
+
+    const caller = makeCaller();
+    const unlinkedLoans = await caller.list({ contactId: null, loanOnly: true, limit: 50 });
+    expect(unlinkedLoans.items).toHaveLength(2);
+    expect(unlinkedLoans.items.map((r) => r.description).sort()).toEqual(["رد سلفة من غير اسم", "سلفة من غير اسم"]);
+  });
 });
