@@ -63,10 +63,19 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
   const settings = await getSystemSettings();
   if (settings.sms_ai_enabled === "false") return { outcome: "disabled" };
   const plan = asPlan(user.plan ?? undefined);
-  const dailyCap =
+  const globalDailyCap = positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
+  const freeDailyCap =
     plan === "free"
       ? positive(settings.capture_ai_daily_cost_cap_usd_free, 10, 100000)
-      : positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
+      : null;
+  const dailyCap =
+    globalDailyCap === null
+      ? null
+      : plan === "free"
+        ? freeDailyCap === null
+          ? null
+          : Math.min(globalDailyCap, freeDailyCap)
+        : globalDailyCap;
   let tokenCap = plan === "free" ? positive(settings.capture_ai_tokens_free, 2_000_000, 2_000_000_000) : 0;
   if (plan === "free" && tokenCap !== null && tokenCap > 0) {
     const newDays = Number.parseInt(settings.free_new_account_days ?? "3", 10) || 0;

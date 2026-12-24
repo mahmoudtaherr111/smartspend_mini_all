@@ -11,7 +11,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-22 8d779205 | 2026-12-23 7ceb70a9 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 0b2e4779 | 2026-12-24 0b2e4779 | 10 | — | — | 10 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 3d7b9c90 | 2026-12-24 0b2e4779 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 0b2e4779 | 2026-12-24 0b2e4779 | 13 | — | — | 9 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 86f8d18b | 2026-12-24 0b2e4779 | 12 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 0b2e4779 | 2026-12-24 0b2e4779 | 9 | — | 2 | 2 | 3 |

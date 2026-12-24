@@ -241,7 +241,7 @@
         "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "938da7a934c8",
-        "api/lib/capture/model-reader.ts": "1b8e56d318db",
+        "api/lib/capture/model-reader.ts": "3f4924f155bd",
         "api/lib/capture/operations.ts": "c583d41ccfc2",
         "api/lib/capture/own-pairs.ts": "72ea795038a1",
         "api/lib/capture/privacy.ts": "b7b6abc9101c",
@@ -258,7 +258,7 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-24 0b2e4779",
+      "checked": "2026-12-24 3d7b9c90",
       "arabic": "c58da39e581f",
       "arabicChecked": "2026-12-24 0b2e4779"
     },
