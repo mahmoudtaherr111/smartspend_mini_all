@@ -9,7 +9,11 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { db, mysqlPool } from "../api/queries/connection";
 import { walletBalanceSinceSql, walletBalancesNow } from "../api/services/wallet-balance-now";
 import { createLedgerEntry } from "../api/services/ledger-writer";
-import { captureMarkers, expenseDailyRollups, expenses, localUsers, userWallets } from "../db/schema";
+import type { Context } from "../api/context";
+import { expenseRouter } from "../api/expense-router";
+import { businessDateKey } from "../api/lib/app-time";
+import { createCommitment, payDue } from "../api/services/coach/commitments";
+import { captureMarkers, cashflowSettlements, expenseDailyRollups, expenses, localUsers, scheduledCashflows, userWallets } from "../db/schema";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -325,12 +329,89 @@ describe("a card's balance now", () => {
     expect(byId.get(visa.id)).toBeNull();
   });
 
+  /** A person with a cash account of 8,000 given a minute ago. */
+  async function cashPerson(balanceObservedAt = new Date(Date.now() - 60_000)) {
+    await db.insert(localUsers).values({ id: owner.userId, phone: "01099887766", password: "hash", name: "Cash Tester", role: "user", plan: "free" });
+    const [inserted] = await db.insert(userWallets).values({
+      userId: owner.userId, userType: owner.userType, name: "كاش", provider: "Cash", balance: "8000.00", balanceObservedAt, balanceSource: "user",
+    });
+    const id = Number((inserted as { insertId?: number }).insertId);
+    await db.insert(captureMarkers).values({ userId: owner.userId, userType: owner.userType, kind: "wallet_kind", value: `${id}:cash` });
+    return { id, now: async () => (await walletBalancesNow(owner, [{ id, balance: "8000.00", balanceObservedAt }])).get(id)?.now };
+  }
+  const expenseApi = () => expenseRouter.createCaller({
+    user: { id: owner.userId, type: owner.userType, plan: "free", role: "user", name: "Cash Tester" },
+    req: new Request("http://localhost/api/trpc/expense.batchCreate"), resHeaders: new Headers(), ip: "127.0.0.1",
+  } as unknown as Context);
+
+  itWithDatabase("takes a receipt from hand cash only when it was not paid another way", async () => {
+    const cash = await cashPerson();
+    const receipt = (paymentMethod: "card" | "wallet" | "bank" | "cash", amount: number) => ({
+      amount, type: "expense" as const, category: "أكل وشرب", description: "كارفور", rawText: "[image] كارفور", source: "image" as const,
+      receiptMeta: { receiptGroupId: `r-${paymentMethod}`, mode: "single" as const, docType: "retail" as const, receiptTotal: amount, paymentMethod },
+    });
+    await expenseApi().batchCreate([receipt("card", 1_200)]);
+    await expenseApi().batchCreate([receipt("wallet", 300), receipt("bank", 400)]);
+    expect(await cash.now()).toBe(8_000);
+    await expenseApi().batchCreate([receipt("cash", 200)]);
+    expect(await cash.now()).toBe(7_800);
+  });
+
+  itWithDatabase("never takes an automatic debit or a card subscription marked as paid from hand cash", async () => {
+    const cash = await cashPerson();
+    const today = businessDateKey();
+    const commit = (title: string, amount: number, paymentMethod: "auto_debit" | "card" | null) => createCommitment(owner, {
+      shape: "fixed", kind: "installment", direction: "out", title, amount, recurrence: "once", occurrenceCount: 1, startDay: today, paymentMethod,
+    });
+    const car = await commit("قسط العربية", 4_500, "auto_debit");
+    const music = await commit("اشتراك مزيكا", 100, "card");
+    const rent = await commit("إيجار الجراج", 600, null);
+    await payDue(owner, { cashflowId: car.id, dueDay: today });
+    await payDue(owner, { cashflowId: music.id, dueDay: today });
+    expect(await cash.now()).toBe(8_000);
+    await payDue(owner, { cashflowId: rent.id, dueDay: today });
+    expect(await cash.now()).toBe(7_400);
+    await db.delete(cashflowSettlements).where(and(eq(cashflowSettlements.userId, owner.userId), eq(cashflowSettlements.userType, owner.userType)));
+    await db.delete(scheduledCashflows).where(and(eq(scheduledCashflows.userId, owner.userId), eq(scheduledCashflows.userType, owner.userType)));
+  });
+
+  itWithDatabase("leaves an entry that names another account, or is brought back without one, off the hand cash", async () => {
+    const cash = await cashPerson();
+    await db.insert(userWallets).values({ userId: owner.userId, userType: owner.userType, name: "كليفر", provider: "Klivvr", balance: "0.00" });
+    const entry = (rawText: string, more = {}) => createLedgerEntry(owner, {
+      type: "expense", amount: 100, category: "أكل وشرب", description: "غدا", rawText, source: "manual", date: new Date(), walletId: null, ...more,
+    });
+    await entry("غدا 100 من كليفر");
+    await entry("غدا 100 من CIB");
+    await entry("غدا 100", { keepWallet: true });
+    expect(await cash.now()).toBe(8_000);
+    await entry("غدا 100");
+    expect(await cash.now()).toBe(7_900);
+  });
+
+  itWithDatabase("counts a day-stamped entry recorded after the balance on a server outside UTC", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Africa/Cairo";
+    try {
+      const cash = await cashPerson(new Date(Date.now() - 3_000));
+      await createLedgerEntry(owner, {
+        type: "expense", amount: 200, category: "أكل وشرب", description: "غدا", rawText: "غدا 200", source: "manual",
+        date: new Date(`${businessDateKey()}T12:00:00Z`), walletId: null,
+      });
+      expect(new Date().getTimezoneOffset()).not.toBe(0);
+      expect(await cash.now()).toBe(7_800);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
   it("compares same-day noon-UTC stamps with a bound Date parameter instead of TIME() = '12:00:00'", () => {
     const at = new Date("2026-12-23T22:30:00.000Z"); // 2026-12-24 00:30 Cairo
     const expr = walletBalanceSinceSql(expenses.walletId, new Map([[CARD, at]]));
     const { sql, params } = new MySqlDialect().sqlToQuery(expr);
     expect(sql).not.toContain("TIME(");
     expect(sql).not.toContain("12:00:00");
-    expect(params).toContainEqual(new Date("2026-12-24T12:00:00.000Z"));
+    expect(params).toContain("2026-12-24 12:00:00.000");
   });
 });

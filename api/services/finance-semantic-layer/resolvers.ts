@@ -20,7 +20,7 @@ import {
   isSpendingRow,
 } from "./row-aggregators";
 import { resolveFinancePeriod } from "./period-resolver";
-import { getMoneyPicture } from "./money-picture";
+import { getMonthlyCapacity } from "./money-picture";
 import { businessDateKey } from "../../lib/app-time";
 import { catalogBrandIn, getCaptureCatalog } from "../../lib/capture/catalog";
 import type {
@@ -625,16 +625,11 @@ export async function loadGoals(ctx: FinanceContext): Promise<GoalRow[]> {
 
 export async function getGoalProgress(ctx: FinanceContext): Promise<FinanceGoalProgress> {
   const dayKey = ctx.referenceDate ? businessDateKey(ctx.referenceDate) : "today";
-  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "goals_active_v2"), dayKey);
+  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "goals_active_v3"), dayKey);
 
   return withFinanceCache(key, 5 * 60, async () => {
-    const [goals, summary, picture] = await Promise.all([
-      loadGoals(ctx),
-      getFinanceSummary(ctx, { period: "current_month" }),
-      ctx.businessId ? Promise.resolve(null) : getMoneyPicture({ userId: ctx.userId, userType: ctx.userType }, ctx.referenceDate).catch(() => null),
-    ]);
-    // Use the whole-month projected surplus from the month picture (never raw cash left on day 2), and preserve deficits.
-    const capacity = picture?.monthlyCapacity ?? (summary.totalExpense > 0 ? summary.netFlow : 0);
+    // What a month leaves, never what is left of the running one so far; a deficit stays negative.
+    const [goals, capacity] = await Promise.all([loadGoals(ctx), getMonthlyCapacity(ctx).catch(() => null)]);
 
     return {
       goals: goals.map((goal) => {
@@ -646,7 +641,7 @@ export async function getGoalProgress(ctx: FinanceContext): Promise<FinanceGoalP
           targetAmount,
           targetDate: goal.targetDate ? dateString(goal.targetDate) : null,
           estimatedMonthlyCapacity: capacity,
-          estimatedMonthsNeeded: capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null,
+          estimatedMonthsNeeded: capacity !== null && capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null,
         };
       }),
     };
@@ -1107,23 +1102,17 @@ export async function getGoalFeasibility(
   input: FinancePeriodInput & { targetAmount?: number } = {},
 ): Promise<FinanceGoalFeasibility> {
   const periodKind = input.period ?? "current_month";
-  const usePicture = !ctx.businessId && (periodKind === "current_month" || periodKind === "salary_cycle");
-  const [summary, breakdown, goals, picture] = await Promise.all([
-    getFinanceSummary(ctx, { period: periodKind }),
+  const running = periodKind === "current_month" || periodKind === "salary_cycle";
+  // A deficit stays negative, so callers say a shortfall instead of "0 left"; null when the records cannot tell yet.
+  const [capacity, breakdown, goals] = await Promise.all([
+    running ? getMonthlyCapacity(ctx).catch(() => null) : getFinanceSummary(ctx, { period: periodKind }).then((summary) => summary.netFlow),
     getFinanceBreakdown(ctx, { period: periodKind, granularity: "category", limit: 8 }),
     getGoalProgress(ctx),
-    usePicture
-      ? getMoneyPicture({ userId: ctx.userId, userType: ctx.userType }, ctx.referenceDate).catch(() => null)
-      : Promise.resolve(null),
   ]);
 
-  // Keep deficits negative so callers report a shortfall honestly instead of "0 left, moderate".
-  const capacity = usePicture
-    ? (picture?.monthlyCapacity ?? (summary.totalExpense > 0 ? summary.netFlow : 0))
-    : summary.netFlow;
   const activeGoal = goals.goals[0];
   const targetAmount = input.targetAmount ?? activeGoal?.targetAmount ?? 0;
-  const estimatedMonths = capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null;
+  const estimatedMonths = capacity !== null && capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null;
 
   const levers = breakdown.items.slice(0, 4).map((item) => ({
     category: item.name,
@@ -1132,7 +1121,9 @@ export async function getGoalFeasibility(
   }));
 
   let feasibilityRating: FinanceGoalFeasibility["feasibilityRating"] = "moderate";
-  if (capacity <= 0 || (estimatedMonths !== null && estimatedMonths >= 18)) {
+  if (capacity === null) {
+    feasibilityRating = "unknown";
+  } else if (capacity <= 0 || (estimatedMonths !== null && estimatedMonths >= 18)) {
     feasibilityRating = "challenging";
   } else if (estimatedMonths !== null && estimatedMonths <= 6) {
     feasibilityRating = "easy";

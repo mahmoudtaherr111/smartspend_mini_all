@@ -29,7 +29,7 @@ import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
 import { cacheGet, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
-import { toDayString } from "./services/expense-rollups";
+import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
@@ -2622,7 +2622,6 @@ export const expenseRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
       const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
@@ -2633,61 +2632,7 @@ export const expenseRouter = router({
       const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
-        const { getFinancialMonthDayRange } = await import("./services/financial-month");
-        const monthRanges = Array.from({ length: 12 }, (_, i) => {
-          const monthKey = `${input.year}-${String(i + 1).padStart(2, "0")}`;
-          const range = getFinancialMonthDayRange(monthKey, salaryDay);
-          return { monthKey, startDay: range.startDay, endDay: range.endDay };
-        });
-        const startDay = monthRanges[0].startDay;
-        const endDay = monthRanges[11].endDay;
-
-        const rollups = await db
-          .select({
-            day: expenseDailyRollups.day,
-            income: expenseDailyRollups.income,
-            expense: expenseDailyRollups.expense,
-            txnCount: expenseDailyRollups.txnCount,
-          })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              eq(expenseDailyRollups.userId, userId),
-              eq(expenseDailyRollups.userType, userType),
-              eq(expenseDailyRollups.businessId, rollupBusiness),
-              gte(expenseDailyRollups.day, startDay),
-              lte(expenseDailyRollups.day, endDay),
-            ),
-          );
-
-        let totalExpense = new Decimal(0);
-        let totalIncome = new Decimal(0);
-        let count = 0;
-
-        const monthMap: Record<string, Decimal> = {};
-        const monthsWithData = new Set<string>();
-        for (const range of monthRanges) {
-          monthMap[range.monthKey] = new Decimal(0);
-        }
-
-        for (const row of rollups) {
-          const exp = new Decimal(row.expense || 0);
-          const inc = new Decimal(row.income || 0);
-          const txns = Number(row.txnCount || 0);
-          const dayStr = String(row.day);
-          const bucket = salaryDay
-            ? monthRanges.find((r) => dayStr >= r.startDay && dayStr <= r.endDay)?.monthKey
-            : dayStr.slice(0, 7);
-          if (!bucket || !monthMap[bucket]) continue;
-
-          totalExpense = totalExpense.plus(exp);
-          totalIncome = totalIncome.plus(inc);
-          count += txns;
-          monthMap[bucket] = monthMap[bucket].plus(exp);
-          if (txns > 0 || !exp.isZero() || !inc.isZero()) {
-            monthsWithData.add(bucket);
-          }
-        }
+        const { months, totalExpense, totalIncome, count } = await yearMonths({ userId, userType }, Number(input.year), salaryDay, rollupBusiness);
 
         const monthNames = [
           "يناير",
@@ -2703,18 +2648,7 @@ export const expenseRouter = router({
           "نوفمبر",
           "ديسمبر",
         ];
-        const monthlyData = Object.entries(monthMap)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([month, amount]) => {
-            const monthIdx = parseInt(month.split("-")[1]) - 1;
-            const hasData = monthsWithData.has(month);
-            return {
-              month: monthNames[monthIdx],
-              monthKey: month,
-              amount: amount.toNumber(),
-              hasData,
-            };
-          });
+        const monthlyData = months.map((month, index) => ({ month: monthNames[index], monthKey: month.monthKey, amount: month.expense, hasData: month.hasData }));
 
         return {
           totalExpense: totalExpense.toNumber(),

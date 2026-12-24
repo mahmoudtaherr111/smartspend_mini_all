@@ -26,6 +26,7 @@ import { env } from "./lib/env";
 import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";
 import { reportPeriod } from "./services/financial-month";
+import { yearMonths } from "./services/expense-rollups";
 import { addDays, daysBetween } from "./services/coach/schedule";
 import { firstRecordedDay } from "./services/finance-semantic-layer/money-picture";
 import { financialBucket } from "../contracts/ledger-movement";
@@ -82,7 +83,6 @@ import {
 } from "./lib/voice-intake-gate";
 import {
   buildMonthlyReportFactsPack,
-  getChartData,
   getFinanceBreakdown,
   getFinanceSummary,
   type FinanceSummary,
@@ -1942,7 +1942,10 @@ ${personalizedSummaryForAI}
             responseJson.response_text = safe.join("\n\n");
             responseJson.hallucination_blocked = true;
           } else if (sanitized.droppedSentences > 0) {
-            responseJson.response_text = sanitized.text;
+            responseJson.response_text = [
+              sanitized.text,
+              translateText("ملحوظة: شلنا من التقرير جُمل كان فيها أرقام مش من سجلاتك.", language),
+            ].join("\n\n");
           }
         }
         responseJson.semantic_facts = {
@@ -2261,26 +2264,23 @@ ${personalizedSummaryForAI}
       }
 
       const userProfile = await getSmartProfile(ctx.user.id, ctx.user.type).catch(() => null);
-      const salaryDay = Number((userProfile?.financialInfo as any)?.salaryDay) || 0;
+      const payday = userProfile?.financialInfo as { salaryDay?: unknown; hasFixedSalary?: boolean } | undefined;
+      const salaryDay = payday?.hasFixedSalary ? Number(payday.salaryDay) || 0 : 0;
       const financeCtx = {
         userId: ctx.user.id,
         userType: ctx.user.type,
         salaryDay,
       };
-      // Cairo business days (golden rule 6): server-local Date objects shifted the year's months by one.
-      const startDate = `${year}-01-01`;
-      const endDate = `${year}-12-31`;
+      // The same months as the year chart: payday to payday when there is one, Cairo calendar months otherwise.
+      const { startDay: startDate, endDay: endDate, months } = await yearMonths(
+        { userId: ctx.user.id, userType: ctx.user.type },
+        year,
+        salaryDay > 1 ? salaryDay : null,
+      );
 
       const language = ctx.language ?? "ar";
-      const [summary, monthlyChart, categoryBreakdown] = await Promise.all([
+      const [summary, categoryBreakdown] = await Promise.all([
         getFinanceSummary(financeCtx, { period: "custom", startDate, endDate }),
-        getChartData(financeCtx, {
-          period: "custom",
-          startDate,
-          endDate,
-          granularity: "month",
-          limit: 12,
-        }),
         getFinanceBreakdown(financeCtx, {
           period: "custom",
           startDate,
@@ -2298,7 +2298,7 @@ ${personalizedSummaryForAI}
         const match = /^\d{4}-(\d{2})$/.exec(label);
         return match ? MONTH_NAMES[Number(match[1]) - 1] ?? label : label;
       };
-      const monthlyPoints = monthlyChart.points;
+      const monthlyPoints = months.map((month) => ({ label: month.monthKey, value: month.expense, count: month.count }));
       const peakMonth = monthlyPoints.reduce(
         (best, point) => (Number(point.value) > Number(best.value) ? point : best),
         monthlyPoints[0] ?? { label: String(year), value: 0, count: 0 },
@@ -2372,7 +2372,7 @@ ${personalizedSummaryForAI}
       const outputTokens = estimateTokensFromText(insights);
       const trace = {
         route: "yearly_report",
-        tools: ["finance.summary", "chart.data", "finance.breakdown"],
+        tools: ["finance.summary", "rollups.year_months", "finance.breakdown"],
         factsSource: "semantic_live",
         factCount: 8 + monthlyPoints.length + categoryBreakdown.items.length,
         artifactCount: 1,
@@ -2422,7 +2422,7 @@ ${personalizedSummaryForAI}
         trace,
         data: {
           summary,
-          monthlyChart,
+          monthlyPoints,
           categoryBreakdown,
         },
       };

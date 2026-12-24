@@ -221,4 +221,23 @@ describe("AI cost policy", () => {
     expect(enMagResult.text).not.toContain("5 thousand");
     expect(enMagResult.text).toContain("Keep saving");
   });
+
+  it("does not take a figure at the start of a line for a list number", () => {
+    const facts = { totalExpense: 3_000 };
+    for (const invented of ["15.5% من دخلك راح على القهوة.", "12.400 جنيه صرفتها على السفر."]) {
+      expect(sanitizeReportTextAgainstFacts(invented, facts).droppedSentences).toBe(1);
+    }
+    expect(sanitizeReportTextAgainstFacts("15. راجع اشتراكاتك.\n16.راجع فواتيرك.", facts).droppedSentences).toBe(0);
+  });
+
+  it("does not call headings alone a report, and drops a heading left with nothing under it", () => {
+    const facts = { totalExpense: 3_000 };
+    const headings = "تقرير ديسمبر المالي\n\nالقسم 1 - نظرة عامة\nبتصرف 750 جنيه كل أسبوع.\n\nالقسم 2 - تحليل الفئات\nالمطاعم وصلت 1,900 جنيه.\n\nالقسم 3 - التوصيات\nوفّر 450 جنيه في الشهر.";
+    expect(sanitizeReportTextAgainstFacts(headings, facts).replaced).toBe(true);
+
+    const partly = "القسم 1 - نظرة عامة\nصرفت 3,000 جنيه الشهر ده، وده إجمالي كل اللي سجلته.\n\nالقسم 2 - تحليل الفئات\nالمطاعم وصلت 1,900 جنيه.\n\nالقسم 3 - التوصيات\nراجع اشتراكاتك قبل ميعاد تجديدها.";
+    const kept = sanitizeReportTextAgainstFacts(partly, facts);
+    expect(kept.replaced).toBe(false);
+    expect(kept.text).toBe("القسم 1 - نظرة عامة\nصرفت 3,000 جنيه الشهر ده، وده إجمالي كل اللي سجلته.\n\nالقسم 3 - التوصيات\nراجع اشتراكاتك قبل ميعاد تجديدها.");
+  });
 });

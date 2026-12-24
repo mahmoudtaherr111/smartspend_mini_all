@@ -33,9 +33,12 @@ export interface WalletBalanceNow {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 export function walletBalanceSinceSql(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
-  const cases = [...observed].map(([id, at]) => {
-    const { start, endExclusive } = businessDayRange(at);
-    const noonUtc = new Date(`${businessDateKey(at)}T12:00:00.000Z`);
+  // Bound as the columns store their times (UTC); a bare Date would be written in the server process's own zone.
+  const time = (value: Date) => sql.param(value, expenses.date);
+  const cases = [...observed].map(([id, observedAt]) => {
+    const day = businessDayRange(observedAt);
+    const [at, start, endExclusive] = [observedAt, day.start, day.endExclusive].map(time);
+    const noonUtc = time(new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`));
     return sql`WHEN ${id} THEN (${expenses.date} >= ${endExclusive} OR (${expenses.date} >= ${start} AND ${expenses.date} < ${endExclusive} AND ((${expenses.date} = ${noonUtc} AND ${expenses.createdAt} > ${at}) OR (${expenses.date} <> ${noonUtc} AND ${expenses.date} > ${at}))))`;
   });
   return sql`(CASE ${column} ${sql.join(cases, sql` `)} ELSE FALSE END)`;

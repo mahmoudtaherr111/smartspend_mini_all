@@ -24,6 +24,7 @@ import { cacheIncr } from "../lib/redis-client";
 import { checkUserBudgetExceeded } from "../notification-engine";
 import { db, getDb } from "../queries/connection";
 import { reconcileSettlementsOf, releaseSettlementsOf } from "./coach/cashflows";
+import { namesAccount, namesOtherPayment, statedPaymentMethod } from "./payment-evidence";
 import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "./expense-rollups";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer";
 import { financialBucket, normalizeFinancialMovement, financialMovement, movementOf, type MovementKind } from "../../contracts/ledger-movement";
@@ -70,6 +71,8 @@ export interface NewLedgerEntry {
   matchCommitments?: boolean;
   businessId?: number | null;
   walletId?: number | null;
+  /** The row is brought back as it was: without an account it stays without one, never moved to the hand cash. */
+  keepWallet?: boolean;
   /** The caller's idempotency key, unique per user (`expenses_user_client_request_unique`). */
   clientRequestId?: string | null;
   /** Stored as given; without it a direction is kept as `{ direction }`. */
@@ -151,21 +154,18 @@ export async function ledgerEntriesByRequestId(owner: LedgerOwner, clientRequest
 }
 
 const BANK_CAPTURE_SOURCES = new Set(["sms", "bank_sms", "email", "capture", "notification", "ios_shortcut"]);
-const CASH_METHODS = new Set(["cash", "كاش", "نقدي", "نقدا", "نقداً"]);
-const RECHARGE_CARD_RE = /كارت\s*(?:شحن|فكة|فكه|موبايل|نت|ميموري|ذاكرة|ذاكره|باقة|باقه)/gi;
-const CARD_OR_BANK_RE = /(?:بالكارت|بكارت|بالبطاق[ةه]|بطاق[ةه]\s*(?:بنكي[ةه]|ائتمان|خصم|مشتريات|دفع)|فيزا|ماستركارد|ماستر|انستاباي|إنستاباي|فودافون\s*كاش|تحويل\s*بنكي|من\s*البنك|عن\s*طريق\s*البنك|من\s*الحساب|بالمحفظ[ةه]|من\s*(?:ال)?محفظ[ةه]|ماي\s*فوري|\b(?:visa|mastercard|credit\s*card|debit\s*card|by\s*card|instapay|bank\s*transfer|from\s*bank|apple\s*pay|google\s*pay|myfawry)\b)/i;
 
 function hasCardOrBankEvidence(entry: NewLedgerEntry): boolean {
   if (BANK_CAPTURE_SOURCES.has(entry.source)) return true;
   if ((entry.parsedMetadata as { capture?: unknown } | null)?.capture != null) return true;
-  const method = entry.paymentMethod?.trim().toLowerCase();
-  if (method && !CASH_METHODS.has(method)) return true;
-  const text = `${entry.rawText ?? ""} ${entry.description ?? ""}`.replace(RECHARGE_CARD_RE, " ");
-  return CARD_OR_BANK_RE.test(text);
+  const stated = statedPaymentMethod(entry);
+  return stated ? stated === "other" : namesOtherPayment(wordsOf(entry));
 }
 
+const wordsOf = (entry: NewLedgerEntry) => `${entry.rawText ?? ""} ${entry.description ?? ""}`;
+
 function defaultsToHandCash(entry: NewLedgerEntry): boolean {
-  if (entry.walletId != null) return false;
+  if (entry.walletId != null || entry.keepWallet) return false;
   if (entry.businessId != null && entry.businessId !== 0) return false;
   if (financialBucket(entry) !== "expense" || movementOf(entry) !== "out") return false;
   return !hasCardOrBankEvidence(entry);
@@ -217,12 +217,18 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   if (normalized.some(defaultsToHandCash)) {
     const handCash = await cashAccountOf(tx, owner, false);
     if (handCash) {
+      const others = (await tx.select({ id: userWallets.id, name: userWallets.name }).from(userWallets)
+        .where(and(eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)))).filter((wallet) => wallet.id !== handCash).map((wallet) => wallet.name);
       for (const entry of normalized) {
-        if (defaultsToHandCash(entry)) entry.walletId = handCash;
+        if (defaultsToHandCash(entry) && (statedPaymentMethod(entry) === "cash" || !namesAccount(wordsOf(entry), others))) entry.walletId = handCash;
       }
     }
   }
+  // The recording time comes from the same clock as the balance times it is compared with (`wallet-balance-now.ts`),
+  // not from the database session's.
+  const createdAt = new Date();
   const values = normalized.map((entry) => ({
+    createdAt,
     userId: owner.userId,
     userType: owner.userType,
     type: entry.type,

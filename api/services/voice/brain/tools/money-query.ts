@@ -475,6 +475,7 @@ const RATING: Record<string, string> = {
   easy: "سهلة",
   moderate: "متوسطة",
   challenging: "صعبة",
+  unknown: "لسه مش معروفة",
 };
 
 /**
@@ -1139,15 +1140,21 @@ async function answer(
         title: "تقدر عليها؟",
         facts: [
           { label: "المبلغ", value: amount, exact: true },
-          feasibility.monthlyCapacity >= 0
-            ? {
-                label: "اللي بيفضل في الشهر",
-                value: Math.round(feasibility.monthlyCapacity),
-              }
-            : {
-                label: "العجز في الشهر (المصروف أكتر من الدخل المسجل)",
-                value: Math.round(-feasibility.monthlyCapacity),
-              },
+          ...(feasibility.monthlyCapacity === null
+            ? []
+            : feasibility.monthlyCapacity >= 0
+              ? [
+                  {
+                    label: "اللي بيفضل في الشهر",
+                    value: Math.round(feasibility.monthlyCapacity),
+                  },
+                ]
+              : [
+                  {
+                    label: "العجز في الشهر (المصروف أكتر من الدخل المسجل)",
+                    value: Math.round(-feasibility.monthlyCapacity),
+                  },
+                ]),
           ...(wallets.walletCount
             ? [{ label: "الأرصدة المسجلة", value: wallets.totalBalance }]
             : []),
@@ -1162,7 +1169,10 @@ async function answer(
             .map((lever) => lever.category),
           goals: goals.map((goal) => goal.title),
         },
-        coverage: "من الدخل والمصروف والأرصدة زي ما اتسجلوا، مش كشف بنك.",
+        coverage:
+          feasibility.monthlyCapacity === null
+            ? "السجل لسه مش كفاية نعرف منه الشهر بيفضّل كام: محتاج الدخل وشهر كامل متسجل."
+            : "من الدخل والمصروف والأرصدة زي ما اتسجلوا، مش كشف بنك.",
       },
       ctx,
       "الشهر ده",

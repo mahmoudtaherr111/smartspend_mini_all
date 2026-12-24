@@ -848,6 +848,9 @@ export async function payDue(user: CoachUser, input: PaymentInput): Promise<{ ex
         type: filing.type, amount, direction: filing.type === "transfer" ? direction : undefined, movementKind: filing.movementKind,
         category: filing.category, subCategory: filing.subCategory, description: `${row.title}${label}`, source: "manual", date: when,
         contactId: row.contactId ?? null, walletId: input.walletId ?? null, clientRequestId: key,
+        // How the commitment is paid, unless the person named the account this time: a card's or an automatic debit's
+        // payment never comes out of their hand cash.
+        paymentMethod: input.walletId ? null : row.paymentMethod,
       }]);
       if (!expenseId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نسجل الدفعة. جرّب تاني." });
       await bumpStreakInTx(tx, owner);

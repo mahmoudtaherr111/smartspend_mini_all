@@ -6,7 +6,7 @@
  * - Cooldown applies only to remaking a running month on the same plan; closed months, language switches, and plan upgrades are free.
  * - Pro report HTML export loads the stored report from the server with `{ month }` only.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "../api/context";
 import { db } from "../api/queries/connection";
@@ -24,6 +24,22 @@ import {
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { bumpFinanceCacheGen } from "../api/services/finance-semantic-layer/cache";
 import { businessDateKey, shiftMonthKey } from "../api/lib/app-time";
+
+// What the report's model answers, and nothing when a test leaves it null: no real call is ever made.
+const model = vi.hoisted(() => ({ reply: null as string | null }));
+vi.mock("../api/lib/ai-gateway", async (original) => {
+  const real = await original<typeof import("../api/lib/ai-gateway")>();
+  return { ...real, resolveAdminRoutes: (async (...args: Parameters<typeof real.resolveAdminRoutes>) =>
+    model.reply === null ? real.resolveAdminRoutes(...args) : { routes: [{ slug: "test", protocol: "openai", baseUrl: "", apiKey: "", model: "test-model", priority: 1 }] }) as unknown as typeof real.resolveAdminRoutes };
+});
+vi.mock("../api/lib/llm-router", async (original) => {
+  const real = await original<typeof import("../api/lib/llm-router")>();
+  return { ...real, executeLlmChain: (async (...args: Parameters<typeof real.executeLlmChain>) =>
+    model.reply === null ? real.executeLlmChain(...args) : {
+      text: JSON.stringify({ response_text: model.reply, alerts: [], data_table: [] }), promptTokens: 100, completionTokens: 100, cachedTokens: 0, totalTokens: 200,
+      route: { slug: "test", model: "test-model" },
+    }) as unknown as typeof real.executeLlmChain };
+});
 
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 
@@ -365,6 +381,32 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
       forceRefresh: true,
     });
     expect(finalClosed.insights).toBeTruthy();
+  });
+
+  itWithDatabase("never keeps a report of bare headings, and says when sentences were left out", async () => {
+    await addRow({ type: "expense", amount: 3_000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    const stored = () => db.select().from(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
+    const make = async (reply: string) => {
+      model.reply = reply;
+      try {
+        const made = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11", forceRefresh: true });
+        return { ...made, text: JSON.parse(made.insights).response_text as string };
+      } finally {
+        model.reply = null;
+      }
+    };
+    const headings = await make("تقرير نوفمبر المالي\n\nالقسم 1 - نظرة عامة\nبتصرف 750 جنيه كل أسبوع.\n\nالقسم 2 - التوصيات\nوفّر 450 جنيه في الشهر.");
+    expect(headings.persisted).toBe(false);
+    expect(headings.text).toContain("3000");
+    expect(headings.text).not.toContain("القسم 1");
+    expect(await stored()).toHaveLength(0);
+
+    const partly = await make("القسم 1 - نظرة عامة\nصرفت 3000 جنيه الشهر ده، وده إجمالي كل اللي سجلته.\n\nالقسم 2 - التوصيات\nوفّر 450 جنيه في الشهر.");
+    expect(partly.persisted).toBe(true);
+    expect(partly.text).not.toContain("450");
+    expect(partly.text).not.toContain("القسم 2");
+    expect(partly.text).toContain("شلنا من التقرير جُمل");
+    expect(await stored()).toHaveLength(1);
   });
 
   itWithDatabase("exports the stored monthly report as HTML using only the month key", async () => {

@@ -21,12 +21,15 @@ export function goalPace(a: Answering): Answer {
       { label: "في الشهر علشان 3 سنين", value: Math.round(goal.target / 36), unit: "EGP/month" },
       { label: "في الشهر علشان 5 سنين", value: Math.round(goal.target / 60), unit: "EGP/month" },
     );
+    const early = picture.income > 0;
     return {
-      verdict: t("محتاج أعرف دخلك عشان أحسبها.", "I need your income to work it out."),
+      verdict: early
+        ? t("لسه بدري أعرف الشهر بيفضّل معاك كام.", "It is too early to tell what a month leaves you.")
+        : t("محتاج أعرف دخلك عشان أحسبها.", "I need your income to work it out."),
       rest: [
         t(
-          `للعلم، عشان توصل لـ«${goal.title}» في 3 سنين حوّش ${three}، وفي 5 سنين ${five}. مرتبك كام في الشهر؟`,
-          `For reference, reaching “${goal.title}” in 3 years takes ${three}, and in 5 years ${five}. What is your monthly salary?`,
+          `للعلم، عشان توصل لـ«${goal.title}» في 3 سنين حوّش ${three}، وفي 5 سنين ${five}. ${early ? "كمّل تسجيل الشهر ده واسألني تاني." : "مرتبك كام في الشهر؟"}`,
+          `For reference, reaching “${goal.title}” in 3 years takes ${three}, and in 5 years ${five}. ${early ? "Keep recording this month and ask me again." : "What is your monthly salary?"}`,
         ),
       ],
       blocks: factCard(ctx, "goal_pace", "هدفك", rows, ""),

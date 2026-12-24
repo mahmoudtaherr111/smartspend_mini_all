@@ -4,10 +4,8 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../calendar/calendar_providers.dart';
-import '../ledger/ledger_providers.dart';
-import '../stats/stats_providers.dart';
 import 'account_providers.dart';
+import 'payday_refresh.dart';
 
 /// Screen for configuring payday (financial month start), currency, and decimal places (ACC-02).
 class MoneyPreferencesScreen extends ConsumerStatefulWidget {
@@ -52,15 +50,7 @@ class _MoneyPreferencesScreenState
             : null,
         currency: _currency,
       );
-      ref
-        ..invalidate(userProfileProvider)
-        ..invalidate(salaryDayProvider)
-        ..invalidate(currentMonthProvider)
-        ..invalidate(monthSummaryProvider)
-        ..invalidate(monthStatsProvider)
-        ..invalidate(calendarMonthStatsProvider)
-        ..invalidate(coachOverviewProvider)
-        ..invalidate(nextPersonalQuestionProvider);
+      refreshAfterPaydayChange(ref);
       if (mounted) {
         showSmartSpendNotice(context, l10n.moneyPrefsSaved);
       }

@@ -68,8 +68,9 @@ spending, and the people they deal with. Classification prompts read the same pr
    now. A provider's error goes to the log, never into the text.
 8. **Checks and storage.** AI-written text is checked sentence by sentence against the facts and server-computed
    percentages (`sanitizeReportTextAgainstFacts` in `api/services/ai-cost-policy.ts`): list markers and small unitless
-   counts pass, only sentences carrying unbacked figures are dropped, and the full fallback summary replaces the text
-   only when nothing meaningful remains (in which case it is not stored in `ai_summaries`). The inferred attributes
+   counts pass, only sentences carrying unbacked figures are dropped, with a heading left with nothing under it, and a
+   line at the end says sentences were left out. When headings alone or less than a fifth of the text remain, the
+   confirmed-figures summary replaces it and is not stored in `ai_summaries`. The inferred attributes
    are saved to the smart profile, the snapshot to `monthly_behavior_snapshots`, a `report_generation` learning event
    is recorded, and paid, non-fallback reports are saved in `ai_summaries` (recording the plan in `ai_trace`).
 
@@ -85,8 +86,8 @@ display the cycle dates when a payday is set.
 - `ai.compareMonths` checks `<plan>_ai_analysis`, takes both months from the finance layer and writes the comparison
   (spending, income, net flow, transaction counts and the difference) without a model. Each period is labelled with
   its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
-- `ai.generateYearlyInsights` does the same for a calendar year in Cairo business days (`YYYY-01-01` to
-  `YYYY-12-31`, read by the period resolver as Cairo days): totals, daily average, the peak month, active months, the
+- `ai.generateYearlyInsights` does the same for a year of twelve months, the year chart's own (`yearMonths` in
+  `api/services/expense-rollups.ts`: payday to payday for a fixed salary, Cairo calendar months otherwise): totals, daily average, the peak month, active months, the
   month distribution and the top categories, in Egyptian Arabic with month names. The app's AI Center shows it
   (`mobile/app/lib/src/features/ai/`); it calls no model.
 - The monthly report's alert on one category says what share of the month's spending it took, not of a budget.

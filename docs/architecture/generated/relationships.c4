@@ -617,6 +617,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-intake
@@ -1036,6 +1037,7 @@ model {
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.finance-semantic-layer
+  smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.ai.getCachedMonthlyInsights -[reads]-> smartspend.mysql.ai_summaries
   smartspend.api.trpc.ai.getCachedMonthlyInsights -[uses]-> smartspend.api.modules.ai-insights
@@ -1376,7 +1378,6 @@ model {
   smartspend.api.trpc.expense.getPendingClarifications -[reads]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.expense.getSeasonSpending -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.getSeasonSpending -[uses]-> smartspend.api.modules.ledger
-  smartspend.api.trpc.expense.getYearlyStats -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.list -[reads]-> smartspend.mysql.expenses

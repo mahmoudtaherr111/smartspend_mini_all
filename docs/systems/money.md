@@ -131,7 +131,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   answer carries `nextCursor`, where the next page starts, or null after the first entry ever recorded; `total` is
   counted only when the call asks with `count`.
 - **Year chart** (`expense.getYearlyStats`): accepts `salaryDay` and `businessId` so each month point matches
-  `expense.getMonthlyStats` under the person's payday cycle and active ledger scope; the mobile statistics screen shows
+  `expense.getMonthlyStats` under the person's payday cycle and active ledger scope (`yearMonths` in
+  `api/services/expense-rollups.ts`, which the yearly analysis reads too); the mobile statistics screen shows
   the cycle dates under the month name when a payday is set.
 - **Deleting in the mobile app.** An entry swiped away or deleted from its page leaves every list at once and can be
   undone for eight seconds (thirty with a screen reader), on whatever screen the person is by then. The deletion is
@@ -170,10 +171,14 @@ each one given is stamped with when and by what (`balance_observed_at`, `balance
 newer, [bank and wallet messages](bank-messages.md)). The balance shown is that one moved by every confirmed transaction
 on the wallet after its time, the receiving side of a move between own accounts included
 (`api/services/wallet-balance-now.ts`, decision 0067): for an entry dated on the same Cairo day with a noon-UTC
-day-only stamp (compared as a bound `Date` parameter, not `TIME()`), the recording timestamp (`created_at`) decides
+day-only stamp (times are bound as the columns store them, whatever zone the server runs in), the recording timestamp (`created_at`,
+written by the ledger writer) decides
 whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. Personal spending recorded without naming a wallet and
 without card or bank evidence defaults to the person's hand-cash account when one exists (`cashAccountOf` in
-`api/services/ledger-writer.ts`), shown on the entry and changeable on edit. `wallet.getWallets` returns it as
+`api/services/ledger-writer.ts`), shown on the entry and changeable on edit. The evidence
+(`api/services/payment-evidence.ts`) is the way of paying the entry carries (a receipt's printed method, or the
+commitment's own when «دفعته» names no account), else its words: a card, a bank account, a mobile wallet, a payment
+app, or one of the person's own accounts by name. A deleted entry brought back keeps the account it had, or none. `wallet.getWallets` returns it as
 `currentBalance`, with `balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet
 summary and the money left before payday read the same function. A balance saved before times were kept has an unknown
 age: no transaction moves it, and it is said so, never taken for today's.

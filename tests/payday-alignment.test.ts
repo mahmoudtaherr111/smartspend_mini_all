@@ -10,6 +10,7 @@ import type { Context } from "../api/context";
 import { db } from "../api/queries/connection";
 import { budgetRouter } from "../api/budget-router";
 import { expenseRouter } from "../api/expense-router";
+import { aiRouter } from "../api/ai-router";
 import { budgetCycle, listBudgetStatuses } from "../api/services/budget-status";
 import { commitmentsOverview, createCommitment } from "../api/services/coach/commitments";
 import { updateSmartProfile } from "../api/services/user-profile-service";
@@ -173,6 +174,20 @@ describe("payday alignment in budgets, commitments, and yearly stats", () => {
     expect(octStats.totalExpense).toBe(5000);
     expect(octPoint?.amount).toBe(octStats.totalExpense);
     expect(novPoint?.amount).toBe(novStats.totalExpense);
+
+    // The yearly analysis in the AI Center names the same months.
+    await updateSmartProfile(user.userId, user.userType, { financialInfo: { salaryDay: 25, hasFixedSalary: true } });
+    await expCaller.create({ amount: 700, type: "expense", category: "فواتير", rawText: "مصاريف 700", date: "2027-01-10T12:00:00Z" });
+    const analysis = await aiRouter.createCaller({
+      user: { id: user.userId, type: user.userType, plan: "pro", role: "user", name: "Payday Tester" }, language: "ar",
+      req: new Request("http://localhost/api/trpc/ai.generateYearlyInsights"), resHeaders: new Headers(), ip: "127.0.0.1",
+    } as unknown as Context).generateYearlyInsights({ year: "2026" });
+    const after = await expCaller.getYearlyStats({ year: "2026", salaryDay: 25 });
+    expect(analysis.data.monthlyPoints.map((point) => point.value)).toEqual(after.monthlyData.map((month) => month.amount));
+    expect(analysis.total).toBe(after.totalExpense);
+    expect(analysis.insights).toContain("أكتوبر: 5000");
+    expect(analysis.insights).toContain("ديسمبر: 700");
+    expect(analysis.insights).not.toContain("أكتوبر: 8000");
   });
 
   it("clamps month-end payday (31) in budgetCycle on Feb 28 and Apr 30", () => {

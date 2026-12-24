@@ -92,44 +92,57 @@ describe("goal feasibility and monthly surplus", () => {
   beforeEach(cleanFeas);
   afterAll(cleanFeas);
 
-  itWithDatabase("uses the projected monthly capacity rather than raw running-month cash left", async () => {
-    // Day 2 of a 31-day month: 15,000 income and 900 variable spending in 2 days (450/day * 31 = 13,950 -> 1,050/mo surplus)
-    const refDate = new Date("2026-12-02T12:00:00Z");
-    await db.insert(expenses).values([
-      {
-        userId: FEAS_ID, userType: "local", type: "income", amount: "15000.00",
-        category: "مرتب", description: "مرتب", rawText: "مرتب 15000", source: "manual",
-        date: new Date("2026-12-01T10:00:00Z"), status: "confirmed",
-      },
-      {
-        userId: FEAS_ID, userType: "local", type: "expense", amount: "450.00",
-        category: "أكل وشرب", description: "أكل", rawText: "أكل 450", source: "manual",
-        date: new Date("2026-12-01T12:00:00Z"), status: "confirmed",
-      },
-      {
-        userId: FEAS_ID, userType: "local", type: "expense", amount: "450.00",
-        category: "أكل وشرب", description: "أكل", rawText: "أكل 450", source: "manual",
-        date: new Date("2026-12-02T10:00:00Z"), status: "confirmed",
-      },
-    ]);
-    await db.insert(financialGoals).values({
-      userId: FEAS_ID, userType: "local", title: "لابتوب", targetAmount: "30000.00", status: "active",
-    });
+  const add = (type: "income" | "expense", amount: number, date: string, businessId: number | null = null) => db.insert(expenses).values({
+    userId: FEAS_ID, userType: "local", type, amount: amount.toFixed(2), category: type === "income" ? "مرتب" : "أكل وشرب",
+    description: "بند", rawText: "بند", source: "manual", date: new Date(date), status: "confirmed", businessId,
+  });
+  /** Payday is the 21st, 15,000 comes in and two whole months left 1,000 each. */
+  async function twoWholeMonths(businessId: number | null = null) {
+    await db.insert(userProfiles).values({ userId: FEAS_ID, userType: "local", financialInfo: { hasFixedSalary: true, salaryDay: 21 } } as typeof userProfiles.$inferInsert);
+    for (const [payday, spent] of [["2026-10-21", "2026-11-05"], ["2026-11-21", "2026-12-05"]]) {
+      await add("income", 15_000, `${payday}T10:00:00Z`, businessId);
+      await add("expense", 14_000, `${spent}T12:00:00Z`, businessId);
+    }
+    await add("income", 15_000, "2026-12-21T10:00:00Z", businessId);
+  }
+  const answers = async (day: string, businessId?: number) => {
     await bumpFinanceCacheGen(FEAS_ID, "local");
+    const now = new Date(`${day}T12:00:00Z`);
+    const ctx = { ...feasCtx, salaryDay: 21, referenceDate: now, ...(businessId ? { businessId } : {}) };
+    return Promise.all([getGoalFeasibility(ctx, { period: "current_month", targetAmount: 30_000 }), getGoalProgress(ctx), getMoneyPicture(feasCtx, now)]);
+  };
 
-    const ctxWithRef = { ...feasCtx, referenceDate: refDate };
-    const [picture, feasibility, progress] = await Promise.all([
-      getMoneyPicture(feasCtx, refDate),
-      getGoalFeasibility(ctxWithRef, { period: "current_month", targetAmount: 30_000 }),
-      getGoalProgress(ctxWithRef),
-    ]);
+  itWithDatabase.each([
+    ["on payday, with nothing spent", "2026-12-21", 0],
+    ["the day after payday", "2026-12-22", 100],
+    ["eight days in", "2026-12-28", 1_500],
+  ])("says what whole months leave %s", async (_when, day, spent) => {
+    await twoWholeMonths();
+    await db.insert(financialGoals).values({ userId: FEAS_ID, userType: "local", title: "لابتوب", targetAmount: "30000.00", status: "active" });
+    if (spent) await add("expense", spent, `${day}T10:00:00Z`);
+    const [feasibility, progress, picture] = await answers(day);
+    expect(feasibility).toMatchObject({ monthlyCapacity: 1_000, estimatedMonths: 30, feasibilityRating: "challenging" });
+    expect(progress.goals[0]).toMatchObject({ estimatedMonthlyCapacity: 1_000, estimatedMonthsNeeded: 30 });
+    expect(picture).toMatchObject({ monthlyCapacity: 1_000, capacityFrom: "whole_months" });
+    expect(picture.goals[0].months).toBe(30);
+  });
 
-    expect(picture.monthlyCapacity).toBe(1050);
-    expect(feasibility.monthlyCapacity).toBe(1050);
-    expect(feasibility.estimatedMonths).toBe(29);
-    expect(feasibility.feasibilityRating).toBe("challenging");
-    expect(progress.goals[0]?.estimatedMonthlyCapacity).toBe(1050);
-    expect(progress.goals[0]?.estimatedMonthsNeeded).toBe(29);
+  itWithDatabase("says a business's whole months, not what is left of the running one", async () => {
+    await twoWholeMonths(7_001);
+    expect((await answers("2026-12-22", 7_001))[0]).toMatchObject({ monthlyCapacity: 1_000, estimatedMonths: 30 });
+  });
+
+  itWithDatabase("does not guess before a month is known, then projects the running one with its unpaid bills", async () => {
+    await add("income", 15_000, "2026-12-01T10:00:00Z");
+    await add("expense", 100, "2026-12-01T12:00:00Z");
+    const [early] = await answers("2026-12-02");
+    expect(early).toMatchObject({ monthlyCapacity: null, estimatedMonths: null, feasibilityRating: "unknown" });
+    await db.insert(userProfiles).values({ userId: FEAS_ID, userType: "local", financialInfo: { hasFixedSalary: false } } as typeof userProfiles.$inferInsert);
+    await add("expense", 4_400, "2026-12-09T12:00:00Z");
+    // Ten days of 450 a day over 31 days: 13,950.
+    const [feasibility, , picture] = await answers("2026-12-10");
+    expect(feasibility).toMatchObject({ monthlyCapacity: 1_050, estimatedMonths: 29, feasibilityRating: "challenging" });
+    expect(picture.capacityFrom).toBe("this_month");
   });
 
   itWithDatabase("keeps monthly capacity negative on a deficit and rates it challenging", async () => {
