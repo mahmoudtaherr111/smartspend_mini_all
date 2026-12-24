@@ -45,7 +45,8 @@ amount left under the day's and the month's caps.
 
 ### One call, step by step
 1. `voice.startCall` (`api/voice-router.ts`, `api/services/voice/gateway/start-call.ts#startVoiceCall`) checks the
-   entitlements, twelve starts per ten minutes per user, and that Redis (or the development memory fallback) can hold
+   entitlements, the global daily USD ceiling across all paid live calls (`voice_daily_global_cost_cap_usd` via
+   `assertDailyVoiceCost`, alerting admins at half and full capacity), twelve starts per ten minutes per user, and that Redis (or the development memory fallback) can hold
    call state; closes the user's calls a crashed server left open (`closeAbandonedCalls`); takes a seat for the call on one of the
    admin's Google projects (`api/services/voice/gateway/projects.ts#admitToProject`, decision 0086); writes the
    `voice_calls` row; and returns a ticket that opens one call within 60 seconds. Google's Live limits are per project:

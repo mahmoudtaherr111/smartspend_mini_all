@@ -85,6 +85,10 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    and the answer says `reading`; other batches are answered `queued`. The request wakes the worker.
 5. **Reading** (`readCaptureWithModel`). The model reads the labelled message ([below](#the-reading-sms-v6)) through
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
+   Free accounts observe their own daily capture ceiling (`capture_ai_daily_cost_cap_usd_free`, default 10 USD) and
+   new-account token ramp (`capture_ai_tokens_free_new_account`, default 50,000 during `free_new_account_days`) so they
+   cannot exhaust paid plans' capture allowance. Capture devices carry the phone's `installation_id` and are revoked
+   alongside sessions and push registrations when a single device or other devices are signed out.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
    and so on up to an hour, for a day; nothing is lost while it is down. A wait that is not the model's doing (the
    ledger upgrade, the admin's switch, the AI budget, a busy route, a route not configured or priced) gives back the

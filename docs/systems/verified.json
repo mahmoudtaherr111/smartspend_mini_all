@@ -4,10 +4,10 @@
     "accounts": {
       "files": {
         "api/auth-router.ts": "bf8ddd1b118f",
-        "api/boot.ts#GET /api/auth/google/callback": "7e04ba285e00",
+        "api/boot.ts#GET /api/auth/google/callback": "ba6250fa56e9",
         "api/boot.ts#GET /api/auth/google/start": "25f3ff016648",
         "api/boot.ts#job:daily-auth-cleanup": "acfde0491549",
-        "api/lib/access-control.ts": "4b630d3b31f0",
+        "api/lib/access-control.ts": "94fc6cf4e159",
         "api/lib/admin-audit.ts": "6e3a0d07448e",
         "api/lib/admin-safe-fields.ts": "cfb73d6bbe66",
         "api/lib/anonymizer.ts": "0d3e75dd9dd8",
@@ -15,29 +15,29 @@
         "api/lib/google-id-token.ts": "219f290d6998",
         "api/lib/http-origin-security.ts": "066096844fe2",
         "api/lib/image-magic-bytes.ts": "4e8c26a07b43",
-        "api/lib/login-protection.ts": "2e7377afad07",
+        "api/lib/login-protection.ts": "039b93b95223",
         "api/lib/origin-policy.ts": "48b4669b572f",
         "api/lib/ownership-guard.ts": "9d3efe281d90",
         "api/lib/proxy-list.ts": "5c9369345f8a",
         "api/lib/rate-limit.ts": "347538d282a7",
         "api/lib/security-headers.ts": "0d5120745607",
         "api/lib/security-logger.ts": "23e02f6971e7",
-        "api/lib/session-validation.ts": "3e29bb6922e4",
+        "api/lib/session-validation.ts": "25534597f23c",
         "api/lib/ssrf-guard.ts": "d32d1992bee4",
-        "api/local-auth-router.ts": "494c6a750527",
-        "api/local-auth-utils.ts": "f17d28e30127",
-        "api/profile-router.ts#profile.confirmPhoneChange": "d49e0d210176",
+        "api/local-auth-router.ts": "40d12db15abf",
+        "api/local-auth-utils.ts": "1c5a0a60fa1b",
+        "api/profile-router.ts#profile.confirmPhoneChange": "2597ed5ead35",
         "api/profile-router.ts#profile.deleteMyAccount": "1dada0eaa8c8",
         "api/profile-router.ts#profile.getMyProfile": "f179af96f735",
-        "api/profile-router.ts#profile.requestPhoneChange": "2e2cb7c91a60",
+        "api/profile-router.ts#profile.requestPhoneChange": "e9231134cd5a",
         "api/profile-router.ts#profile.updateProfile": "c7d511119681",
         "api/profile-router.ts#profile.updateUserInfo": "ceefc1e288f8",
-        "api/profile-router.ts#rest-of-file": "d97b1825aa72",
-        "api/services/phone-challenge.ts": "11f2c4fe8637",
+        "api/profile-router.ts#rest-of-file": "1bf2999556c6",
+        "api/services/phone-challenge.ts": "475ef511d622",
         "api/services/turnstile-service.ts": "89a28fc96d49",
         "api/services/user-purge-service.ts": "b42073d80b3c",
         "api/session-router.ts": "5a86be1bea06",
-        "api/webauthn-router.ts": "30c264b63011",
+        "api/webauthn-router.ts": "4396eee17cba",
         "src/components/auth/BiometricLockOverlay.tsx": "b9b9b5184b56",
         "src/components/auth/BiometricOnboardingModal.tsx": "a7b3fd6a6522",
         "src/components/auth/PasskeySettings.tsx": "7c1091c7f5d5",
@@ -56,9 +56,9 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-23 ec12d188",
-      "arabic": "e7721f403194",
-      "arabicChecked": "2026-12-23 6c5238cc"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "c816523c0eb4",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "admin": {
       "files": {
@@ -99,7 +99,7 @@
         "api/services/agent/channels/chat-stream.ts": "da3650463845",
         "api/services/agent/channels/chat.ts": "2a8d3e9802d1",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
-        "api/services/agent/channels/whatsapp.ts": "dabc6386122c",
+        "api/services/agent/channels/whatsapp.ts": "f4a303f14e18",
         "api/services/agent/chat-memory.ts": "93474731f0f4",
         "api/services/agent/explore-entries.ts": "d80731636993",
         "api/services/agent/guard.ts": "54cc2451dff4",
@@ -172,24 +172,24 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-23 6c5238cc",
-      "arabic": "7787ff65c67c",
-      "arabicChecked": "2026-12-23 6c5238cc"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "4e07ec0f06a8",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "ai-platform": {
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
         "api/ai-router.ts#rest-of-file": "842e5f8f2a0d",
         "api/lib/ai-gateway.ts": "65a3153b0c39",
-        "api/lib/ai-ledger.ts": "83e55502b112",
+        "api/lib/ai-ledger.ts": "c6c71b4c62c3",
         "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
-        "api/lib/ai-usage-policy.ts": "3512aa6f132a",
+        "api/lib/ai-usage-policy.ts": "e9d4f333fd49",
         "api/lib/anthropic-client.ts": "02ba9867d01f",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
         "api/lib/feature-routes.ts": "6c6bdbef21af",
-        "api/lib/feature-switches.ts": "e9c1c9af87f1",
+        "api/lib/feature-switches.ts": "791eebd27434",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
@@ -202,9 +202,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-23 51c27c2f",
-      "arabic": "2a068cfcdd1d",
-      "arabicChecked": "2026-12-23 51c27c2f"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "aab19b59685f",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "bank-messages": {
       "files": {
@@ -231,7 +231,7 @@
         "api/lib/capture/care.ts": "32bb10fbced7",
         "api/lib/capture/catalog.ts": "aad25dba1a88",
         "api/lib/capture/consent.ts": "208ada0119ba",
-        "api/lib/capture/devices.ts": "c9f61d8bb373",
+        "api/lib/capture/devices.ts": "7a76ae24b747",
         "api/lib/capture/events.ts": "8936d6b8d3b9",
         "api/lib/capture/fees.ts": "591d8be336e8",
         "api/lib/capture/identity-links.ts": "098288d84314",
@@ -241,7 +241,7 @@
         "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "938da7a934c8",
-        "api/lib/capture/model-reader.ts": "b235156ed069",
+        "api/lib/capture/model-reader.ts": "1b8e56d318db",
         "api/lib/capture/operations.ts": "c583d41ccfc2",
         "api/lib/capture/own-pairs.ts": "72ea795038a1",
         "api/lib/capture/privacy.ts": "b7b6abc9101c",
@@ -258,9 +258,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-23 8d779205",
-      "arabic": "865c64b2eb6a",
-      "arabicChecked": "2026-12-23 8d779205"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "c58da39e581f",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "billing": {
       "files": {
@@ -402,7 +402,7 @@
         "api/export-router.ts#export.monthlyReportHtml": "335e0925b0ca",
         "api/export-router.ts#rest-of-file": "71dbf2375e36",
         "api/jobs/monthly-behavior-job.ts": "09dbf0046bb6",
-        "api/jobs/monthly-report-job.ts": "0da52afe56a9",
+        "api/jobs/monthly-report-job.ts": "5e7ec2720303",
         "api/jobs/yearly-report-job.ts": "2fe9219aa832",
         "api/lib/report-wait.ts": "67ab20e868a4",
         "api/lib/spending-behavior.ts": "7b10f3b7fc2f",
@@ -413,7 +413,7 @@
         "api/profile-router.ts#profile.refreshInferences": "a5e6ec461dbc",
         "api/profile-router.ts#profile.submitOnboardingAnswer": "6a50afa4a2ab",
         "api/profile-router.ts#profile.updateSmartProfile": "31f16289652f",
-        "api/profile-router.ts#rest-of-file": "d97b1825aa72",
+        "api/profile-router.ts#rest-of-file": "1bf2999556c6",
         "api/services/adaptive-question-engine.ts": "cb640c037896",
         "api/services/lifestyle-inference-engine.ts": "bd27b467fde8",
         "api/services/personal-context-builder.ts": "1e5742c3811f",
@@ -423,9 +423,9 @@
         "api/services/user-profile-service.ts": "389eea88c2db",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-12-23 8d779205",
-      "arabic": "cd7c540e18f0",
-      "arabicChecked": "2026-12-23 8d779205"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "f8f0b50377b0",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "money": {
       "files": {
@@ -465,7 +465,7 @@
         "api/profile-router.ts#profile.listContacts": "3488c817c88b",
         "api/profile-router.ts#profile.mergeContacts": "077e26f507a0",
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
-        "api/profile-router.ts#rest-of-file": "d97b1825aa72",
+        "api/profile-router.ts#rest-of-file": "1bf2999556c6",
         "api/services/budget-status.ts": "9061fa8b2aee",
         "api/services/coach/cashflows.ts": "e6749c461f52",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
@@ -510,9 +510,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-22 8d779205",
+      "checked": "2026-12-24 0b2e4779",
       "arabic": "608d0636d4fb",
-      "arabicChecked": "2026-12-23 7ceb70a9"
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "notifications": {
       "files": {
@@ -525,27 +525,27 @@
         "api/boot.ts#job:whatsapp-inbound": "3912552ddeff",
         "api/boot.ts#job:whatsapp-outbox": "3a669c15b3e3",
         "api/lib/whatsapp/client.ts": "2fbb7ca98f11",
-        "api/lib/whatsapp/outbox.ts": "bc49b72ea238",
+        "api/lib/whatsapp/outbox.ts": "4413da0dec77",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "3a30f159d1dc",
         "api/notification-engine.ts": "f5d4fe8cf54a",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
-        "api/profile-router.ts#profile.savePushSubscription": "517f68ce53c9",
-        "api/profile-router.ts#rest-of-file": "d97b1825aa72",
+        "api/profile-router.ts#profile.savePushSubscription": "63bb841fff10",
+        "api/profile-router.ts#rest-of-file": "1bf2999556c6",
         "api/services/firebase.ts": "2181d9177c35",
-        "api/whatsapp-router.ts": "21b19d90203a",
+        "api/whatsapp-router.ts": "7b7693710025",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-23 fc9a7c5c",
-      "arabic": "158c012ca7d5",
-      "arabicChecked": "2026-12-23 fc9a7c5c"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "ff968ab6a0a1",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "platform": {
       "files": {
         "api/app-config-router.ts": "498371446b25",
-        "api/boot.ts#ALL /api/trpc/*": "df263570b172",
+        "api/boot.ts#ALL /api/trpc/*": "a193c2a6ee2e",
         "api/boot.ts#GET /": "613133d48b50",
         "api/boot.ts#GET /health": "c7c09b6177c9",
         "api/boot.ts#GET /ready": "3f6366b147f2",
@@ -554,7 +554,7 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "7a0742e3ab36",
+        "api/boot.ts#rest-of-file": "012aa9311bd8",
         "api/client-report-router.ts": "9b3df0d2e7ea",
         "api/context.ts": "ae73084edc96",
         "api/jobs/data-retention-job.ts": "e2b0a7b2c1d3",
@@ -567,15 +567,15 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "c2f5960aafb2",
+        "api/lib/messages/english.ts": "2d427e84842b",
         "api/lib/messages/translate.ts": "0db15f53fe36",
-        "api/lib/redis-client.ts": "fd80114ebf7d",
+        "api/lib/redis-client.ts": "60eb52a8dad6",
         "api/lib/request-errors.ts": "95d26950b8cc",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "573a3d18d793",
+        "api/lib/system-settings-registry.ts": "d988f5fdc271",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "f5011f681a33",
+        "api/middleware.ts": "021d9d555a64",
         "api/queries/connection.ts": "7423a9cdc9fe",
         "api/queries/limits.ts": "8bbed6e5fb66",
         "api/router.ts": "9a924c0ee273",
@@ -615,14 +615,14 @@
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/relations.ts": "a2951c95c0d0",
-        "db/schema.ts": "c649fbe0876b",
+        "db/schema.ts": "e631f33353e3",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "8bcc8d742882"
       },
-      "checked": "2026-12-23 6c5238cc",
-      "arabic": "6cc0db2ac7d2",
-      "arabicChecked": "2026-12-23 6c5238cc"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "e3f27ab8bb2a",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "voice-calls": {
       "files": {
@@ -691,16 +691,16 @@
         "api/services/voice/gateway/project-faults.ts": "53e4c12e43df",
         "api/services/voice/gateway/projects.ts": "4e69f2a2aa6a",
         "api/services/voice/gateway/socket.ts": "2928bdeffa51",
-        "api/services/voice/gateway/start-call.ts": "365da67a7ed9",
+        "api/services/voice/gateway/start-call.ts": "4e7d595fdb1a",
         "api/services/voice/gateway/store.ts": "3975cbe57ad5",
         "api/services/voice/post-call.ts": "614070aab32c",
         "api/services/voice/text-model.ts": "2135b367f650",
         "api/voice-router.ts": "509e6a5b715a",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-23 6c5238cc",
-      "arabic": "aaa6dc54a35a",
-      "arabicChecked": "2026-12-23 6c5238cc"
+      "checked": "2026-12-24 0b2e4779",
+      "arabic": "bccc792e44bd",
+      "arabicChecked": "2026-12-24 0b2e4779"
     },
     "web-app": {
       "files": {

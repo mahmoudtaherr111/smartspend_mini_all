@@ -37,12 +37,15 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Alerts | `api/services/admin-alerts.ts`, `scripts/vps/watch.sh` | An admin alert is an in-app notification and a message to `ALERT_WEBHOOK_URL`; its quiet period holds only when it reached somebody. Beside the server, `watch.sh` looks every minute at readiness, jobs, disk, certificate and the age of the copies off the server ([deploy](../guides/deploy.md#backups-and-alerts)) |
 
 ## A request, end to end
-1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), request log, compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
+1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), path-only structured HTTP request log (`createLogger("http")`, dropping query strings; Nginx's `docker/nginx/nginx.conf` logs `$request_method $uri $server_protocol` instead of `$request` for the same reason), compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
    `TRUST_PROXY` is off, then the origin policy: CORS and WebSocket origins come from `APP_URL`,
    `FRONTEND_URL` and `ALLOWED_ORIGINS`, never a wildcard.
-2. `/api/trpc/*` builds the context. A Bearer header wins over cookies; the token's SHA-256 hash is looked up
-   in the Redis principal cache first and only then in `sessions` plus the user table
-   ([accounts](accounts.md)).
+2. `/api/trpc/*` mounts tRPC with `allowMethodOverride: true`, so the admin console (`admin/src/main.tsx`) and Flutter
+   API client (`mobile/packages/smartspend_api/lib/src/trpc_client.dart`) send query inputs in `POST` JSON bodies
+   instead of URL query strings. It builds the context: a Bearer header wins over cookies; the token's SHA-256 hash is
+   looked up in the Redis principal cache first and only then in `sessions` plus the user table
+   ([accounts](accounts.md)). Redis sliding-window rate-limit fallback logs only the limiter prefix (`rateLimiterName`),
+   never the full key.
 3. `authedProcedure` also notes, once per person per Cairo day, the platform and app version the request came from
    (`noteAppSeen` in `api/lib/client-platform.ts`, never blocking the request). The procedure's builder applies its
    limit and checks: anonymous traffic 3,000 requests a minute per IP (mobile carriers put many customers behind one address),
@@ -283,4 +286,6 @@ older build before they were added to the queue at ledger commit time.
 
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
-(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check.
+(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check. Migration 0071 adds
+`local_users.phone_verified_at` and clears unlinked `whatsapp_contacts.bsuid` rows. Migration 0072 adds
+`installation_id` and owner-installation indexes to `sessions` and `push_subscriptions`.
