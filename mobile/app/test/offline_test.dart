@@ -197,6 +197,8 @@ void main() {
 
           // Once healthy, reconnect flushes all three with no tap.
           failing = false;
+          app.connection.add(false);
+          await tester.pump();
           app.connection.add(true);
           await tester.pumpAndSettle();
 
