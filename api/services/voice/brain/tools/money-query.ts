@@ -845,6 +845,8 @@ async function answer(
           value: goal.targetAmount,
           meta: {
             goal_id: goal.id,
+            saved: goal.savedAmount,
+            ...(goal.monthlyNeeded != null ? { monthly_needed: goal.monthlyNeeded } : {}),
             ...(goal.estimatedMonthsNeeded != null ? { months: goal.estimatedMonthsNeeded } : {}),
             ...(goal.targetDate ? { target_day: goal.targetDate } : {}),
           },

@@ -82,6 +82,41 @@ class GoalsApi {
     return response['success'] == true;
   }
 
+  Future<List<GoalContribution>> contributions(int goalId) async {
+    final response = await _client.query(
+      Procedures.goals.contributions,
+      input: {'goalId': goalId},
+    );
+    return response is List
+        ? response
+              .whereType<Map<String, dynamic>>()
+              .map(GoalContribution.fromJson)
+              .toList()
+        : const [];
+  }
+
+  Future<void> addContribution({
+    required int goalId,
+    required double amount,
+    required String clientRequestId,
+  }) async {
+    await _client.mutate(
+      Procedures.goals.addContribution,
+      input: {
+        'goalId': goalId,
+        'amount': amount,
+        'clientRequestId': clientRequestId,
+      },
+    );
+  }
+
+  Future<void> removeContribution(int id) async {
+    await _client.mutate(
+      Procedures.goals.removeContribution,
+      input: {'id': id},
+    );
+  }
+
   Future<GoalAnalysis> analyzeGoal(int goalId) async {
     final response = _object(
       await _client.mutate(Procedures.goals.analyze, input: {'goalId': goalId}),

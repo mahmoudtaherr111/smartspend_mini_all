@@ -129,10 +129,9 @@ records, spending and largest category.
 - **Reading** (`api/services/user-profile-service.ts#getSmartProfile`): the row merged over defaults, the streaks from
   the user table, and the user's contacts. The first read of a profile copies the people named in older profile lists
   into `user_contacts` and marks the profile as migrated; after that every read loads the contacts from
-  `user_contacts` and blanks the older lists. The five latest learning events are returned beside the inferred spending
-  behaviour, as `aiInferredAttributes.recentLearningEvents`, and `summarizeProfileForAI` gives them to classification
-  prompts on their own line. They are never stored: `saveSmartProfile` drops them, and `storedSpendingBehavior` cuts
-  the text that reads used to append to the stored behaviour, so rows that grew are cleaned on their next save.
+  `user_contacts` and blanks the older lists. The five latest learning events are returned as `aiInferredAttributes.recentLearningEvents`,
+  and `summarizeProfileForAI` gives them to classification prompts on their own line. They are never stored:
+  `saveSmartProfile` drops them.
 - **Saving** (`saveSmartProfile`): one upsert of every section. If it fails, only the older columns are saved.
 - **Editing** (`updateSmartProfile`, behind `profile.updateSmartProfile` in Settings):
   merges the patch section by section, keeps `financialInfo.salaryDay` / `hasFixedSalary` and `preferences.salaryDay`

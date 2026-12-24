@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../privacy/ai_consent.dart';
 import 'goal_form_sheet.dart';
 import 'goal_models.dart';
+import 'goal_savings.dart';
 import 'goals_providers.dart';
 
 /// Sheet displaying a goal's details, saved AI analysis (MON-05 / GAP-16), and actions.
@@ -286,6 +287,8 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
               style: textTheme.bodyMedium?.copyWith(color: colors.foreground),
             ),
           ],
+          const SizedBox(height: SmartSpendSpacing.md),
+          GoalContributions(goal: goal),
           const SizedBox(height: SmartSpendSpacing.lg),
           // AI Analysis Section (MON-05 & GAP-16 saved analysis display)
           Container(

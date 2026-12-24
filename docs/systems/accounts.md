@@ -10,8 +10,9 @@ protection, ownership checks, upload checks, bot protection). Also account chang
 
 ## Two kinds of account
 Google users are rows of `users` and phone users rows of `local_users`. `ctx.user.type` is `oauth` or `local`, and
-every user-owned row carries both the id and the type (golden rule 1). Nothing links the Google account and the phone
-account of the same person.
+every user-owned row carries both the id and the type (golden rule 1). A phone account can add a Google account as a
+second way in (`local_users.google_union_id`): `auth.linkGoogle` and `auth.unlinkGoogle` take the account's password,
+a Google account that already opens another account is refused, and signing in with it then opens the phone account.
 
 ## The pieces
 | Piece | Where | What it does |
@@ -51,8 +52,8 @@ account of the same person.
    creates a session.
 4. The route sets the `google_session` cookie (HttpOnly, seven days) and redirects to the dashboard; any failure
    returns to the login screen.
-5. Both Google flows share the account step (`findOrCreateGoogleUser`, keyed by Google's account id in
-   `users.union_id`) and the session step (`startGoogleSession`).
+5. Both Google flows share the account step (`findGoogleAccount`: a phone account that added this Google id, else the
+   `users` row with it in `union_id`) and the session step (`startGoogleSession`).
 
 ### Google, in the mobile app
 A native app has no cookie to receive, so it signs in with the phone's own Google SDK (`google_sign_in`: Credential
@@ -74,7 +75,12 @@ Manager on Android, the Google Sign-In SDK on iOS) and sends the ID token it get
 4. With neither variable set the procedure answers `SERVICE_UNAVAILABLE`; a token that fails a check, or a value used
    before, answers `UNAUTHORIZED`, and Google's keys being unreachable `SERVICE_UNAVAILABLE`. It logs `auth.google_id_token.*` with the
    reason or the user id, never the token or the email.
-5. The account and session are made as in the redirect flow, and the token comes back in the answer; no cookie is set.
+5. The account and session are found as in the redirect flow, and the token comes back in the answer; no cookie is set.
+   A Google account that opens nothing yet is answered `newAccount` and nothing is made: the app asks whether to open a
+   new account or sign in by phone number, and sends the same token with `createNew` for the first.
+
+The sign-in screen and the password-reset sheet show the WhatsApp number and address of `SUPPORT_WHATSAPP` and
+`SUPPORT_EMAIL` (read from `appConfig.get`) to someone who cannot get in.
 
 The app shows the Google button only when the build has `GOOGLE_SERVER_CLIENT_ID` (the web client id) and, on iOS,
 `GOOGLE_IOS_CLIENT_ID` with its reversed form in `mobile/app/ios/Flutter/GoogleSignIn.xcconfig`.

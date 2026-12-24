@@ -967,16 +967,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get statsSameAsLastMonth => 'زي الشهر اللي فات بالظبط.';
 
   @override
-  String statsLessThanLastWeek(String percent) {
-    return 'الأسبوع ده أقل من نفس الأسبوع الشهر اللي فات بـ $percent.';
-  }
-
-  @override
-  String statsMoreThanLastWeek(String percent) {
-    return 'الأسبوع ده أكتر من نفس الأسبوع الشهر اللي فات بـ $percent.';
-  }
-
-  @override
   String get statsNoComparison => 'لسه مفيش شهر قبله نقارن بيه.';
 
   @override
@@ -2749,30 +2739,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get monRecordMoreThisMonthTo =>
       'سجّل مصاريف أكتر الشهر ده علشان طريقتك تبان بوضوح.';
-
-  @override
-  String get monYourSpendingJumpsOnCertain =>
-      'مصاريفك بتقفز في أيام معينة، مش متوزعة بالتساوي.';
-
-  @override
-  String get monYourSpendingRisesOnWeekends =>
-      'مصاريفك بتزيد في الويك إند والمناسبات.';
-
-  @override
-  String get monMostOfYourSpendingGoes => 'معظم مصاريفك رايحة لفئة واحدة.';
-
-  @override
-  String get monFrequentPurchasesWithoutPlanning =>
-      'مشتريات متكررة من غير تخطيط.';
-
-  @override
-  String get monYouSpendCautiouslyAndKeep => 'بتصرف بحرص ومحافظ على مبلغ أمان.';
-
-  @override
-  String get monYouStickToYourBudget => 'ملتزم بميزانيتك ومصاريفك منظمة.';
-
-  @override
-  String get monYourSpendingIsBalancedWith => 'مصاريفك متوازنة ومفيهاش قفزات.';
 
   @override
   String monYourBiggestSpendingDayP0(String p0, String p1) {
@@ -7828,4 +7794,89 @@ class AppLocalizationsAr extends AppLocalizations {
   String leftPercent(String left) {
     return 'باقي $left%';
   }
+
+  @override
+  String get googleNewAccountTitle => 'مفيش حساب بـ Google ده هنا';
+
+  @override
+  String get googleNewAccountBody =>
+      'لو سجّلت قبل كده برقم تليفونك، ادخل بيه وهتلاقي مصاريفك. وبعدين تقدر تربط Google من «الملف الشخصي».';
+
+  @override
+  String get googleNewAccountHavePhone => 'عندي حساب برقمي';
+
+  @override
+  String get supportCannotSignIn => 'مش عارف تدخل حسابك؟ كلّمنا.';
+
+  @override
+  String supportWhatsapp(String number) {
+    return 'واتساب $number';
+  }
+
+  @override
+  String get supportOpenFailed => 'ماقدرناش نفتحه. اكتب العنوان بنفسك.';
+
+  @override
+  String get googleLinkTitle => 'اربط حساب Google';
+
+  @override
+  String get googleLinkBody =>
+      'هتقدر تدخل على نفس الحساب ونفس المصاريف برقمك أو بـ Google. اكتب الباسورد الأول.';
+
+  @override
+  String get googleLinkDone => 'ربطنا حساب Google بحسابك.';
+
+  @override
+  String get googleUnlinkTitle => 'فك ربط Google';
+
+  @override
+  String get googleUnlinkBody => 'هتدخل برقمك والباسورد بس. مصاريفك زي ما هي.';
+
+  @override
+  String get googleUnlinkDone => 'فكينا ربط Google.';
+
+  @override
+  String get googleLinkPasswordNeeded => 'اكتب الباسورد.';
+
+  @override
+  String statsLessSoFar(String current, String percent, String previous) {
+    return 'صرفت $current من أول الشهر، أقل $percent من $previous في نفس المدة الشهر اللي فات.';
+  }
+
+  @override
+  String statsMoreSoFar(String current, String percent, String previous) {
+    return 'صرفت $current من أول الشهر، أكتر $percent من $previous في نفس المدة الشهر اللي فات.';
+  }
+
+  @override
+  String statsSameSoFar(String current, String previous) {
+    return 'صرفت $current من أول الشهر، زي $previous في نفس المدة الشهر اللي فات.';
+  }
+
+  @override
+  String statsCategoryShare(String category, String percent) {
+    return '«$category» خدت $percent من مصاريف الشهر.';
+  }
+
+  @override
+  String goalSavedOf(String saved, String target) {
+    return 'حوّشت $saved من $target';
+  }
+
+  @override
+  String goalMonthlyNeeded(String amount) {
+    return 'محتاج $amount في الشهر عشان توصل في ميعادك.';
+  }
+
+  @override
+  String get goalContributionLabel => 'حوّشت كام؟';
+
+  @override
+  String get goalContributionAdd => 'ضيف للهدف';
+
+  @override
+  String get goalContributionAmount => 'اكتب المبلغ.';
+
+  @override
+  String get goalContributionRemove => 'امسح المبلغ ده';
 }

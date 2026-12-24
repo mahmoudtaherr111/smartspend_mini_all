@@ -1634,18 +1634,6 @@ abstract class AppLocalizations {
   /// **'زي الشهر اللي فات بالظبط.'**
   String get statsSameAsLastMonth;
 
-  /// The percentage, already written with its sign (12%).
-  ///
-  /// In ar, this message translates to:
-  /// **'الأسبوع ده أقل من نفس الأسبوع الشهر اللي فات بـ {percent}.'**
-  String statsLessThanLastWeek(String percent);
-
-  /// The percentage, already written with its sign (12%).
-  ///
-  /// In ar, this message translates to:
-  /// **'الأسبوع ده أكتر من نفس الأسبوع الشهر اللي فات بـ {percent}.'**
-  String statsMoreThanLastWeek(String percent);
-
   /// No description provided for @statsNoComparison.
   ///
   /// In ar, this message translates to:
@@ -4825,48 +4813,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'سجّل مصاريف أكتر الشهر ده علشان طريقتك تبان بوضوح.'**
   String get monRecordMoreThisMonthTo;
-
-  /// No description provided for @monYourSpendingJumpsOnCertain.
-  ///
-  /// In ar, this message translates to:
-  /// **'مصاريفك بتقفز في أيام معينة، مش متوزعة بالتساوي.'**
-  String get monYourSpendingJumpsOnCertain;
-
-  /// No description provided for @monYourSpendingRisesOnWeekends.
-  ///
-  /// In ar, this message translates to:
-  /// **'مصاريفك بتزيد في الويك إند والمناسبات.'**
-  String get monYourSpendingRisesOnWeekends;
-
-  /// No description provided for @monMostOfYourSpendingGoes.
-  ///
-  /// In ar, this message translates to:
-  /// **'معظم مصاريفك رايحة لفئة واحدة.'**
-  String get monMostOfYourSpendingGoes;
-
-  /// No description provided for @monFrequentPurchasesWithoutPlanning.
-  ///
-  /// In ar, this message translates to:
-  /// **'مشتريات متكررة من غير تخطيط.'**
-  String get monFrequentPurchasesWithoutPlanning;
-
-  /// No description provided for @monYouSpendCautiouslyAndKeep.
-  ///
-  /// In ar, this message translates to:
-  /// **'بتصرف بحرص ومحافظ على مبلغ أمان.'**
-  String get monYouSpendCautiouslyAndKeep;
-
-  /// No description provided for @monYouStickToYourBudget.
-  ///
-  /// In ar, this message translates to:
-  /// **'ملتزم بميزانيتك ومصاريفك منظمة.'**
-  String get monYouStickToYourBudget;
-
-  /// No description provided for @monYourSpendingIsBalancedWith.
-  ///
-  /// In ar, this message translates to:
-  /// **'مصاريفك متوازنة ومفيهاش قفزات.'**
-  String get monYourSpendingIsBalancedWith;
 
   /// No description provided for @monYourBiggestSpendingDayP0.
   ///
@@ -13477,6 +13423,144 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'باقي {left}%'**
   String leftPercent(String left);
+
+  /// No description provided for @googleNewAccountTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفيش حساب بـ Google ده هنا'**
+  String get googleNewAccountTitle;
+
+  /// No description provided for @googleNewAccountBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو سجّلت قبل كده برقم تليفونك، ادخل بيه وهتلاقي مصاريفك. وبعدين تقدر تربط Google من «الملف الشخصي».'**
+  String get googleNewAccountBody;
+
+  /// No description provided for @googleNewAccountHavePhone.
+  ///
+  /// In ar, this message translates to:
+  /// **'عندي حساب برقمي'**
+  String get googleNewAccountHavePhone;
+
+  /// No description provided for @supportCannotSignIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش عارف تدخل حسابك؟ كلّمنا.'**
+  String get supportCannotSignIn;
+
+  /// No description provided for @supportWhatsapp.
+  ///
+  /// In ar, this message translates to:
+  /// **'واتساب {number}'**
+  String supportWhatsapp(String number);
+
+  /// No description provided for @supportOpenFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نفتحه. اكتب العنوان بنفسك.'**
+  String get supportOpenFailed;
+
+  /// No description provided for @googleLinkTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اربط حساب Google'**
+  String get googleLinkTitle;
+
+  /// No description provided for @googleLinkBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتقدر تدخل على نفس الحساب ونفس المصاريف برقمك أو بـ Google. اكتب الباسورد الأول.'**
+  String get googleLinkBody;
+
+  /// No description provided for @googleLinkDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'ربطنا حساب Google بحسابك.'**
+  String get googleLinkDone;
+
+  /// No description provided for @googleUnlinkTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'فك ربط Google'**
+  String get googleUnlinkTitle;
+
+  /// No description provided for @googleUnlinkBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتدخل برقمك والباسورد بس. مصاريفك زي ما هي.'**
+  String get googleUnlinkBody;
+
+  /// No description provided for @googleUnlinkDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'فكينا ربط Google.'**
+  String get googleUnlinkDone;
+
+  /// No description provided for @googleLinkPasswordNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب الباسورد.'**
+  String get googleLinkPasswordNeeded;
+
+  /// No description provided for @statsLessSoFar.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر، أقل {percent} من {previous} في نفس المدة الشهر اللي فات.'**
+  String statsLessSoFar(String current, String percent, String previous);
+
+  /// No description provided for @statsMoreSoFar.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر، أكتر {percent} من {previous} في نفس المدة الشهر اللي فات.'**
+  String statsMoreSoFar(String current, String percent, String previous);
+
+  /// No description provided for @statsSameSoFar.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر، زي {previous} في نفس المدة الشهر اللي فات.'**
+  String statsSameSoFar(String current, String previous);
+
+  /// No description provided for @statsCategoryShare.
+  ///
+  /// In ar, this message translates to:
+  /// **'«{category}» خدت {percent} من مصاريف الشهر.'**
+  String statsCategoryShare(String category, String percent);
+
+  /// No description provided for @goalSavedOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'حوّشت {saved} من {target}'**
+  String goalSavedOf(String saved, String target);
+
+  /// No description provided for @goalMonthlyNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاج {amount} في الشهر عشان توصل في ميعادك.'**
+  String goalMonthlyNeeded(String amount);
+
+  /// No description provided for @goalContributionLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'حوّشت كام؟'**
+  String get goalContributionLabel;
+
+  /// No description provided for @goalContributionAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف للهدف'**
+  String get goalContributionAdd;
+
+  /// No description provided for @goalContributionAmount.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب المبلغ.'**
+  String get goalContributionAmount;
+
+  /// No description provided for @goalContributionRemove.
+  ///
+  /// In ar, this message translates to:
+  /// **'امسح المبلغ ده'**
+  String get goalContributionRemove;
 }
 
 class _AppLocalizationsDelegate

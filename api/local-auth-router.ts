@@ -649,8 +649,11 @@ export const localAuthRouter = router({
       where: eq(localUsers.id, ctx.user.id),
       columns: { password: false },
     });
+    if (!user) return user;
 
-    return user;
+    // Whether a Google account was added, never its id.
+    const { googleUnionId, ...account } = user;
+    return { ...account, googleLinked: googleUnionId !== null };
   }),
 
   logout: publicProcedure.mutation(async ({ ctx }) => {

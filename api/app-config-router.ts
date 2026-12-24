@@ -1,4 +1,5 @@
 import { businessDateKey } from "./lib/app-time";
+import { env } from "./lib/env";
 import { aiSwitchesOff } from "./lib/feature-switches";
 import { getSystemSettings } from "./lib/settings-cache";
 import { publicProcedure, router } from "./middleware";
@@ -18,6 +19,8 @@ export const appConfigRouter = router({
         ios: settings.mobile_store_url_ios ?? "",
       },
       aiOff: aiSwitchesOff(settings),
+      // Where someone who cannot sign in writes to; empty when the server has none set.
+      support: { email: env.SUPPORT_EMAIL ?? "", whatsapp: env.SUPPORT_WHATSAPP ?? "" },
       // The Cairo day, so no client works out a ledger month from its own clock (golden rule 6).
       today: businessDateKey(),
     };

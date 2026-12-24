@@ -468,21 +468,21 @@ void main() {
           {'value': 3},
         ],
         'behavioralInsights': {
-          'comparisonType': 'weekly',
+          'comparison': {'days': 8, 'current': 540, 'previous': 500},
           'expenseChangePercent': 8,
         },
       });
       expect(stats.expense, 4250.5);
       expect(stats.income, 0);
       expect(stats.categories.single.name, 'أكل وشرب');
-      expect(stats.comparison, Comparison.weekly);
+      expect(stats.comparisonDays, 8);
       expect(stats.changePercent, 8);
       expect(stats.isEmpty, isFalse);
       expect(MonthStats.fromJson(const {}).isEmpty, isTrue);
 
       final roundTrip = MonthStats.fromJson(stats.toJson());
       expect(roundTrip.expense, 4250.5);
-      expect(roundTrip.comparison, Comparison.weekly);
+      expect(roundTrip.comparisonPrevious, 500);
       expect(roundTrip.changePercent, 8);
       expect(roundTrip.categories.single.amount, 1680);
 

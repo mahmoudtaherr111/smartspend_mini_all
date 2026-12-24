@@ -17,6 +17,7 @@ import 'google_identity.dart';
 import 'human_check.dart';
 import 'register_screen.dart';
 import 'session_controller.dart';
+import 'support_contact.dart';
 
 /// Sign-in with a phone number and password (`localAuth.login`) or with Google (`auth.signInWithGoogle`). The
 /// router leaves this screen on its own once a session starts.
@@ -103,13 +104,43 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         throw _Shown(failed);
       }
       if (credential == null) return null;
-      return ref
-          .read(authApiProvider)
-          .signInWithGoogle(
-            idToken: credential.idToken,
-            nonce: credential.nonce,
-          );
+      final api = ref.read(authApiProvider);
+      final answer = await api.signInWithGoogle(
+        idToken: credential.idToken,
+        nonce: credential.nonce,
+      );
+      if (answer != null || !mounted || !await _wantsNewAccount()) {
+        return answer;
+      }
+      return api.signInWithGoogle(
+        idToken: credential.idToken,
+        nonce: credential.nonce,
+        createNew: true,
+      );
     });
+  }
+
+  /// Asked before a Google account that opens nothing here gets a ledger of its own.
+  Future<bool> _wantsNewAccount() async {
+    final l10n = AppLocalizations.of(context);
+    final create = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.googleNewAccountTitle),
+        content: Text(l10n.googleNewAccountBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: Text(l10n.googleNewAccountHavePhone),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(l10n.createAccount),
+          ),
+        ],
+      ),
+    );
+    return create == true;
   }
 
   /// Runs one sign-in attempt; an answer starts the session, null means the person stopped.
@@ -270,6 +301,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             ),
           ],
         ),
+        const SupportContact(),
         const SizedBox(height: SmartSpendSpacing.sm),
         const LegalLinks(),
         const LanguageSwitchButton(),

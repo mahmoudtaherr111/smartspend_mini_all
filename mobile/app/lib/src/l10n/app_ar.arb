@@ -537,26 +537,6 @@
     }
   },
   "statsSameAsLastMonth": "زي الشهر اللي فات بالظبط.",
-  "statsLessThanLastWeek": "الأسبوع ده أقل من نفس الأسبوع الشهر اللي فات بـ {percent}.",
-  "@statsLessThanLastWeek": {
-    "description": "The percentage, already written with its sign (12%).",
-    "placeholders": {
-      "percent": {
-        "type": "String",
-        "example": "8%"
-      }
-    }
-  },
-  "statsMoreThanLastWeek": "الأسبوع ده أكتر من نفس الأسبوع الشهر اللي فات بـ {percent}.",
-  "@statsMoreThanLastWeek": {
-    "description": "The percentage, already written with its sign (12%).",
-    "placeholders": {
-      "percent": {
-        "type": "String",
-        "example": "8%"
-      }
-    }
-  },
   "statsNoComparison": "لسه مفيش شهر قبله نقارن بيه.",
   "statsDailyAverage": "متوسط يومي",
   "statsByCategory": "صرفت على إيه",
@@ -1438,13 +1418,6 @@
   "monNotNow": "مش دلوقتي",
   "monHowYouSpend": "طريقة صرفك",
   "monRecordMoreThisMonthTo": "سجّل مصاريف أكتر الشهر ده علشان طريقتك تبان بوضوح.",
-  "monYourSpendingJumpsOnCertain": "مصاريفك بتقفز في أيام معينة، مش متوزعة بالتساوي.",
-  "monYourSpendingRisesOnWeekends": "مصاريفك بتزيد في الويك إند والمناسبات.",
-  "monMostOfYourSpendingGoes": "معظم مصاريفك رايحة لفئة واحدة.",
-  "monFrequentPurchasesWithoutPlanning": "مشتريات متكررة من غير تخطيط.",
-  "monYouSpendCautiouslyAndKeep": "بتصرف بحرص ومحافظ على مبلغ أمان.",
-  "monYouStickToYourBudget": "ملتزم بميزانيتك ومصاريفك منظمة.",
-  "monYourSpendingIsBalancedWith": "مصاريفك متوازنة ومفيهاش قفزات.",
   "monYourBiggestSpendingDayP0": "أكتر يوم بتصرف فيه: {p0} ({p1})",
   "@monYourBiggestSpendingDayP0": {
     "placeholders": {
@@ -4122,5 +4095,98 @@
         "type": "String"
       }
     }
-  }
+  },
+  "googleNewAccountTitle": "مفيش حساب بـ Google ده هنا",
+  "googleNewAccountBody": "لو سجّلت قبل كده برقم تليفونك، ادخل بيه وهتلاقي مصاريفك. وبعدين تقدر تربط Google من «الملف الشخصي».",
+  "googleNewAccountHavePhone": "عندي حساب برقمي",
+  "supportCannotSignIn": "مش عارف تدخل حسابك؟ كلّمنا.",
+  "supportWhatsapp": "واتساب {number}",
+  "@supportWhatsapp": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "supportOpenFailed": "ماقدرناش نفتحه. اكتب العنوان بنفسك.",
+  "googleLinkTitle": "اربط حساب Google",
+  "googleLinkBody": "هتقدر تدخل على نفس الحساب ونفس المصاريف برقمك أو بـ Google. اكتب الباسورد الأول.",
+  "googleLinkDone": "ربطنا حساب Google بحسابك.",
+  "googleUnlinkTitle": "فك ربط Google",
+  "googleUnlinkBody": "هتدخل برقمك والباسورد بس. مصاريفك زي ما هي.",
+  "googleUnlinkDone": "فكينا ربط Google.",
+  "googleLinkPasswordNeeded": "اكتب الباسورد.",
+  "statsLessSoFar": "صرفت {current} من أول الشهر، أقل {percent} من {previous} في نفس المدة الشهر اللي فات.",
+  "@statsLessSoFar": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      }
+    }
+  },
+  "statsMoreSoFar": "صرفت {current} من أول الشهر، أكتر {percent} من {previous} في نفس المدة الشهر اللي فات.",
+  "@statsMoreSoFar": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      }
+    }
+  },
+  "statsSameSoFar": "صرفت {current} من أول الشهر، زي {previous} في نفس المدة الشهر اللي فات.",
+  "@statsSameSoFar": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      }
+    }
+  },
+  "statsCategoryShare": "«{category}» خدت {percent} من مصاريف الشهر.",
+  "@statsCategoryShare": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "goalSavedOf": "حوّشت {saved} من {target}",
+  "@goalSavedOf": {
+    "placeholders": {
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "goalMonthlyNeeded": "محتاج {amount} في الشهر عشان توصل في ميعادك.",
+  "@goalMonthlyNeeded": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalContributionLabel": "حوّشت كام؟",
+  "goalContributionAdd": "ضيف للهدف",
+  "goalContributionAmount": "اكتب المبلغ.",
+  "goalContributionRemove": "امسح المبلغ ده"
 }

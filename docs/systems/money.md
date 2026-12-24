@@ -122,17 +122,18 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
     The selector uses confirmed spending from the same personal or business ledger. The legacy breakdown is still
     available for clients using the original filing;
   - spending per day, week of the month and weekday, and per Cairo hour from all of the month's items;
-  - a comparison with the same week of the previous period until day 24, and with the whole previous period after;
+  - one comparison with the previous period (`compareWithMonthBefore` in `api/lib/month-comparison.ts`): a running month
+    over the same number of days of both, a finished one whole, with both figures, which the mobile screen says in words;
   - money sent to and received from each family member;
-  - a spending behaviour (planned, spiky, emotional or concentrated, overridden by impulsive or conservative from the
-    share of income spent), whose discretionary share counts `DISCRETIONARY_CATEGORIES` from
-    `contracts/categories.ts` (ترفيه، تسوق، أكل وشرب، عناية شخصية، اشتراكات);
   - the daily average: the month's spending over the Cairo calendar days of the month so far, from its first day or
     from the user's first item when that is later (`dailyAverageDays` in `api/expense-router.ts`), so a clock change
     does not add a day;
   - the month's items (the columns the charts read, up to `MONTH_ITEMS_BOUND`, 5,000).
-- **Search** (`expense.searchTransactions`): standalone items of the user whose category, subcategory, description or
-  original text contains the query, or whose linked bank fee's does, newest first (`date DESC, id DESC`), 20 to a page.
+- **Search** (`expense.searchTransactions`, `api/lib/ledger-search.ts`): standalone items of the user on which every word
+  of the query is found, on the item or its linked bank fee: in the category, subcategory, description or original text,
+  in the category's purpose name in Arabic or English, in the name of the person or wallet on it, or, for a number, as its
+  amount. Letters written in several ways (the alefs, ه and ة, ي and ى, the harakat) are read as one on both sides.
+  Results are newest first (`date DESC, id DESC`), 20 to a page.
   Each request reads a bounded date window (180 days, or an explicit month/date range capped at 366 days) under a
   per-user sliding-window rate limit (30 searches/minute). `nextCursor` goes on after the last item of a full page, then
   from the newest entry older than the window, and is null after the first entry; `searchedFrom` says how far the page
@@ -508,7 +509,12 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   questions at start and after six hours away.
 
 ## Goals
-- `goals.list` returns the user's goals and, when the plan has no goal analysis, an upsell.
+- `goals.list` returns the user's goals, each with what is saved toward it, what is left and what that asks of each
+  month until its date (`api/services/goal-savings.ts`), and, when the plan has no goal analysis, an upsell.
+- `goals.addContribution` records money put aside (`goal_contributions`; a request sent again with its id is stored
+  once), `goals.contributions` lists the newest and `goals.removeContribution` takes one back. A contribution moves
+  nothing in the ledger or the wallets. The mobile goal card and sheet show the progress; the assistant and the call read
+  the same figures.
 - `goals.create`: a title, a description of up to 120 characters, a target amount and date. The number of active
   goals is the plan's `goals_active_limit_<plan>` (3 on Free by default, 0 = no limit); the assistant's goal action
   applies the same limit.
@@ -622,26 +628,24 @@ Checked against the code; each one names where it lives.
 1. **Gap.** The chart's "budget" tab compares the month's spending with the user's budget for all spending
    (`budget.list`); with none it falls back to the profile's income or the month's income, and with neither it asks
    the user to make a budget. A user with only category budgets sees the income comparison there.
-2. **Bug.** The statistics show the "spiky" and "concentrated" behaviours as balanced, and the statistics, the behaviour
-   snapshot of [insights](insights.md) and the monthly report each define spending personality differently.
-3. **Gap.** The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP
+2. **Gap.** The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP
    (`src/components/goals/FinancialGoalsPanel.tsx`).
-4. **Gap.** `business.get` returns the user's first business even when it is inactive.
-5. **Gap.** Refunds the old bank-message intake recorded netted their category only when the merchant was one the
+3. **Gap.** `business.get` returns the user's first business even when it is inactive.
+4. **Gap.** Refunds the old bank-message intake recorded netted their category only when the merchant was one the
     engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before
     decision 0010. A category can show net negative
     spending in a month when the purchase fell in an earlier one.
-6. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
+5. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
     `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
-7. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
+6. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
     (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
-8. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
+7. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
     its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`,
     [bank messages](bank-messages.md)); every service the seed ships has its real logo.
-9. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
+8. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
     (`commitments_whatsapp_template`) and turns them on; the template's two variables are the title and the text
     (`api/services/coach/reminders.ts`).
-10. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
+9. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
     `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
 
 ## Related systems

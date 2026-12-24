@@ -191,6 +191,10 @@ export interface FinanceGoalProgress {
     status: string;
     targetAmount: number;
     targetDate?: string | null;
+    /** Money the person said they put aside, what is left to reach the target, and what that asks of each month. */
+    savedAmount: number;
+    remainingAmount: number | null;
+    monthlyNeeded: number | null;
     /** What a month leaves; null when the records cannot tell yet. */
     estimatedMonthlyCapacity: number | null;
     estimatedMonthsNeeded?: number | null;

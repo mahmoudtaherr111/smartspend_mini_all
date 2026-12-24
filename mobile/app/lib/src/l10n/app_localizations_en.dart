@@ -968,16 +968,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statsSameAsLastMonth => 'The same as last month.';
 
   @override
-  String statsLessThanLastWeek(String percent) {
-    return 'This week is $percent less than the same week last month.';
-  }
-
-  @override
-  String statsMoreThanLastWeek(String percent) {
-    return 'This week is $percent more than the same week last month.';
-  }
-
-  @override
   String get statsNoComparison => 'No earlier month to compare with yet.';
 
   @override
@@ -2769,34 +2759,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get monRecordMoreThisMonthTo =>
       'Record more this month to see your pattern clearly.';
-
-  @override
-  String get monYourSpendingJumpsOnCertain =>
-      'Your spending jumps on certain days instead of spreading evenly.';
-
-  @override
-  String get monYourSpendingRisesOnWeekends =>
-      'Your spending rises on weekends or special occasions.';
-
-  @override
-  String get monMostOfYourSpendingGoes =>
-      'Most of your spending goes to one category.';
-
-  @override
-  String get monFrequentPurchasesWithoutPlanning =>
-      'Frequent purchases without planning.';
-
-  @override
-  String get monYouSpendCautiouslyAndKeep =>
-      'You spend cautiously and keep a safety margin.';
-
-  @override
-  String get monYouStickToYourBudget =>
-      'You stick to your budget and spend in an organized way.';
-
-  @override
-  String get monYourSpendingIsBalancedWith =>
-      'Your spending is balanced with no sudden jumps.';
 
   @override
   String monYourBiggestSpendingDayP0(String p0, String p1) {
@@ -7878,4 +7840,92 @@ class AppLocalizationsEn extends AppLocalizations {
   String leftPercent(String left) {
     return '$left% left';
   }
+
+  @override
+  String get googleNewAccountTitle => 'No account for this Google yet';
+
+  @override
+  String get googleNewAccountBody =>
+      'If you signed up with your phone number before, sign in with it to find your records. You can then add Google from Profile.';
+
+  @override
+  String get googleNewAccountHavePhone => 'I have a phone account';
+
+  @override
+  String get supportCannotSignIn =>
+      'Can\'t get into your account? Write to us.';
+
+  @override
+  String supportWhatsapp(String number) {
+    return 'WhatsApp $number';
+  }
+
+  @override
+  String get supportOpenFailed =>
+      'We couldn\'t open it. Type the address yourself.';
+
+  @override
+  String get googleLinkTitle => 'Add Google sign-in';
+
+  @override
+  String get googleLinkBody =>
+      'You\'ll be able to sign in to the same account and records with your number or with Google. Type your password first.';
+
+  @override
+  String get googleLinkDone => 'Google was added to your account.';
+
+  @override
+  String get googleUnlinkTitle => 'Remove Google sign-in';
+
+  @override
+  String get googleUnlinkBody =>
+      'You\'ll sign in with your number and password only. Your records stay.';
+
+  @override
+  String get googleUnlinkDone => 'Google sign-in was removed.';
+
+  @override
+  String get googleLinkPasswordNeeded => 'Type your password.';
+
+  @override
+  String statsLessSoFar(String current, String percent, String previous) {
+    return '$current spent so far, $percent less than the $previous of the same days last month.';
+  }
+
+  @override
+  String statsMoreSoFar(String current, String percent, String previous) {
+    return '$current spent so far, $percent more than the $previous of the same days last month.';
+  }
+
+  @override
+  String statsSameSoFar(String current, String previous) {
+    return '$current spent so far, the same as the $previous of the same days last month.';
+  }
+
+  @override
+  String statsCategoryShare(String category, String percent) {
+    return '$category took $percent of the month\'s spending.';
+  }
+
+  @override
+  String goalSavedOf(String saved, String target) {
+    return '$saved saved of $target';
+  }
+
+  @override
+  String goalMonthlyNeeded(String amount) {
+    return '$amount a month gets you there by your date.';
+  }
+
+  @override
+  String get goalContributionLabel => 'How much did you put aside?';
+
+  @override
+  String get goalContributionAdd => 'Add to goal';
+
+  @override
+  String get goalContributionAmount => 'Enter the amount.';
+
+  @override
+  String get goalContributionRemove => 'Remove this amount';
 }

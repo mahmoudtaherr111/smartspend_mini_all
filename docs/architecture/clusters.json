@@ -134,6 +134,9 @@
         "api/services/expense-rollups.ts",
         "api/services/rollup-reconciliation.ts",
         "api/services/financial-month.ts",
+        "api/lib/month-comparison.ts",
+        "api/lib/ledger-search.ts",
+        "api/services/goal-savings.ts",
         "api/services/budget-status.ts",
         "api/services/debt-ledger.ts",
         "api/services/installments.ts",
@@ -445,7 +448,7 @@
     {
       "id": "ai-insights",
       "title": "AI insights and reports",
-      "description": "The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, spending behavior SSOT calculation, the personal context added to classification and report prompts, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in.",
+      "description": "The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, the personal context added to classification and report prompts, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in.",
       "paths": [
         "api/services/adaptive-question-engine.ts",
         "api/services/lifestyle-inference-engine.ts",
@@ -454,7 +457,6 @@
         "api/services/report-personalization-engine.ts",
         "api/services/report-language.ts",
         "api/services/user-profile-service.ts",
-        "api/lib/spending-behavior.ts",
         "api/lib/report-wait.ts"
       ]
     },

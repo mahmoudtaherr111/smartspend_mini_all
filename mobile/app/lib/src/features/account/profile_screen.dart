@@ -5,9 +5,11 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_api.dart';
+import '../auth/google_identity.dart';
 import '../auth/session_controller.dart';
 import 'account_providers.dart';
 import 'change_password_sheet.dart';
+import 'google_link_sheet.dart';
 import 'phone_change_sheet.dart';
 
 /// Screen allowing in-place editing of display name, avatar, and starting phone change (ACC-01).
@@ -294,6 +296,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   variant: ButtonVariant.quiet,
                   onPressed: () => ChangePasswordSheet.show(context),
                 ),
+                if (ref.watch(googleIdentityProvider).isAvailable)
+                  if (ref.watch(googleLinkedProvider).value case final linked?)
+                    SmartSpendButton(
+                      label: linked
+                          ? l10n.googleUnlinkTitle
+                          : l10n.googleLinkTitle,
+                      variant: ButtonVariant.quiet,
+                      onPressed: () =>
+                          GoogleLinkSheet.show(context, linked: linked),
+                    ),
                 const SizedBox(height: SmartSpendSpacing.md),
               ],
               if (user?.email != null) ...[

@@ -179,7 +179,6 @@ class StatsScreen extends ConsumerWidget {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final words = DateWords.of(context);
-    final change = stats.changePercent;
     final categoriesByPart = {
       for (final category in stats.categories)
         ProportionPart(
@@ -188,20 +187,7 @@ class StatsScreen extends ConsumerWidget {
           color: categoryColor(context, category.name),
         ): category,
     };
-    final story = switch ((change, stats.comparison)) {
-      (null, _) => l10n.statsNoComparison,
-      (0, _) => l10n.statsSameAsLastMonth,
-      (final c?, Comparison.monthly) when c < 0 => l10n.statsLessThanLastMonth(
-        _percent(-c),
-      ),
-      (final c?, Comparison.monthly) => l10n.statsMoreThanLastMonth(
-        _percent(c),
-      ),
-      (final c?, Comparison.weekly) when c < 0 => l10n.statsLessThanLastWeek(
-        _percent(-c),
-      ),
-      (final c?, Comparison.weekly) => l10n.statsMoreThanLastWeek(_percent(c)),
-    };
+    final story = _comparisonStory(context, l10n, stats);
     final habits = <String>[
       if (stats.topDay != null && stats.topDayAmount != null)
         l10n.statsTopDay(
@@ -336,97 +322,81 @@ class StatsScreen extends ConsumerWidget {
 /// A percentage kept in one left-to-right run, so its sign stays after the digits in Arabic text too.
 String _percent(int value) => ltrIsolate('$value%');
 
-/// Spending personality & behavior insights section (STA-07, STA-08).
+/// The month against the one before, with both figures: the same number of days of each while the month runs.
+String _comparisonStory(
+  BuildContext context,
+  AppLocalizations l10n,
+  MonthStats stats,
+) {
+  final change = stats.changePercent;
+  if (change == null) return l10n.statsNoComparison;
+  final current = moneyText(context, stats.comparisonCurrent);
+  final previous = moneyText(context, stats.comparisonPrevious);
+  final percent = _percent(change.abs());
+  if (stats.comparisonDays != null) {
+    if (change == 0) return l10n.statsSameSoFar(current, previous);
+    return change < 0
+        ? l10n.statsLessSoFar(current, percent, previous)
+        : l10n.statsMoreSoFar(current, percent, previous);
+  }
+  if (change == 0) return l10n.statsSameAsLastMonth;
+  return change < 0
+      ? l10n.statsLessThanLastMonth(percent)
+      : l10n.statsMoreThanLastMonth(percent);
+}
+
+/// Where the month's spending went, said from its figures alone.
 class _SpendingPersonalitySection extends StatelessWidget {
   const _SpendingPersonalitySection({required this.stats});
 
   final MonthStats stats;
 
+  /// Entries in the month before its shape is worth saying.
+  static const minimumEntries = 5;
+
   @override
   Widget build(BuildContext context) {
-    final labelAr = stats.spendingBehaviorLabelAr;
-    if (labelAr == null || labelAr.isEmpty) return const SizedBox.shrink();
-
+    final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final largest = [...stats.categories.where((c) => c.amount > 0)]
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+    if (stats.count == 0 || largest.isEmpty || stats.expense <= 0) {
+      return const SizedBox.shrink();
+    }
 
-    // A handful of entries say nothing about a person: no label until there is enough to stand on, only what to do.
     if (stats.count < minimumEntries) {
       return GroupedCard(
-        title: AppLocalizations.of(context).monHowYouSpend,
+        title: l10n.monHowYouSpend,
         child: Text(
-          AppLocalizations.of(context).monRecordMoreThisMonthTo,
+          l10n.monRecordMoreThisMonthTo,
           style: textTheme.bodyMedium?.copyWith(color: colors.mutedForeground),
         ),
       );
     }
 
-    final explanation = _behaviorExplanation(context, stats.spendingBehavior);
-
     return GroupedCard(
-      title: AppLocalizations.of(context).monHowYouSpend,
+      title: l10n.monHowYouSpend,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: SmartSpendSpacing.sm,
-                  vertical: SmartSpendSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                  border: Border.all(color: colors.accent.withAlpha(80)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 16,
-                      color: colors.accent,
-                    ),
-                    const SizedBox(width: SmartSpendSpacing.xs),
-                    Text(
-                      labelAr,
-                      style: textTheme.labelLarge?.copyWith(
-                        color: colors.accent,
-                      ),
-                    ),
-                  ],
-                ),
+          for (final category in largest.take(2))
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: SmartSpendSpacing.xs,
               ),
-            ],
-          ),
-          const SizedBox(height: SmartSpendSpacing.sm),
-          Text(
-            explanation,
-            style: textTheme.bodyMedium?.copyWith(color: colors.foreground),
-          ),
+              child: Text(
+                l10n.statsCategoryShare(
+                  context.categoryText(category.name),
+                  _percent((category.amount * 100 / stats.expense).round()),
+                ),
+                style: textTheme.bodyLarge?.copyWith(color: colors.foreground),
+              ),
+            ),
         ],
       ),
     );
   }
-
-  /// Entries in the month before a spending personality is named.
-  static const minimumEntries = 5;
-
-  static String _behaviorExplanation(
-    BuildContext context,
-    String? behavior,
-  ) => switch (behavior) {
-    'spiky' => AppLocalizations.of(context).monYourSpendingJumpsOnCertain,
-    'emotional' => AppLocalizations.of(context).monYourSpendingRisesOnWeekends,
-    'concentrated' => AppLocalizations.of(context).monMostOfYourSpendingGoes,
-    'impulsive' => AppLocalizations.of(
-      context,
-    ).monFrequentPurchasesWithoutPlanning,
-    'conservative' => AppLocalizations.of(context).monYouSpendCautiouslyAndKeep,
-    'planned' => AppLocalizations.of(context).monYouStickToYourBudget,
-    _ => AppLocalizations.of(context).monYourSpendingIsBalancedWith,
-  };
 }
 
 /// Weekday spending rollup bar chart (STA-03).

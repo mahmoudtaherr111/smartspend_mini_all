@@ -76,6 +76,8 @@ export const localUsers = mysqlTable(
     phoneVerifiedAt: datetime("phone_verified_at"),
     password: varchar("password", { length: 255 }).notNull(),
     email: varchar("email", { length: 255 }),
+    /** A Google account the person added as a second way into this one (`auth.linkGoogle`); null when none. */
+    googleUnionId: varchar("google_union_id", { length: 255 }).unique(),
     avatar: varchar("avatar", { length: 500 }), // Added for profile pictures
     role: varchar("role", { length: 50 }).notNull().default("user"),
     plan: varchar("plan", { length: 50 }).notNull().default("free"), // free | pro | ultra
@@ -901,6 +903,24 @@ export const financialGoals = mysqlTable(
   (t) => [
     index("financial_goals_user_idx").on(t.userId, t.userType),
     index("financial_goals_status_idx").on(t.status),
+  ],
+);
+
+/** Money a person said they put aside toward a goal. It moves nothing in the ledger. */
+export const goalContributions = mysqlTable(
+  "goal_contributions",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    goalId: int("goal_id").notNull(),
+    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    clientRequestId: varchar("client_request_id", { length: 64 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("goal_contributions_request_unique").on(t.userId, t.userType, t.clientRequestId),
+    index("goal_contributions_goal_idx").on(t.userId, t.userType, t.goalId, t.id),
   ],
 );
 

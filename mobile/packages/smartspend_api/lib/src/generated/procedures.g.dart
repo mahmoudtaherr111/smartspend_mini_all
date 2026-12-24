@@ -96,9 +96,11 @@ final class AuthProcedures {
 
   ApiMutation get googleCallback => const ApiMutation('auth.googleCallback', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get googleUrl => const ApiQuery('auth.googleUrl', builder: 'publicProcedure');
+  ApiMutation get linkGoogle => const ApiMutation('auth.linkGoogle', builder: 'authedProcedure', hasInput: true);
   ApiMutation get logout => const ApiMutation('auth.logout', builder: 'authedProcedure');
   ApiQuery get me => const ApiQuery('auth.me', builder: 'publicProcedure');
   ApiMutation get signInWithGoogle => const ApiMutation('auth.signInWithGoogle', builder: 'strictPublicProcedure', hasInput: true);
+  ApiMutation get unlinkGoogle => const ApiMutation('auth.unlinkGoogle', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `budget` router, `api/budget-router.ts`.
@@ -270,10 +272,13 @@ final class ExportProcedures {
 final class GoalsProcedures {
   const GoalsProcedures._();
 
+  ApiMutation get addContribution => const ApiMutation('goals.addContribution', builder: 'authedProcedure', hasInput: true);
   ApiMutation get analyze => const ApiMutation('goals.analyze', builder: 'goalAnalysisProcedure', hasInput: true);
+  ApiQuery get contributions => const ApiQuery('goals.contributions', builder: 'authedProcedure', hasInput: true);
   ApiMutation get create => const ApiMutation('goals.create', builder: 'authedProcedure', hasInput: true);
   ApiMutation get delete => const ApiMutation('goals.delete', builder: 'authedProcedure', hasInput: true);
   ApiQuery get list => const ApiQuery('goals.list', builder: 'authedProcedure');
+  ApiMutation get removeContribution => const ApiMutation('goals.removeContribution', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setStatus => const ApiMutation('goals.setStatus', builder: 'authedProcedure', hasInput: true);
   ApiMutation get update => const ApiMutation('goals.update', builder: 'authedProcedure', hasInput: true);
 }

@@ -118,13 +118,23 @@ export function profileField(key: string): ProfileField | undefined {
   return PROFILE_FIELDS.find((field) => field.key === key);
 }
 
+/** A number as an Egyptian keyboard writes it: Arabic or Latin digits, with or without thousands separators. */
+function readNumber(typed: string): number {
+  const latin = typed
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, ".")
+    .replace(/[,٬،\s]/g, "");
+  return /^\d+(\.\d+)?$/.test(latin) ? Number(latin) : NaN;
+}
+
 /** The answer a user typed or tapped, held to the field's rules; `null` when it does not fit. */
 export function normalizeProfileFieldValue(field: ProfileField, raw: unknown): ProfileFieldValue | null {
   if (field.unit === "text") {
     const text = String(raw ?? "").replace(/\s+/g, " ").trim();
     return text.length >= field.min && text.length <= field.max ? text : null;
   }
-  const value = typeof raw === "number" ? raw : Number(String(raw ?? "").replace(/[,\s]/g, ""));
+  const value = typeof raw === "number" ? raw : readNumber(String(raw ?? ""));
   if (!Number.isFinite(value)) return null;
   if (field.noneChoice && value === field.noneChoice.value) return value;
   if (field.unit === "day" && !Number.isInteger(value)) return null;

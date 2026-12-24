@@ -48,10 +48,6 @@ final class WeekdayTrendPoint {
   final num amount;
 }
 
-/// How this month's spending compares with the last: by whole month near its end, by the same week before that
-/// (the server decides, `behavioralInsights.comparisonType`).
-enum Comparison { monthly, weekly }
-
 /// One month's statistics as `expense.getMonthlyStats` answers them; the server computes every figure, in Cairo
 /// time and from payday when the person has one (mobile rule 8).
 final class MonthStats {
@@ -63,16 +59,15 @@ final class MonthStats {
     required this.previousExpense,
     required this.categories,
     this.changePercent,
-    this.comparison = Comparison.monthly,
+    this.comparisonDays,
+    this.comparisonCurrent = 0,
+    this.comparisonPrevious = 0,
     this.topDay,
     this.topDayAmount,
     this.mostRecurring,
     this.mostRecurringCount,
     this.dayTrend = const [],
     this.dayOfWeekTrend = const [],
-    this.spendingBehavior,
-    this.spendingBehaviorLabelAr,
-    this.spendingBehaviorLabelEn,
     this.automatedExpense = 0,
     this.automatedIncome = 0,
     this.netFlow = 0,
@@ -88,6 +83,7 @@ final class MonthStats {
     final previous = _object(
       _object(json['comparativeAnalysis'])['previousMonth'],
     );
+    final compared = _object(insights['comparison']);
     final topDay = _object(insights['topSpendingDay']);
     final recurring = _object(insights['mostRecurringExpense']);
     final breakdown = json['purposeBreakdown'] ?? json['categoryBreakdown'];
@@ -136,9 +132,9 @@ final class MonthStats {
       previousExpense: readAmount(previous['totalExpense']) ?? 0,
       categories: categories,
       changePercent: (insights['expenseChangePercent'] as num?)?.round(),
-      comparison: insights['comparisonType'] == 'weekly'
-          ? Comparison.weekly
-          : Comparison.monthly,
+      comparisonDays: (compared['days'] as num?)?.toInt(),
+      comparisonCurrent: readAmount(compared['current']) ?? 0,
+      comparisonPrevious: readAmount(compared['previous']) ?? 0,
       topDay: switch (topDay['date']) {
         final String date => DateTime.tryParse(date),
         _ => null,
@@ -148,9 +144,6 @@ final class MonthStats {
       mostRecurringCount: (recurring['count'] as num?)?.toInt(),
       dayTrend: dayTrend,
       dayOfWeekTrend: dayOfWeekTrend,
-      spendingBehavior: insights['spendingBehavior'] as String?,
-      spendingBehaviorLabelAr: insights['spendingBehaviorLabelAr'] as String?,
-      spendingBehaviorLabelEn: insights['spendingBehaviorLabelEn'] as String?,
       automatedExpense: readAmount(json['automatedExpense']) ?? 0,
       automatedIncome: readAmount(json['automatedIncome']) ?? 0,
       netFlow: readAmount(json['netFlow']) ?? 0,
@@ -175,16 +168,18 @@ final class MonthStats {
 
   /// Spending against the comparison period, in whole percent; null with nothing to compare with.
   final int? changePercent;
-  final Comparison comparison;
+
+  /// What [changePercent] compares: the first [comparisonDays] days of this month and of the month before, or both
+  /// months whole when null.
+  final int? comparisonDays;
+  final num comparisonCurrent;
+  final num comparisonPrevious;
   final DateTime? topDay;
   final num? topDayAmount;
   final String? mostRecurring;
   final int? mostRecurringCount;
   final List<DayTrendPoint> dayTrend;
   final List<WeekdayTrendPoint> dayOfWeekTrend;
-  final String? spendingBehavior;
-  final String? spendingBehaviorLabelAr;
-  final String? spendingBehaviorLabelEn;
   final num automatedExpense;
   final num automatedIncome;
   final num netFlow;
@@ -219,10 +214,11 @@ final class MonthStats {
     'netFlow': netFlow,
     'behavioralInsights': {
       'expenseChangePercent': changePercent,
-      'comparisonType': comparison.name,
-      'spendingBehavior': ?spendingBehavior,
-      'spendingBehaviorLabelAr': ?spendingBehaviorLabelAr,
-      'spendingBehaviorLabelEn': ?spendingBehaviorLabelEn,
+      'comparison': {
+        'days': comparisonDays,
+        'current': comparisonCurrent,
+        'previous': comparisonPrevious,
+      },
       if (topDay != null || topDayAmount != null)
         'topSpendingDay': {
           'date': topDay?.toIso8601String(),
