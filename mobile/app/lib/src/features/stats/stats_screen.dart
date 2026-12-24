@@ -41,8 +41,7 @@ class StatsScreen extends ConsumerWidget {
     final stats = ref.watch(monthStatsProvider);
     final offset = ref.watch(statsMonthOffsetProvider);
     final words = DateWords.of(context);
-    final cycleSubtitle =
-        month != null && salaryDay != null && salaryDay > 1
+    final cycleSubtitle = month != null && salaryDay != null && salaryDay > 1
         ? (() {
             final range = financialMonthDayRange(month, salaryDay: salaryDay);
             return words.cycleRange(range.startDay, range.endDay);

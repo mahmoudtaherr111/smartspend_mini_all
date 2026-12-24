@@ -390,22 +390,25 @@ void main() {
       },
     );
 
-    test('exportMonthlyReportHtml reads HTML from the server data field', () async {
-      final fakeApi = FakeApi();
-      fakeApi.answer('export.monthlyReportHtml', (input) {
-        expect(input, {'month': '2026-11'});
-        return {
-          'format': 'html',
-          'filename': 'smartspend-report-2026-11.html',
-          'data': '<html><body>Report</body></html>',
-        };
-      });
-      final trpc = TrpcClient(
-        baseUri: Uri.parse('http://localhost'),
-        httpClient: fakeApi.client,
-      );
-      final html = await AiApi(trpc).exportMonthlyReportHtml('2026-11');
-      expect(html, '<html><body>Report</body></html>');
-    });
+    test(
+      'exportMonthlyReportHtml reads HTML from the server data field',
+      () async {
+        final fakeApi = FakeApi();
+        fakeApi.answer('export.monthlyReportHtml', (input) {
+          expect(input, {'month': '2026-11'});
+          return {
+            'format': 'html',
+            'filename': 'smartspend-report-2026-11.html',
+            'data': '<html><body>Report</body></html>',
+          };
+        });
+        final trpc = TrpcClient(
+          baseUri: Uri.parse('http://localhost'),
+          httpClient: fakeApi.client,
+        );
+        final html = await AiApi(trpc).exportMonthlyReportHtml('2026-11');
+        expect(html, '<html><body>Report</body></html>');
+      },
+    );
   });
 }
