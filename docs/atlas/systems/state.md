@@ -13,7 +13,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 19c9186b | 2026-12-24 c096058a | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 dfb2b379 | 2026-12-24 19c9186b | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 12 | — | — | 2 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 7049328b | 2026-12-24 19c9186b | 12 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9a85420c | 2026-12-24 9a85420c | 9 | — | 1 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 19c9186b | 2026-12-24 c096058a | 16 | — | 1 | 9 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 17 | **1** | — | 7 | — |
