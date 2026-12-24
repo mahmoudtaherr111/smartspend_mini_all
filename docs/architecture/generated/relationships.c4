@@ -119,7 +119,6 @@ model {
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.api-routers
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.classification
-  smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.platform
@@ -138,7 +137,6 @@ model {
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.ai_pending_actions
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.chat_messages
-  smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.expenses
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.financial_goals
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.user_budgets

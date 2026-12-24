@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts } from "../db/schema";
+import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts, userPurposeCounts } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { db } from "../api/queries/connection";
 import {
   createLedgerEntry,
   deleteLedgerEntry,
   insertLedgerEntriesInTx,
+  transferBusinessPurposeCountsToPersonal,
   updateLedgerEntry,
   type NewLedgerEntry,
 } from "../api/services/ledger-writer";
@@ -49,6 +50,7 @@ describeWithDatabase("the ledger writer", () => {
   const cleanUp = async () => {
     for (const userType of ["local", "oauth"]) {
       await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, owner.userId), eq(expenseDailyRollups.userType, userType)));
+      await db.delete(userPurposeCounts).where(and(eq(userPurposeCounts.userId, owner.userId), eq(userPurposeCounts.userType, userType)));
       await db.delete(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, userType)));
       await db.delete(userContacts).where(and(eq(userContacts.userId, owner.userId), eq(userContacts.userType, userType)));
     }
@@ -153,5 +155,30 @@ describeWithDatabase("the ledger writer", () => {
     await expect(deleteLedgerEntry(sameIdOtherKind, id!)).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await rowsOf()).toHaveLength(1);
     expect(await spentOn("2026-10-20")).toBe(120);
+  });
+
+  it("transfers business purpose counts to personal scope before clearing business_id", async () => {
+    await createLedgerEntry(
+      owner,
+      entry({
+        businessId: 77,
+        purpose: { category: "groceries", sub: "bakery" },
+      }),
+    );
+    await db.transaction(async (tx) => {
+      await transferBusinessPurposeCountsToPersonal(tx, owner, 77);
+      await tx
+        .update(expenses)
+        .set({ businessId: null })
+        .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.businessId, 77)));
+    });
+    const counts = await db
+      .select()
+      .from(userPurposeCounts)
+      .where(and(eq(userPurposeCounts.userId, owner.userId), eq(userPurposeCounts.userType, owner.userType)));
+    const businessCount = counts.find((c) => c.scope === "business" && c.purposeCategoryId === "groceries" && c.purposeSubId === "bakery");
+    const personalCount = counts.find((c) => c.scope === "personal" && c.purposeCategoryId === "groceries" && c.purposeSubId === "bakery");
+    expect(businessCount?.saveCount ?? 0).toBe(0);
+    expect(personalCount?.saveCount).toBe(1);
   });
 });

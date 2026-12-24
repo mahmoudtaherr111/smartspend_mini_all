@@ -76,11 +76,13 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   previous screen's RAG fields and processing mode were dropped: nothing reads them.
 - «النمو» (`admin/src/pages/Growth.tsx`, `adminConsole.growth`): per Cairo day, who recorded and who signed up; the
   share of new accounts that recorded within 24 hours; weekly cohorts of the last six weeks and the share of each
-  that recorded in each later week; how operations were recorded (by source); people per platform in the last 7 days
+  that recorded in each later week; how operations were recorded (by source, driven from `expense_daily_rollups` into
+  each active user's clustered `expenses` slice); people per platform in the last 7 days
   and the mobile versions in use, from the `app_seen` events `noteAppSeen` (`api/lib/client-platform.ts`) writes once
   per person per Cairo day from `authedProcedure`, read from the app's user agent
   (`SmartSpend-Mobile (android; production; 1.4.0)`), kept 30 days like other usage events; store subscriptions by
-  store and status.
+  store and status. `analytics.getDashboardStats` also reads `totalExpenses`, `totalAmount`, `totalIncome`, and
+  `todayExpenses` (all confirmed transactions dated today) from `expense_daily_rollups`.
 - The retention and activation queries name the outer table in full inside their subqueries: a bare column there
   resolved to the subquery's own row, which made «رجعوا بعد أسبوع» and the activation counts wrong.
 - «الدعم» (`admin/src/pages/Support.tsx`): the oldest waiting ticket first, how long each has waited, the person's

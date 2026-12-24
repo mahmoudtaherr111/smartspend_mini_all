@@ -234,7 +234,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `business.addCategory` | mutation | `businessProcedure` | yes | `user_businesses` | `business_categories` | — | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.create` | mutation | `businessProcedure` | yes | `user_businesses` | `business_categories`, `user_businesses` | — | `src/components/settings/BusinessSettingsView.tsx` |
-| `business.delete` | mutation | `businessProcedure` | no | `user_businesses` | `business_categories`, `expenses`, `user_businesses`, `user_contacts` | `api/lib/cache-keys.ts`, `api/lib/redis-client.ts`, `api/services/expense-rollups.ts`, `api/services/finance-semantic-layer/index.ts` | `src/components/settings/BusinessSettingsView.tsx` |
+| `business.delete` | mutation | `businessProcedure` | no | `user_businesses` | `business_categories`, `expenses`, `user_businesses`, `user_contacts` | `api/lib/cache-keys.ts`, `api/lib/redis-client.ts`, `api/services/expense-rollups.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.get` | query | `businessProcedure` | yes | `business_categories`, `user_businesses`, `user_contacts` | — | — | `src/components/settings/BusinessSettingsView.tsx`, `src/pages/Home.tsx` |
 | `business.linkContact` | mutation | `businessProcedure` | yes | `user_businesses`, `user_contacts` | `user_contacts` | — | — |
 | `business.removeCategory` | mutation | `businessProcedure` | yes | `business_categories`, `user_businesses` | `business_categories` | — | `src/components/settings/BusinessSettingsView.tsx` |

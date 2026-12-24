@@ -46,17 +46,22 @@ ALTER TABLE `expenses`
 	ADD INDEX `expenses_owner_business_date_idx` (`user_id`,`user_type`,`business_id`,`date`),
 	ADD INDEX `expenses_owner_cls_log_idx` (`user_id`,`user_type`,`classification_log_id`);--> statement-breakpoint
 UPDATE `expenses` SET `business_id` = NULL WHERE `business_id` = 0;--> statement-breakpoint
-UPDATE `expenses`
-SET `parent_expense_id` = CAST(JSON_UNQUOTE(JSON_EXTRACT(`parsed_metadata`, '$.capture.parentExpenseId')) AS UNSIGNED)
-WHERE `parent_expense_id` IS NULL
-	AND `client_request_id` LIKE 'cap:e%:fee'
-	AND JSON_TYPE(JSON_EXTRACT(`parsed_metadata`, '$.capture.parentExpenseId')) IN ('INTEGER', 'DOUBLE', 'DECIMAL');--> statement-breakpoint
+UPDATE `expenses` child
+JOIN `expenses` parent
+	ON parent.`user_id` = child.`user_id`
+	AND parent.`user_type` = child.`user_type`
+	AND parent.`id` = CAST(JSON_UNQUOTE(JSON_EXTRACT(child.`parsed_metadata`, '$.capture.parentExpenseId')) AS UNSIGNED)
+	AND JSON_EXTRACT(parent.`parsed_metadata`, '$.capture.eventId') = JSON_EXTRACT(child.`parsed_metadata`, '$.capture.feeOfEventId')
+SET child.`parent_expense_id` = parent.`id`
+WHERE child.`parent_expense_id` IS NULL
+	AND child.`client_request_id` LIKE 'cap:e%:fee'
+	AND JSON_TYPE(JSON_EXTRACT(child.`parsed_metadata`, '$.capture.parentExpenseId')) IN ('INTEGER', 'DOUBLE', 'DECIMAL');--> statement-breakpoint
 INSERT INTO `user_purpose_counts` (`user_id`, `user_type`, `scope`, `purpose_category_id`, `purpose_sub_id`, `save_count`)
 SELECT `user_id`, `user_type`,
 	CASE WHEN `business_id` IS NULL THEN 'personal' ELSE 'business' END,
 	`purpose_category_id`, `purpose_sub_id`, COUNT(*)
 FROM `expenses`
-WHERE `purpose_category_id` IS NOT NULL AND `purpose_sub_id` IS NOT NULL
+WHERE `purpose_version` = '2.0' AND `purpose_category_id` IS NOT NULL AND `purpose_sub_id` IS NOT NULL
 GROUP BY `user_id`, `user_type`, CASE WHEN `business_id` IS NULL THEN 'personal' ELSE 'business' END, `purpose_category_id`, `purpose_sub_id`
 ON DUPLICATE KEY UPDATE `save_count` = VALUES(`save_count`);--> statement-breakpoint
 INSERT INTO `recording_usage_monthly` (`user_id`, `user_type`, `month`, `requests`, `charged_tokens`, `reserved_tokens`, `current_day`, `daily_requests`)

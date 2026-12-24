@@ -248,3 +248,20 @@ export function getFinancialMonthDayRange(
   return { startDay, endDay, startUtc, endUtc };
 }
 
+/**
+ * The financial month key ("YYYY-MM") that contains Cairo calendar day `dayKey` ("YYYY-MM-DD").
+ * Matches `getFinancialMonthDayRange`: when `salaryDay > 1`, days before the clamped salary day
+ * belong to the previous month's cycle.
+ */
+export function financialMonthKeyForDay(
+  dayKey: string,
+  salaryDay: number | null | undefined,
+): string {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  const calendarMonth = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+  if (!salaryDay || salaryDay <= 1) return calendarMonth;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const clampedSalaryDay = Math.min(salaryDay, daysInMonth);
+  return day < clampedSalaryDay ? shiftMonthKey(calendarMonth, -1) : calendarMonth;
+}
+

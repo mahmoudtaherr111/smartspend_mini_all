@@ -215,6 +215,7 @@ export const analyticsRouter = router({
       totalExpenses: Number(rollupTotals[0]?.totalExpenses || 0),
       totalAmount: Number(rollupTotals[0]?.totalAmount || 0),
       totalIncome: Number(rollupTotals[0]?.totalIncome || 0),
+      // Confirmed transactions dated today from `expense_daily_rollups`, matching `totalExpenses`.
       todayExpenses: Number(todayRollup[0]?.count || 0),
       adminCount: Number(adminCount[0]?.count || 0) + Number(oauthAdminCount[0]?.count || 0),
       moderatorCount: Number(moderatorCount[0]?.count || 0) + Number(oauthModeratorCount[0]?.count || 0),

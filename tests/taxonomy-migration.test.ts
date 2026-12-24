@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "../api/queries/connection";
-import { expenseDailyRollups, expenses, systemSettings } from "../db/schema";
+import { expenseDailyRollups, expenses, systemSettings, userPurposeCounts } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { applyExpenseRollupDelta, expenseToRollupDelta, toDayString } from "../api/services/expense-rollups";
 import { runScheduledTaxonomyMigration, runTaxonomyMigrationJob } from "../api/jobs/taxonomy-migration-job";
@@ -35,6 +35,7 @@ describe("taxonomy migration job against MySQL", () => {
 
   beforeEach(async () => {
     await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, userId), eq(expenseDailyRollups.userType, userType)));
+    await db.delete(userPurposeCounts).where(and(eq(userPurposeCounts.userId, userId), eq(userPurposeCounts.userType, userType)));
     await db.delete(expenses).where(and(eq(expenses.userId, userId), eq(expenses.userType, userType)));
   });
 
@@ -60,6 +61,12 @@ describe("taxonomy migration job against MySQL", () => {
     expect(Number(after?.expense)).toBe(600);
     expect(Number(after?.transfer)).toBe(1000);
     expect(after?.txnCount).toBe(before?.txnCount);
+
+    const purposeCounts = await db
+      .select()
+      .from(userPurposeCounts)
+      .where(and(eq(userPurposeCounts.userId, userId), eq(userPurposeCounts.userType, userType)));
+    expect(purposeCounts.some((row) => row.purposeCategoryId === car.purposeCategoryId && row.purposeSubId === car.purposeSubId && row.saveCount >= 1)).toBe(true);
 
     // A second run finds nothing to do.
     const again = await runTaxonomyMigrationJob();

@@ -60,6 +60,21 @@ function classificationWindow(days: number) {
 }
 
 // The admin console (admin/): what its pages need that no other router answers, each shaped for one screen.
+/** Cairo day boundaries for the admin "Today" summary, anchored at Cairo noon so DST transitions never shift a day. */
+export function adminRollupDayKeys(now = new Date()) {
+  const today = startOfBusinessDay(now);
+  const cairoNoonMs = today.getTime() + 12 * 60 * 60 * 1000;
+  const weekAgo = startOfBusinessDay(new Date(cairoNoonMs - 7 * DAY_MS));
+  return {
+    today,
+    weekAgo,
+    todayDay: businessDateKey(new Date(cairoNoonMs)),
+    yesterdayDay: businessDateKey(new Date(cairoNoonMs - DAY_MS)),
+    weekAgoDay: businessDateKey(new Date(cairoNoonMs - 7 * DAY_MS)),
+    twoWeeksAgoDay: businessDateKey(new Date(cairoNoonMs - 14 * DAY_MS)),
+  };
+}
+
 export const adminConsoleRouter = router({
   // Who is signed in to the console, and what they may open: moderators answer support only.
   session: moderatorProcedure.query(({ ctx }) => ({
@@ -72,17 +87,9 @@ export const adminConsoleRouter = router({
   // The home page: today's numbers, what needs the admin, and whether the system is really up.
   today: adminProcedure.query(async () => {
     const now = new Date();
-    const today = startOfBusinessDay();
-    const yesterday = new Date(today.getTime() - DAY_MS);
-    const weekAgo = new Date(today.getTime() - 7 * DAY_MS);
-    const twoWeeksAgo = new Date(today.getTime() - 14 * DAY_MS);
+    const { today, weekAgo, todayDay, yesterdayDay, weekAgoDay, twoWeeksAgoDay } = adminRollupDayKeys(now);
     const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
     const settings = await getSystemSettings();
-
-    const todayDay = businessDateKey(today);
-    const yesterdayDay = businessDateKey(yesterday);
-    const weekAgoDay = businessDateKey(weekAgo);
-    const twoWeeksAgoDay = businessDateKey(twoWeeksAgo);
 
     const recorders = (fromDay: string, toDay?: string) =>
       countOrNull(() =>
@@ -729,12 +736,23 @@ export const adminConsoleRouter = router({
           return { weekStart: new Date(weekStart).toISOString(), size, weeks };
         });
 
-      const [sources, platforms, versions, subscriptions] = await Promise.all([
-        db
-          .select({ source: expenses.source, count: count() })
-          .from(expenses)
-          .where(gte(expenses.date, from))
-          .groupBy(expenses.source),
+      const [sourcesRaw, platforms, versions, subscriptions] = await Promise.all([
+        // Drive from indexed daily rollups into each active user's clustered (user_id, user_type, date, id) slice
+        // so Growth never performs an owner-less full-table scan of `expenses`.
+        db.execute(sql`
+          SELECT e.source AS source, COUNT(*) AS count
+          FROM (
+            SELECT DISTINCT user_id, user_type
+            FROM expense_daily_rollups
+            WHERE day >= ${fromDay}
+              AND txn_count > 0
+          ) active
+          STRAIGHT_JOIN expenses e
+            ON e.user_id = active.user_id
+            AND e.user_type = active.user_type
+            AND e.date >= ${from}
+          GROUP BY e.source
+        `),
         db
           .select({
             platform: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.platform'))`,
@@ -761,7 +779,7 @@ export const adminConsoleRouter = router({
       return {
         daily,
         cohorts,
-        sources: sources.map((row) => ({ source: row.source ?? "manual", count: Number(row.count) })),
+        sources: rowsOf(sourcesRaw).map((row) => ({ source: String(row.source ?? "manual"), count: Number(row.count ?? 0) })),
         platforms: platforms.map((row) => ({ platform: row.platform ?? "unknown", people: Number(row.people) })),
         versions: versions
           .filter((row) => row.platform === "android" || row.platform === "ios")

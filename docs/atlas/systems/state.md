@@ -10,16 +10,16 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-23 fd75bc15 | 2026-12-23 fd75bc15 | **none** | — | — | 3 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 ba06bfec | 2026-12-23 fd75bc15 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-23 fd75bc15 | 2026-12-23 fd75bc15 | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-23 8d779205 | 2026-12-23 51c27c2f | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-23 fc9a7c5c | 2026-12-23 fc9a7c5c | 12 | — | — | 2 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 ba06bfec | 2026-12-23 51c27c2f | 13 | — | — | 9 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 ba06bfec | 2026-12-23 fc9a7c5c | 12 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-23 8d779205 | 2026-12-23 8d779205 | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 0f40d33d | 2026-12-24 0f40d33d | 12 | — | 1 | 10 | 1 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 ba06bfec | 2026-12-24 ba06bfec | 12 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-23 fd75bc15 | 2026-12-23 7ceb70a9 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-22 020cee9e | 2026-12-22 020cee9e | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-23 fc9a7c5c | 2026-12-23 fc9a7c5c | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-23 fd75bc15 | 2026-12-23 fd75bc15 | 7 | — | — | 5 | — |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 ba06bfec | 2026-12-24 ba06bfec | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-22 020cee9e | 2026-12-22 7cb7ed7c | 11 | — | 2 | 7 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-23 026530ef | 2026-12-23 026530ef | 5 | — | — | 1 | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |

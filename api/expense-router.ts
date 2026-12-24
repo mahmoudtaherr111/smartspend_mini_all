@@ -704,6 +704,30 @@ export function parseExpenseCursor(raw: string): { date: Date; id: number } {
   return { date, id };
 }
 
+function assertValidSearchDate(raw: string, parsed: Date): Date {
+  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (dayMatch) {
+    const y = Number(dayMatch[1]);
+    const m = Number(dayMatch[2]);
+    const d = Number(dayMatch[3]);
+    const check = new Date(Date.UTC(y, m - 1, d));
+    if (
+      m < 1 ||
+      m > 12 ||
+      d < 1 ||
+      check.getUTCFullYear() !== y ||
+      check.getUTCMonth() !== m - 1 ||
+      check.getUTCDate() !== d
+    ) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "التاريخ غير صحيح" });
+    }
+  }
+  if (Number.isNaN(parsed.getTime())) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "التاريخ غير صحيح" });
+  }
+  return parsed;
+}
+
 /** Bounds a search to at most one year (defaulting to the latest 180 days) so no search scans a whole history. */
 export function resolveSearchDateWindow(
   startDate?: string,
@@ -714,21 +738,21 @@ export function resolveSearchDateWindow(
     return { start: new Date(now.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS) };
   }
   if (endDate && !startDate) {
-    const endExclusive = businessRangeEnd(endDate);
+    const endExclusive = assertValidSearchDate(endDate, businessRangeEnd(endDate));
     return {
       start: new Date(endExclusive.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS),
       endExclusive,
     };
   }
   if (startDate && !endDate) {
-    const start = parseBusinessInstant(startDate);
+    const start = assertValidSearchDate(startDate, parseBusinessInstant(startDate));
     return {
       start,
       endExclusive: new Date(start.getTime() + SEARCH_MAX_SPAN_DAYS * DAY_MS),
     };
   }
-  const endExclusive = businessRangeEnd(endDate!);
-  const parsedStart = parseBusinessInstant(startDate!);
+  const endExclusive = assertValidSearchDate(endDate!, businessRangeEnd(endDate!));
+  const parsedStart = assertValidSearchDate(startDate!, parseBusinessInstant(startDate!));
   const earliestAllowed = new Date(endExclusive.getTime() - SEARCH_MAX_SPAN_DAYS * DAY_MS);
   return {
     start: parsedStart < earliestAllowed ? earliestAllowed : parsedStart,
@@ -1463,6 +1487,7 @@ export const expenseRouter = router({
           category: z.string().max(ExpenseInputLimits.categoryMax).optional(),
           spendingCategory: spendingCategorySchema.optional(),
           businessId: z.number().int().positive().optional(),
+          contactId: z.number().int().positive().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
           cursor: z.string().min(3).max(64).optional(),
@@ -1494,6 +1519,7 @@ export const expenseRouter = router({
         } else if (input?.businessId) {
           conditions.push(eq(expenses.businessId, input.businessId));
         }
+        if (input?.contactId) conditions.push(eq(expenses.contactId, input.contactId));
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
 
@@ -2067,7 +2093,7 @@ export const expenseRouter = router({
       ) + `:purpose:v2:${TAXONOMY_VERSION}`;
       
       return withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
-        const { getFinancialMonthDayRange } =
+        const { getFinancialMonthDayRange, financialMonthKeyForDay } =
           await import("./services/financial-month");
         const currentPeriod = getFinancialMonthDayRange(
           input.month,
@@ -2093,7 +2119,7 @@ export const expenseRouter = router({
           .limit(1);
 
         const firstEntryMonth = firstExpense[0]?.date
-          ? businessDateKey(firstExpense[0].date).slice(0, 7)
+          ? financialMonthKeyForDay(businessDateKey(firstExpense[0].date), input.salaryDay)
           : null;
         const userStartDate = safeDate(firstExpense[0]?.date, currentPeriod.startUtc);
 

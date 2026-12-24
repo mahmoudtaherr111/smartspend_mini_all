@@ -256,12 +256,12 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
       .where(and(eq(userContacts.id, contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
   }
 
-  await applyPurposeCountDeltas(tx, owner, values.map((value) => ({ row: value, delta: 1 as const })));
+  await applyPurposeCountDeltasInTx(tx, owner, values.map((value) => ({ row: value, delta: 1 as const })));
 
   return ids;
 }
 
-type PurposeCountInput = {
+export type PurposeCountInput = {
   category: string;
   subCategory?: string | null;
   businessId?: number | null;
@@ -271,7 +271,7 @@ type PurposeCountInput = {
 };
 
 /** Maintains per-owner familiar purpose counts inside the ledger transaction so recording avoids scanning `expenses`. */
-async function applyPurposeCountDeltas(
+export async function applyPurposeCountDeltasInTx(
   tx: LedgerTx,
   owner: LedgerOwner,
   changes: Array<{ row: PurposeCountInput; delta: 1 | -1 }>,
@@ -317,6 +317,43 @@ async function applyPurposeCountDeltas(
         );
     }
   }
+}
+
+/**
+ * Moves a deleted business's saved purpose counts from `'business'` scope to `'personal'` scope inside the caller's
+ * transaction (companion to `transferBusinessRollupsToPersonal`). Must run BEFORE `expenses.business_id` is nulled.
+ */
+export async function transferBusinessPurposeCountsToPersonal(
+  tx: LedgerTx,
+  owner: LedgerOwner,
+  businessId: number,
+): Promise<void> {
+  const rows = await tx
+    .select({
+      category: expenses.category,
+      subCategory: expenses.subCategory,
+      businessId: expenses.businessId,
+      purposeCategoryId: expenses.purposeCategoryId,
+      purposeSubId: expenses.purposeSubId,
+      purposeVersion: expenses.purposeVersion,
+    })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.userId, owner.userId),
+        eq(expenses.userType, owner.userType),
+        eq(expenses.businessId, businessId),
+      ),
+    );
+  if (rows.length === 0) return;
+  await applyPurposeCountDeltasInTx(
+    tx,
+    owner,
+    rows.flatMap((row) => [
+      { row, delta: -1 as const },
+      { row: { ...row, businessId: null }, delta: 1 as const },
+    ]),
+  );
 }
 
 /**
@@ -532,7 +569,7 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     type: set.type ?? row.type,
   };
   await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
-  await applyPurposeCountDeltas(tx, owner, [{ row, delta: -1 }, { row: after, delta: 1 }]);
+  await applyPurposeCountDeltasInTx(tx, owner, [{ row, delta: -1 }, { row: after, delta: 1 }]);
 
   // A row recorded from a bank message that the user files elsewhere teaches where that merchant goes next time
   // (decision 0030).
@@ -665,7 +702,7 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     eq(ledgerCommitmentJobs.userId, owner.userId), eq(ledgerCommitmentJobs.userType, owner.userType)));
   await releaseSettlementsOf(tx, owner, [row.id]);
   await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
-  await applyPurposeCountDeltas(tx, owner, [{ row, delta: -1 }]);
+  await applyPurposeCountDeltasInTx(tx, owner, [{ row, delta: -1 }]);
 
   if (row.contactId) {
     await tx

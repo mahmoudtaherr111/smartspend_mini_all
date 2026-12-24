@@ -348,5 +348,41 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
         AND created_at >= ${start} AND created_at < ${endExclusive}
     `);
     expect(clsPlan[0].key).toBe("cls_log_user_created_idx");
+
+    // Contact-scoped list uses expenses_owner_contact_idx so older rows for a person never drop out.
+    const contactPlan = await explainRows(sql`
+      EXPLAIN
+      SELECT expenses.id
+      FROM expenses
+      WHERE expenses.user_id = ${TEN_YEAR_USER}
+        AND expenses.user_type = 'local'
+        AND expenses.contact_id = 42
+      ORDER BY expenses.date DESC, expenses.id DESC
+      LIMIT 100
+    `);
+    const contactOuter = contactPlan.find((row) => row.table === "expenses")!;
+    expect(contactOuter.key).toBe("expenses_owner_contact_idx");
+
+    // Admin growth source breakdown drives from daily rollups into each active user's clustered PRIMARY slice.
+    const growthFromDay = "2026-11-21";
+    const growthFrom = new Date("2026-11-21T00:00:00.000Z");
+    const growthPlan = await explainRows(sql`
+      EXPLAIN
+      SELECT e.source AS source, COUNT(*) AS count
+      FROM (
+        SELECT DISTINCT user_id, user_type
+        FROM expense_daily_rollups
+        WHERE day >= ${growthFromDay}
+          AND txn_count > 0
+      ) active
+      STRAIGHT_JOIN expenses e
+        ON e.user_id = active.user_id
+        AND e.user_type = active.user_type
+        AND e.date >= ${growthFrom}
+      GROUP BY e.source
+    `);
+    const growthExpensesRow = growthPlan.find((row) => row.table === "e")!;
+    expect(growthExpensesRow.key).toBe("PRIMARY");
+    expect(growthExpensesRow.type).not.toBe("ALL");
   }, 60_000);
 });

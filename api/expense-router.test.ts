@@ -163,6 +163,48 @@ describe("Expense Router", () => {
     const clamped = resolveSearchDateWindow("2016-01-01", "2026-12-23", now);
     expect(clamped.endExclusive).toBeDefined();
     expect(Math.round((clamped.endExclusive!.getTime() - clamped.start.getTime()) / 86_400_000)).toBe(366);
+
+    expect(() => resolveSearchDateWindow("not-a-date", undefined, now)).toThrow(/التاريخ/);
+    expect(() => resolveSearchDateWindow(undefined, "2026-99-99", now)).toThrow(/التاريخ/);
+  });
+
+  it("filters expense.list by contactId when requested", async () => {
+    let where: SQL | undefined;
+    dbMock.select.mockImplementationOnce(() => {
+      const chain: QueryChain = {
+        from: vi.fn(() => chain),
+        leftJoin: vi.fn(() => chain),
+        where: vi.fn((condition: SQL) => {
+          where = condition;
+          return chain;
+        }),
+        orderBy: vi.fn(() => chain),
+        limit: vi.fn(() => chain),
+        offset: vi.fn(() => Promise.resolve([])),
+      };
+      return chain;
+    });
+
+    const caller = expenseRouter.createCaller({
+      user: { id: 7, type: "local", email: "c@example.com", name: "C" },
+    });
+    await caller.list({ contactId: 42, limit: 50 });
+
+    const dialect = new MySqlDialect();
+    const query = dialect.sqlToQuery(where!);
+    expect(query.sql).toContain("`expenses`.`contact_id` = ?");
+    expect(query.params).toContain(42);
+  });
+
+  it("shifts firstEntryMonth back to the financial month before payday", async () => {
+    const { financialMonthKeyForDay } = await import("./services/financial-month");
+    expect(financialMonthKeyForDay("2026-03-05", 25)).toBe("2026-02");
+    expect(financialMonthKeyForDay("2026-03-25", 25)).toBe("2026-03");
+    expect(financialMonthKeyForDay("2026-01-10", 25)).toBe("2025-12");
+    expect(financialMonthKeyForDay("2026-02-28", 31)).toBe("2026-02");
+    expect(financialMonthKeyForDay("2026-02-27", 31)).toBe("2026-01");
+    expect(financialMonthKeyForDay("2026-03-05", 1)).toBe("2026-03");
+    expect(financialMonthKeyForDay("2026-03-05", null)).toBe("2026-03");
   });
 
   it("expands Arabic letter variants so alternative spellings match", () => {

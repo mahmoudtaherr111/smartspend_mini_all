@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getTableConfig, MySqlDialect } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema";
@@ -82,5 +84,55 @@ describe("linked fee filtering and join", () => {
     expect(query.sql).toContain("`parent_expense_id`");
     expect(query.sql.toUpperCase()).not.toContain("JSON_EXTRACT");
     expect(query.sql.toUpperCase()).not.toContain("CONCAT");
+  });
+});
+
+describe("owner-scoped scans, DST day keys, and migration backfills", () => {
+  it("avoids owner-less date scans on expenses in nightly reconciliation and admin growth", () => {
+    const reconcileSrc = readFileSync(resolve("api/jobs/rollup-reconciliation-job.ts"), "utf8");
+    expect(reconcileSrc).not.toMatch(/FROM\s+expenses\s+WHERE\s+date/i);
+    expect(reconcileSrc).toContain("expense_daily_rollups");
+
+    const adminSrc = readFileSync(resolve("api/admin-console-router.ts"), "utf8");
+    expect(adminSrc).not.toMatch(/\.from\(expenses\)\s*\.where\(gte\(expenses\.date/);
+    expect(adminSrc).toContain("STRAIGHT_JOIN expenses");
+  });
+
+  it("computes Cairo rollup day keys without DST off-by-one drift across April spring-forward", async () => {
+    const { adminRollupDayKeys } = await import("../api/admin-console-router");
+    // Egypt DST starts last Friday of April 2026 (2026-04-24 00:00 EET -> 01:00 EEST).
+    // On 2026-04-25 02:00 UTC (05:00 EEST), startOfBusinessDay is 2026-04-24T21:00:00Z;
+    // subtracting 24h directly lands on 2026-04-23 23:00 EET unless anchored at Cairo noon.
+    const afterDst = new Date("2026-04-25T02:00:00.000Z");
+    expect(adminRollupDayKeys(afterDst)).toMatchObject({
+      todayDay: "2026-04-25",
+      yesterdayDay: "2026-04-24",
+      weekAgoDay: "2026-04-18",
+      twoWeeksAgoDay: "2026-04-11",
+    });
+  });
+
+  it("guards migration 0070 backfills with parent existence and taxonomy version 2.0", () => {
+    const sqlText = readFileSync(resolve("db/migrations/0070_ledger_layout_and_scale.sql"), "utf8");
+    expect(sqlText).toMatch(/JOIN\s+`expenses`\s+parent/i);
+    expect(sqlText).toContain("`purpose_version` = '2.0'");
+  });
+
+  it("maintains user_purpose_counts across business deletion, assistant undo, voice undo-delete, and taxonomy migration", async () => {
+    const writer = await import("../api/services/ledger-writer");
+    expect(typeof writer.applyPurposeCountDeltasInTx).toBe("function");
+    expect(typeof writer.transferBusinessPurposeCountsToPersonal).toBe("function");
+
+    const businessSrc = readFileSync(resolve("api/business-router.ts"), "utf8");
+    expect(businessSrc).toContain("transferBusinessPurposeCountsToPersonal");
+
+    const actionsSrc = readFileSync(resolve("api/services/action-runtime/extended-actions.ts"), "utf8");
+    expect(actionsSrc).toContain("deleteLedgerEntryInTx");
+
+    const voiceSrc = readFileSync(resolve("api/services/voice/app-calls.ts"), "utf8");
+    expect(voiceSrc).toContain("applyPurposeCountDeltasInTx");
+
+    const taxonomySrc = readFileSync(resolve("api/jobs/taxonomy-migration-job.ts"), "utf8");
+    expect(taxonomySrc).toContain("applyPurposeCountDeltasInTx");
   });
 });

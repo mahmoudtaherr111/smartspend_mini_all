@@ -70,8 +70,9 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 - After a write, the user's cache generation is bumped (`invalidateLedgerCaches`), which drops the month summaries and
   statistics cached in Redis and the finance facts of the [AI Center](ai-center.md). So do deleting a wallet and
   deleting or merging a person, which change expense rows too.
-- **Nightly repair.** `nightly-rollup-reconciliation` runs at 04:00 on replicas with `ENABLE_CRONS=true` and, for every
-  user with items or rollups in the last 60 days, recomputes each day from the confirmed items
+- **Nightly repair.** `nightly-rollup-reconciliation` runs at 04:00 on replicas with `ENABLE_CRONS=true`, gathers
+  candidate accounts from indexed `expense_daily_rollups` and recently active `users`/`local_users` (never an owner-less
+  scan of `expenses`), and recomputes each day in the last 60 days from the confirmed items
   (`reconcileRollupsForRange`): missing days are inserted, wrong days rewritten, days without items deleted, and the
   caches bumped when anything changed.
 - **Streak.** Saving an item updates the user's streak in the same transaction (`bumpStreakInTx`): the same Cairo
@@ -133,9 +134,10 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   standalone rows with `COALESCE(parent_expense_id, 0) = 0` (keeping MySQL on the clustered primary key) and joins on
   `(user_id, user_type, parent_expense_id)` without a subquery. An answer
   carries `nextCursor`, where the next page starts, or null after the earliest entry; `total` is counted only when the
-  call asks with `count`. `expense.getMonthlyStats` finds the earliest entry through `expenses_owner_business_date_idx`
-  and returns `firstEntryMonth` so the mobile month picker on Stats, Calendar, Transactions and Search reaches any
-  month in three taps (decision 0094).
+  call asks with `count`, and an optional `contactId` filters a person's linked rows through `expenses_owner_contact_idx`.
+  `expense.getMonthlyStats` finds the earliest entry through `expenses_owner_business_date_idx` and returns
+  `firstEntryMonth` shifted for `salaryDay` so the mobile month picker on Stats, Calendar, Transactions and Search
+  reaches any month in three taps (decision 0094).
 - **Deleting in the mobile app.** An entry swiped away or deleted from its page leaves every list at once and can be
   undone for eight seconds (thirty with a screen reader), on whatever screen the person is by then. The deletion is
   in the phone's file from the first moment (`RemovalQueue` in
