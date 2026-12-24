@@ -16,6 +16,7 @@ import { ceilingNeed, loadAiCeilingNeeds } from "../api/services/ai-ceiling";
 import { addDays } from "../api/services/coach/schedule";
 import { admitVoiceNote, hearVoiceNote, transcribeVoiceNote } from "../api/services/recording/speech";
 import { getVoiceSecondsThisMonth } from "../api/services/recording/voice-seconds";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { aiTokenLedgers, expenseDailyRollups, localUsers, recordingRequests, recordingUsageMonthly, voiceUsage } from "../db/schema";
 import { m4aOf, oggOf } from "./helpers/audio-files";
 
@@ -50,6 +51,7 @@ withDatabase("a voice note is paid for by its real length", () => {
     await clean();
     forgetDailyCostReading();
     await db.insert(localUsers).values({ id, name: "test", phone: `0100${id}`, password: "x", plan: "free", role: "user" });
+    await setAiConsent({ id, type: "local" }, true);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
