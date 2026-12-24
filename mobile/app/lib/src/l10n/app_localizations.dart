@@ -206,12 +206,6 @@ abstract class AppLocalizations {
   /// **'قبل ما نبدأ'**
   String get captureConsentTitle;
 
-  /// What the person agrees to before capture starts; its version is CAPTURE_CONSENT_TEXT_VERSION on the server.
-  ///
-  /// In ar, this message translates to:
-  /// **'التطبيق بيبعت لنا بس الرسايل والإشعارات اللي فيها كلام عن فلوس (خصم، تحويل، رصيد، دفع وغيرها) من البنوك والمحافظ ورسايل SMS. الذكاء الاصطناعي بيقرا كل رسالة عشان يعرف المبلغ والنوع ومين الطرف التاني، وأرقام موبايلك وكروتك وحساباتك بتتخبّى قبل ما يشوفها، وأسماء المحلات والناس بتفضل عشان يقدر يصنّفها. أكواد التحقق مابتتحفظش ومابتتقريش. العملية بتتسجل لوحدها ويوصلك إشعار تقدر منه تلغيها، والرسالة بتتمسح بعد 30 يوم.'**
-  String get captureConsentBody;
-
   /// No description provided for @captureConsentAgree.
   ///
   /// In ar, this message translates to:
@@ -287,7 +281,7 @@ abstract class AppLocalizations {
   /// No description provided for @captureSmsBody.
   ///
   /// In ar, this message translates to:
-  /// **'بنقرا رسايل البنوك والمحافظ أول ما توصل، ورسايلك الشخصية مش بتتقري.'**
+  /// **'الموبايل بيبص على الرسايل وهي عليه، ومابيبعتش غير رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.'**
   String get captureSmsBody;
 
   /// No description provided for @captureSmsOn.
@@ -3974,12 +3968,6 @@ abstract class AppLocalizations {
   /// **'شارك كود الدعوة بتاعك'**
   String get calShareYourInviteCode;
 
-  /// No description provided for @calWhatTheAppStoresAbout.
-  ///
-  /// In ar, this message translates to:
-  /// **'ما يخزنه التطبيق عني'**
-  String get calWhatTheAppStoresAbout;
-
   /// No description provided for @calYourDataAndYourRights.
   ///
   /// In ar, this message translates to:
@@ -6689,7 +6677,7 @@ abstract class AppLocalizations {
   /// No description provided for @appThisPageExplainsWhatThe.
   ///
   /// In ar, this message translates to:
-  /// **'الصفحة دي بتوضح التطبيق بيحتفظ بإيه عنك وحقوقك طبقًا لقانون 151 لسنة 2020.'**
+  /// **'الصفحة دي بتقولك التطبيق بيحتفظ بإيه عنك، ومين بيقراه، وتوقفه إزاي.'**
   String get appThisPageExplainsWhatThe;
 
   /// No description provided for @appYouReOfflineChangesSave.
@@ -7664,16 +7652,10 @@ abstract class AppLocalizations {
   /// **'الرسوم'**
   String get captureFeeLabel;
 
-  /// No description provided for @captureAutomaticConsentBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي أرقام التليفونات والكروت والحسابات قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. أسماء المحلات والأشخاص بتفضل في الرسالة عشان يعرف الفلوس راحت فين، ومش بتتسجل في الدفتر غير كاسم العملية. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.'**
-  String get captureAutomaticConsentBody;
-
   /// No description provided for @captureRenewConsent.
   ///
   /// In ar, this message translates to:
-  /// **'التسجيل التلقائي محتاج موافقة جديدة على قراءة كل رسايل البنك المنقّحة.'**
+  /// **'كلام الموافقة على رسايل البنك اتغيّر. اقراه ووافق عشان التسجيل يكمّل.'**
   String get captureRenewConsent;
 
   /// No description provided for @captureAutomaticAiTitle.
@@ -7685,7 +7667,7 @@ abstract class AppLocalizations {
   /// No description provided for @captureAutomaticAiBody.
   ///
   /// In ar, this message translates to:
-  /// **'كل رسالة بنك من المصادر المفعّلة بتمر على المزوّد المعتمد بعد إخفاء البيانات المكتشفة. إيقاف الاختيار بيوقف التسجيل التلقائي.'**
+  /// **'كل رسالة بنك بتتقري بالذكاء الاصطناعي بعد ما نخفي الأرقام اللي بنتعرّف عليها. لو قفلته، التسجيل التلقائي بيقف.'**
   String get captureAutomaticAiBody;
 
   /// No description provided for @walletBalanceKindGuessed.
@@ -10355,19 +10337,19 @@ abstract class AppLocalizations {
   /// No description provided for @iosShortcutsGuideStep1.
   ///
   /// In ar, this message translates to:
-  /// **'1. افتح تطبيق الاختصارات واختار تبويب الأتمتة، وبعدين دوس + واعمل أتمتة للرسايل.'**
+  /// **'1. افتح تطبيق الاختصارات، واختار الأتمتة، ودوس + واختار «رسالة».'**
   String get iosShortcutsGuideStep1;
 
   /// No description provided for @iosShortcutsGuideStep2.
   ///
   /// In ar, this message translates to:
-  /// **'2. اختار إن الأتمتة تشتغل فورًا لما توصلك رسالة من البنك أو المحفظة.'**
+  /// **'2. في «الرسالة تحتوي على» اكتب الكلمة اللي بنكك بيكتبها جنب المبلغ، زي «جم» أو «EGP»، أو اختار البنك في «المرسل». وبعدين اختار «تشغيل فوري».'**
   String get iosShortcutsGuideStep2;
 
   /// No description provided for @iosShortcutsGuideStep3.
   ///
   /// In ar, this message translates to:
-  /// **'3. اختار إجراء SmartSpend لتسجيل رسالة البنك ومرّر نص الرسالة.'**
+  /// **'3. دور على إجراء SmartSpend «تسجيل رسالة بنك»، وحط في «نص الرسالة» محتوى الرسالة، وفي «المرسل» مرسلها.'**
   String get iosShortcutsGuideStep3;
 
   /// No description provided for @iosShortcutsConnectAction.
@@ -10499,7 +10481,7 @@ abstract class AppLocalizations {
   /// No description provided for @termsSectionUsageBody.
   ///
   /// In ar, this message translates to:
-  /// **'باستخدامك SmartSpend AI بتوافق على الشروط دي وسياسة الخصوصية المطبقة في مصر وفقًا للقانون رقم 151 لسنة 2020.'**
+  /// **'SmartSpend بيساعدك تسجّل فلوسك وتفهمها. مش بنك ومابيحركش فلوس. سجّل بيانات تخصّك أو من حقك تسجّلها، وحافظ على الباسورد بتاعك.'**
   String get termsSectionUsageBody;
 
   /// No description provided for @termsSectionAiTitle.
@@ -10511,7 +10493,7 @@ abstract class AppLocalizations {
   /// No description provided for @termsSectionAiBody.
   ///
   /// In ar, this message translates to:
-  /// **'التطبيق بيساعدك تتابع مصاريفك وتنظم ميزانيتك، وتحليلات المساعد إرشادية ومش نصيحة مالية أو بنكية معتمدة.'**
+  /// **'الذكاء الاصطناعي ممكن يغلط، فراجع اللي بيتسجّل. كلام المساعد إرشاد مش نصيحة مالية أو بنكية معتمدة.'**
   String get termsSectionAiBody;
 
   /// No description provided for @termsSectionPrivacyTitle.
@@ -10523,7 +10505,7 @@ abstract class AppLocalizations {
   /// No description provided for @termsSectionPrivacyBody.
   ///
   /// In ar, this message translates to:
-  /// **'التطبيق مش بيطلب أو يحفظ باسورد البنك أو أرقام الكروت السرية (CVV/PIN)، وبياناتك محمية وتقدر تصدّرها أو تمسحها في أي وقت.'**
+  /// **'التطبيق مش بيطلب باسورد البنك ولا الرقم السري بتاع الكارت. تقدر تنزّل بياناتك أو تمسحها في أي وقت. التفاصيل كلها في سياسة الخصوصية.'**
   String get termsSectionPrivacyBody;
 
   /// No description provided for @dataStoredSectionServerTitle.
@@ -10535,7 +10517,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataStoredSectionServerBody.
   ///
   /// In ar, this message translates to:
-  /// **'عملياتك، محافظك، ميزانياتك، التزاماتك، وذاكرة المساعد اللي بتختار تحتفظ بيها عشان نقدم لك الخدمة.'**
+  /// **'اسمك ورقم موبايلك أو إيميلك، وعملياتك ومحافظك وميزانياتك والتزاماتك، ومحادثاتك مع المساعد واللي بيفتكره عنك، وعنوان الـ IP ونوع الجهاز مع كل دخول.'**
   String get dataStoredSectionServerBody;
 
   /// No description provided for @dataStoredSectionPhoneTitle.
@@ -10559,13 +10541,13 @@ abstract class AppLocalizations {
   /// No description provided for @dataStoredSectionDeleteBody.
   ///
   /// In ar, this message translates to:
-  /// **'تقدر تنزّل نسخة من كل بياناتك أو تمسح حسابك نهائيًا في أي وقت وفقًا لقانون حماية البيانات 151 لسنة 2020.'**
+  /// **'تقدر تنزّل نسخة من بياناتك أو تمسح حسابك نهائيًا في أي وقت من الإعدادات.'**
   String get dataStoredSectionDeleteBody;
 
   /// No description provided for @dataStoredSectionBankBody.
   ///
   /// In ar, this message translates to:
-  /// **'لو شغّلت تسجيل رسايل البنك، بنقرا رسايل البنوك والمحافظ بس: الأكواد والرسايل من أرقام أشخاص مابتتقراش. أرقام التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة. وتقدر تلغي أي عملية اتسجلت، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.'**
+  /// **'مقفولة لحد ما تشغّلها. على أندرويد، الموبايل نفسه بيختار: بيبعت بس رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم. على الآيفون، بيوصلنا اللي الاختصار بيبعته. بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها قبل ما الذكاء الاصطناعي يقرا الرسالة، وأسماء الناس والمحلات بتفضل. تقدر تلغي أي عملية، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.'**
   String get dataStoredSectionBankBody;
 
   /// No description provided for @dataStoredSectionBankTitle.
@@ -10735,12 +10717,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'قبل ما نبدأ'**
   String get iosSetupConsentTitle;
-
-  /// No description provided for @iosSetupConsentBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'رسايل البنوك والمحافظ اللي بتوصلك هتتبعت لـ SmartSpend عشان تتسجل لوحدها. تقدر توقف ده وتمسح بياناته في أي وقت.'**
-  String get iosSetupConsentBody;
 
   /// No description provided for @iosSetupConsentAgree.
   ///
@@ -12943,6 +12919,318 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.'**
   String get voiceSecondsMonthExhausted;
+
+  /// No description provided for @aiConsentTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'قبل ما الذكاء الاصطناعي يقرا اللي بتبعته'**
+  String get aiConsentTitle;
+
+  /// No description provided for @aiConsentWhatTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إيه اللي بيتبعت؟'**
+  String get aiConsentWhatTitle;
+
+  /// No description provided for @aiConsentWhatBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الجمل اللي بتكتبها، وتسجيلات صوتك، وصور الفواتير، وأسئلتك، والأرقام اللي محتاجها من عملياتك عشان يرد.'**
+  String get aiConsentWhatBody;
+
+  /// No description provided for @aiConsentWhoTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيروح لمين؟'**
+  String get aiConsentWhoTitle;
+
+  /// No description provided for @aiConsentWhoBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'{companies}. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو القايمة اتغيّرت هتلاقيها في سياسة الخصوصية.'**
+  String aiConsentWhoBody(String companies);
+
+  /// No description provided for @aiConsentWhyTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ليه؟'**
+  String get aiConsentWhyTitle;
+
+  /// No description provided for @aiConsentWhyBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'عشان يعرف المبلغ والنوع من كلامك، ويرد على أسئلتك عن فلوسك.'**
+  String get aiConsentWhyBody;
+
+  /// No description provided for @aiConsentStopTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ولو مش عايز؟'**
+  String get aiConsentStopTitle;
+
+  /// No description provided for @aiConsentStopBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل بإيدك من غيره. ولو وافقت، تقدر توقفه في أي وقت من «الإعدادات» ثم «البيانات والخصوصية».'**
+  String get aiConsentStopBody;
+
+  /// No description provided for @aiConsentAgree.
+  ///
+  /// In ar, this message translates to:
+  /// **'موافق، كمّل'**
+  String get aiConsentAgree;
+
+  /// No description provided for @aiConsentNotNow.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش دلوقتي'**
+  String get aiConsentNotNow;
+
+  /// No description provided for @aiConsentGoogle.
+  ///
+  /// In ar, this message translates to:
+  /// **'Google (Gemini)'**
+  String get aiConsentGoogle;
+
+  /// No description provided for @aiConsentAnd.
+  ///
+  /// In ar, this message translates to:
+  /// **'، '**
+  String get aiConsentAnd;
+
+  /// No description provided for @aiConsentNeedsNetwork.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاجين النت لحظة عشان نتأكد من موافقتك على الذكاء الاصطناعي. جرّب تاني.'**
+  String get aiConsentNeedsNetwork;
+
+  /// No description provided for @aiConsentNotSaved.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نحفظ اختيارك. اتأكد من النت وجرّب تاني.'**
+  String get aiConsentNotSaved;
+
+  /// No description provided for @aiConsentGateTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الجزء ده محتاج موافقتك'**
+  String get aiConsentGateTitle;
+
+  /// No description provided for @aiConsentGateBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الذكاء الاصطناعي بيقرا أرقامك عشان يكتب التقرير.'**
+  String get aiConsentGateBody;
+
+  /// No description provided for @aiConsentGateAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'شوف التفاصيل'**
+  String get aiConsentGateAction;
+
+  /// No description provided for @aiConsentSwitchTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الذكاء الاصطناعي يقرا اللي ببعته'**
+  String get aiConsentSwitchTitle;
+
+  /// No description provided for @aiConsentSwitchOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّال. اقفله لو مش عايز كلامك يتبعت لشركات الذكاء الاصطناعي.'**
+  String get aiConsentSwitchOn;
+
+  /// No description provided for @aiConsentSwitchOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقفول. التسجيل بالكلام والصوت والصور والمساعد واقفين، والتسجيل بإيدك شغّال.'**
+  String get aiConsentSwitchOff;
+
+  /// No description provided for @legalPrivacyPolicy.
+  ///
+  /// In ar, this message translates to:
+  /// **'سياسة الخصوصية'**
+  String get legalPrivacyPolicy;
+
+  /// No description provided for @legalOpenFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نفتح الصفحة. اتأكد من النت وجرّب تاني.'**
+  String get legalOpenFailed;
+
+  /// No description provided for @dataStoredSectionAiTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الذكاء الاصطناعي'**
+  String get dataStoredSectionAiTitle;
+
+  /// No description provided for @captureConsentWhatAndroid.
+  ///
+  /// In ar, this message translates to:
+  /// **'الموبايل بيبص على الإشعارات والرسايل وهي عليه، ويبعت لسيرفر SmartSpend بس رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.'**
+  String get captureConsentWhatAndroid;
+
+  /// No description provided for @captureConsentWhatIos.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاختصار اللي هتعمله بيدّي التطبيق كل رسالة فيها الكلمة اللي تختارها، والتطبيق بيبعتها لسيرفر SmartSpend. اللي جاية من رقم موبايل أو إيميل أو اسم بالعربي مابتتبعتش.'**
+  String get captureConsentWhatIos;
+
+  /// No description provided for @captureConsentWho.
+  ///
+  /// In ar, this message translates to:
+  /// **'بعدها شركة ذكاء اصطناعي بتقرا كل رسالة عشان تعرف المبلغ والنوع ومين الطرف التاني: {companies}. سيرفراتها بره مصر.'**
+  String captureConsentWho(String companies);
+
+  /// No description provided for @captureConsentHidden.
+  ///
+  /// In ar, this message translates to:
+  /// **'قبل ما تقراها بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها. أسماء الناس والمحلات والمبالغ بتفضل. رسايل أكواد التحقق بنتجاهلها لما نتعرّف عليها.'**
+  String get captureConsentHidden;
+
+  /// No description provided for @captureConsentAfter.
+  ///
+  /// In ar, this message translates to:
+  /// **'العملية الواضحة بتتسجل لوحدها وتقدر تلغيها، والناقصة بتستناك. نص الرسالة بعد الإخفاء بيتمسح بعد 30 يوم، أو 60 لو مستنية بسبب حد الباقة.'**
+  String get captureConsentAfter;
+
+  /// No description provided for @captureConsentStop.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقدر توقف ده وتمسح بياناته في أي وقت من إعدادات رسايل البنك.'**
+  String get captureConsentStop;
+
+  /// No description provided for @iosManualTooOldTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاج iOS 17 أو أحدث'**
+  String get iosManualTooOldTitle;
+
+  /// No description provided for @iosManualTooOldBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'نسخة iOS على الآيفون ده مابتخليش الاختصارات تشتغل لوحدها مع الرسايل. حدّث الآيفون من الإعدادات، أو سجّل بإيدك.'**
+  String get iosManualTooOldBody;
+
+  /// No description provided for @iosManualDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'خلاص، عملتها'**
+  String get iosManualDone;
+
+  /// No description provided for @iosManualConnected.
+  ///
+  /// In ar, this message translates to:
+  /// **'التطبيق اتوصّل بحسابك. فاضل تعمل الأتمتة في تطبيق الاختصارات:'**
+  String get iosManualConnected;
+
+  /// No description provided for @captureNewSendersTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مرسلين جداد: بنك ولا لأ؟'**
+  String get captureNewSendersTitle;
+
+  /// No description provided for @captureNewSendersBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايلهم فيها كلام عن فلوس، وإحنا مانعرفهمش. الرسايل لسه على موبايلك ومتبعتتش. اختار مين فيهم بنك أو محفظة.'**
+  String get captureNewSendersBody;
+
+  /// No description provided for @captureNewSenderYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنك أو محفظة'**
+  String get captureNewSenderYes;
+
+  /// No description provided for @captureNewSenderNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ'**
+  String get captureNewSenderNo;
+
+  /// No description provided for @capturePickedSendersTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مرسلين اخترتهم'**
+  String get capturePickedSendersTitle;
+
+  /// No description provided for @capturePickedSendersBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايلهم اللي فيها كلام عن فلوس بتتبعت وتتسجل.'**
+  String get capturePickedSendersBody;
+
+  /// No description provided for @capturePickedSenderRemove.
+  ///
+  /// In ar, this message translates to:
+  /// **'وقّف'**
+  String get capturePickedSenderRemove;
+
+  /// No description provided for @captureNewSendersRow.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه مرسل جديد محتاج رأيك'**
+  String get captureNewSendersRow;
+
+  /// No description provided for @captureKeepRunningTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'خلّي التسجيل شغّال دايمًا'**
+  String get captureKeepRunningTitle;
+
+  /// No description provided for @captureKeepRunningBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الموبايل ممكن يوقف التطبيق في الخلفية عشان يوفّر البطارية، وساعتها رسايل البنك مابتتسجلش.'**
+  String get captureKeepRunningBody;
+
+  /// No description provided for @captureBatteryStep.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح صفحة التطبيق، ادخل على البطارية، واختار «غير مقيّد».'**
+  String get captureBatteryStep;
+
+  /// No description provided for @captureBatteryDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'البطارية مظبوطة'**
+  String get captureBatteryDone;
+
+  /// No description provided for @captureAutostartStep.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسمح للتطبيق يشتغل لوحده من قايمة «التشغيل التلقائي».'**
+  String get captureAutostartStep;
+
+  /// No description provided for @captureAutostartSamsung.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف التطبيق لقايمة «التطبيقات اللي مابتنامش» من إعدادات البطارية.'**
+  String get captureAutostartSamsung;
+
+  /// No description provided for @captureAutostartDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'فتحت القايمة. لو لسه ماسمحتش للتطبيق، افتحها تاني.'**
+  String get captureAutostartDone;
+
+  /// No description provided for @captureSleeping.
+  ///
+  /// In ar, this message translates to:
+  /// **'الموبايل موقّف التطبيق من {when}. اعمل الخطوات دي عشان التسجيل يرجع.'**
+  String captureSleeping(String when);
+
+  /// No description provided for @captureRefusedSendersTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مرسلين قلت لأ عليهم'**
+  String get captureRefusedSendersTitle;
+
+  /// No description provided for @captureRefusedSendersBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايلهم مابتتحفظش ومابتتبعتش.'**
+  String get captureRefusedSendersBody;
 }
 
 class _AppLocalizationsDelegate

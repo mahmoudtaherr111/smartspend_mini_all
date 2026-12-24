@@ -31,6 +31,8 @@ account of the same person.
 | Request security | `api/lib/security-headers.ts`, `api/lib/ssrf-guard.ts`, `api/lib/http-origin-security.ts`, `api/lib/origin-policy.ts`, `api/lib/get-client-ip.ts`, `api/lib/rate-limit.ts` | HTTPS (the redirect refuses a malformed or unknown host), headers, a check that a URL the server will call is public HTTPS, allowed origins, client IP, rate limits |
 | Data guards | `api/lib/ownership-guard.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/anonymizer.ts`, `api/lib/admin-safe-fields.ts` | Referenced ids belong to the caller (both `userId` and `userType` are required, and an unknown type is refused), uploads are real images, sensitive text is redacted, admin answers leave out credentials |
 | Bot protection | `api/services/turnstile-service.ts` | The Cloudflare Turnstile check before a verification code |
+| Consent to AI reading | `api/lib/ai-consent.ts`, `api/privacy-router.ts`, `contracts/ai-consent.ts`, `mobile/app/lib/src/features/privacy/ai_consent.dart` | Asks before anything a person writes, says, photographs or asks goes to a model, and keeps the yes ([below](#the-yes-to-ai-reading-and-the-public-pages)) |
+| Public pages | `api/public-pages.ts` | `/privacy`, `/terms` and `/delete-account`, open without the app |
 | Account deletion | `api/services/user-purge-service.ts#purgeUserData` | Removes every row a user owns |
 
 ## Signing in
@@ -234,9 +236,31 @@ Then, per procedure:
   session that ended). An admin is refused, so the console never loses its last admin by accident. The data is purged
   in one transaction, the session cookies are cleared, and the app then signs out as usual.
 
+## The yes to AI reading, and the public pages
+Decision [0094](../decisions/0094-ai-reads-only-after-a-yes.md).
+- `ai_consents` keeps one row per yes: the version of the text (`AI_CONSENT_TEXT_VERSION`), when it was given and when it
+  was taken back. `assertAiConsent` reads it from the database on each request, for the exact identity pair and the
+  current version. It stands in `aiProcedure`, `proAiProcedure`, the receipt, goal-analysis and business AI builders,
+  `voice.startCall`, `whatsapp.linkCode` and the answer to a question about a sentence; the streamed chat and WhatsApp's
+  inbound messages check `hasAiConsent`. Confirming, cancelling or undoing what an answer offered needs none
+  (`aiFollowUpProcedure`). The refusal is `FORBIDDEN` with `limitKind` `ai_consent`.
+- `privacy.aiConsent` says whether it is given and names the companies (`aiCompanies`: Google, and every active provider of
+  the console); `privacy.setAiConsent` gives it for the version shown, or takes it back.
+- In the app `ensureAiConsent` shows the question the first time a sentence, a recording, a receipt, a question, a call
+  or a report would be sent. A known yes is noted in the phone's preferences for a start without a network, named by
+  account and version, and forgotten on signing out. A sentence the server refuses for want of it waits in the outbox and
+  goes once it is given. «البيانات والخصوصية» in Settings shows the text again with its switch.
+- `/privacy`, `/terms` and `/delete-account` are written by `api/public-pages.ts` in Arabic, or English with `?lang=en`,
+  without scripts. Sign-in, sign-up, the terms screen and the consent link to them. `/delete-account` takes a phone number,
+  its password and the phrase, signs in through `localAuth.login` (so its limits on guessing hold) and calls
+  `profile.deleteMyAccount`; a Google account signs in through `/api/auth/google/start?next=/delete-account` and confirms.
+  `SUPPORT_EMAIL` adds an address for someone who cannot sign in.
+
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
+| The consent text | `aiConsent*` in `app_ar.arb` and `app_en.arb`, and the version in `contracts/ai-consent.ts` and `ai_consent.dart` | `tests/ai-consent.test.ts`, `mobile/app/test/ai_consent_test.dart` |
+| The privacy policy, the terms, deletion on the web | `api/public-pages.ts` | `tests/public-pages.test.ts` |
 | Google sign-in | the Google routes in `api/boot.ts`, `api/auth-router.ts` | |
 | Google sign-in from the mobile app | `api/lib/google-id-token.ts`, `auth.signInWithGoogle` in `api/auth-router.ts`, the `GOOGLE_*_CLIENT_IDS` variables in `api/lib/env.ts`, `mobile/app/lib/src/features/auth/google_identity.dart` | `api/lib/google-id-token.test.ts`, `api/auth-router.google-id-token.test.ts`, `mobile/app/test/sign_in_screen_test.dart` |
 | The mobile app's sign-in, sign-up and route guard | `mobile/app/lib/src/features/auth/`, `mobile/app/lib/src/routing/app_router.dart` | the tests in `mobile/app/test/` (`flutter test`) |

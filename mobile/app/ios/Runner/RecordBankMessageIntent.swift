@@ -90,6 +90,9 @@ struct RecordBankMessageIntent: AppIntent {
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .prefix(64)
       .description
+    if let trimmedSender, CaptureSharedStore.isPerson(trimmedSender) {
+      return .result(dialog: IntentDialog(stringLiteral: say.nothing("personal_sender")))
+    }
     let isoFormatter = ISO8601DateFormatter()
     isoFormatter.formatOptions = [.withInternetDateTime]
     var signal: [String: Any] = [

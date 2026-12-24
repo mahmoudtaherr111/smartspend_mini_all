@@ -2,7 +2,7 @@
 
 # Accounts, sign-in and security
 
-Google sign-in, phone and password accounts with verification codes, passkeys, sessions, request security (rate limits, origins, headers) and account deletion.
+Google sign-in, phone and password accounts with verification codes, passkeys, sessions, request security (rate limits, origins, headers), account deletion in the app and on the web, the public privacy policy and terms, and the consent before AI reads anything.
 
 How it works: [docs/systems/accounts.md](../../systems/accounts.md) · بالعربي: [docs/ar/systems/accounts.md](../../ar/systems/accounts.md) · [All systems](README.md)
 
@@ -27,12 +27,14 @@ flowchart LR
     job_daily_auth_cleanup["Job · daily-auth-cleanup"]
     router_auth["auth API · 5 procedures"]
     router_localAuth["localAuth API · 13 procedures"]
+    router_privacy["privacy API · 2 procedures"]
     router_profile["profile API · 6 procedures"]
     router_session["session API · 6 procedures"]
     router_webauthn["webauthn API · 6 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_accounts["Account lifecycle"]
+    mod_ai_consent["Consent to AI reading and the public pages"]
     mod_auth["Authentication and sessions"]
     mod_security["Request security"]
     mod_web_account["Account UI"]
@@ -43,11 +45,13 @@ flowchart LR
     tbl_admin_audit_logs[("admin_audit_logs")]
     tbl_ai_action_audit_logs[("ai_action_audit_logs")]
     tbl_ai_action_memory[("ai_action_memory")]
+    tbl_ai_consents[("ai_consents")]
     tbl_ai_conversation_summaries[("ai_conversation_summaries")]
     tbl_ai_cost_monthly[("ai_cost_monthly")]
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
     tbl_ai_memory_items[("ai_memory_items")]
     tbl_ai_pending_actions[("ai_pending_actions")]
+    tbl_ai_providers[("ai_providers")]
     tbl_ai_summaries[("ai_summaries")]
     tbl_ai_token_ledgers[("ai_token_ledgers")]
     tbl_auth_challenges[("auth_challenges")]
@@ -134,6 +138,7 @@ flowchart LR
   mod_accounts ==> tbl_ad_impressions
   mod_accounts ==> tbl_ai_action_audit_logs
   mod_accounts ==> tbl_ai_action_memory
+  mod_accounts ==> tbl_ai_consents
   mod_accounts ==> tbl_ai_conversation_summaries
   mod_accounts ==> tbl_ai_cost_monthly
   mod_accounts ==> tbl_ai_memory_embeddings
@@ -207,6 +212,11 @@ flowchart LR
   mod_accounts ==> tbl_whatsapp_contacts
   mod_accounts ==> tbl_whatsapp_inbound
   mod_accounts ==> tbl_whatsapp_messages
+  mod_ai_consent --> sys_platform
+  mod_ai_consent -.-> tbl_ai_providers
+  mod_ai_consent -.-> tbl_local_users
+  mod_ai_consent -.-> tbl_users
+  mod_ai_consent ==> tbl_ai_consents
   mod_auth --> ext_google_oauth
   mod_auth --> mod_security
   mod_auth --> sys_bank_messages
@@ -242,6 +252,7 @@ flowchart LR
   router_localAuth --> sys_platform
   router_localAuth -.-> tbl_expenses
   router_localAuth ==> tbl_local_users
+  router_privacy --> mod_ai_consent
   router_profile --> mod_accounts
   router_profile --> mod_auth
   router_profile --> sys_ai_center
@@ -281,6 +292,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `accounts` — Account lifecycle | Account deletion: purgeUserData removes every row a user owns, inside the caller's transaction. | 1 |
+| `ai-consent` — Consent to AI reading and the public pages | The person's yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session. | 3 |
 | `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 6 |
 | `security` — Request security | HTTPS redirection and security headers, rate limiting, allowed origins, client IP resolution, ownership checks, checks that a URL the server will call is public HTTPS (and that a web push endpoint is a browser push service), upload signature checks, bot protection and security logging. | 14 |
 | `web-account` — Account UI | Biometric lock and passkeys, the smart profile, business and people settings, and the push prompt. | 14 |
@@ -307,6 +319,8 @@ flowchart LR
 | `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | — |
 | `localAuth.updateRole` | mutation | `adminProcedure` | — | — | — |
 | `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users` | — | — |
+| `privacy.aiConsent` | query | `authedProcedure` | — | — | — |
+| `privacy.setAiConsent` | mutation | `authedProcedure` | — | — | — |
 | `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `More`, `Settings` |
 | `profile.getMyProfile` | query | `authedProcedure` | `user_profiles` | — | — |
@@ -345,11 +359,13 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `admin_audit_logs` | B | `security` | — |
 | `ai_action_audit_logs` | E | `accounts` | — |
 | `ai_action_memory` | F | `accounts` | — |
+| `ai_consents` | A | `accounts`, `ai-consent` | `ai-consent` |
 | `ai_conversation_summaries` | F | `accounts` | — |
 | `ai_cost_monthly` | C | `accounts` | — |
 | `ai_memory_embeddings` | F | `accounts` | — |
 | `ai_memory_items` | F | `accounts` | — |
 | `ai_pending_actions` | D | `accounts` | — |
+| `ai_providers` | A | — | `ai-consent` |
 | `ai_summaries` | C | `accounts` | — |
 | `ai_token_ledgers` | E | `accounts` | — |
 | `auth_challenges` | D | `accounts`, `daily-auth-cleanup`, `webauthn.generateAuthenticationOptions`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` |
@@ -385,7 +401,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `in_app_notifications` | D | `accounts` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
-| `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
+| `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
@@ -409,7 +425,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_dictionaries` | F | `accounts` | — |
 | `user_profiles` | A | `accounts`, `profile.updateProfile` | `profile.getMyProfile` |
 | `user_wallets` | A | `accounts` | `security` |
-| `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `auth.googleCallback`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
+| `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth.googleCallback`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |
 | `voice_calls` | E | `accounts` | — |
 | `voice_line_waiters` | D | `accounts` | — |
@@ -448,6 +464,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 | `NODE_ENV` | yes | `api/lib/login-protection.ts`, `api/lib/origin-policy.ts`, `api/lib/security-logger.ts`, `api/local-auth-utils.ts`, `api/services/turnstile-service.ts` |
 | `PORT` | yes | `api/lib/origin-policy.ts` |
 | `RATE_LIMIT_KEY_SECRET` | yes | `api/lib/login-protection.ts` |
+| `SUPPORT_EMAIL` | yes | `api/public-pages.ts` |
 | `TRUSTED_PROXY_HEADER` | yes | `api/lib/get-client-ip.ts` |
 | `TRUSTED_PROXY_IPS` | yes | `api/lib/get-client-ip.ts` |
 | `TRUST_PROXY` | yes | `api/lib/get-client-ip.ts` |
@@ -457,7 +474,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/accounts.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>52 files and declarations</summary>
+<details><summary>56 files and declarations</summary>
 
 - `api/auth-router.ts`
 - `api/boot.ts#GET /api/auth/google/callback`
@@ -466,6 +483,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/access-control.ts`
 - `api/lib/admin-audit.ts`
 - `api/lib/admin-safe-fields.ts`
+- `api/lib/ai-consent.ts`
 - `api/lib/anonymizer.ts`
 - `api/lib/get-client-ip.ts`
 - `api/lib/google-id-token.ts`
@@ -482,6 +500,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/ssrf-guard.ts`
 - `api/local-auth-router.ts`
 - `api/local-auth-utils.ts`
+- `api/privacy-router.ts`
 - `api/profile-router.ts#profile.confirmPhoneChange`
 - `api/profile-router.ts#profile.deleteMyAccount`
 - `api/profile-router.ts#profile.getMyProfile`
@@ -489,11 +508,13 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/profile-router.ts#profile.updateProfile`
 - `api/profile-router.ts#profile.updateUserInfo`
 - `api/profile-router.ts#rest-of-file`
+- `api/public-pages.ts`
 - `api/services/phone-challenge.ts`
 - `api/services/turnstile-service.ts`
 - `api/services/user-purge-service.ts`
 - `api/session-router.ts`
 - `api/webauthn-router.ts`
+- `contracts/ai-consent.ts`
 - `src/components/auth/BiometricLockOverlay.tsx`
 - `src/components/auth/BiometricOnboardingModal.tsx`
 - `src/components/auth/PasskeySettings.tsx`

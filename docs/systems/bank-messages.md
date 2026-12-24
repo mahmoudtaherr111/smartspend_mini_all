@@ -13,7 +13,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 ## The pieces
 | Piece | Where | What it does |
 | --- | --- | --- |
-| The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Sends a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
+| The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Lets through a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
+| Whose messages leave the phone | `SenderGate.kt` beside it, `senderNames` of `/config`, `capture_senders.dart` in the app | Sends a listed bank's or wallet's messages, drops a person's, and keeps an unknown sender's on the phone until the person says whether it is a bank ([decision 0094](../decisions/0094-ai-reads-only-after-a-yes.md)) |
+| Keeping Android from putting the app to sleep | `BackgroundLimits.kt`, `CaptureHealth.kt`, `capture_background_steps.dart` in the app | Reads the battery setting, opens the maker's own list, and tells when the listener has been away |
 | Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
 | Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, tells the person the result in a local notification and in its answer, notes which word's shortcut ran, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
 | Ready-made iPhone shortcuts | `api/lib/capture/ios-shortcuts.ts` (`capture.iosShortcuts`, setting `capture_ios_shortcuts`, default links in `contracts/capture.ts`), the console's «اختصارات الآيفون الجاهزة» (`admin/src/pages/bank/CaptureSettings.tsx`), `mobile/app/lib/src/features/capture/ios_setup_screen.dart` with `ios_setup_pictures.dart` and `ios_ui_labels.dart`, the More tab's `mobile/app/lib/src/features/more/ios_bank_entry.dart` | One shortcut per word a bank writes; each passes the message, its sender, its word and its version. The person sets them up one step at a time ([decision 0061](../decisions/0061-ready-made-iphone-shortcuts.md), [decision 0069](../decisions/0069-accounts-from-messages.md)) |
@@ -40,7 +42,14 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 1. **The phone.** A notification of an app the catalog lists, or (SMS build) an SMS, is sent when its folded text holds
    a keyword (`CaptureGate.keeps`): lower case, ASCII digits, Arabic letter variants and no diacritics, compared as a
    substring. The list is the server's `gate.keywords`; the build's own copy (`CaptureGate.DEFAULT_KEYWORDS`) is used
-   until a config arrives. Nothing else is judged on the phone. Signals wait encrypted in `CaptureQueue` and are sent
+   until a config arrives. A message (an SMS, or a messaging app's notification) is then judged by its sender
+   (`SenderGate.judge`): a phone number, an e-mail address or a name in Arabic letters is a person and is dropped; a name
+   the catalog lists (`senderNames`: the sender ids, slug, English name and aliases) or the person picked is sent; any
+   other is kept encrypted on the phone (`held`, the latest 20 of each sender, 30 days) and never sent until the person
+   answers in the card (`decideSender`), or the catalog learns it. The iPhone's App Intent drops the same people's
+   messages (`CaptureSharedStore.isPerson`). Each notification is kept once, by its key, its own time and its text
+   (`Sighting`), and when the system binds the listener (`onListenerConnected`) what is still on the screen since capture
+   was turned on is read too, every message of a conversation with its own time. Signals wait encrypted in `CaptureQueue` and are sent
    in batches of up to 20 with the device token; an SMS imported from the inbox is marked `imported`. On iOS a
    Shortcuts automation runs `RecordBankMessageIntent` with the SMS (channel `shortcut`), which sends it at once.
    What the server did not take then (no network, capture closed, a server error) waits in `CaptureSharedStore`
@@ -223,8 +232,15 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   explains (a plan's device limit, `FORBIDDEN`) is shown in its own words, with a way to the devices screen, on the
   capture card and in the iPhone setup; reconnecting on an iPhone resumes the shortcuts the person picked, or ends at
   "done" when one already runs.
-- The user's consent: `capture` and `ai_reading` at text version `2026-12-09` (`CAPTURE_CONSENT_TEXT_VERSION`); older
-  grants stop counting. `purpose_questions` and `message_samples` are the user's own switches.
+- The user's consent: `capture` and `ai_reading` at text version `2026-12-24` (`CAPTURE_CONSENT_TEXT_VERSION`); older
+  grants stop counting. Both phones show one text (`capture_consent_text.dart`), which names the AI companies that read
+  (`companies` of `capture.status`), what is hidden and what is not, and for how long the text is kept.
+- An iPhone below iOS 27, or one with no published link, gives the same consent and is connected, then follows the steps
+  to make the automation by hand; below iOS 17, where no automation runs on its own for a message, the setup says so.
+- An Android phone reports every twelve hours when its listener was last bound (`listenerSeenAt`) and whether its battery
+  setting lets it run. Access refused, the listener away for a day, or no report for two days tells the person once, in
+  the app and by a push (`bank_capture_stopped`), until it reads again (`api/lib/capture/care.ts`). The card says it is not
+  on, and shows the battery step and the maker's list until they are done. `purpose_questions` and `message_samples` are the user's own switches.
 - `capture_questions_enabled` (on unless set to `false`) lets users turn questions on.
 - `capture_paused_sources`: those banks' payments are read and wait for the user instead of being recorded; the
   breaker (`runCaptureBreaker`) adds a bank when too many of its recordings are undone.
@@ -278,6 +294,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
+| Whose messages leave the phone | `SenderGate.kt`, `sourcesForPhones` in `api/lib/capture/catalog.ts`, `contracts/capture-fixtures/phone-senders.json` | `SenderGateTest`, `api/lib/capture/phone-gate-fixtures.test.ts`, `mobile/app/test/ai_consent_test.dart` |
 | What the phone sends | `CAPTURE_KEYWORDS` in `api/lib/capture/intake.ts`, `CaptureGate.DEFAULT_KEYWORDS`, `contracts/capture-fixtures/phone-gate.json` (all three equal) | `api/lib/capture/phone-gate-fixtures.test.ts`, `CaptureGateTest` |
 | Who is admitted, and what is kept | `admitSignal`, `ingestSignals` in `api/lib/capture/intake.ts`; `api/lib/capture/privacy.ts` | `api/lib/capture/intake.test.ts`, `api/lib/capture/privacy.test.ts`, `tests/capture-intake.test.ts` |
 | What a person ignores, and «مش بتاعي» | `api/lib/capture/markers.ts`, `api/lib/capture/account-removal.ts`, `not_mine_sheet.dart` and `capture_settings_screen.dart` in the app | `api/lib/capture/markers.test.ts`, `tests/capture-automatic.test.ts` (a card that is not mine), `mobile/app/test/capture_test.dart`, `mobile/app/test/wallets_screen_test.dart` |
@@ -336,7 +353,7 @@ Checked against the code; each one names where it lives.
    and prices in the console.
 7. **Gap.** Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check
    step asks the person to turn it off when it is on (decision 0069).
-8. **Gap.** An iPhone, or an Android messaging app's notification, may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal
+8. **Gap.** An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal
    (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an
    account under that name (`looksLikeSenderId`). To check on a device.
 9. **Gap.** The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them

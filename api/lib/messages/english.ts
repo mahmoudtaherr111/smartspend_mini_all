@@ -14,6 +14,12 @@ export const ENGLISH: Record<string, string> = {
   "تحليلات المقارنة غير متاحة في خطتك الحالية.": "Comparison analysis isn't part of your current plan.",
   "سنة التقرير غير صحيحة.": "The report year isn't valid.",
   "التحليلات السنوية غير متاحة في خطتك الحالية.": "Yearly analysis isn't part of your current plan.",
+  // api/lib/ai-consent.ts
+  "الأول وافق إن الذكاء الاصطناعي يقرا اللي بتبعته. من غير الموافقة تقدر تسجّل بإيدك.": "First agree to AI reading what you send. Without it you can still record by hand.",
+  // api/public-pages.ts
+  "ماقدرناش نمسح الحساب. جرّب تاني.": "We couldn't delete the account. Try again.",
+  // api/privacy-router.ts
+  "نص الموافقة اتغيّر. حدّث التطبيق وجرّب تاني.": "The consent text has changed. Update the app and try again.",
   // api/assistant-router.ts
   "{} مش {} دلوقتي.": "{} isn't {} right now.",
   "متاحة": "available",
@@ -105,7 +111,7 @@ export const ENGLISH: Record<string, string> = {
   "ماقدرناش نحفظ اختيارك، جرّب تاني.": "We couldn't save your choice. Try again.",
   // api/lib/capture/care.ts
   "تسجيل رسايل البنك واقف": "Bank message recording has stopped",
-  "موبايلك بطّل يبعت رسايل البنك. افتح التطبيق من الموبايل ده ورجّع صلاحية قراية الإشعارات من كارت رسايل البنك.": "Your phone stopped sending bank messages. Open the app on that phone and restore notification access from the bank messages card.",
+  "موبايلك بطّل يبعت رسايل البنك. افتح التطبيق من الموبايل ده، وهتلاقي الخطوات في كارت رسايل البنك.": "Your phone stopped sending bank messages. Open the app on that phone: the steps are on the bank messages card.",
   // api/lib/capture/devices.ts
   "وصلت لأقصى عدد أجهزة في باقتك ({}). شيل جهاز قديم الأول.": "You've reached the most devices your plan allows ({}). Remove an old one first.",
   // api/lib/capture/intake.ts
@@ -297,6 +303,7 @@ export const ENGLISH: Record<string, string> = {
   "مقدرتش أسمع الفويس دلوقتي. اكتبه ولا ابعته تاني.": "I couldn't listen to the voice note right now. Write it, or send it again.",
   "قراءة صور الإيصالات مش في باقتك. اكتبلي المبلغ وكان في إيه.": "Reading receipt photos isn't in your plan. Write me the amount and what it was for.",
   "مقدرتش أقرا الصورة دي. جرّب صورة أوضح أو اكتب المبلغ.": "I couldn't read this photo. Try a clearer one, or write the amount.",
+  "عشان أقدر أقرا رسايلك وأرد عليك، افتح التطبيق ووافق الأول من «الإعدادات» ثم «البيانات والخصوصية».": "Before I can read your messages and answer, open the app and agree first, under “Settings” then “Data & Privacy”.",
   "المساعد على الواتساب مش في باقتك الحالية. تقدر تكلمني من «مركز AI» في التطبيق.": "The WhatsApp assistant isn't in your current plan. You can talk to me from “AI Center” in the app.",
   "تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت.": "Done, this WhatsApp is no longer linked to your account. You can link it again from the app any time.",
   "وصلت حد رسايل الواتساب النهارده ({}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.": "You've reached today's WhatsApp messages ({}). Let's continue tomorrow, or talk to me from “AI Center” in the app.",

@@ -55,6 +55,7 @@ final class DevicePreferences {
     this.pushOfferedAt,
     this.holdToRecord = false,
     this.paydayTip = const PaydayTipRecord(),
+    this.aiConsent,
   });
 
   final AppLanguage language;
@@ -90,6 +91,14 @@ final class DevicePreferences {
   /// How far the Calendar's payday-month line has gone on this phone (`PaydayTipController`).
   final PaydayTipRecord paydayTip;
 
+  /// The account and the text version of the person's last known yes to AI reading (`AiConsentController`), so that a
+  /// phone that starts without a network does not ask again. The server holds the yes itself.
+  final String? aiConsent;
+
+  /// These choices with [aiConsent] set, or forgotten when null.
+  DevicePreferences withAiConsent(String? aiConsent) =>
+      DevicePreferences.fromJson({...toJson(), 'aiConsent': aiConsent});
+
   DevicePreferences copyWith({
     AppLanguage? language,
     ThemeChoice? themeChoice,
@@ -114,6 +123,7 @@ final class DevicePreferences {
     pushOfferedAt: pushOfferedAt ?? this.pushOfferedAt,
     holdToRecord: holdToRecord ?? this.holdToRecord,
     paydayTip: paydayTip ?? this.paydayTip,
+    aiConsent: aiConsent,
   );
 
   Map<String, Object?> toJson() => {
@@ -130,6 +140,7 @@ final class DevicePreferences {
     'pushOfferedAt': ?pushOfferedAt?.toUtc().toIso8601String(),
     if (holdToRecord) 'holdToRecord': true,
     if (paydayTip.salaryDay != null) 'paydayTip': paydayTip.toJson(),
+    'aiConsent': ?aiConsent,
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -157,6 +168,10 @@ final class DevicePreferences {
         },
         holdToRecord: json['holdToRecord'] == true,
         paydayTip: PaydayTipRecord.fromJson(json['paydayTip']),
+        aiConsent: switch (json['aiConsent']) {
+          final String mark when mark.isNotEmpty => mark,
+          _ => null,
+        },
       );
 }
 

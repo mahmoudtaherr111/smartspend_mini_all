@@ -6,6 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../privacy/ai_consent.dart';
 import 'whatsapp_api.dart';
 
 /// Link or unlink WhatsApp to this account, and manage Law 151 message consents (decision 0078).
@@ -26,6 +27,8 @@ class _WhatsAppScreenState extends ConsumerState<WhatsAppScreen> {
   Future<void> _startLink() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context);
+    // What is sent on WhatsApp is read by the same models.
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
     setState(() => _busy = true);
     try {
       final code = await ref.read(whatsappApiProvider).linkCode();

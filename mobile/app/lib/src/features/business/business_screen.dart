@@ -8,6 +8,7 @@ import '../contacts/contacts_screen.dart';
 import '../ledger/ledger_providers.dart';
 import '../plans/plan_providers.dart';
 import '../plans/plan_screen.dart';
+import '../privacy/ai_consent.dart';
 import 'business_category_sheet.dart';
 import 'business_models.dart';
 import 'business_providers.dart';
@@ -103,6 +104,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
       return;
     }
 
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
     setState(() => _suggesting = true);
     try {
       final suggestions = await ref

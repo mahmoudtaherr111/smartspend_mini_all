@@ -124,9 +124,9 @@ internal object CaptureNotifier {
         val arabic = language != "en"
         ensureChannels(context, arabic)
         val body = if (arabic) {
-            "مش بنقدر نقرا إشعارات البنك. افتح التطبيق ورجّع الصلاحية من كارت رسايل البنك."
+            "مش بنقدر نقرا إشعارات البنك. افتح التطبيق وهتلاقي الخطوات في كارت رسايل البنك."
         } else {
-            "We can't read bank notifications anymore. Open the app and turn access back on from the bank messages card."
+            "We can't read bank notifications anymore. Open the app: the steps are on the bank messages card."
         }
         val notification = builder(context, REVIEW_CHANNEL)
             .setSmallIcon(smallIcon())

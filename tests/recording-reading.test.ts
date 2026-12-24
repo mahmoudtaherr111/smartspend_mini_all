@@ -2,7 +2,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../api/queries/connection";
-import {
+import { setAiConsent } from "../api/lib/ai-consent";
+import { aiConsents,
   aiActionAuditLogs, aiActionMemory, aiPendingActions, chatConversations, chatMessages,
   cashflowSettlements, classificationLogs, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentReminders,
   commitmentScheduleItems, expenseDailyRollups, expenses, inAppNotifications, installmentPlans, ledgerCommitmentJobs, localUsers, pendingClarifications, scheduledCashflows,
@@ -61,6 +62,7 @@ async function clean() {
     scheduledCashflows, installmentPlans, inAppNotifications, ledgerCommitmentJobs, expenses, userContacts, expenseDailyRollups, classificationLogs, pendingClarifications, recordingRequests] as const) {
     await db.delete(table).where(scope(table as never));
   }
+  await db.delete(aiConsents).where(eq(aiConsents.userId, user.userId));
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));
   await db.delete(systemSettings).where(eq(systemSettings.key, "recording_engine"));
   invalidateSettingsCache();
@@ -71,6 +73,7 @@ beforeEach(async () => {
   await clean();
   if (process.env.RUN_DB_INTEGRATION !== "1") return;
   await db.insert(localUsers).values({ id: user.userId, phone: "syn-reading", name: "Synthetic", password: "synthetic" });
+  await setAiConsent({ id: user.userId, type: "local" }, true);
 });
 afterAll(clean);
 

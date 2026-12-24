@@ -21,6 +21,7 @@ x-app-environment: &app-environment
   TRUSTED_PROXY_IPS: "127.0.0.1,172.16.0.0/12,10.0.0.0/8"
   TRUSTED_PROXY_HEADER: "x-forwarded-for"
   APP_URL: https://${SMARTSPEND_DOMAIN:?SMARTSPEND_DOMAIN must be set in .env}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
   SENTRY_DSN: ${SENTRY_DSN:?SENTRY_DSN must be set in .env, errors are reported there}
   ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?ALERT_WEBHOOK_URL must be set in .env, alerts ring there}
 

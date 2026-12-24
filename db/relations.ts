@@ -2,6 +2,7 @@ import { relations } from "drizzle-orm";
 import {
   users,
   captureDevices,
+  aiConsents,
   captureConsents,
   captureSignals,
   captureEvents,
@@ -651,6 +652,17 @@ export const captureDevicesRelations = relations(captureDevices, ({ one }) => ({
   }),
   oauthUser: one(users, {
     fields: [captureDevices.userId],
+    references: [users.id],
+  }),
+}));
+
+export const aiConsentsRelations = relations(aiConsents, ({ one }) => ({
+  localUser: one(localUsers, {
+    fields: [aiConsents.userId],
+    references: [localUsers.id],
+  }),
+  oauthUser: one(users, {
+    fields: [aiConsents.userId],
     references: [users.id],
   }),
 }));

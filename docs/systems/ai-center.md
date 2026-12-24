@@ -26,7 +26,7 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 ## The agent (sole chat engine, decisions 0077 & 0080)
 - **Entry.** `chat.sendMessage` and `POST /api/chat/stream` (`api/services/agent/channels/chat-stream.ts#streamChatTurn`,
   server-sent events `accepted`, `status`, `delta`, `block`, `done`, `error`, and a `ping` every 15 seconds, signed in
-  like tRPC and limited like `aiProcedure`)
+  like tRPC and limited like `aiProcedure`, and like it refused without the person's yes to AI reading, [accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages))
   both run `api/services/agent/channels/chat.ts#runChatTurn`.
 - **Before any cost** (`assertAgentAllowed`): the plan's `chatbot_enabled_<plan>`, the chat's stop (`ai_off_chat`), the
   daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat, WhatsApp and their sub-model tool

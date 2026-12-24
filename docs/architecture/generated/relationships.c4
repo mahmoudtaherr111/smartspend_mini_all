@@ -39,6 +39,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ad_impressions
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ai_action_audit_logs
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ai_action_memory
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ai_consents
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ai_conversation_summaries
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ai_cost_monthly
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ai_memory_embeddings
@@ -141,6 +142,7 @@ model {
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.user_budgets
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.user_wallets
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-consent
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-providers
@@ -176,6 +178,14 @@ model {
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_messages
+  smartspend.api.modules.ai-consent -[imports]-> smartspend.api.modules.api-core
+  smartspend.api.modules.ai-consent -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.ai-consent -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.ai-consent -[reads]-> smartspend.mysql.ai_consents
+  smartspend.api.modules.ai-consent -[reads]-> smartspend.mysql.ai_providers
+  smartspend.api.modules.ai-consent -[reads]-> smartspend.mysql.local_users
+  smartspend.api.modules.ai-consent -[reads]-> smartspend.mysql.users
+  smartspend.api.modules.ai-consent -[writes]-> smartspend.mysql.ai_consents
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-governance -[imports]-> smartspend.shared.contracts
@@ -236,6 +246,7 @@ model {
   smartspend.api.modules.ai-providers -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.ai-providers -[writes]-> smartspend.mysql.users
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-agent
+  smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-consent
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.api-routers
@@ -259,6 +270,7 @@ model {
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.accounts
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-actions
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-agent
+  smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-consent
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-memory
@@ -449,6 +461,7 @@ model {
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.ledger
+  smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.understanding
@@ -1195,6 +1208,7 @@ model {
   smartspend.api.trpc.capture.setWalletKind -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setWalletKind -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.sources -[uses]-> smartspend.api.modules.capture-catalog
+  smartspend.api.trpc.capture.status -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.capture.status -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.status -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.capture.unignore -[uses]-> smartspend.api.modules.capture-intake
@@ -1309,6 +1323,7 @@ model {
   smartspend.api.trpc.expense.answerClarification -[reads]-> smartspend.mysql.classification_logs
   smartspend.api.trpc.expense.answerClarification -[reads]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.expense.answerClarification -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.expense.answerClarification -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.expense.answerClarification -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.expense.answerClarification -[uses]-> smartspend.api.modules.classification
   smartspend.api.trpc.expense.answerClarification -[uses]-> smartspend.api.modules.coaching
@@ -1472,6 +1487,8 @@ model {
   smartspend.api.trpc.localAuth.updateRole -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.verifyOtp -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.verifyOtp -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.privacy.aiConsent -[uses]-> smartspend.api.modules.ai-consent
+  smartspend.api.trpc.privacy.setAiConsent -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.pro.cancel -[writes]-> smartspend.mysql.pro_subscriptions
   smartspend.api.trpc.pro.createCheckoutSession -[uses]-> smartspend.api.modules.billing
   smartspend.api.trpc.pro.createCheckoutSession -[uses]-> smartspend.api.modules.platform
@@ -1637,6 +1654,7 @@ model {
   smartspend.api.trpc.voice.eligibility -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.voice.listCalls -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.trpc.voice.notifyWhenFree -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.startCall -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.voice.startCall -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.startCall -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.wallet.createWallet -[reads]-> smartspend.mysql.capture_markers
@@ -1706,6 +1724,7 @@ model {
   smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.auth_challenges
   smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.user_credentials
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.ai-agent
+  smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.whatsapp.setConsents -[writes]-> smartspend.mysql.whatsapp_contacts

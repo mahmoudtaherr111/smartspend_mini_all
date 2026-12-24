@@ -10,6 +10,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../plans/plan_models.dart';
 import '../../plans/plan_providers.dart';
+import '../../privacy/ai_consent.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
 import '../offline/outbox.dart';
@@ -52,7 +53,8 @@ Future<SubmitOutcome?> startReceiptIntake({
     return null;
   }
 
-  // 3. Source selection: camera or gallery
+  // 3. The person's yes to AI reading, then the source: camera or gallery
+  if (!context.mounted || !await ensureAiConsent(context, ref)) return null;
   if (!context.mounted) return null;
   final source = await ReceiptSourceSheet.show(context);
   if (source == null || !context.mounted) return null;

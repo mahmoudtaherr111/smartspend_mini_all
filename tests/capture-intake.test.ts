@@ -52,6 +52,11 @@ function stubReply(text: string): CaptureModelReply {
   }
   return { ...base, party, balance, amountEgp: egp?.label ?? null };
 }
+const pushed: unknown[] = [];
+vi.mock("../api/notification-engine", async (original) => ({
+  ...(await original<typeof import("../api/notification-engine")>()),
+  sendPushToUser: vi.fn(async (_id: number, _type: string, item: unknown) => void pushed.push(item)),
+}));
 vi.mock("../api/lib/capture/model-reader", async (original) => ({
   ...(await original<typeof import("../api/lib/capture/model-reader")>()),
   readCaptureWithModel: vi.fn(async (text: { text: string }) => {
@@ -649,6 +654,30 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       await beat(true);
       await beat(false);
       expect(await notices()).toHaveLength(2);
+    });
+
+    it("tells the user when the phone keeps the app asleep though the access is still granted", async () => {
+      const asleepSince = (hours: number) => post("/api/capture/v1/heartbeat", {
+        access: true, notifications: true, waiting: 0, lastCaptureAt: null, batteryUnrestricted: false,
+        listenerSeenAt: new Date(Date.now() - hours * 3600_000).toISOString(),
+      });
+      pushed.length = 0;
+      await asleepSince(2);
+      expect(await notices()).toHaveLength(0);
+      await asleepSince(30);
+      await asleepSince(36);
+      expect(await notices()).toMatchObject([{ actionUrl: "/more/capture" }]);
+      expect(pushed).toEqual([expect.objectContaining({ type: "bank_capture_stopped" })]);
+      await asleepSince(0);
+      await asleepSince(30);
+      expect(await notices()).toHaveLength(2);
+    });
+
+    it("gives the phone every name a listed bank sends under, and no messaging app's own", async () => {
+      const config = await (await app.request("/api/capture/v1/config", { headers: { "x-capture-device": token } })).json();
+      const cib = config.sources.find((source: { slug: string }) => source.slug === "cib");
+      expect(cib.senderNames).toEqual(expect.arrayContaining(["cib"]));
+      expect(config.sources.filter((source: { kind: string }) => source.kind === "sms_app").every((source: { senderNames: string[] }) => source.senderNames.length === 0)).toBe(true);
     });
 
     it("tells the user once about a phone silent for two days", async () => {

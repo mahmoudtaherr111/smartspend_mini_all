@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { whatsappContacts } from "../db/schema";
 import { authedProcedure, router } from "./middleware";
+import { assertAiConsent } from "./lib/ai-consent";
 import { getSystemSettings } from "./lib/settings-cache";
 import { whatsAppConfig } from "./lib/whatsapp/client";
 import { db } from "./queries/connection";
@@ -54,6 +55,8 @@ export const whatsappRouter = router({
     if (!whatsAppConfig() || settings.whatsapp_agent_enabled === "false" || !business) {
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "الربط بالواتساب مش متاح دلوقتي." });
     }
+    // What is sent on WhatsApp is read by the model too, so linking waits for the same yes.
+    await assertAiConsent(ctx.user);
     const { code, expiresInSeconds } = await createLinkCode(ownerOf(ctx.user));
     const text = `اربط حسابي: ${code}`;
     return { code, expiresInSeconds, link: `https://wa.me/${business}?text=${encodeURIComponent(text)}` };

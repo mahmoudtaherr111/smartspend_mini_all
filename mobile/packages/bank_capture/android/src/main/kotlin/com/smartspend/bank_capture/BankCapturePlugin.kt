@@ -53,11 +53,14 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
         val context = requireContext()
         val settings = CaptureSettings(context)
         val queue = CaptureQueue(context)
-        val waiting = try {
-            queue.count()
+        val owner = settings.ownerKey
+        val (waiting, held) = try {
+            queue.count() to (if (owner == null) emptyList() else queue.heldSenders(owner))
         } finally {
             queue.close()
         }
+        if (settings.connected && BankNotificationListener.connected) settings.listenerSeenAt = System.currentTimeMillis()
+        val maker = BackgroundLimits.maker()
         return CaptureStatus(
             method = CaptureMethod.NOTIFICATION_LISTENER,
             access = if (listenerGranted(context)) CaptureAccess.GRANTED else CaptureAccess.NOT_GRANTED,
@@ -74,7 +77,39 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
                 SmsCapture.active(context) -> CaptureAccess.GRANTED
                 else -> CaptureAccess.NOT_GRANTED
             },
+            newSenders = held.map { (name, messages) -> CaptureSender(name, messages.toLong()) },
+            pickedSenders = settings.pickedSenders.sorted(),
+            refusedSenders = settings.refusedSenders.sorted(),
+            listenerSeenAt = settings.listenerSeenAt.takeIf { it > 0 },
+            batteryUnrestricted = BackgroundLimits.batteryUnrestricted(context),
+            maker = maker,
+            autostartOpened = if (maker == "other") null else settings.autostartOpened,
         )
+    }
+
+    override fun decideSender(name: String, send: Boolean) {
+        val context = requireContext()
+        synchronized(CaptureOwnerGuard.lock) {
+            val settings = CaptureSettings(context)
+            val owner = settings.ownerKey ?: return
+            settings.decideSender(name, send)
+            val config = settings.config ?: return
+            val queue = CaptureQueue(context)
+            val freed = try {
+                queue.settleHeld(owner, settings.senderGate(config))
+            } finally {
+                queue.close()
+            }
+            if (freed > 0) CaptureScheduler.sendSoon(context)
+        }
+    }
+
+    override fun openBatterySettings() = BackgroundLimits.openBattery(requireContext())
+
+    override fun openAutostartSettings() {
+        val context = requireContext()
+        BackgroundLimits.openAutostart(context)
+        CaptureSettings(context).autostartOpened = true
     }
 
     override fun openAccessSettings() {
@@ -106,6 +141,8 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
                 CaptureNotifier.clearCapture(context)
                 settings.clear()
             }
+            // Connecting again keeps the day capture began: what arrived since is still the person's to record.
+            if (settings.token == null) settings.connectedAt = System.currentTimeMillis()
             settings.baseUrl = setup.baseUrl
             settings.ownerKey = setup.ownerKey
             settings.language = setup.language

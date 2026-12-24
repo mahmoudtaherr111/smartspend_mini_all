@@ -24,6 +24,7 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
 import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
+import { hasAiConsent } from "../../../lib/ai-consent";
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
@@ -724,6 +725,14 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
     content.push(row);
   }
   if (!content.length) return { outcome: "done", owner, sends };
+
+  // Nothing is read, transcribed or answered by a model before the person's yes, which only the app takes; said once a day.
+  if (!(await hasAiConsent(user))) {
+    if (await stateClaim(`wa:noconsent:${owner.userType}:${owner.userId}`, 86_400)) {
+      tell(to, worded("عشان أقدر أقرا رسايلك وأرد عليك، افتح التطبيق ووافق الأول من «الإعدادات» ثم «البيانات والخصوصية»."));
+    }
+    return { outcome: "ignored", owner, sends };
+  }
 
   const todayKey = businessDateKey(new Date());
   const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);

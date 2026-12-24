@@ -19,6 +19,7 @@ import 'package:smartspend_app/src/features/ai/ai_chat_view.dart';
 import 'package:smartspend_app/src/features/ai/ai_models.dart';
 import 'package:smartspend_app/src/features/ai/ai_providers.dart';
 import 'package:smartspend_app/src/features/ai/chat_turns.dart';
+import 'package:smartspend_app/src/features/privacy/ai_consent.dart';
 import 'package:smartspend_app/src/l10n/app_localizations.dart';
 
 import 'support/test_app.dart';
@@ -98,6 +99,9 @@ final class Server {
   );
 
   late final client = MockClient.streaming((request, body) async {
+    if (request.url.path.endsWith('privacy.aiConsent')) {
+      return _json({'granted': true, 'textVersion': aiConsentTextVersion});
+    }
     final text = utf8.decode(await body.toBytes());
     final path = request.url.path;
     if (down) throw http.ClientException('No internet', request.url);

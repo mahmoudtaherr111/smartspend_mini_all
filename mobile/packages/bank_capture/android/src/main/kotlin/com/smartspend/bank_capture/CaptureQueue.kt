@@ -22,13 +22,14 @@ internal data class QueuedSignal(
 
 /**
  * The waiting signals and the notifications already seen, in the framework's SQLite (no code generation). A signal
- * leaves when the server gives it a result; one older than 30 days is dropped, as the server would refuse it.
+ * leaves when the server gives it a result. A held one is from a sender the phone does not know ([SenderGate]): it is
+ * never sent before the person picks that sender, and goes when they say no. One older than 30 days is dropped, as the server would refuse it.
  */
-internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smartspend_capture.db", null, 3) {
+internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smartspend_capture.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE signals (id TEXT PRIMARY KEY, owner TEXT NOT NULL, channel TEXT NOT NULL, app TEXT, " +
-                "sender TEXT, title BLOB, text BLOB NOT NULL, posted_at INTEGER NOT NULL, imported INTEGER NOT NULL DEFAULT 0)",
+                "sender TEXT, title BLOB, text BLOB NOT NULL, posted_at INTEGER NOT NULL, imported INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0)",
         )
         db.execSQL("CREATE TABLE seen (identity TEXT PRIMARY KEY, at INTEGER NOT NULL)")
         createNotices(db)
@@ -37,6 +38,7 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createNotices(db)
         if (oldVersion < 3) db.execSQL("ALTER TABLE signals ADD COLUMN imported INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 4) db.execSQL("ALTER TABLE signals ADD COLUMN held INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun createNotices(db: SQLiteDatabase) {
@@ -68,7 +70,7 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
         return writableDatabase.insertWithOnConflict("seen", null, row, SQLiteDatabase.CONFLICT_IGNORE) != -1L
     }
 
-    fun add(owner: String, channel: String, app: String?, sender: String?, title: String?, text: String, postedAt: Long, imported: Boolean = false) {
+    fun add(owner: String, channel: String, app: String?, sender: String?, title: String?, text: String, postedAt: Long, imported: Boolean = false, held: Boolean = false) {
         val row = ContentValues().apply {
             put("id", UUID.randomUUID().toString().replace("-", ""))
             put("owner", owner)
@@ -79,8 +81,47 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
             put("text", CaptureCipher.encrypt(text))
             put("posted_at", postedAt)
             put("imported", if (imported) 1 else 0)
+            put("held", if (held) 1 else 0)
         }
         writableDatabase.insert("signals", null, row)
+        if (held) {
+            // A shop that writes every day does not fill the phone while nobody answers.
+            writableDatabase.execSQL(
+                "DELETE FROM signals WHERE held = 1 AND owner = ?1 AND sender = ?2 AND id NOT IN " +
+                    "(SELECT id FROM signals WHERE held = 1 AND owner = ?1 AND sender = ?2 ORDER BY posted_at DESC LIMIT $HELD_PER_SENDER)",
+                arrayOf(owner, sender),
+            )
+        }
+    }
+
+    /** The senders whose messages wait for the person's word, the latest first, with how many wait. */
+    fun heldSenders(owner: String): List<Pair<String, Int>> {
+        val counts = LinkedHashMap<String, Pair<String, Int>>()
+        readableDatabase.query("signals", arrayOf("sender"), "owner = ? AND held = 1", arrayOf(owner), null, null, "posted_at DESC").use {
+            while (it.moveToNext()) {
+                val name = SenderGate.clean(it.getString(0) ?: continue)
+                counts.merge(SenderGate.key(name), name to 1) { seen, _ -> seen.first to seen.second + 1 }
+            }
+        }
+        return counts.values.toList()
+    }
+
+    /** Frees the held messages [gate] now lets go and deletes those it drops. Returns how many were freed. */
+    fun settleHeld(owner: String, gate: SenderGate): Int {
+        val free = mutableListOf<String>()
+        val drop = mutableListOf<String>()
+        readableDatabase.query("signals", arrayOf("id", "sender"), "owner = ? AND held = 1", arrayOf(owner), null, null, null).use {
+            while (it.moveToNext()) {
+                when (gate.judge(it.getString(1))) {
+                    SenderVerdict.SEND -> free.add(it.getString(0))
+                    SenderVerdict.DROP -> drop.add(it.getString(0))
+                    SenderVerdict.ASK -> Unit
+                }
+            }
+        }
+        for (id in free) writableDatabase.update("signals", ContentValues().apply { put("held", 0) }, "id = ?", arrayOf(id))
+        remove(drop)
+        return free.size
     }
 
     /** The oldest waiting signals of [owner]; a row that cannot be decrypted is removed. */
@@ -90,7 +131,7 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
         readableDatabase.query(
             "signals", arrayOf("id", "channel", "app", "sender", "title", "text", "posted_at", "imported"),
             // Live messages first: an import of past months never delays a payment made now.
-            "owner = ?", arrayOf(owner), null, null, "imported ASC, posted_at ASC", limit.toString(),
+            "owner = ? AND held = 0", arrayOf(owner), null, null, "imported ASC, posted_at ASC", limit.toString(),
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
@@ -130,14 +171,14 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
         }
     }
 
-    fun count(): Long = readableDatabase.compileStatement("SELECT COUNT(*) FROM signals").simpleQueryForLong()
+    fun count(): Long = readableDatabase.compileStatement("SELECT COUNT(*) FROM signals WHERE held = 0").simpleQueryForLong()
 
-    /** Forgets signals of other accounts and anything too old to be accepted, and identities seen two days ago. */
+    /** Forgets signals of other accounts and anything too old to be accepted, and identities as old. */
     fun prune(owner: String?, now: Long = System.currentTimeMillis()) {
         val db = writableDatabase
         db.delete("signals", "posted_at < ?", arrayOf((now - MAX_AGE_MS).toString()))
         if (owner != null) db.delete("signals", "owner <> ?", arrayOf(owner))
-        db.delete("seen", "at < ?", arrayOf((now - SEEN_MS).toString()))
+        db.delete("seen", "at < ?", arrayOf((now - MAX_AGE_MS).toString()))
         db.delete("shown_notices", "at < ?", arrayOf((now - MAX_AGE_MS).toString()))
     }
 
@@ -149,7 +190,7 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
     }
 
     private companion object {
-        const val MAX_AGE_MS = 30L * 24 * 3600 * 1000
-        const val SEEN_MS = 48L * 3600 * 1000
+        const val MAX_AGE_MS = Sighting.MAX_AGE_MS
+        const val HELD_PER_SENDER = 20
     }
 }

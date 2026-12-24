@@ -24,6 +24,13 @@ model {
         paths 'api/services/agent/**'
       }
     }
+    ai-consent = module 'Consent to AI reading and the public pages' {
+      description 'The person’s yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session.'
+      metadata {
+        files '3'
+        paths 'api/lib/ai-consent.ts, api/public-pages.ts, contracts/ai-consent.ts'
+      }
+    }
     ai-governance = module 'AI usage and cost governance' {
       description 'Per-plan token limits and per-request caps, burst counting, AI cost metrics, and the check of model-written numbers against facts.'
       metadata {
@@ -69,7 +76,7 @@ model {
     api-routers = module 'tRPC routers and HTTP sub-apps' {
       description 'One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts.'
       metadata {
-        files '34'
+        files '35'
         paths 'api/*-router.ts'
       }
     }

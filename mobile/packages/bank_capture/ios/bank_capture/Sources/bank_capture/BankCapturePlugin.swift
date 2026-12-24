@@ -158,6 +158,11 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     defaults.set(trimmed, forKey: StorageKeys.baseUrl)
   }
 
+  // Android only: an iPhone's shortcut chooses the messages, and iOS puts no app to sleep that way.
+  func decideSender(name: String, send: Bool) throws {}
+  func openBatterySettings() throws {}
+  func openAutostartSettings() throws {}
+
   func sendNow() throws {
     uploadQueue.async { [weak self] in
       self?.flushPendingSignals()

@@ -7,7 +7,7 @@
  * and legacy clients continue to work without breaking.
  */
 import { z } from "zod";
-import { router, authedProcedure, aiProcedure } from "./middleware";
+import { router, authedProcedure, aiFollowUpProcedure, aiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
 import {
@@ -164,7 +164,7 @@ export const chatRouter = router({
     }),
 
   /** Confirms a legacy pending action stored in `ai_pending_actions`. */
-  confirmAction: aiProcedure
+  confirmAction: aiFollowUpProcedure
     .input(
       z.object({
         actionId: z.number().int().positive(),
@@ -186,7 +186,7 @@ export const chatRouter = router({
     }),
 
   /** Cancels a legacy pending action stored in `ai_pending_actions`. */
-  cancelAction: aiProcedure
+  cancelAction: aiFollowUpProcedure
     .input(
       z.object({
         actionId: z.number().int().positive(),
@@ -234,7 +234,7 @@ export const chatRouter = router({
   }),
 
   /** A tap on an agent draft's card: confirm runs it through the app's procedures; cancel drops it. */
-  draftAction: aiProcedure
+  draftAction: aiFollowUpProcedure
     .input(
       z.object({
         conversationId: z.number().int().positive(),
@@ -253,7 +253,7 @@ export const chatRouter = router({
    * A card's undo, within the undo window: the entries a receipt recorded are deleted, and with `deleted` (the card of
    * a deletion) the entries it removed come back.
    */
-  undoReceipt: aiProcedure
+  undoReceipt: aiFollowUpProcedure
     .input(
       z.object({
         conversationId: z.number().int().positive(),

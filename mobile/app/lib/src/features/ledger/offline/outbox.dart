@@ -13,6 +13,7 @@ import '../../../core/preferences.dart';
 import '../../auth/session_controller.dart';
 import '../../business/business_providers.dart';
 import '../../limits/limits_api.dart';
+import '../../privacy/ai_consent.dart';
 import '../ledger_api.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
@@ -155,7 +156,7 @@ enum OutboxSetback {
   /// The server, or the session, takes nothing now: everything waits.
   everything,
 
-  /// Reading is not available now (a busy provider, today's recordings used up): sentences and voice notes wait,
+  /// Reading is not available now (a busy provider, today's recordings used up, no yes to AI reading): sentences and voice notes wait,
   /// and what needs no reading still goes.
   readings,
 
@@ -186,7 +187,11 @@ OutboxSetback setbackOf(ApiException error, {required bool reading}) {
   if (error.httpStatus == 409 && error.retryAfter != null) {
     return OutboxSetback.thisEntry;
   }
-  if (reading && error.limitKind == 'daily_recordings') {
+  if (reading &&
+      const {
+        'daily_recordings',
+        aiConsentLimitKind,
+      }.contains(error.limitKind)) {
     return OutboxSetback.readings;
   }
   return OutboxSetback.refused;
@@ -1044,6 +1049,10 @@ class Outbox extends AsyncNotifier<OutboxView> {
     final reading = pending.parse == null;
     if (reading && refusal.limitKind != null) {
       ref.invalidate(userLimitsProvider);
+      // Taken back on another phone: the next thing sent asks again.
+      if (refusal.limitKind == aiConsentLimitKind) {
+        ref.invalidate(aiConsentProvider);
+      }
     }
     var setback = setbackOf(refusal, reading: reading);
     var errors = pending.serverErrors;

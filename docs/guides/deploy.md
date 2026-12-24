@@ -167,6 +167,7 @@ template. Decide these explicitly in production:
 | `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile in front of the WhatsApp verification code. In production the code request is refused without the secret, and Cloudflare's test values are not accepted; the site key is built into the web app and shows the widget on the sign-up form. |
 | `JWT_SECRET` | Signs sessions. While `AI_GATEWAY_SECRET` is unset it also seals the provider keys saved in the admin console, and rotating it then loses them. Production requires at least 32 characters; generate a long random value. |
 | `AI_GATEWAY_SECRET`, `AI_GATEWAY_SECRET_PREVIOUS` | Seal the provider keys saved in the admin console. Set `AI_GATEWAY_SECRET` before rotating `JWT_SECRET`: at the next boot every stored key moves to it, and the providers tab shows which secret each key is on. To rotate it, put the old value in `AI_GATEWAY_SECRET_PREVIOUS` and the new one in `AI_GATEWAY_SECRET`, deploy, and remove the old value once no key shows it. |
+| `SUPPORT_EMAIL` | The address shown on the public `/privacy` and `/delete-account` pages for someone who cannot sign in. Without it those pages name only the app. |
 | `SENTRY_DSN` | Error reporting: every error the server logs, a request or a job that fails, and the phone app's Dart errors (class, stack frames and screen only). Required by the production compose file. |
 
 ## More than one instance

@@ -22,7 +22,7 @@ system of the file you are about to change in `docs/atlas/systems/files.md` and 
 
 ## Rules
 1. Pick the narrowest builder: `authedProcedure` for a user's own data, `aiProcedure` or
-   `proAiProcedure` when a model is called, `adminProcedure` for anything that reads or changes other
+   `proAiProcedure` when a model is called (they refuse without the person's yes, `lib/ai-consent.ts`), `adminProcedure` for anything that reads or changes other
    users. Validate input with zod; shared limits live in `contracts/constants.ts`.
 2. Filter every read and write by `userId` and `userType`. Before storing a referenced id (wallet,
    business, contact), check it with `lib/ownership-guard.ts`.

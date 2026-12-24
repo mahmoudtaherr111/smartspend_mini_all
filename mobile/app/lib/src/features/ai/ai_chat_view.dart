@@ -11,6 +11,7 @@ import '../infrastructure/remote_config.dart';
 import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
+import '../privacy/ai_consent.dart';
 import '../stats/stats_providers.dart';
 import 'agent_blocks_view.dart';
 import 'ai_action_card.dart';
@@ -34,6 +35,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   @override
   void initState() {
     super.initState();
+    warmAiConsent(ref);
     final savedDraft = ref.read(chatDraftProvider);
     if (savedDraft.isNotEmpty) {
       _textController.text = savedDraft;
@@ -74,6 +76,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
       return;
     }
+
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
 
     final typed = prompt == null;
     if (typed) _textController.clear();

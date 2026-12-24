@@ -17,6 +17,8 @@ vi.mock("./ai-usage-policy", async (importOriginal) => ({
   assertAiBudget: vi.fn(async () => ({ used: 0, limit: 50_000, remaining: 50_000, plan: "pro", perRequestMax: 2_500 })),
   trackAiTokens,
 }));
+// Agreeing to AI reading is tested in tests/ai-consent.test.ts.
+vi.mock("./ai-consent", () => ({ assertAiConsent: vi.fn(async () => undefined) }));
 vi.mock("./ai-ledger", () => ({ recordModelCalls }));
 vi.mock("../services/ledger-writer", () => ({ createLedgerEntry }));
 vi.mock("./receipts/routes", () => ({

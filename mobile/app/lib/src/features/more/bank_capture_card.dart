@@ -8,8 +8,11 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../capture/capture_api.dart';
+import '../capture/capture_background_steps.dart';
+import '../capture/capture_consent_text.dart';
 import '../capture/capture_controller.dart';
 import '../capture/capture_review_screen.dart';
+import '../capture/capture_senders.dart';
 import '../capture/capture_settings_screen.dart';
 import '../capture/ios_setup_screen.dart';
 import 'ios_bank_entry.dart';
@@ -71,7 +74,9 @@ class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
           GroupedRow(
             icon: Icons.sms_outlined,
             title: l10n.walletCaptureLog,
-            subtitle: l10n.captureOnRow,
+            subtitle: (value.newSenders?.isNotEmpty ?? false)
+                ? l10n.captureNewSendersRow
+                : l10n.captureOnRow,
             value: Text(
               l10n.captureOn,
               style: Theme.of(context).textTheme.labelLarge
@@ -108,7 +113,7 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
   bool _busy = false;
   bool _starting = false;
 
-  Future<void> _start({bool isIos = false}) async {
+  Future<void> _start() async {
     if (_starting) return;
     _starting = true;
     setState(() => _busy = true);
@@ -122,11 +127,7 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
         builder: (context) => AlertDialog(
           title: Text(l10n.captureConsentTitle),
           content: SingleChildScrollView(
-            child: Text(
-              server.automatic
-                  ? l10n.captureAutomaticConsentBody
-                  : l10n.captureConsentBody,
-            ),
+            child: CaptureConsentText(ios: false, companies: server.companies),
           ),
           actions: [
             TextButton(
@@ -144,8 +145,6 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
       if (!mounted) return;
       if (outcome == CaptureConnectOutcome.unavailable) {
         showSmartSpendNotice(context, l10n.captureUnavailable);
-      } else if (isIos) {
-        showSmartSpendNotice(context, l10n.iosShortcutsConnectedNotice);
       } else {
         final status = await ref.read(bankCaptureProvider).status();
         if (status.access != CaptureAccess.granted) {
@@ -304,6 +303,8 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
         ] else ...[
           const SizedBox(height: SmartSpendSpacing.sm),
           Text(l10n.captureWaiting(status.waiting), style: muted),
+          CaptureBackgroundSteps(status: status),
+          CaptureSenders(status: status),
           const _UsageLines(),
           const _AiReadingSwitch(),
           const _QuestionsSwitch(),
@@ -333,14 +334,16 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
 }
 
 /// Whether capture runs on this phone: connected, with its consent current, and on Android the notification access
-/// granted; an iPhone is "on" once a shortcut has run, since iOS tells no app whether an automation exists.
+/// granted and the app not put to sleep; an iPhone is "on" once a message has come through, since iOS tells no app
+/// whether an automation exists.
 bool captureRunning(CaptureStatus status, CaptureServerStatus? server) {
   final needsRenewal =
       server?.automatic == true && (!server!.consented || !server.aiReading);
   final android = status.method == CaptureMethod.notificationListener;
   final on = android
-      ? status.access == CaptureAccess.granted
-      : status.shortcutRuns?.isNotEmpty ?? false;
+      ? status.access == CaptureAccess.granted && !captureAsleep(status)
+      : (status.shortcutRuns?.isNotEmpty ?? false) ||
+            status.lastCaptureAt != null;
   return status.connected && on && !needsRenewal;
 }
 

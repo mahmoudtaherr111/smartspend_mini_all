@@ -16,6 +16,8 @@ third-party SDK and provider practices. Review those separately before publishin
   accounts, the password, then calls `purgeUserData` in a transaction and invalidates the principal. See
   [accounts](../systems/accounts.md) and `api/services/user-purge-service.ts` for scope. This is not a scheduled
   30-day deletion process. Assess backups and third-party data separately.
+- What a person writes, says, photographs and asks goes to an AI company only after their yes (`api/lib/ai-consent.ts`,
+  decision 0094). `/privacy` names the companies the server is set up with when it is opened.
 - Android bank-message capture and its redaction, consent and provider path are described in
   [bank messages](../systems/bank-messages.md). The app can transmit data to configured AI providers; avoid a blanket
   claim that no data is shared without examining the current provider configuration and disclosure rules.
@@ -39,5 +41,5 @@ they are not proof that the declarations cover every app or dependency behaviour
 
 The supplied Nginx configuration permits TLS 1.2 and 1.3, not only TLS 1.3. Whether a particular deployment uses it
 and how all connections are protected depend on deployment configuration. The Flutter app exposes account deletion
-in settings. The parked website is not deployed by the default production build; do not promise a public deletion URL
-without checking the deployed service.
+in settings, and the API serves `/delete-account` and `/privacy` (`api/public-pages.ts`), the two addresses the store forms
+ask for. Check both on the deployed host before giving them.

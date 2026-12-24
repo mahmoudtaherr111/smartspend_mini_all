@@ -9,6 +9,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../more/language_card.dart';
+import '../privacy/legal_links.dart';
 import 'auth_api.dart';
 import 'auth_widgets.dart';
 import 'forgot_password_sheet.dart';
@@ -229,6 +230,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           ],
         ),
         const SizedBox(height: SmartSpendSpacing.sm),
+        const LegalLinks(),
         const LanguageSwitchButton(),
       ],
     );

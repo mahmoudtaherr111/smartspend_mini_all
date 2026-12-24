@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../privacy/ai_consent.dart';
 import 'goal_form_sheet.dart';
 import 'goal_models.dart';
 import 'goals_providers.dart';
@@ -62,6 +63,7 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
       return;
     }
 
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
     setState(() {
       _analyzing = true;
       _error = null;

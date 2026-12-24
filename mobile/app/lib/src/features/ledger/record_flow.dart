@@ -10,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
 import '../commitments/commitment_ui.dart';
+import '../privacy/ai_consent.dart';
 import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
@@ -339,6 +340,7 @@ Future<void> answerAndSave(
     }
     final answer = choice is String ? choice : null;
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
+    if (!await ensureAiConsent(context, ref) || !context.mounted) return;
     final ClarificationResult result;
     try {
       result = await ref
@@ -400,6 +402,7 @@ Future<void> answerPartialQuestion(
     }
     final answer = choice is String ? choice : null;
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
+    if (!await ensureAiConsent(context, ref) || !context.mounted) return;
     try {
       final result = await ref
           .read(ledgerApiProvider)

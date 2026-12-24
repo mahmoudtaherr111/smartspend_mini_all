@@ -1334,6 +1334,21 @@ export const captureDevices = mysqlTable(
   ],
 );
 
+// The person's yes to an AI company reading what they send, one row per grant: the version of the text they read, and
+// when they took it back. Kept as a record of consent; the current one is the row not revoked.
+export const aiConsents = mysqlTable(
+  "ai_consents",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    textVersion: varchar("text_version", { length: 20 }).notNull(),
+    grantedAt: datetime("granted_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    revokedAt: datetime("revoked_at"),
+  },
+  (t) => [index("ai_consents_user_idx").on(t.userId, t.userType)],
+);
+
 // What the user agreed to for capture, one row per grant: the scope, the version of the text they read, and when
 // they took it back. Kept as a record of consent (Law 151/2020).
 export const captureConsents = mysqlTable(

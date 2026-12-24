@@ -369,7 +369,11 @@ function containsToken(name: string, token: string): boolean {
 export function sourcesForPhones(catalog: CaptureCatalog): CaptureSourceForPhone[] {
   return catalog.sources
     .filter((source) => source.status === "active")
-    .map(({ slug, kind, nameAr, nameEn, androidPackages, senderIds }) => ({ slug, kind, nameAr, nameEn, androidPackages, senderIds }));
+    .map(({ slug, kind, nameAr, nameEn, androidPackages, senderIds, aliases }) => ({
+      slug, kind, nameAr, nameEn, androidPackages, senderIds,
+      // The names `sourceForSender` knows it by. A messaging app sends for others, so its own name lets nobody through.
+      senderNames: kind === "sms_app" ? [] : [...new Set([...senderIds, slug, nameEn, ...aliases])],
+    }));
 }
 
 // ─── The seed ───

@@ -71,11 +71,12 @@ vi.mock("../api/lib/settings-cache", async (importOriginal) => {
   };
 });
 
+import { setAiConsent } from "../api/lib/ai-consent";
 import { db } from "../api/queries/connection";
 import { stateDel, stateLease } from "../api/lib/redis-client";
 import { registerAgentApp } from "../api/services/agent/app";
 import { createLedgerEntry } from "../api/services/ledger-writer";
-import { chatConversations, chatMessages, expenseDailyRollups, expenses, localUsers, pushSubscriptions, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
+import { aiConsents, chatConversations, chatMessages, expenseDailyRollups, expenses, localUsers, pushSubscriptions, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
 import { acceptWhatsAppMessages, createLinkCode, drain, sweepWhatsAppInbound } from "../api/services/agent/channels/whatsapp";
 import type { WebhookEvent } from "../api/lib/whatsapp/webhook";
 
@@ -120,7 +121,9 @@ async function clean() {
   await db.delete(whatsappInbound).where(and(eq(whatsappInbound.userId, user.userId), eq(whatsappInbound.userType, user.userType)));
   await db.delete(whatsappMessages).where(and(eq(whatsappMessages.userId, user.userId), eq(whatsappMessages.userType, user.userType)));
   await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.userId), eq(pushSubscriptions.userType, user.userType)));
+  await db.delete(aiConsents).where(eq(aiConsents.userId, user.userId));
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));
+  await stateDel(`wa:noconsent:local:${user.userId}`);
   await stateDel(`wa:unlinked:${stranger}`);
   await stateDel(`wa:link-try:${stranger}`);
   await stateDel(`wa:link-lock-msg:${stranger}`);
@@ -135,6 +138,7 @@ describe("the assistant on WhatsApp", () => {
     nextTurn = (message) => ({ response: `رد على ${message}`, toolsUsed: [], blocks: [] });
     await clean();
     await db.insert(localUsers).values({ id: user.userId, name: "WA TEST", phone: "01055554444", password: "x", plan: "pro", role: "user" } as never);
+    await setAiConsent({ id: user.userId, type: "local" }, true);
   });
   afterAll(clean);
 
@@ -386,6 +390,16 @@ describe("the assistant on WhatsApp", () => {
       await acceptWhatsAppMessages([photo("wamid.P2")]);
       await settle(key);
       expect(await ledger()).toEqual([185, 185]);
+    });
+
+    itWithDatabase("reads nothing before the person's yes, and says once where to give it", async () => {
+      await setAiConsent({ id: user.userId, type: "local" }, false);
+      await acceptWhatsAppMessages([inbound("wamid.Y1", "دفعت 65 غدا")]);
+      await settle(key);
+      await acceptWhatsAppMessages([inbound("wamid.Y2", "صرفت كام؟")]);
+      await settle(key);
+      expect(turns).toEqual([]);
+      expect(sent.map((message) => message.text)).toEqual([expect.stringContaining("البيانات والخصوصية")]);
     });
 
     itWithDatabase("puts a message back when its turn is still running, and handles the same batch again", async () => {

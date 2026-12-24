@@ -66,10 +66,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get captureConsentTitle => 'قبل ما نبدأ';
 
   @override
-  String get captureConsentBody =>
-      'التطبيق بيبعت لنا بس الرسايل والإشعارات اللي فيها كلام عن فلوس (خصم، تحويل، رصيد، دفع وغيرها) من البنوك والمحافظ ورسايل SMS. الذكاء الاصطناعي بيقرا كل رسالة عشان يعرف المبلغ والنوع ومين الطرف التاني، وأرقام موبايلك وكروتك وحساباتك بتتخبّى قبل ما يشوفها، وأسماء المحلات والناس بتفضل عشان يقدر يصنّفها. أكواد التحقق مابتتحفظش ومابتتقريش. العملية بتتسجل لوحدها ويوصلك إشعار تقدر منه تلغيها، والرسالة بتتمسح بعد 30 يوم.';
-
-  @override
   String get captureConsentAgree => 'موافق، كمّل';
 
   @override
@@ -124,7 +120,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get captureSmsBody =>
-      'بنقرا رسايل البنوك والمحافظ أول ما توصل، ورسايلك الشخصية مش بتتقري.';
+      'الموبايل بيبص على الرسايل وهي عليه، ومابيبعتش غير رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.';
 
   @override
   String get captureSmsOn => 'شغالة: رسايل البنك بتتسجل أول ما توصل.';
@@ -2283,9 +2279,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get calShareYourInviteCode => 'شارك كود الدعوة بتاعك';
 
   @override
-  String get calWhatTheAppStoresAbout => 'ما يخزنه التطبيق عني';
-
-  @override
   String get calYourDataAndYourRights => 'بياناتك وحقوقك';
 
   @override
@@ -3834,7 +3827,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get appThisPageExplainsWhatThe =>
-      'الصفحة دي بتوضح التطبيق بيحتفظ بإيه عنك وحقوقك طبقًا لقانون 151 لسنة 2020.';
+      'الصفحة دي بتقولك التطبيق بيحتفظ بإيه عنك، ومين بيقراه، وتوقفه إزاي.';
 
   @override
   String get appYouReOfflineChangesSave =>
@@ -4419,19 +4412,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get captureFeeLabel => 'الرسوم';
 
   @override
-  String get captureAutomaticConsentBody =>
-      'هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي أرقام التليفونات والكروت والحسابات قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. أسماء المحلات والأشخاص بتفضل في الرسالة عشان يعرف الفلوس راحت فين، ومش بتتسجل في الدفتر غير كاسم العملية. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.';
-
-  @override
   String get captureRenewConsent =>
-      'التسجيل التلقائي محتاج موافقة جديدة على قراءة كل رسايل البنك المنقّحة.';
+      'كلام الموافقة على رسايل البنك اتغيّر. اقراه ووافق عشان التسجيل يكمّل.';
 
   @override
   String get captureAutomaticAiTitle => 'قراءة الذكاء الاصطناعي';
 
   @override
   String get captureAutomaticAiBody =>
-      'كل رسالة بنك من المصادر المفعّلة بتمر على المزوّد المعتمد بعد إخفاء البيانات المكتشفة. إيقاف الاختيار بيوقف التسجيل التلقائي.';
+      'كل رسالة بنك بتتقري بالذكاء الاصطناعي بعد ما نخفي الأرقام اللي بنتعرّف عليها. لو قفلته، التسجيل التلقائي بيقف.';
 
   @override
   String get walletBalanceKindGuessed =>
@@ -5942,15 +5931,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get iosShortcutsGuideStep1 =>
-      '1. افتح تطبيق الاختصارات واختار تبويب الأتمتة، وبعدين دوس + واعمل أتمتة للرسايل.';
+      '1. افتح تطبيق الاختصارات، واختار الأتمتة، ودوس + واختار «رسالة».';
 
   @override
   String get iosShortcutsGuideStep2 =>
-      '2. اختار إن الأتمتة تشتغل فورًا لما توصلك رسالة من البنك أو المحفظة.';
+      '2. في «الرسالة تحتوي على» اكتب الكلمة اللي بنكك بيكتبها جنب المبلغ، زي «جم» أو «EGP»، أو اختار البنك في «المرسل». وبعدين اختار «تشغيل فوري».';
 
   @override
   String get iosShortcutsGuideStep3 =>
-      '3. اختار إجراء SmartSpend لتسجيل رسالة البنك ومرّر نص الرسالة.';
+      '3. دور على إجراء SmartSpend «تسجيل رسالة بنك»، وحط في «نص الرسالة» محتوى الرسالة، وفي «المرسل» مرسلها.';
 
   @override
   String get iosShortcutsConnectAction => 'وصّل الاختصارات';
@@ -6034,28 +6023,28 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get termsSectionUsageBody =>
-      'باستخدامك SmartSpend AI بتوافق على الشروط دي وسياسة الخصوصية المطبقة في مصر وفقًا للقانون رقم 151 لسنة 2020.';
+      'SmartSpend بيساعدك تسجّل فلوسك وتفهمها. مش بنك ومابيحركش فلوس. سجّل بيانات تخصّك أو من حقك تسجّلها، وحافظ على الباسورد بتاعك.';
 
   @override
   String get termsSectionAiTitle => '2. الذكاء الاصطناعي والميزانية';
 
   @override
   String get termsSectionAiBody =>
-      'التطبيق بيساعدك تتابع مصاريفك وتنظم ميزانيتك، وتحليلات المساعد إرشادية ومش نصيحة مالية أو بنكية معتمدة.';
+      'الذكاء الاصطناعي ممكن يغلط، فراجع اللي بيتسجّل. كلام المساعد إرشاد مش نصيحة مالية أو بنكية معتمدة.';
 
   @override
   String get termsSectionPrivacyTitle => '3. حماية البيانات والرسايل';
 
   @override
   String get termsSectionPrivacyBody =>
-      'التطبيق مش بيطلب أو يحفظ باسورد البنك أو أرقام الكروت السرية (CVV/PIN)، وبياناتك محمية وتقدر تصدّرها أو تمسحها في أي وقت.';
+      'التطبيق مش بيطلب باسورد البنك ولا الرقم السري بتاع الكارت. تقدر تنزّل بياناتك أو تمسحها في أي وقت. التفاصيل كلها في سياسة الخصوصية.';
 
   @override
   String get dataStoredSectionServerTitle => 'اللي محفوظ على السيرفر';
 
   @override
   String get dataStoredSectionServerBody =>
-      'عملياتك، محافظك، ميزانياتك، التزاماتك، وذاكرة المساعد اللي بتختار تحتفظ بيها عشان نقدم لك الخدمة.';
+      'اسمك ورقم موبايلك أو إيميلك، وعملياتك ومحافظك وميزانياتك والتزاماتك، ومحادثاتك مع المساعد واللي بيفتكره عنك، وعنوان الـ IP ونوع الجهاز مع كل دخول.';
 
   @override
   String get dataStoredSectionPhoneTitle => 'اللي محفوظ على الموبايل';
@@ -6069,11 +6058,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get dataStoredSectionDeleteBody =>
-      'تقدر تنزّل نسخة من كل بياناتك أو تمسح حسابك نهائيًا في أي وقت وفقًا لقانون حماية البيانات 151 لسنة 2020.';
+      'تقدر تنزّل نسخة من بياناتك أو تمسح حسابك نهائيًا في أي وقت من الإعدادات.';
 
   @override
   String get dataStoredSectionBankBody =>
-      'لو شغّلت تسجيل رسايل البنك، بنقرا رسايل البنوك والمحافظ بس: الأكواد والرسايل من أرقام أشخاص مابتتقراش. أرقام التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة. وتقدر تلغي أي عملية اتسجلت، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.';
+      'مقفولة لحد ما تشغّلها. على أندرويد، الموبايل نفسه بيختار: بيبعت بس رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم. على الآيفون، بيوصلنا اللي الاختصار بيبعته. بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها قبل ما الذكاء الاصطناعي يقرا الرسالة، وأسماء الناس والمحلات بتفضل. تقدر تلغي أي عملية، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.';
 
   @override
   String get dataStoredSectionBankTitle => 'رسايل البنك';
@@ -6171,10 +6160,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get iosSetupConsentTitle => 'قبل ما نبدأ';
-
-  @override
-  String get iosSetupConsentBody =>
-      'رسايل البنوك والمحافظ اللي بتوصلك هتتبعت لـ SmartSpend عشان تتسجل لوحدها. تقدر توقف ده وتمسح بياناته في أي وقت.';
 
   @override
   String get iosSetupConsentAgree => 'موافق، يلا';
@@ -7514,4 +7499,189 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get voiceSecondsMonthExhausted =>
       'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.';
+
+  @override
+  String get aiConsentTitle => 'قبل ما الذكاء الاصطناعي يقرا اللي بتبعته';
+
+  @override
+  String get aiConsentWhatTitle => 'إيه اللي بيتبعت؟';
+
+  @override
+  String get aiConsentWhatBody =>
+      'الجمل اللي بتكتبها، وتسجيلات صوتك، وصور الفواتير، وأسئلتك، والأرقام اللي محتاجها من عملياتك عشان يرد.';
+
+  @override
+  String get aiConsentWhoTitle => 'بيروح لمين؟';
+
+  @override
+  String aiConsentWhoBody(String companies) {
+    return '$companies. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو القايمة اتغيّرت هتلاقيها في سياسة الخصوصية.';
+  }
+
+  @override
+  String get aiConsentWhyTitle => 'ليه؟';
+
+  @override
+  String get aiConsentWhyBody =>
+      'عشان يعرف المبلغ والنوع من كلامك، ويرد على أسئلتك عن فلوسك.';
+
+  @override
+  String get aiConsentStopTitle => 'ولو مش عايز؟';
+
+  @override
+  String get aiConsentStopBody =>
+      'سجّل بإيدك من غيره. ولو وافقت، تقدر توقفه في أي وقت من «الإعدادات» ثم «البيانات والخصوصية».';
+
+  @override
+  String get aiConsentAgree => 'موافق، كمّل';
+
+  @override
+  String get aiConsentNotNow => 'مش دلوقتي';
+
+  @override
+  String get aiConsentGoogle => 'Google (Gemini)';
+
+  @override
+  String get aiConsentAnd => '، ';
+
+  @override
+  String get aiConsentNeedsNetwork =>
+      'محتاجين النت لحظة عشان نتأكد من موافقتك على الذكاء الاصطناعي. جرّب تاني.';
+
+  @override
+  String get aiConsentNotSaved =>
+      'ماقدرناش نحفظ اختيارك. اتأكد من النت وجرّب تاني.';
+
+  @override
+  String get aiConsentGateTitle => 'الجزء ده محتاج موافقتك';
+
+  @override
+  String get aiConsentGateBody =>
+      'الذكاء الاصطناعي بيقرا أرقامك عشان يكتب التقرير.';
+
+  @override
+  String get aiConsentGateAction => 'شوف التفاصيل';
+
+  @override
+  String get aiConsentSwitchTitle => 'الذكاء الاصطناعي يقرا اللي ببعته';
+
+  @override
+  String get aiConsentSwitchOn =>
+      'شغّال. اقفله لو مش عايز كلامك يتبعت لشركات الذكاء الاصطناعي.';
+
+  @override
+  String get aiConsentSwitchOff =>
+      'مقفول. التسجيل بالكلام والصوت والصور والمساعد واقفين، والتسجيل بإيدك شغّال.';
+
+  @override
+  String get legalPrivacyPolicy => 'سياسة الخصوصية';
+
+  @override
+  String get legalOpenFailed =>
+      'ماقدرناش نفتح الصفحة. اتأكد من النت وجرّب تاني.';
+
+  @override
+  String get dataStoredSectionAiTitle => 'الذكاء الاصطناعي';
+
+  @override
+  String get captureConsentWhatAndroid =>
+      'الموبايل بيبص على الإشعارات والرسايل وهي عليه، ويبعت لسيرفر SmartSpend بس رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.';
+
+  @override
+  String get captureConsentWhatIos =>
+      'الاختصار اللي هتعمله بيدّي التطبيق كل رسالة فيها الكلمة اللي تختارها، والتطبيق بيبعتها لسيرفر SmartSpend. اللي جاية من رقم موبايل أو إيميل أو اسم بالعربي مابتتبعتش.';
+
+  @override
+  String captureConsentWho(String companies) {
+    return 'بعدها شركة ذكاء اصطناعي بتقرا كل رسالة عشان تعرف المبلغ والنوع ومين الطرف التاني: $companies. سيرفراتها بره مصر.';
+  }
+
+  @override
+  String get captureConsentHidden =>
+      'قبل ما تقراها بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها. أسماء الناس والمحلات والمبالغ بتفضل. رسايل أكواد التحقق بنتجاهلها لما نتعرّف عليها.';
+
+  @override
+  String get captureConsentAfter =>
+      'العملية الواضحة بتتسجل لوحدها وتقدر تلغيها، والناقصة بتستناك. نص الرسالة بعد الإخفاء بيتمسح بعد 30 يوم، أو 60 لو مستنية بسبب حد الباقة.';
+
+  @override
+  String get captureConsentStop =>
+      'تقدر توقف ده وتمسح بياناته في أي وقت من إعدادات رسايل البنك.';
+
+  @override
+  String get iosManualTooOldTitle => 'محتاج iOS 17 أو أحدث';
+
+  @override
+  String get iosManualTooOldBody =>
+      'نسخة iOS على الآيفون ده مابتخليش الاختصارات تشتغل لوحدها مع الرسايل. حدّث الآيفون من الإعدادات، أو سجّل بإيدك.';
+
+  @override
+  String get iosManualDone => 'خلاص، عملتها';
+
+  @override
+  String get iosManualConnected =>
+      'التطبيق اتوصّل بحسابك. فاضل تعمل الأتمتة في تطبيق الاختصارات:';
+
+  @override
+  String get captureNewSendersTitle => 'مرسلين جداد: بنك ولا لأ؟';
+
+  @override
+  String get captureNewSendersBody =>
+      'رسايلهم فيها كلام عن فلوس، وإحنا مانعرفهمش. الرسايل لسه على موبايلك ومتبعتتش. اختار مين فيهم بنك أو محفظة.';
+
+  @override
+  String get captureNewSenderYes => 'بنك أو محفظة';
+
+  @override
+  String get captureNewSenderNo => 'لأ';
+
+  @override
+  String get capturePickedSendersTitle => 'مرسلين اخترتهم';
+
+  @override
+  String get capturePickedSendersBody =>
+      'رسايلهم اللي فيها كلام عن فلوس بتتبعت وتتسجل.';
+
+  @override
+  String get capturePickedSenderRemove => 'وقّف';
+
+  @override
+  String get captureNewSendersRow => 'فيه مرسل جديد محتاج رأيك';
+
+  @override
+  String get captureKeepRunningTitle => 'خلّي التسجيل شغّال دايمًا';
+
+  @override
+  String get captureKeepRunningBody =>
+      'الموبايل ممكن يوقف التطبيق في الخلفية عشان يوفّر البطارية، وساعتها رسايل البنك مابتتسجلش.';
+
+  @override
+  String get captureBatteryStep =>
+      'افتح صفحة التطبيق، ادخل على البطارية، واختار «غير مقيّد».';
+
+  @override
+  String get captureBatteryDone => 'البطارية مظبوطة';
+
+  @override
+  String get captureAutostartStep =>
+      'اسمح للتطبيق يشتغل لوحده من قايمة «التشغيل التلقائي».';
+
+  @override
+  String get captureAutostartSamsung =>
+      'ضيف التطبيق لقايمة «التطبيقات اللي مابتنامش» من إعدادات البطارية.';
+
+  @override
+  String get captureAutostartDone =>
+      'فتحت القايمة. لو لسه ماسمحتش للتطبيق، افتحها تاني.';
+
+  @override
+  String captureSleeping(String when) {
+    return 'الموبايل موقّف التطبيق من $when. اعمل الخطوات دي عشان التسجيل يرجع.';
+  }
+
+  @override
+  String get captureRefusedSendersTitle => 'مرسلين قلت لأ عليهم';
+
+  @override
+  String get captureRefusedSendersBody => 'رسايلهم مابتتحفظش ومابتتبعتش.';
 }

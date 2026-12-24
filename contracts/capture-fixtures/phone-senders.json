@@ -1,0 +1,22 @@
+{
+  "about": "Which senders' messages may leave an Android phone (SenderGate.kt). `send`: the catalog knows the sender, or the person picked it. `ask`: kept on the phone until the person says. `drop`: a person, or a sender the person refused. Read by SenderGateTest and api/lib/capture/phone-gate-fixtures.test.ts. Invented senders: the repository is public.",
+  "known": ["CIB", "vf-cash", "banque misr", "19000"],
+  "picked": ["NewBank-EG"],
+  "refused": ["ShopOffers"],
+  "cases": [
+    { "sender": "CIB", "verdict": "send" },
+    { "sender": "VF Cash", "verdict": "send" },
+    { "sender": "BanqueMisr", "verdict": "send" },
+    { "sender": "\u2068CIB\u2069", "verdict": "send" },
+    { "sender": "١٩٠٠٠", "verdict": "send" },
+    { "sender": "newbank eg", "verdict": "send" },
+    { "sender": "ShopOffers", "verdict": "drop" },
+    { "sender": "Ahmed", "verdict": "ask" },
+    { "sender": "UnknownPay", "verdict": "ask" },
+    { "sender": "أحمد", "verdict": "drop" },
+    { "sender": "+20 100 123 4567", "verdict": "drop" },
+    { "sender": "٠١٠٠١٢٣٤٥٦٧", "verdict": "drop" },
+    { "sender": "friend@example.test", "verdict": "drop" },
+    { "sender": "", "verdict": "drop" }
+  ]
+}

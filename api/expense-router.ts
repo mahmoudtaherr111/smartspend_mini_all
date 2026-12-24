@@ -20,6 +20,7 @@ import {
   scheduledCashflows,
   cashflowSettlements,
 } from "../db/schema";
+import { assertAiConsent } from "./lib/ai-consent";
 import { getSystemSettings } from "./lib/settings-cache";
 import { parseNameAndRelationship } from "./lib/relationship-normalizer";
 import { eq, and, or, like, gte, lte, desc, sql, lt, inArray, isNull } from "drizzle-orm";
@@ -905,6 +906,7 @@ export async function prepareReadingAnswer(
   const text = confirmed ? clarification.originalText
     : freshSentence ? answer : `${originalText} (${answer})`;
   const madeAt = madeAtOf(ctxData, clarification.createdAt);
+  if (!confirmed) await assertAiConsent(user);
   const read = confirmed ? null : await readSentence({
     user,
     text,

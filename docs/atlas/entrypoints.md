@@ -17,9 +17,10 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | 7 | `onError` | `inline handler` |
 | 8 | `notFound` | `inline handler` |
 | 9 | `*` | `registerCaptureRoutes(app)` |
-| 10 | `/admin/*` | `serveStatic()` |
-| 11 | `/*` | `serveStatic()` |
-| 12 | `*` | `startHttpServer(app)` |
+| 10 | `*` | `registerPublicPages(app)` |
+| 11 | `/admin/*` | `serveStatic()` |
+| 12 | `/*` | `serveStatic()` |
+| 13 | `*` | `startHttpServer(app)` |
 
 ## HTTP routes
 

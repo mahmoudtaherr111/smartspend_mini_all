@@ -22,6 +22,12 @@
       ]
     },
     {
+      "id": "ai-consent",
+      "title": "Consent to AI reading and the public pages",
+      "description": "The person's yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session.",
+      "paths": ["api/lib/ai-consent.ts", "api/public-pages.ts", "contracts/ai-consent.ts"]
+    },
+    {
       "id": "auth",
       "title": "Authentication and sessions",
       "description": "Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids).",

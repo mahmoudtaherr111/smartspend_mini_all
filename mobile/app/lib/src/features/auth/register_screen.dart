@@ -9,6 +9,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../privacy/legal_links.dart';
 import 'auth_api.dart';
 import 'auth_widgets.dart';
 import 'human_check.dart';
@@ -320,7 +321,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         busy: _busy,
         onPressed: _submit,
       ),
-      const SizedBox(height: SmartSpendSpacing.lg),
+      const SizedBox(height: SmartSpendSpacing.sm),
+      const LegalLinks(),
+      const SizedBox(height: SmartSpendSpacing.sm),
       Wrap(
         alignment: WrapAlignment.center,
         crossAxisAlignment: WrapCrossAlignment.center,

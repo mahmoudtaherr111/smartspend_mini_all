@@ -12,6 +12,7 @@ import '../limits/limits_api.dart';
 import '../limits/limits_models.dart';
 import '../notifications/push_permission_offer.dart';
 import '../plans/plan_providers.dart';
+import '../privacy/ai_consent.dart';
 import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_providers.dart';
@@ -70,6 +71,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
   @override
   void initState() {
     super.initState();
+    warmAiConsent(ref);
     _text.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
     // A tap-mode recording has no finger on the mic to end it: leaving the app cancels it rather than send half a
@@ -162,6 +164,8 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       _tell(_l10n.monVoiceRecordingNeedsInternetYou);
       return;
     }
+
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
 
     // Check both recording counts and voice seconds before opening the microphone.
     final limits = await _currentLimits();
@@ -345,13 +349,23 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     if (outcome != null && mounted) await _finish(outcome, isVoice: true);
   }
 
+  /// The question about AI reading is open: a second tap opens no second one.
+  bool _asking = false;
+
   Future<void> _submit() async {
     _debounceTimer?.cancel();
     if (_debouncedQuery.isNotEmpty) {
       setState(() => _debouncedQuery = '');
     }
     final sentence = _text.text.trim();
-    if (sentence.isEmpty || _busy) return;
+    if (sentence.isEmpty || _busy || _asking) return;
+    // Without the yes the sentence stays in the box.
+    _asking = true;
+    final allowed = await ensureAiConsent(
+      context,
+      ref,
+    ).whenComplete(() => _asking = false);
+    if (!allowed || !mounted) return;
     final outbox = ref.read(outboxProvider.notifier);
     final outcome = await _working(() async {
       await ref.read(outboxProvider.future);
