@@ -1222,7 +1222,7 @@ model {
       }
     }
     capture = router 'capture' {
-      description 'api/capture-router.ts — 28 procedures.'
+      description 'api/capture-router.ts — 29 procedures.'
       metadata {
         file 'api/capture-router.ts'
       }
@@ -1424,6 +1424,16 @@ model {
           file 'api/capture-router.ts'
           builder 'authedProcedure'
           procedureKind 'mutation'
+        }
+      }
+      samePayments = procedure 'capture.samePayments' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       setAuto = procedure 'capture.setAuto' {

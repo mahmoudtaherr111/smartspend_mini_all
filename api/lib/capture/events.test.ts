@@ -136,4 +136,58 @@ describe("one payment, one event", () => {
     expect(matchSignal({ ...back, kind: "refund" }, [out], [])).toEqual({ type: "new" });
     expect(matchSignal({ ...back, kind: "transfer_in" }, [{ ...out, principalEgp: 1000 }], [], true)).toEqual({ type: "merge", eventId: 7, rule: "own_transfer" });
   });
+
+  it("never joins on a reference when the person, the shop or the balance is another", () => {
+    const transfer = { sourceSlug: "cib", cardSuffix: null, merchantKey: null, referenceHmac: "ref-1" };
+    const before = event(7, { ...transfer, person: { phone: null, name: "Ahmed Samir" }, balanceAfter: 900 });
+    const next = signal({ ...transfer, receivedAt: at(35), person: { phone: null, name: "Ahmed Samir" }, balanceAfter: 900 });
+    expect(matchSignal(next, [before], [], true)).toEqual({ type: "merge", eventId: 7, rule: "reference" });
+    expect(matchSignal({ ...next, person: { phone: null, name: "Mona Adel" } }, [before], [], true)).toEqual({ type: "new" });
+    expect(matchSignal({ ...next, balanceAfter: 850 }, [before], [], true)).toEqual({ type: "new" });
+    expect(matchSignal({ ...next, merchantKey: "metro" }, [event(7, { ...transfer, merchantKey: "costa" })], [], true)).toEqual({ type: "new" });
+  });
+
+  describe("InstaPay's message and the bank's", () => {
+    const bank = (overrides: Partial<EventKeys> = {}) => event(7, { sourceSlug: "cib", cardSuffix: null, accountSuffix: "12345678", merchantKey: null, kind: "transfer_out", person: { phone: null, name: "Mona Adel" }, ...overrides });
+    const instapay = (overrides: Partial<SignalKeys> = {}) => signal({ sourceSlug: "instapay", rail: true, channelKey: "1:notification:instapay", receivedAt: at(1), cardSuffix: null, merchantKey: null, kind: "transfer_out", ...overrides });
+    const joined = { type: "merge", eventId: 7, rule: "payment_network" };
+
+    it("are one payment when the reference, the account or the person says so", () => {
+      expect(matchSignal(instapay({ accountSuffix: "5678" }), [bank()], [], true)).toEqual(joined);
+      expect(matchSignal(instapay({ person: { phone: null, name: "MONA ADEL" } }), [bank()], [], true)).toEqual(joined);
+      expect(matchSignal(instapay({ referenceHmac: "r", receivedAt: at(40), person: { phone: null, name: "منى عادل" } }), [bank({ referenceHmac: "r" })], [], true)).toEqual(joined);
+      // The bank folds InstaPay's fee into its amount.
+      expect(matchSignal(instapay({ accountSuffix: "5678" }), [bank({ amount: 50.5, amountEgp: 50.5 })], [], true)).toEqual(joined);
+      // InstaPay first, then the bank.
+      expect(matchSignal(signal({ sourceSlug: "cib", accountSuffix: "5678", cardSuffix: null, merchantKey: null, receivedAt: at(1) }),
+        [bank({ sourceSlug: "instapay", rail: true, channels: ["1:notification:instapay"] })], [], true)).toEqual(joined);
+    });
+
+    it("are asked about when nothing but the amount and the minutes agree", () => {
+      expect(matchSignal(instapay(), [bank()], [], true)).toEqual({ type: "possible_duplicate", eventId: 7 });
+      expect(matchSignal(instapay({ accountSuffix: "5678", referenceHmac: "a" }), [bank({ referenceHmac: "b" })], [], true)).toEqual({ type: "possible_duplicate", eventId: 7 });
+      expect(matchSignal(instapay({ receivedAt: at(20) }), [bank()], [], true)).toEqual({ type: "new" });
+    });
+
+    it("stay two payments for another account, person, direction, amount or a payment already announced on both", () => {
+      expect(matchSignal(instapay({ accountSuffix: "9999" }), [bank()], [], true)).toEqual({ type: "new" });
+      expect(matchSignal(instapay({ person: { phone: null, name: "Karim Fathy" } }), [bank()], [], true)).toEqual({ type: "new" });
+      expect(matchSignal(instapay({ direction: "in", kind: "transfer_in", accountSuffix: "5678" }), [bank()], [], true)).toEqual({ type: "new" });
+      expect(matchSignal(instapay({ amount: 60, amountEgp: 60, accountSuffix: "5678" }), [bank()], [], true)).toEqual({ type: "new" });
+      expect(matchSignal(instapay({ accountSuffix: "5678" }), [bank({ channels: ["1:sms:CIB", "1:notification:instapay"] })], [], true)).toEqual({ type: "new" });
+    });
+  });
+
+  it("takes an app's notification posted again as the same message, or asks, but never records it a second time", () => {
+    const app = "1:notification:cib";
+    const words = [{ eventId: 7, deviceId: 1, channelKey: app, receivedAt: at(0) }];
+    const again = signal({ channelKey: app, sourceSlug: "cib", receivedAt: at(6) });
+    const first = event(7, { sourceSlug: "cib", channels: [app] });
+    expect(matchSignal(again, [first], words, true)).toEqual({ type: "possible_duplicate", eventId: 7 });
+    expect(matchSignal({ ...again, balanceAfter: 900 }, [first], words, true)).toEqual({ type: "merge", eventId: 7, rule: "same_text_again" });
+    expect(matchSignal({ ...again, statesTime: true }, [first], words, true)).toEqual({ type: "merge", eventId: 7, rule: "same_text_again" });
+    // The next day's coffee, and an SMS with the same words hours later, are payments of their own.
+    expect(matchSignal({ ...again, receivedAt: at(25 * 60) }, [first], words, true)).toEqual({ type: "new" });
+    expect(matchSignal(signal({ receivedAt: at(300) }), [event(7)], [{ ...words[0], channelKey: "1:sms:CIB" }], true)).toEqual({ type: "new" });
+  });
 });

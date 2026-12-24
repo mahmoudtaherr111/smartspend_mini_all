@@ -203,6 +203,14 @@ model {
         storageClass 'A'
       }
     }
+    capture_drop_days = table 'capture_drop_days' {
+      #classE
+      description '5 columns, 2 indexes, storage class E.'
+      metadata {
+        export 'captureDropDays'
+        storageClass 'E'
+      }
+    }
     capture_events = table 'capture_events' {
       #classE #dualOwner
       description '31 columns, 5 indexes, storage class E.'

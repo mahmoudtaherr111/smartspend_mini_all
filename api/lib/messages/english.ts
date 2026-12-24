@@ -117,6 +117,7 @@ export const ENGLISH: Record<string, string> = {
   "وصلت لحد الـ {} عملية المجانية الشهر ده. هنفضل نحفظ عمليات البنك من غير ما نسجّلها، ولو اشتركت في Pro بتتسجل كلها.": "You've used this month's {} free transactions. We'll keep saving bank transactions without recording them; subscribe to Pro and they're all recorded.",
   "الحساب مش متاح. ادخل تاني.": "This account isn't available. Sign in again.",
   "اكتب المبلغ بالجنيه الأول": "Write the amount in pounds first",
+  "قولنا الأول: الفلوس دخلت لك ولا خرجت منك؟": "Tell us first: did the money come in or go out?",
   "الفئة دي مش موجودة": "This category doesn't exist",
   "العملية دي مش موجودة": "This transaction doesn't exist",
   "رسالة بنك": "Bank message",

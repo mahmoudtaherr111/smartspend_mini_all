@@ -470,6 +470,7 @@ model {
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_consents
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_devices
+  smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_drop_days
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_events
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_markers
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_memory
@@ -485,6 +486,7 @@ model {
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_consents
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_devices
+  smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_drop_days
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_events
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_markers
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_memory
@@ -604,6 +606,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_ai_reservations
+  smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_drop_days
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_events
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_questions
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_samples
@@ -1214,6 +1217,7 @@ model {
   smartspend.api.trpc.capture.registerDevice -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.capture.registerDevice -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.revokeDevice -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.samePayments -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setAuto -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setConsent -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setConsent -[uses]-> smartspend.shared.contracts

@@ -20,7 +20,7 @@ import {
   parseCaptureReply, proposeCapturePosting, type CapturePostingProposal,
 } from "../lib/capture/model-contract";
 import { ownInstrument } from "../lib/capture/instruments";
-import { looksLikeOneTimeCode, prepareCaptureText, preparedCaptureMessage } from "../lib/capture/privacy";
+import { prepareCaptureText, preparedCaptureMessage } from "../lib/capture/privacy";
 
 const pounds = z.string().regex(/^\d+\.\d{2}$/);
 const caseSchema = z.object({
@@ -55,7 +55,6 @@ export function routeFor(model: string, env: NodeJS.ProcessEnv = process.env): L
 export async function readCase(route: LlmRoute, item: CaptureCase): Promise<{ got: CapturePostingProposal | { status: "dropped"; reason: string }; latencyMs: number; account?: string | null }> {
   const prepared = prepareCaptureText(item.text);
   if (!prepared.ok) return { got: { status: "dropped", reason: prepared.codes.includes("otp") ? "otp" : "redaction_failed" }, latencyMs: 0 };
-  if (looksLikeOneTimeCode(prepared.value.text)) return { got: { status: "dropped", reason: "otp" }, latencyMs: 0 };
   const labelled = labelAmounts(preparedCaptureMessage(prepared.value));
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 4; attempt++) {

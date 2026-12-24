@@ -149,6 +149,7 @@ final class CaptureProcedures {
   ApiQuery get pending => const ApiQuery('capture.pending', builder: 'authedProcedure');
   ApiMutation get registerDevice => const ApiMutation('capture.registerDevice', builder: 'authedProcedure', hasInput: true);
   ApiMutation get revokeDevice => const ApiMutation('capture.revokeDevice', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get samePayments => const ApiQuery('capture.samePayments', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setAuto => const ApiMutation('capture.setAuto', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setConsent => const ApiMutation('capture.setConsent', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setWalletKind => const ApiMutation('capture.setWalletKind', builder: 'authedProcedure', hasInput: true);

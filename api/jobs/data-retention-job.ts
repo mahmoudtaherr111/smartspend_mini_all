@@ -171,6 +171,7 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
   { tableName: "capture_questions", class: "E", retainDays: 30, dateColumn: "created_at", optionalTable: true, description: "Optional post-save purpose questions, never a condition for saving money" },
   { tableName: "scheduled_job_runs", class: "E", retainDays: 14, dateColumn: "started_at", optionalTable: true, description: "When each background job ran, how long it took and whether it failed" },
   { tableName: "capture_ai_days", class: "D", retainDays: 60, dateColumn: "created_at", optionalTable: true, description: "Capture-only resource reservations and aggregate budgets" },
+  { tableName: "capture_drop_days", class: "E", retainDays: 90, dateColumn: "created_at", optionalTable: true, description: "How many messages of each bank were dropped as one-time codes, by day; no message, no person" },
   { tableName: "capture_ai_accounts", class: "D", retainDays: 60, dateColumn: "created_at", optionalTable: true, description: "Capture-only resource reservations and aggregate budgets" },
   { tableName: "capture_ai_reservations", class: "D", retainDays: 60, dateColumn: "created_at", optionalTable: true, description: "Capture-only resource reservations and aggregate budgets" },
   { tableName: "recording_requests", class: "D", retainDays: 60, dateColumn: "created_at", optionalTable: true, description: "Logical recording requests and month-scoped token reservations" },

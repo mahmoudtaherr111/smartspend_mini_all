@@ -34,7 +34,7 @@ import { iosShortcutsFor } from "./lib/capture/ios-shortcuts";
 import { answerOwnPair } from "./lib/capture/own-pairs";
 import { answerAtmCash } from "./lib/capture/atm-cash";
 import { atmCashSetting } from "./lib/capture/wallet-links";
-import { answerSamePayment } from "./lib/capture/same-payment";
+import { answerSamePayment, samePaymentsOf } from "./lib/capture/same-payment";
 import { answerPurposeQuestion, nextPurposeQuestion } from "./lib/capture/questions";
 import { MOVEMENT_KINDS } from "../contracts/ledger-movement";
 
@@ -68,9 +68,12 @@ export const captureRouter = router({
   atmCash: authedProcedure.query(async ({ ctx }) => ({ on: await atmCashSetting(ownerOf(ctx)) })),
   answerAtmCash: authedProcedure.input(z.object({ on: z.boolean() }))
     .mutation(({ ctx, input }) => answerAtmCash(ownerOf(ctx), input.on)),
-  // «دي نفس العملية؟»: the bank's message of a payment the person had typed (decision 0064).
+  // «دي نفس العملية؟»: one payment the person typed and the bank's message recorded, in either order (decision 0064).
   answerSamePayment: authedProcedure.input(z.object({ expenseId: z.number().int().positive(), same: z.boolean() }))
     .mutation(({ ctx, input }) => answerSamePayment(ownerOf(ctx), input.expenseId, input.same)),
+  /** Of rows just saved, those the bank's message had recorded first: the saving screen asks about them. */
+  samePayments: authedProcedure.input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(100) }))
+    .query(({ ctx, input }) => samePaymentsOf(ownerOf(ctx), input.ids)),
   // The ready-made iPhone shortcuts, the ones this person's banks need first (decision 0061).
   iosShortcuts: authedProcedure.query(({ ctx }) => iosShortcutsFor(ownerOf(ctx))),
   walletKind: authedProcedure.input(z.object({ walletId: z.number().int().positive() })).query(({ ctx, input }) => walletBalanceKind(ownerOf(ctx), input.walletId)),
@@ -232,6 +235,8 @@ export const captureRouter = router({
         categoryId: z.string().max(60).optional(),
         subCategoryId: z.string().max(60).optional(),
         amountEgp: z.number().positive().max(100_000_000).optional(),
+        // Which way the money went, when the message did not say.
+        direction: z.enum(["in", "out"]).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {

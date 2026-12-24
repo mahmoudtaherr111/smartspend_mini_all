@@ -90,6 +90,19 @@ export function Numbers() {
       </section>
 
       <section className="rounded-xl border p-4">
+        <h3 className="font-semibold">رسايل اترمت على إنها كود سري</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">مابيتحفظش منها حاجة. لو بنك عدده عالي فجأة، يبقى رسايل الدفع بتاعته شكلها زي الكود: جرّب رسالة منه في «جرّب رسالة».</p>
+        <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
+          {data.drops.length === 0 ? <li className="text-muted-foreground">مفيش.</li> : data.drops.map((row) => (
+            <li key={`${row.sourceSlug}:${row.reason}`} className="flex justify-between border-b py-1">
+              <span dir={row.sourceSlug ? "ltr" : undefined}>{row.sourceSlug ?? "مرسل غير معروف"}</span>
+              <span className="num font-semibold">{row.drops}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-xl border p-4">
         <h3 className="font-semibold">طابور الذكاء الاصطناعي</h3>
         <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
           {data.model.length === 0 ? <li className="text-muted-foreground">مفيش.</li> : data.model.map((row) => (

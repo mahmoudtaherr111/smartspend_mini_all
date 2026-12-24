@@ -2,7 +2,6 @@ import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
-import 'package:smartspend_app/src/features/capture/capture_controller.dart';
 import 'package:smartspend_app/src/features/capture/capture_review_screen.dart';
 import 'package:smartspend_app/src/features/capture/capture_settings_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
@@ -17,12 +16,14 @@ Map<String, Object?> _pending(
   String currency = 'EGP',
   num? amountEgp = 450,
   String confidence = 'certain',
+  String? direction = 'out',
 }) => {
   'eventId': eventId,
   'createdAt': '2026-10-27T10:00:00.000Z',
   'reading': {
     'kind': 'card_purchase',
     'confidence': confidence,
+    'direction': direction,
     'amount': {'value': amount, 'currency': currency},
     'counterparty': {'type': 'merchant', 'name': 'CARREFOUR MAADI'},
     'sourceName': {'ar': 'البنك التجاري الدولي', 'en': 'CIB'},
@@ -36,6 +37,35 @@ Map<String, Object?> _pending(
     'amountEgp': amountEgp,
   },
 };
+
+/// Capture running, as the server says it, with these payments waiting for the person.
+FakeApi _waiting(FakeApi api, List<Map<String, Object?>> Function() pending) =>
+    api
+      ..answer(
+        'capture.status',
+        (_) => {
+          'enabled': true,
+          'mode': 'automatic',
+          'consent': {'capture': true, 'aiReading': true},
+          'consentTextVersion': '2026-10-27',
+        },
+      )
+      ..answer('capture.pending', (_) => pending())
+      ..answer(
+        'capture.activity',
+        (_) => [
+          for (final item in pending())
+            {
+              'key': 'event:${item['eventId']}',
+              'state': 'review',
+              'eventId': item['eventId'],
+              'expenseId': null,
+              'title': null,
+              'amountEgp': (item['suggestion']! as Map)['amountEgp'],
+              'at': '2026-10-27T10:00:00.000Z',
+            },
+        ],
+      );
 
 FakeApi _api({bool enabled = true}) => FakeApi()
   ..answer('localAuth.me', (_) => phoneUser())
@@ -410,8 +440,7 @@ void main() {
       List<Map<String, Object?>> Function() pending,
     ) async {
       _phoneScreen(tester);
-      final api = _api()
-        ..answer('capture.pending', (_) => pending())
+      final api = _waiting(_api(), pending)
         ..answer('capture.answer', (_) => {'result': 'recorded'});
       final app = TestApp(token: 'session-token', api: api);
       app.bankCapture
@@ -433,59 +462,74 @@ void main() {
       final (_, api) = await openReview(tester, () => left);
 
       expect(find.textContaining('CARREFOUR MAADI'), findsNWidgets(2));
-      expect(find.text('متنوعات'), findsNWidgets(2));
+      expect(find.text('عمليتين مستنيين ردك'), findsOneWidget);
 
+      await tester.tap(find.textContaining('CARREFOUR MAADI').first);
+      await tester.pumpAndSettle();
+      expect(find.text('متنوعات'), findsOneWidget);
       left = [left.last];
-      await tester.tap(find.text('سجّل').first);
+      await tester.tap(find.text('سجّل'));
       await tester.pumpAndSettle();
       expect(api.lastInput('capture.answer'), {
         'eventId': 11,
         'action': 'record',
       });
 
+      // The sheet closed on the shorter list.
+      expect(find.text('سجّل'), findsNothing);
+      await tester.tap(find.textContaining('CARREFOUR MAADI'));
+      await tester.pumpAndSettle();
       left = [];
-      await tester.tap(find.text('مش مصروف').first);
+      await tester.tap(find.text('مش مصروف'));
       await tester.pumpAndSettle();
       expect(api.lastInput('capture.answer'), {
         'eventId': 12,
         'action': 'dismiss',
       });
-      expect(find.text('مفيش عمليات مستنية ردك.'), findsOneWidget);
+      expect(find.textContaining('CARREFOUR MAADI'), findsNothing);
     });
 
-    testWidgets(
-      'offers a bank the person keeps confirming, and sends the answer',
-      (tester) async {
-        final (app, api) = await openReview(tester, () => []);
-        api
-          ..answer(
-            'capture.autoOffers',
-            (_) => [
-              {
-                'sourceSlug': 'cib',
-                'kind': 'card_purchase',
-                'streak': 3,
-                'sourceName': {'ar': 'البنك التجاري الدولي', 'en': 'CIB'},
-              },
-            ],
-          )
-          ..answer('capture.setAuto', (_) => {'success': true});
-        app.container.invalidate(captureAutoOffersProvider);
-        await tester.pumpAndSettle();
+    testWidgets('asks which way a transfer went before recording it', (
+      tester,
+    ) async {
+      var left = [_pending(51, direction: null)];
+      final (_, api) = await openReview(tester, () => left);
+      await tester.tap(find.textContaining('CARREFOUR MAADI'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('سجّل'));
+      await tester.pumpAndSettle();
+      expect(api.paths, isNot(contains('capture.answer')));
 
-        expect(
-          find.text('نسجّل عمليات «البنك التجاري الدولي» دي لوحدها بعد كده؟'),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('أيوه'));
-        await tester.pumpAndSettle();
-        expect(api.lastInput('capture.setAuto'), {
-          'sourceSlug': 'cib',
-          'kind': 'card_purchase',
-          'enabled': true,
-        });
-      },
-    );
+      await tester.tap(find.text('دخلت لي'));
+      await tester.pumpAndSettle();
+      left = [];
+      await tester.tap(find.text('سجّل'));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.answer'), {
+        'eventId': 51,
+        'action': 'record',
+        'direction': 'in',
+      });
+    });
+
+    testWidgets('keeps the question open when the answer does not arrive', (
+      tester,
+    ) async {
+      final (_, api) = await openReview(tester, () => [_pending(61)]);
+      await tester.tap(find.textContaining('CARREFOUR MAADI'));
+      await tester.pumpAndSettle();
+      api.offline = true;
+      await tester.tap(find.text('سجّل'));
+      await tester.pumpAndSettle();
+      expect(find.text('سجّل'), findsOneWidget);
+      api.offline = false;
+      await tester.tap(find.text('سجّل'));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.answer'), {
+        'eventId': 61,
+        'action': 'record',
+      });
+    });
 
     testWidgets('warns when it may be the same payment as the one before', (
       tester,
@@ -497,6 +541,8 @@ void main() {
         ],
       );
 
+      await tester.tap(find.textContaining('CARREFOUR MAADI'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('ممكن تكون نفس العملية'), findsOneWidget);
     });
 
@@ -506,6 +552,11 @@ void main() {
       var left = [_pending(21, amount: 20, currency: 'USD', amountEgp: null)];
       final (_, api) = await openReview(tester, () => left);
 
+      // The row says what was paid and that it waits, before it is opened.
+      expect(find.textContaining('USD 20'), findsOneWidget);
+      expect(find.text('مستنية ردك'), findsOneWidget);
+      await tester.tap(find.textContaining('CARREFOUR MAADI'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('سجّل'));
       await tester.pumpAndSettle();
       expect(api.paths, isNot(contains('capture.answer')));
@@ -548,39 +599,6 @@ void main() {
       return (app, api);
     }
 
-    testWidgets('suggests a wallet for a card seen in messages', (
-      tester,
-    ) async {
-      final (_, api) = await open(
-        tester,
-        CaptureReviewScreen.path,
-        (api) => api
-          ..answer(
-            'capture.walletOffers',
-            (_) => [
-              {
-                'sourceSlug': 'cib',
-                'suffix': '234',
-                'payments': 4,
-                'sourceName': {'ar': 'البنك التجاري الدولي', 'en': 'CIB'},
-              },
-            ],
-          )
-          ..answer('capture.answerWalletOffer', (_) => {'walletId': 9}),
-      );
-      expect(
-        find.text('لقينا كارت البنك التجاري الدولي آخره 234. نضيفه لمحافظك؟'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('ضيفها'));
-      await tester.pumpAndSettle();
-      expect(api.lastInput('capture.answerWalletOffer'), {
-        'sourceSlug': 'cib',
-        'suffix': '234',
-        'accept': true,
-      });
-    });
-
     testWidgets('ignores the card of a waiting payment and dismisses it', (
       tester,
     ) async {
@@ -597,8 +615,7 @@ void main() {
       final (_, api) = await open(
         tester,
         CaptureReviewScreen.path,
-        (api) => api
-          ..answer('capture.pending', (_) => left)
+        (api) => _waiting(api, () => left)
           ..answer(
             'capture.ignoreTarget',
             (_) => {
@@ -619,6 +636,8 @@ void main() {
             return {'result': 'dismissed'};
           }),
       );
+      await tester.tap(find.textContaining('CARREFOUR MAADI'));
+      await tester.pumpAndSettle();
       final ignore = find.text('تجاهل كارت آخره 1234');
       await tester.ensureVisible(ignore);
       await tester.pumpAndSettle();

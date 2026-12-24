@@ -1,7 +1,7 @@
 /** All identifiers and messages are invented. Never use a real inbox here. */
 import { describe, expect, it } from "vitest";
 import { redactWithFindings, redactWithPrivateTokens } from "../anonymizer";
-import { capturePrivacyCodes, looksLikeOneTimeCode, prepareCaptureText, preparedCaptureMessage } from "./privacy";
+import { capturePrivacyCodes, prepareCaptureText, preparedCaptureMessage } from "./privacy";
 
 describe("capture's local numbered tokens", () => {
   it("hides phones and repeated identifiers but keeps the names the model needs (decision 0049)", () => {
@@ -62,14 +62,52 @@ describe("outbound checks", () => {
     expect(prepareCaptureText("OTP 543210 for purchase EGP 100")).toEqual({ ok: false, codes: ["otp"] });
     for (const text of ["Your one-time password for the online purchase of EGP 799.00 at JUMIA is 482913. Never share it.",
       "رمز التحقق لعملية شراء بقيمة 500 جنيه هو 7745 لا تشاركه"]) {
-      const prepared = prepareCaptureText(text);
-      expect(!prepared.ok || looksLikeOneTimeCode(prepared.value.text)).toBe(true);
+      expect(prepareCaptureText(text)).toEqual({ ok: false, codes: ["otp"] });
     }
-    // A purchase alert that warns about codes, or names a hotline, is not a code.
-    for (const text of ["تم خصم 300 جنيه من بطاقتك. لا تشارك كود التحقق مع أحد", "Paid EGP 85. Not you? Call 19666"]) {
-      const prepared = prepareCaptureText(text);
-      expect(prepared.ok && !looksLikeOneTimeCode(prepared.value.text)).toBe(true);
-    }
+  });
+  it.each([
+    "482913 is your CIB verification code for a payment of EGP 500.00",
+    "Use 482913 to confirm your purchase of EGP 1,200.00 at NOON. Never share it",
+    "Purchase of EGP 799 at JUMIA. Code 482913",
+    "Your PIN is 4821",
+    "كود التفعيل: ٤٨٢٩١٣",
+    "استخدم 482913 لتأكيد عملية شراء بمبلغ 500 جنيه. لا تشارك الرقم مع أحد",
+    "رمز التحقق لتحويل 500 جنيه هو 482913",
+    "الكود 482913 لتأكيد الدفع بمبلغ 500 جنيه",
+    "Your one-time PIN for a transfer to be debited from your account is 5521. EGP 500.00",
+    "كلمة السر لمرة واحدة 5521 لعملية بقيمة 100 جنيه بتاريخ 22-12-2026 14:05",
+    "Payment request EGP 300 on 22 Dec 2026. Do not share 482913 with anyone",
+  ])("drops the code message %s", (text) => {
+    expect(prepareCaptureText(text)).toEqual({ ok: false, codes: ["otp"] });
+  });
+  it.each([
+    "تم خصم 300 جنيه من بطاقتك. لا تشارك كود التحقق مع أحد",
+    "Paid EGP 85. Not you? Call 19666",
+    "تم خصم 350.00 جنيه من بطاقتك عند METRO. للاستفسار اتصل 19666. لا تشارك بياناتك مع أحد",
+    "تم خصم 1500 جنيه من حسابك. لا تشارك الرقم السري مع أحد",
+    "تم استلام مبلغ 2000 جنيه من Mona Adel. متشاركش كلمة السر مع حد",
+    "تم خصم 500.00 جنيه بنجاح. لا تشارك الرقم السري. رصيدك 12500",
+    "Purchase of EGP 75.50 approved. Do not share your card details. Call 19888",
+    "Purchase EGP 500 at Carrefour ref 9981. Never share your card details. Balance EGP 2400",
+    "Purchase EGP 500 at Carrefour on 22 Dec 2026. Never share your OTP. Call 19888",
+    "تم سداد فاتورة برقم 45821 بمبلغ 230.50 جنيه",
+    "تم دفع 230.50 جنيه. كود السداد 45821",
+    "شراء بمبلغ 75.00 جنيه برقم 123456",
+    "Payment of EGP 300.00 to merchant code 45821 was successful",
+    "Purchase EGP 1,500.00 approved. Never share your PIN. Call 19666",
+  ])("keeps the payment %s", (text) => {
+    expect(prepareCaptureText(text)).toMatchObject({ ok: true });
+  });
+  it("hides the number a payment writes after a code word, and leaves its amounts", () => {
+    expect(prepareCaptureText("تم دفع 230.50 جنيه. كود السداد 45821")).toMatchObject({ ok: true, value: { text: "تم دفع 230.50 جنيه. كود السداد [REF_1]" } });
+    expect(prepareCaptureText("تم خصم 500 جنيه. الكود ٤٨٢٩١٣")).toMatchObject({ ok: true, value: { text: "تم خصم 500 جنيه. الكود [REF_1]" } });
+  });
+  it.each(["22-12-2026 14:05", "2026-12-22 14:05:33", "٢٢-١٢-٢٠٢٦ ١٤:٠٥", "22-12-26 14:05", "22-Dec-2026 14:05"])("leaves the date %s as a date", (date) => {
+    const text = `تم تحويل 500 جنيه إلى Mona في ${date}`;
+    expect(prepareCaptureText(text)).toMatchObject({ ok: true, value: { text } });
+  });
+  it("still hides the number written beside a date", () => {
+    expect(prepareCaptureText("Paid EGP 85 22-12-2026 14:05 1234567890")).toMatchObject({ ok: true, value: { text: "Paid EGP 85 22-12-2026 14:05 [REF_1]" } });
   });
   it("keeps a long name whole now that names are not masked", () => {
     const text = "Sent EGP 40 to FIRST SECOND THIRD FOURTH FIFTH SIXTH SEVENTH via wallet";

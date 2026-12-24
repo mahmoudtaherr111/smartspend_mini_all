@@ -225,16 +225,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get captureDeleted => 'اتمسحت بيانات رسايل البنك.';
 
   @override
-  String get captureWalletOfferBody =>
-      'هنسجّل عملياته عليها، ورصيدها هيتحدّث من رسايل البنك.';
-
-  @override
-  String get captureWalletAdd => 'ضيفها';
-
-  @override
-  String get captureWalletNo => 'لا';
-
-  @override
   String captureIgnoredCard(String digits) {
     return 'كارت آخره $digits';
   }
@@ -247,16 +237,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String captureHeldUntil(String date) {
     return 'أول عملية منهم محفوظة لحد $date.';
-  }
-
-  @override
-  String captureWalletOffer(String bank, String digits) {
-    return 'لقينا كارت $bank آخره $digits. نضيفه لمحافظك؟';
-  }
-
-  @override
-  String captureWalletOfferBare(String bank) {
-    return 'بتوصلك رسايل من $bank. نضيفه لمحافظك عشان عملياته تتسجل عليه؟';
   }
 
   @override
@@ -283,9 +263,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get captureReviewTitle => 'عمليات البنك';
 
   @override
-  String get captureReviewEmpty => 'مفيش عمليات مستنية ردك.';
-
-  @override
   String get captureReviewFailed =>
       'مش قادرين نجيب العمليات دلوقتي. جرّب تاني.';
 
@@ -309,21 +286,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get captureMaybeDuplicate =>
       'ممكن تكون نفس العملية اللي قبلها. لو دفعت مرتين دوس «سجّل»، ولو هي نفسها دوس «مش مصروف».';
-
-  @override
-  String captureAutoOffer(String source) {
-    return 'نسجّل عمليات «$source» دي لوحدها بعد كده؟';
-  }
-
-  @override
-  String get captureAutoOfferBody =>
-      'أكّدت آخر 3 عمليات زي ما اتقرت. لو وافقت، بنسجّلها من غير ما نسألك، ويجيلك إشعار فيه «تراجع».';
-
-  @override
-  String get captureAutoYes => 'أيوه';
-
-  @override
-  String get captureAutoNo => 'لا، اسألني';
 
   @override
   String captureUsage(int used, int limit) {
@@ -1475,6 +1437,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get captureNeedsSameCheck => 'نفس العملية؟';
+
+  @override
+  String get captureNeedsConfirm => 'مستنية ردك';
+
+  @override
+  String get captureDirectionNeeded => 'الفلوس دي دخلت لك ولا خرجت منك؟';
+
+  @override
+  String get captureDirectionIn => 'دخلت لي';
+
+  @override
+  String get captureDirectionOut => 'خرجت مني';
+
+  @override
+  String savedSamePayment(String amount) {
+    return 'رسالة البنك كانت مسجلة $amount قبلها. نفس العملية؟';
+  }
 
   @override
   String get transactionSameQuestion => 'دي نفس العملية اللي سجلتها بإيدك؟';

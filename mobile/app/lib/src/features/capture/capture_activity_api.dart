@@ -79,6 +79,9 @@ final class CaptureActivityItem {
   bool get needsAnswer =>
       needsPurpose || needsWallet || needsOwnPair || needsSameCheck;
 
+  /// A payment nothing was recorded from yet: a tap opens the question (`openPendingCapture`).
+  bool get waitsForPerson => state == 'review';
+
   /// Whether this row should appear in the top "Needs your review" section.
   bool get needsReview =>
       needsAnswer || (state != 'recorded' && state != 'removed');

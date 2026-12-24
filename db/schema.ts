@@ -1642,6 +1642,15 @@ export const captureAiDays = mysqlTable("capture_ai_days", {
   freeCostUsd: decimal("free_cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
   createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+// Messages dropped before anything of them was kept (a one-time code), counted per Cairo day and bank for the console.
+// The source is empty for a sender the catalog does not know.
+export const captureDropDays = mysqlTable("capture_drop_days", {
+  day: varchar("day", { length: 10 }).notNull(),
+  sourceSlug: varchar("source_slug", { length: 64 }).notNull(),
+  reason: varchar("reason", { length: 16 }).notNull(),
+  drops: int("drops").notNull().default(0),
+  createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [primaryKey({ columns: [t.day, t.sourceSlug, t.reason] }), index("capture_drop_days_created").on(t.createdAt)]);
 export const captureAiAccounts = mysqlTable("capture_ai_accounts", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("user_id").notNull(), userType: varchar("user_type", { length: 50 }).notNull(),

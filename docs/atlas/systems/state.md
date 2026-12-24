@@ -11,17 +11,17 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 05822548 | 2026-12-24 9d0c15a6 | 10 | — | — | 10 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 e6f07997 | 2026-12-24 e6f07997 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 9d0c15a6 | 2026-12-24 0b2e4779 | 13 | — | — | 9 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 02995252 | 2026-12-24 9d0c15a6 | 12 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 14 | — | 1 | 9 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 9d0c15a6 | 2026-12-24 05822548 | 17 | **1** | — | 7 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 e6f07997 | 2026-12-24 e6f07997 | 14 | — | 1 | 9 | 1 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 e6f07997 | 2026-12-24 e6f07997 | 17 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-22 020cee9e | 2026-12-22 020cee9e | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 9d0c15a6 | 2026-12-24 05822548 | 5 | — | — | 8 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 8e9a251f | 2026-12-24 ba06bfec | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 11 | — | — | — | 6 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 e6f07997 | 2026-12-24 e6f07997 | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -146,7 +146,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 ### Debt (24)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
-- The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
+- The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`handsOverCode`); a code the rule misses would reach the model.
 - Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer teaches nothing new. The form asks for a word in that case only when the person opens it.
 - An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped after the reading is read again when the phone sends it again: nothing of it was kept to say it was seen.
 

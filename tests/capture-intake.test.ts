@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
+import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { commitmentsRouter } from "../api/commitments-router";
 import { businessDateKey } from "../api/lib/app-time";
@@ -25,6 +25,7 @@ import { drainCaptureModel, nudgeCaptureJobs, readSignalNow } from "../api/lib/c
 import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
 import { applyBulkUndo, captureFunnel, captureTimeline, checkModelQueue, notifyAdmins, previewBulkUndo, runCaptureBreaker } from "../api/lib/capture/operations";
+import { ledgerEntryWithPurpose } from "../api/services/ledger-bundles";
 import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
 import { simulateCaptureMessage } from "../api/lib/capture/simulator";
@@ -47,6 +48,7 @@ function stubReply(text: string): CaptureModelReply {
     return { ...base, kind: "transfer", direction: "out", partyType: "person", method: "transfer", party: /إلى ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null,
       ...(/المعرّف/.test(text) ? { ownAccount: null } : {}) };
   }
+  if (/^حوالة/.test(text)) return { ...base, kind: "transfer", direction: null, partyType: "unknown", method: "bank_transfer" };
   if (/استلام/.test(text)) {
     return { ...base, kind: "transfer", direction: "in", partyType: "person", method: "transfer", party: /من ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null };
   }
@@ -273,6 +275,82 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(await ledger()).toHaveLength(1);
   });
 
+  it("keeps two payments apart whatever long number, date or hotline both messages carry", async () => {
+    const pairs = [
+      ["تم تحويل 500 جنيه في 22-12-2026 14:05 إلى Ahmed", "تم تحويل 500 جنيه في 22-12-2026 14:40 إلى Mona"],
+      ["تم خصم 100 جنيه عند METRO. للاستفسار 0225772000", "تم خصم 100 جنيه عند METRO. للاستفسار 0225772000"],
+      ["تم تحويل 700 جنيه من حساب 1234567890 إلى Ahmed", "تم تحويل 700 جنيه من حساب 1234567890 إلى Mona"],
+      ["Purchase EGP 60 on 2026-12-22 14:05 at CILANTRO", "Purchase EGP 60 on 2026-12-22 14:50 at CILANTRO"],
+      ["رقم مرجعي 990470670167 بتاريخ 22-12-2026 14:05 تم تحويل 1000 جم إلى Ahmed", "رقم مرجعي 973060217553 بتاريخ 22-12-2026 14:35 تم تحويل 1000 جم إلى Mona"],
+    ];
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    for (const [index, [first, second]] of pairs.entries()) {
+      await send({ ...sms(`signal-two-${index}a`, first), postedAt: ago(45) }, { ...sms(`signal-two-${index}b`, second), postedAt: ago(5) });
+      expect(await ledger()).toHaveLength((index + 1) * 2);
+    }
+    // The same reference again is the same payment.
+    await send({ ...sms("signal-two-again", `${pairs[4][1]}.`), postedAt: ago(1) });
+    expect(await ledger()).toHaveLength(pairs.length * 2);
+  });
+
+  it("records a payment that warns about its secrets, drops a code, and counts the drop for its bank", async () => {
+    await db.delete(captureDropDays);
+    await send(sms("signal-warn-01", "تم خصم 350.00 جنيه عند METRO. للاستفسار اتصل 19666. لا تشارك بياناتك مع أحد"));
+    expect(await ledger()).toHaveLength(1);
+    for (const n of [1, 2]) {
+      const { results } = await send(sms(`signal-code-${n}`, `482913 is your code for a purchase of EGP 500 at NOON ${n}`));
+      expect(results[0]).toMatchObject({ result: "ignored", reason: "otp" });
+    }
+    expect((await captureFunnel(1)).drops).toEqual([{ sourceSlug: "cib", reason: "otp", drops: 2 }]);
+    expect(await db.select().from(captureSignals).where(mine(captureSignals))).toHaveLength(1);
+  });
+
+  it("records one row for a transfer InstaPay and the bank both announce, on the account the bank names", async () => {
+    await send(purchase("signal-net-00", "10.00", "SHOP A"));
+    await send(sms("signal-net-01", "تم تحويل 500 جم إلى Mona Adel.", "InstaPay"));
+    await send(sms("signal-net-02", "تم تحويل 500 جم من حساب رقم 87654321 إلى Mona Adel.", "NBE"));
+    let transfers = (await ledger()).filter((row) => Number(row.amount) === 500);
+    expect(transfers).toHaveLength(1);
+    const [account] = await db.select().from(userWallets).where(and(mine(userWallets), eq(userWallets.captureSourceSlug, "nbe")));
+    expect(transfers[0].walletId).toBe(account.id);
+    // The notice of the first message survives the move.
+    expect((await db.select().from(captureAiJobs).where(mine(captureAiJobs))).filter((job) => job.notice)).toHaveLength(2);
+    // Another transfer of the same amount to the same person, announced twice again, is a second payment.
+    await send(sms("signal-net-03", "تم تحويل 500 جم إلى Mona Adel. شكرا", "InstaPay"), sms("signal-net-04", "تم تحويل 500 جم من حساب رقم 87654321 إلى Mona Adel. شكرا", "NBE"));
+    transfers = (await ledger()).filter((row) => Number(row.amount) === 500);
+    expect(transfers).toHaveLength(2);
+    // Nothing to prove it: it waits for the person and is not counted.
+    await send(sms("signal-net-05", "تم تحويل 640 جم من حساب رقم 87654321 بنجاح إلى فرد", "NBE"), sms("signal-net-06", "تم تحويل 640 جم إلى Omar Said.", "InstaPay"));
+    expect((await ledger()).filter((row) => Number(row.amount) === 640)).toHaveLength(1);
+    expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
+  });
+
+  it("does not record an app's notification again when the app posts it again", async () => {
+    const first = purchase("signal-post-01");
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    await send({ ...first, postedAt: ago(60) });
+    await send({ ...first, id: "signal-post-02", postedAt: ago(20) });
+    expect(await ledger()).toHaveLength(1);
+    expect(await caller.pending()).toEqual([]);
+    const plain = { ...first, text: "تم خصم EGP 60.00 من بطاقتك رقم 1234 عند COSTA." };
+    await send({ ...plain, id: "signal-post-03", postedAt: ago(60) });
+    await send({ ...plain, id: "signal-post-04", postedAt: ago(20) });
+    expect(await ledger()).toHaveLength(2);
+    expect(await caller.pending()).toHaveLength(1);
+  });
+
+  it("asks which way a transfer went when the message does not say, and records it that way", async () => {
+    await send(sms("signal-way-01", "حوالة بمبلغ 900.00 جنيه على حسابك رقم 87654321"));
+    const [waiting] = await caller.pending();
+    expect(waiting.reading.direction).toBeNull();
+    const [job] = await db.select().from(captureAiJobs).where(mine(captureAiJobs));
+    expect((job.notice as { actions: string[] }).actions).toEqual([]);
+    await expect(caller.answer({ eventId: waiting.eventId, action: "record" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await caller.answer({ eventId: waiting.eventId, action: "record", direction: "in" });
+    expect(await ledger()).toEqual([expect.objectContaining({ type: "income", amount: "900.00" })]);
+    expect((await events())[0]).toMatchObject({ direction: "in", kind: "transfer_in", status: "recorded" });
+  });
+
   it("asks about the same words twice from one channel instead of recording them twice", async () => {
     const text = "تم خصم 50 جنيه من بطاقتك رقم 1234 عند COSTA";
     await send(sms("signal-cof-01", text), sms("signal-cof-02", text));
@@ -491,6 +569,42 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: bank.id, purposeCategoryId: "groceries", purposeSubId: "supermarket" });
     expect(rows.some((row) => row.id === typedId)).toBe(false);
+  });
+
+  it("asks the same of a payment typed after its bank message, and stops asking when one of the two is deleted", async () => {
+    await send(purchase("signal-late-01"));
+    const [bank] = await ledger();
+    const type = (amount = 450, extra: Record<string, unknown> = {}) => createLedgerEntry(owner, { type: "expense", amount, category: "بقالة وتموين", subCategory: "سوبر ماركت",
+      description: "كارفور", rawText: "كارفور 450", source: "voice", date: new Date(), purpose: { category: "groceries", sub: "supermarket" }, ...extra });
+    const pending = async () => (await ledger()).filter((row) => ledgerEntryWithPurpose(row).needsSameCheck).map((row) => row.id).sort();
+
+    // Another amount, money coming in, and a business's row are other payments.
+    await type(451);
+    await type(450, { type: "income", category: "دخل آخر", subCategory: "عام", purpose: undefined });
+    expect(await pending()).toEqual([]);
+
+    const { id: typed } = await type();
+    expect(await pending()).toEqual([bank.id, typed].sort());
+    expect(await caller.samePayments({ ids: [typed!] })).toEqual([{ expenseId: typed, amount: 450 }]);
+    const google = captureRouter.createCaller({ user: { id: owner.userId, type: "oauth", role: "user", plan: "free" } } as never);
+    expect(await google.samePayments({ ids: [typed!] })).toEqual([]);
+
+    // Taken back from the saving screen: the bank's row asks nothing any more, and a new typed one is asked about.
+    await deleteLedgerEntry(owner, typed!);
+    expect(await pending()).toEqual([]);
+    const { id: second } = await type();
+    expect(await caller.answerSamePayment({ expenseId: second!, same: true })).toMatchObject({ result: "merged", keptId: bank.id });
+    const kept = (await ledger()).filter((row) => row.type === "expense" && Number(row.amount) === 450);
+    expect(kept).toEqual([expect.objectContaining({ id: bank.id, purposeCategoryId: "groceries" })]);
+    expect(await pending()).toEqual([]);
+  });
+
+  it("asks about the payment of the same day when the same amount is paid every day", async () => {
+    const day = (days: number) => new Date(Date.now() - days * 86_400_000);
+    for (const days of [2, 1, 0]) await send({ ...purchase(`signal-fare-${days}`, "15.00", `METRO ${days}`), text: `تم خصم EGP 15.00 من بطاقتك رقم 1234 عند METRO LINE ${"ABC"[days]}.`, postedAt: day(days).toISOString() });
+    const { id } = await createLedgerEntry(owner, { type: "expense", amount: 15, category: "مواصلات", description: "مترو", source: "manual", date: day(1) });
+    const [asked] = (await ledger()).filter((row) => row.id !== id && ledgerEntryWithPurpose(row).needsSameCheck);
+    expect(asked.description).toContain("METRO LINE B");
   });
 
   it("moves a card's wallet to the balance a balance-only message gives, and records nothing", async () => {

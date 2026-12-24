@@ -75,21 +75,9 @@
   "captureDeleteCancel": "Back",
   "captureDeleteConfirm": "Delete",
   "captureDeleted": "Bank message data deleted.",
-  "captureWalletOfferBody": "Its payments will be recorded on it, and its balance will follow the bank messages.",
-  "captureWalletAdd": "Add it",
-  "captureWalletNo": "No",
   "captureIgnoredCard": "Card ending {digits}",
   "captureIgnoreThisCard": "Ignore card ending {digits}",
   "captureHeldUntil": "The first of them is kept until {date}.",
-  "captureWalletOfferBare": "You get messages from {bank}. Add it to your wallets so its payments land there?",
-  "@captureWalletOfferBare": {
-    "placeholders": {
-      "bank": {
-        "type": "String"
-      }
-    }
-  },
-  "captureWalletOffer": "We found a {bank} card ending {digits}. Add it to your wallets?",
   "captureOffline": "Waiting for a connection to send.",
   "captureRevoked": "This device was disconnected. Turn it on again here.",
   "captureReviewEntry": "{count, plural, =0{No transactions waiting for you} =1{One transaction waiting for you} other{{count} transactions waiting for you}}",
@@ -102,7 +90,6 @@
     }
   },
   "captureReviewTitle": "Bank transactions",
-  "captureReviewEmpty": "No transactions waiting for you.",
   "captureReviewFailed": "We can't load the transactions right now. Try again.",
   "captureRecord": "Record",
   "captureDismiss": "Not mine",
@@ -110,19 +97,6 @@
   "captureAmountNeeded": "The message has an amount in another currency. Type what was charged in pounds.",
   "captureCheckAmount": "We're not sure about this amount; check it before recording.",
   "captureMaybeDuplicate": "This may be the same payment as the one before. If you paid twice, tap \"Record\"; if it is the same one, tap \"Not mine\".",
-  "captureAutoOffer": "Record these «{source}» transactions on their own from now on?",
-  "@captureAutoOffer": {
-    "description": "Offer to record a bank's transactions of one kind without asking, after three confirmations.",
-    "placeholders": {
-      "source": {
-        "type": "String",
-        "example": "البنك التجاري الدولي"
-      }
-    }
-  },
-  "captureAutoOfferBody": "You confirmed the last 3 as they were read. If you agree, we record them without asking and send a notification with \"Undo\".",
-  "captureAutoYes": "Yes",
-  "captureAutoNo": "No, ask me",
   "captureUsage": "{used} of {limit} recorded this month.",
   "@captureUsage": {
     "description": "The month's captured transactions against the free plan's limit.",
@@ -503,6 +477,18 @@
   "transactionOwnPairYesDone": "Recorded as a move between your accounts, out of spending and income. Next time it's recognised on its own.",
   "transactionOwnPairNoDone": "Got it. Both stay as they are.",
   "captureNeedsSameCheck": "Same payment?",
+  "captureNeedsConfirm": "Waiting for your answer",
+  "captureDirectionNeeded": "Did this money come in or go out?",
+  "captureDirectionIn": "It came in",
+  "captureDirectionOut": "It went out",
+  "savedSamePayment": "Your bank message had already recorded {amount}. Same payment?",
+  "@savedSamePayment": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "transactionSameQuestion": "Is this the payment you already recorded?",
   "transactionSameBody": "A bank message came for the same amount within 3 days of a payment you wrote yourself.",
   "transactionSameYes": "Yes, the same payment",

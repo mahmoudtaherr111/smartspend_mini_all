@@ -2,8 +2,8 @@
  * Running capture in production (decision 0032): the breaker that stops recording a bank on its own when its
  * recordings are taken back, the admin's bulk undo of what one bank's messages recorded in a period, and the numbers
  * the console shows per bank and kind. Every count comes from `capture_events` (which keeps the bank and the reader
- * version after the signals are gone) and `capture_ai_jobs`; signals the server ignored are not stored, so they are
- * not counted here.
+ * version after the signals are gone) and `capture_ai_jobs`; a one-time code is stored nowhere, so what was dropped as
+ * one is counted apart, per bank and day (`capture_drop_days`).
  */
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import {
@@ -21,6 +21,7 @@ import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner } from "../../
 import { createLogger } from "../log";
 import { getSystemSettings, invalidateSettingsCache } from "../settings-cache";
 import { autoPolicyOf, releaseQuota } from "./intake";
+import { captureDropsSince } from "./drops";
 
 const log = createLogger("capture-operations");
 
@@ -291,6 +292,8 @@ export async function captureFunnel(days: number, now = new Date()) {
         }),
       )
       .sort((a, b) => (a.sourceSlug ?? "").localeCompare(b.sourceSlug ?? "") || a.kind.localeCompare(b.kind)),
+    /** Messages dropped as one-time codes, per bank: many from one bank means its payments read like codes. */
+    drops: await captureDropsSince(since),
     model: model.map((row) => ({ status: row.status, outcome: row.outcome, jobs: number(row.jobs) })),
     /** The oldest job still waiting for the model: a queue that stopped shows here first. */
     oldestWaitingAt: oldest?.at ? new Date(oldest.at) : null,
