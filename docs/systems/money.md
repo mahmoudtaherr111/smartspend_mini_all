@@ -494,7 +494,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `api/services/coach/cashflows.ts`), which is "at the next pass"; a change of the admin's defaults does it for everybody
   (`remindAllAgain`).
   Several dates due together become one notification (`commitment_due`, to `/commitments`) in the inbox and by push; money
-  to pay and money to receive are named and added up apart («عليك: … ليك: …»).
+  to pay and money to receive are named and added up apart («عليك: … ليك: …»), and dates of one direction use the same line for theirs.
   A charge taken automatically (`paymentMethod` card, auto_debit or app) is worded as one: «هيتخصم قريب، اتأكد إن في
   رصيد كفاية، ولو عايز تلغيه ده وقته».
   WhatsApp sends only with `commitments_whatsapp_enabled`, a template (`commitments_whatsapp_template`, two body

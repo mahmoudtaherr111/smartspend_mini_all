@@ -108,10 +108,12 @@ export function nextReminderMoment(
 
 const money = (value: number | null) => (value == null ? "" : `${new Decimal(value).toDecimalPlaces(2).toNumber().toLocaleString("en-US")} ج.م`);
 
-/** Several dates of one direction: their names and what they come to. */
-function summary(items: DueReminder[]): { names: string; total: string } {
+/** Several dates of one direction: their names, what they come to, and the line that says both. */
+function summary(items: DueReminder[], lead: "عليك" | "ليك"): { names: string; total: string; line: string } {
   const total = items.reduce((sum, item) => sum.plus(item.occurrence.remaining ?? 0), new Decimal(0)).toNumber();
-  return { names: items.map((item) => item.row.title).slice(0, 3).join("، "), total: total ? money(total) : "" };
+  const names = items.map((item) => item.row.title).slice(0, 3).join("، ");
+  const amount = total ? money(total) : "";
+  return { names, total: amount, line: amount ? `${lead}: ${names} · ${amount}.` : `${lead}: ${names}.` };
 }
 
 /** The words of one notification for one or several dates due at once. Money to pay and money to receive are never one sum. */
@@ -121,19 +123,17 @@ export function reminderText(items: DueReminder[]): { title: string; body: strin
     const coming = items.filter((item) => item.row.direction === "in");
     const paying = items.filter((item) => item.row.direction !== "in");
     if (!coming.length) {
-      const { names, total } = summary(paying);
-      return { title: today ? `عليك ${items.length} حاجات النهارده` : `عندك ${items.length} مواعيد دفع`, body: total ? `${names} · ${total}` : names };
+      return { title: today ? `عليك ${items.length} حاجات النهارده` : `عندك ${items.length} مواعيد دفع`, body: summary(paying, "عليك").line };
     }
     if (!paying.length) {
-      const { names, total } = summary(coming);
-      return { title: today ? `ليك ${items.length} مبالغ النهارده` : `ليك ${items.length} مبالغ لسه ما وصلتش`, body: total ? `${names} · ${total}` : names };
+      return { title: today ? `ليك ${items.length} مبالغ النهارده` : `ليك ${items.length} مبالغ لسه ما وصلتش`, body: summary(coming, "ليك").line };
     }
-    const out = summary(paying);
-    const into = summary(coming);
+    const out = summary(paying, "عليك");
+    const into = summary(coming, "ليك");
     return {
       title: today ? "مواعيدك النهارده" : `عندك ${items.length} مواعيد`,
       body: out.total && into.total
-        ? `عليك: ${out.names} · ${out.total}. ليك: ${into.names} · ${into.total}.`
+        ? `${out.line} ${into.line}`
         : `عليك: ${out.names}. ليك: ${into.names}.`,
     };
   }

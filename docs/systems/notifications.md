@@ -149,10 +149,14 @@ runs; a stored template still holding the previous default title and body is upd
   out, or the server ending the session, for example from another device) `forget` deletes the FCM token: no
   procedure removes a subscription, so the server's next push finds the token unregistered and drops the row, and the
   phone stops showing that account's notifications. The next sign-in asks FCM for a new token.
-- A tap on a push or a bell item opens its page with `openAppRoute` (`mobile/app/lib/src/routing/app_router.dart`): it goes
-  to a tab, pushes a page of its own, and pushes a page inside a tab only while the tabs show. The assistant's cards, the
-  capture notice, the upgrade prompt and an entry's wallet open theirs the same way
-  (`mobile/app/test/notification_navigation_test.dart` opens every destination of the contract from every tab).
+- A tap on a push or a bell item opens its page with `openAppRoute` (`mobile/app/lib/src/routing/app_router.dart`): a page
+  of its own is pushed above everything; a tab, or a page inside one, first uncovers the tabs. What covers them is left as
+  the back button leaves it: a form with something typed asks, and the person who keeps it stays there; a voice call goes on
+  behind the tabs; a sheet closes. Then it goes to the tab, or pushes the page inside it. A conversation opened again from
+  its notification is selected again, and read again when it is already the open one (`AiCenterScreen.opening`). The
+  assistant's cards, the capture notice, the upgrade prompt and an entry's wallet open theirs the same way
+  (`mobile/app/test/notification_navigation_test.dart` opens every destination of the contract from every tab,
+  `mobile/app/test/open_app_route_test.dart` opens them over a form, a call and a sheet).
 - A push's page is the destination of the data (`url`, the `route` of older pushes, else the type) as an app route
   (`resolveTargetRoute`). The server sends no `route` key: Android turns every data key into an extra of the tap's
   intent, and `MainActivity` opens a `route` extra as it is (bank capture's own notifications use it), so a web

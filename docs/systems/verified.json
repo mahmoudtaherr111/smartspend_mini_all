@@ -492,7 +492,7 @@
         "api/services/coach/matcher.ts": "f53fd1ce8aa1",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/recording-narration.ts": "21924f74becb",
-        "api/services/coach/reminders.ts": "93870bdfc5af",
+        "api/services/coach/reminders.ts": "c869b44079b4",
         "api/services/coach/schedule.ts": "56d0c5630eba",
         "api/services/debt-ledger.ts": "a160fb7d80ca",
         "api/services/expense-rollups.ts": "31fd7e408064",
@@ -531,9 +531,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-24 3162534e",
-      "arabic": "186cc3ee7eb7",
-      "arabicChecked": "2026-12-24 3162534e"
+      "checked": "2026-12-25 72e9599e",
+      "arabic": "e3d588beb545",
+      "arabicChecked": "2026-12-25 72e9599e"
     },
     "notifications": {
       "files": {
@@ -561,9 +561,9 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-24 3162534e",
-      "arabic": "c7ea1e3780a1",
-      "arabicChecked": "2026-12-24 3162534e"
+      "checked": "2026-12-25 72e9599e",
+      "arabic": "738b099df00c",
+      "arabicChecked": "2026-12-25 72e9599e"
     },
     "platform": {
       "files": {
@@ -590,7 +590,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "991dd97402ce",
+        "api/lib/messages/english.ts": "6b7bff26ee21",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -644,9 +644,9 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "2bc3d1250444"
       },
-      "checked": "2026-12-24 3162534e",
+      "checked": "2026-12-25 72e9599e",
       "arabic": "1f2034e96a89",
-      "arabicChecked": "2026-12-24 3162534e"
+      "arabicChecked": "2026-12-25 72e9599e"
     },
     "voice-calls": {
       "files": {

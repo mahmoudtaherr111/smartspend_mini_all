@@ -246,20 +246,93 @@ final appTabs = <AppTab>[
 /// Opens [route] from wherever the app is: what a notification, a card or a notice uses, whose destination may be a tab,
 /// a page inside a tab or a page of its own.
 ///
-/// The tabs are one page of the root navigator, so a tab is opened by going to it, and a page inside a tab is pushed
-/// only while the tabs are what shows. Pushed over a page of its own, it would bring a second copy of the tabs under
-/// the same keys.
+/// A page of its own opens above everything. The tabs are one page of the root navigator, so a tab or a page inside one
+/// shows only once nothing covers them: what does is left the way the back button leaves it. A form with something
+/// typed asks first, and the person who stays in it stays; a call goes on behind the tabs.
 void openAppRoute(GoRouter router, String route) {
   final path = Uri.parse(route).path;
-  final isTab = appTabs.any((tab) => path == tab.path);
-  final insideTab = appTabs.any((tab) => path.startsWith('${tab.path}/'));
-  final matches = router.routerDelegate.currentConfiguration.matches;
-  final tabsShow = matches.isNotEmpty && matches.last is ShellRouteMatch;
-  if (isTab || (insideTab && !tabsShow)) {
-    router.go(route);
-  } else {
+  final inTabs = appTabs.any(
+    (tab) => path == tab.path || path.startsWith('${tab.path}/'),
+  );
+  if (!inTabs) {
     unawaited(router.push(route));
+  } else if (_tabsOnTop(router)) {
+    _openInTabs(router, route);
+  } else {
+    unawaited(_uncoverTabs(router, route));
   }
+}
+
+/// Counts what [openAppRoute] opened, so a tab told to open the same address again knows it was asked again.
+int _openings = 0;
+
+/// A tab is opened by going to it. A page inside a tab is pushed over the tabs that show; without them it would bring a
+/// second copy of the tabs under the same keys, so there it is gone to.
+void _openInTabs(GoRouter router, String route) {
+  final path = Uri.parse(route).path;
+  if (_tabsOnTop(router) && !appTabs.any((tab) => path == tab.path)) {
+    unawaited(router.push(route));
+  } else {
+    router.go(route, extra: ++_openings);
+  }
+}
+
+/// The route on top of the root navigator: a page of the router, or a sheet, a dialog or a screen it does not know.
+Route<Object?>? _topRoute(NavigatorState? navigator) {
+  Route<Object?>? top;
+  navigator?.popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top;
+}
+
+bool _tabsOnTop(GoRouter router) {
+  final delegate = router.routerDelegate;
+  final matches = delegate.currentConfiguration.matches;
+  return matches.isNotEmpty &&
+      matches.last is ShellRouteMatch &&
+      _topRoute(delegate.navigatorKey.currentState)?.settings is Page;
+}
+
+/// Leaves what covers the tabs, one route at a time, then opens [route]; opens nothing when the person stays.
+Future<void> _uncoverTabs(GoRouter router, String route) async {
+  final navigator = router.routerDelegate.navigatorKey.currentState;
+  while (navigator != null && navigator.mounted && !_tabsOnTop(router)) {
+    final top = _topRoute(navigator);
+    if (top == null) break;
+    if (top.popDisposition == RoutePopDisposition.doNotPop) {
+      if (!await _askToLeave(navigator, top)) return;
+    } else if (top.isFirst) {
+      // The app was opened on this page: there are no tabs under it to uncover.
+      break;
+    } else {
+      navigator.pop();
+    }
+    await WidgetsBinding.instance.endOfFrame;
+  }
+  _openInTabs(router, route);
+}
+
+/// Presses back on a page that handles it itself, and says whether the person may go on: it left, or they agreed to
+/// drop what they typed. A page of several steps goes back through them; one that is busy does not move, and stays.
+Future<bool> _askToLeave(NavigatorState navigator, Route<Object?> page) async {
+  for (var step = 0; step < 3; step++) {
+    await navigator.maybePop();
+    final question = _topRoute(navigator);
+    if (page.isActive && question != null && !identical(question, page)) {
+      if (await question.popped != true) return false;
+      // The page acts on the answer itself; one that only goes back a step is left here.
+      await WidgetsBinding.instance.endOfFrame;
+      if (page.isCurrent && !page.isFirst) navigator.pop();
+      return true;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!page.isActive || page.popDisposition != RoutePopDisposition.doNotPop) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Where the session sends a [location], or null to let it open.
@@ -375,6 +448,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                           initialConversationId: int.tryParse(
                             state.uri.queryParameters['conversation'] ?? '',
                           ),
+                          opening: state.extra,
                         )
                       : tab.screen(context),
                   routes: tab.routes,

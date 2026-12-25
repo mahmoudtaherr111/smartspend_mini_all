@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,9 +22,12 @@ import 'voice/voice_call_launcher.dart';
 /// The call's button and its tab show only when the server says calls are available (`voice.eligibility`): the
 /// admin's kill switch and the plan's settings decide, not a flag in the app.
 class AiCenterScreen extends ConsumerStatefulWidget {
-  const AiCenterScreen({super.key, this.initialConversationId});
+  const AiCenterScreen({super.key, this.initialConversationId, this.opening});
 
   final int? initialConversationId;
+
+  /// Changes each time the app is sent here (`openAppRoute`): the same conversation asked for again is opened again.
+  final Object? opening;
 
   @override
   ConsumerState<AiCenterScreen> createState() => _AiCenterScreenState();
@@ -67,7 +72,8 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
   @override
   void didUpdateWidget(covariant AiCenterScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialConversationId != oldWidget.initialConversationId) {
+    if (widget.initialConversationId != oldWidget.initialConversationId ||
+        widget.opening != oldWidget.opening) {
       _applyInitialConversation(widget.initialConversationId);
     }
   }
@@ -82,7 +88,16 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
     if (convId == null || convId <= 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(activeConversationIdProvider.notifier).select(convId);
+      if (ref.read(activeConversationIdProvider) == convId) {
+        // Already the open one: what was added to it since, such as a receipt from WhatsApp, is read.
+        unawaited(
+          ref
+              .read(chatMessagesProvider.notifier)
+              .loadConversation(convId, inPlace: true),
+        );
+      } else {
+        ref.read(activeConversationIdProvider.notifier).select(convId);
+      }
       if (_tabController.index != 0) {
         _tabController.animateTo(0);
       }
