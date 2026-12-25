@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/core/preferences.dart';
+import 'package:smartspend_app/src/features/auth/session_controller.dart';
 import 'package:smartspend_app/src/features/business/business_models.dart';
 import 'package:smartspend_app/src/features/business/business_providers.dart';
 import 'package:smartspend_app/src/features/business/business_screen.dart';
@@ -88,9 +89,15 @@ void main() {
   });
 
   group('Business Providers & Screen (BIZ-01..04)', () {
-    test('isBusinessModeActiveProvider toggles properly', () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+    testWidgets('isBusinessModeActiveProvider toggles properly', (
+      tester,
+    ) async {
+      final app = TestApp(
+        token: 'token',
+        api: FakeApi()..answer('localAuth.me', (_) => phoneUser()),
+      );
+      await app.pump(tester);
+      final container = app.container;
 
       expect(container.read(isBusinessModeActiveProvider), isFalse);
       container.read(isBusinessModeActiveProvider.notifier).set(true);
@@ -379,5 +386,98 @@ void main() {
         });
       },
     );
+
+    group('work mode stays as it was left', () {
+      FakeApi shop() => FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'business.get',
+          (_) => {
+            'business': {
+              'id': 42,
+              'name': 'محل النور',
+              'type': 'retail',
+              'typeLabel': 'محل تجاري',
+              'isActive': true,
+            },
+            'categories': <Map<String, Object?>>[],
+            'contactCount': 0,
+          },
+        )
+        ..answer('expense.create', (_) => {'id': 901});
+
+      /// The app closed in work mode; its phone is what the next start finds.
+      Future<TestApp> closedInWorkMode(WidgetTester tester) async {
+        final app = TestApp(token: 'token', api: shop());
+        await app.pump(tester);
+        await app.container.read(businessDashboardProvider.future);
+        app.container.read(isBusinessModeActiveProvider.notifier).set(true);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        return app;
+      }
+
+      Future<Object?> spend(TestApp app, String type) async {
+        await app.container.read(outboxProvider.future);
+        final outcome = await app.container
+            .read(outboxProvider.notifier)
+            .submitManual(amount: 80, type: type, category: 'أكل وشرب');
+        return outcome;
+      }
+
+      testWidgets('after closing the app, and an entry by hand goes to it', (
+        tester,
+      ) async {
+        final before = await closedInWorkMode(tester);
+        final api = shop();
+        final app = TestApp(token: 'token', api: api);
+        app.preferences.preferences = before.preferences.preferences;
+        await app.pump(tester);
+        expect(app.container.read(isBusinessModeActiveProvider), isTrue);
+        await spend(app, 'expense');
+        expect(api.lastInput('expense.create'), containsPair('businessId', 42));
+        // A loan stays where people's balances are kept.
+        await spend(app, 'transfer');
+        expect(api.lastInput('expense.create'), isNot(contains('businessId')));
+      });
+
+      testWidgets('and without a network, before the server names anyone', (
+        tester,
+      ) async {
+        final before = await closedInWorkMode(tester);
+        final app = TestApp(token: 'token', api: shop()..offline = true);
+        app.preferences.preferences = before.preferences.preferences;
+        await app.pump(tester);
+        await spend(app, 'expense');
+        final [waiting] = (await app.ledgerStore.read()).outbox;
+        expect(waiting.parse!.items.single.businessId, 42);
+      });
+
+      testWidgets('never for another account, nor after signing out', (
+        tester,
+      ) async {
+        final before = await closedInWorkMode(tester);
+        final kept = before.preferences.preferences;
+        expect(kept.workMode?.accountKey, isNotNull);
+        final app = TestApp(token: 'token', api: shop());
+        app.preferences.preferences = kept.withWorkMode(
+          const WorkModeRecord(accountKey: 'phone:999999', businessId: 7),
+        );
+        await app.pump(tester);
+        expect(app.container.read(isBusinessModeActiveProvider), isFalse);
+        expect(app.container.read(activeBusinessIdProvider), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        final same = TestApp(token: 'token', api: shop());
+        same.preferences.preferences = kept;
+        await same.pump(tester);
+        expect(same.container.read(activeBusinessIdProvider), 42);
+        await same.container.read(sessionProvider.notifier).signOut();
+        await tester.pumpAndSettle();
+        expect(same.preferences.preferences.workMode, isNull);
+        expect(same.container.read(isBusinessModeActiveProvider), isFalse);
+      });
+    });
   });
 }

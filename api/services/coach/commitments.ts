@@ -71,7 +71,7 @@ import { commitmentBrand } from "./commitment-brand";
 import { decideMatch, learnedPhrase, matchTokens, sayHintOf, type MatchCommitment } from "./matcher";
 import { isPaidCommitmentNarration } from "./recording-narration";
 import { numberMentions } from "../../lib/understanding/numbers";
-import { addDays, dueDays, hasEnd, isCalendarDay, occurrenceOn, occurrences, wholeSchedule, type Occurrence, type ScheduleRow, type SettlementRow, type Shape } from "./schedule";
+import { addDays, dueDays, hasEnd, isCalendarDay, occurrenceOn, occurrences, owedFromStart, passedWhileStopped, wholeSchedule, type Occurrence, type ScheduleRow, type SettlementRow, type Shape } from "./schedule";
 
 const log = createLogger("commitments");
 
@@ -465,9 +465,19 @@ async function ownedRow(user: CoachUser, id: number) {
   return row;
 }
 
-/** Stops, pauses or resumes a commitment; a gam3eya's payout follows it. */
-export async function setCommitmentStatus(user: CoachUser, id: number, status: "active" | "paused" | "ended"): Promise<void> {
+/**
+ * Stops, pauses or resumes a commitment; a gam3eya's payout follows it. Coming back, a rent or a bill skips the dates it
+ * was stopped over (`updateCashflow`). What is owed in all keeps them, so when one of them is unpaid, `past` lists every
+ * unpaid date behind for the person to say which they paid (`settlePast`).
+ */
+export async function setCommitmentStatus(user: CoachUser, id: number, status: "active" | "paused" | "ended"): Promise<{ past: Occurrence[] }> {
+  const today = businessDateKey();
+  const before = status === "active" ? await loadCommitments(user, { includeEnded: true, withPayoutsOf: id }) : [];
   await updateCashflow(user, id, { status });
+  const row = before.find((item) => item.id === id);
+  if (!row?.stoppedOn || !owedFromStart(row)) return { past: [] };
+  const dates = await datesOf(user, id, today);
+  return { past: passedWhileStopped(row, dates, today).length ? dates.filter((item) => item.status === "overdue" && item.dueDay < today) : [] };
 }
 
 /** One date changed by the user: skip it, move it, another amount this time; null clears the change. */
@@ -499,29 +509,40 @@ export async function setOverride(
   if (change.action === "amount") await reopenPrice(db, user, id, dueDay);
 }
 
-/** Replaces a schedule's dates from `from` on (the school raised its fees from next term); paid dates stay. */
+/**
+ * Replaces a schedule's dates (the school raised its fees from next term). A date with a payment keeps its day and its
+ * amount, and may only be named again: a list that changes or drops it is refused.
+ */
 export async function replaceScheduleItems(
   user: CoachUser,
   id: number,
   items: Array<{ dueDay: string; amount: number; label?: string | null }>,
 ): Promise<void> {
-  const row = await ownedRow(user, id);
-  if (row.shape !== "schedule") throw bad("الالتزام ده مش جدول دفعات.");
-  const paid = await db.select({ dueDay: cashflowSettlements.dueDay }).from(cashflowSettlements).where(and(
-    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.cashflowId, id),
-  ));
-  const paidDays = new Set(paid.map((item) => item.dueDay));
-  const clean = items.filter((item) => isCalendarDay(item.dueDay) && item.amount > 0 && !paidDays.has(item.dueDay));
+  if (!items.length || items.some((item) => !isCalendarDay(item.dueDay) || !(item.amount > 0))) throw bad("ضيف دفعة واحدة على الأقل بتاريخها ومبلغها.");
+  const wanted = new Map(items.map((item) => [item.dueDay, item]));
+  if (wanted.size !== items.length) throw bad("كل دفعة ليها يوم مختلف.");
   await db.transaction(async (tx) => {
+    // A payment of one of the dates takes the same lock (`settleInTx`).
+    const [row] = await tx.select().from(scheduledCashflows).where(and(own(user), eq(scheduledCashflows.id, id))).limit(1).for("update");
+    if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
+    if (row.shape !== "schedule") throw bad("الالتزام ده مش جدول دفعات.");
+    const paidDays = new Set((await settlementsOf(user, [id], tx)).map((item) => item.dueDay));
     const where = and(eq(commitmentScheduleItems.userId, user.userId), eq(commitmentScheduleItems.userType, user.userType), eq(commitmentScheduleItems.cashflowId, id));
     const existing = await tx.select().from(commitmentScheduleItems).where(where);
-    const removable = existing.filter((item) => !paidDays.has(item.dueDay)).map((item) => item.id);
-    if (removable.length) await tx.delete(commitmentScheduleItems).where(and(where, inArray(commitmentScheduleItems.id, removable)));
-    if (clean.length) await tx.insert(commitmentScheduleItems).values(clean.map((item) => ({
+    for (const item of existing) {
+      if (!paidDays.has(item.dueDay)) continue;
+      const next = wanted.get(item.dueDay);
+      if (!next || !new Decimal(next.amount).eq(item.amount ?? next.amount)) {
+        throw new TRPCError({ code: "CONFLICT", message: "فيه دفعة مدفوعة ميعادها أو مبلغها اتغيّر. فكّ ربط سدادها الأول." });
+      }
+    }
+    await tx.delete(commitmentScheduleItems).where(where);
+    await tx.insert(commitmentScheduleItems).values(items.map((item) => ({
       userId: user.userId, userType: user.userType, cashflowId: id, dueDay: item.dueDay,
       amount: new Decimal(item.amount).toFixed(2), label: item.label?.trim() || null,
     })));
   });
+  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
 
 export { updateCashflow as updateCommitment };
@@ -1286,7 +1307,8 @@ export async function pendingQuestions(user: CoachUser) {
 }
 
 /**
- * The answer to a question. Due check: `not_yet` ("لسه") leaves the date unpaid and stops asking; `paid_off_records` says
+ * The answer to a question. Due check: `not_yet` ("لسه") says the date is not paid and stops asking; `skip` ("تخطي") only
+ * stops asking, so nobody knows whether it was paid; `paid_off_records` says
  * someone else paid it. "I paid it" is not an answer here: the app shows the payments it could be (`paymentsFor`), and
  * either links one or records what was paid, with its amount, day and account (`payDue`). Link: a candidate's
  * `cashflowId:dueDay`, or `none`.
@@ -1303,9 +1325,9 @@ export async function answerQuestion(user: CoachUser, input: { key: string; answ
     const cashflowId = Number(due[1]);
     const dueDay = due[2];
     await ownedRow(user, cashflowId);
-    if (input.answer === "not_yet") {
+    if (input.answer === "not_yet" || input.answer === "skip") {
       await markAnswered("skipped", { cashflowId, dueDay });
-      return { status: "not_paid" as const };
+      return { status: input.answer === "skip" ? "skipped" as const : "not_paid" as const };
     }
     if (input.answer === "paid_off_records") {
       const result = await payDue(user, { cashflowId, dueDay, record: false });

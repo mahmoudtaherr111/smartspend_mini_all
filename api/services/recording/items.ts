@@ -87,9 +87,11 @@ export function toParsedItem(event: UnderstoodEvent, ctx: ItemContext, sentenceR
   if (name) item.person_mentioned = name;
   if (name && relation) item.person_relationship = relation;
 
-  if (ctx.businessId && (event.category === "work" || event.category === "business_income")) {
+  // Everything earned or spent in work mode is the business's, whatever its category (the shop's electricity, lunch for
+  // the staff). Money lent, borrowed or moved between accounts stays personal, where people's balances are kept.
+  if (ctx.businessId && event.stored.type !== "transfer") {
     item.businessId = ctx.businessId;
-    if (event.businessCategory) item.subCategory = event.businessCategory;
+    if (event.businessCategory && (event.category === "work" || event.category === "business_income")) item.subCategory = event.businessCategory;
   }
   return item;
 }

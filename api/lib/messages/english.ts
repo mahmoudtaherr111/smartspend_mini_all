@@ -377,6 +377,7 @@ export const ENGLISH: Record<string, string> = {
   "اكتب فاضل كام قسط.": "Enter how many installments are left.",
   "ضيف دفعة واحدة على الأقل بتاريخها ومبلغها.": "Add at least one payment with its date and amount.",
   "كل دفعة ليها يوم مختلف.": "Each payment needs a different day.",
+  "فيه دفعة مدفوعة ميعادها أو مبلغها اتغيّر. فكّ ربط سدادها الأول.": "The date or amount of a paid installment changed. Unlink its payment first.",
   "اختار الميعاد الجاي.": "Choose the next date.",
   "اكتب المبلغ، أو اختار «بيتغير».": "Enter the amount, or choose “It varies”.",
   "اختار الشخص أو اكتب اسمه.": "Choose the person or write their name.",

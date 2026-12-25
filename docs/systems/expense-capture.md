@@ -86,7 +86,7 @@ the reading. The accounting movement and the spending purpose are independent fi
   part bounded and filtered on the user: their contacts, active commitments with what is due next and a reference
   (`c1`…) for each, wallets with references, the words they taught (correction rules and dictionary, translated to
   v2 ids by `api/lib/understanding/bridge.ts#v2OfStored`), the stored pairs they saved at least twice, and the
-  business's categories in business mode. A part whose query fails is left empty. The pure half
+  business's categories in business mode (then every item of the sentence but a transfer carries the business). A part whose query fails is left empty. The pure half
   (`api/lib/understanding/reading-context.ts#assembleContext`) has no database, so the engine imports only that.
   `toPromptContext` writes it into the prompt; with `understanding_context_focus` on (off until measured, decision
   0065) it keeps only the commitments and taught words the sentence names, by name in any spelling

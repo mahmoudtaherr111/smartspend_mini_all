@@ -565,7 +565,7 @@ model {
     }
     scheduled_cashflows = table 'scheduled_cashflows' {
       #classC #dualOwner
-      description '38 columns, 3 indexes, storage class C.'
+      description '39 columns, 3 indexes, storage class C.'
       metadata {
         export 'scheduledCashflows'
         storageClass 'C'

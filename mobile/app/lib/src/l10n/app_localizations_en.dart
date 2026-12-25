@@ -1985,11 +1985,62 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get calLeftUntilPayday => 'Left until payday';
+  String get calDueUntilPayday => 'Due until payday';
 
   @override
-  String get calNoWalletsYetSoThe =>
-      'No wallets yet, so the count starts from zero.';
+  String calDaysToPaydayDues(String p0, String p1) {
+    return '$p0 days to payday (day $p1). Until then you owe:';
+  }
+
+  @override
+  String calDaysToMonthEndDues(String p0) {
+    return '$p0 days to the end of your financial month. Until then you owe:';
+  }
+
+  @override
+  String get calNoBalanceYet =>
+      'Add the balance of a wallet or card and we\'ll tell you what will be left.';
+
+  @override
+  String get calAddBalance => 'Add a balance';
+
+  @override
+  String calUnmarkedDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count older dates were never marked paid or not, so they aren\'t counted here.',
+      one: '1 older date was never marked paid or not, so it isn\'t counted here.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get calUnmarkedOpen => 'Review';
+
+  @override
+  String get calLastPlanSeen =>
+      'This is the last plan we received. Refresh when you\'re back online.';
+
+  @override
+  String get calMonthNotLoaded =>
+      'We can\'t load this month\'s spending and dates right now.';
+
+  @override
+  String get cfItemPaidLocked =>
+      'It has a payment. Unlink it to change this date.';
+
+  @override
+  String get cfPersonStays =>
+      'The person can\'t be changed after adding. If it\'s wrong, end this commitment and add it again.';
+
+  @override
+  String get cfTurnStays =>
+      'Your turn and who runs the gam3eya can\'t be changed after adding.';
+
+  @override
+  String get calLeftUntilPayday => 'Left until payday';
 
   @override
   String get calOneBalanceHasNoKnown =>
@@ -3500,7 +3551,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiYouReInTheWork =>
-      'You\'re in the work account. New transactions go to it.';
+      'You\'re in the work account. New spending and income go to it; loans and transfers stay in your personal account. When you record with the assistant, tell it the entry is for work.';
 
   @override
   String get aiYouReInPersonalMode =>
@@ -4612,7 +4663,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmPastBody =>
-      'These dates passed before you added this. Tick the ones that were paid; the rest stay open.';
+      'These dates have passed. Tick the ones that were paid; the rest stay open.';
 
   @override
   String get cmPastAll => 'All of them';
@@ -5032,7 +5083,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmDueChecksBody =>
-      'If you tap «Skip» they count as not paid yet and stay open.';
+      'If you tap «Skip» we won\'t ask about them again; they stay open.';
 
   @override
   String get cmSkip => 'Skip';

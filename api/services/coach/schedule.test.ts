@@ -132,7 +132,7 @@ describe("cashPosition", () => {
     const position = cashPosition({
       today: "2026-09-15", salaryDay: null, wallets: [], rows: [row({ id: 1, startDay: "2026-09-05" })], settlements: [],
     });
-    expect(position).toMatchObject({ until: "2026-10-01", untilIsPayday: false, duesKnown: 4000, freeBeforeIncome: -4000 });
+    expect(position).toMatchObject({ until: "2026-10-01", untilIsPayday: false, duesKnown: 4000, wallets: { count: 0, known: 0 }, freeBeforeIncome: null });
   });
 });
 
@@ -200,13 +200,37 @@ describe("shapes (docs/decisions/0051-commitments-ecosystem.md)", () => {
     expect([first.amount, first.estimated]).toEqual([420, true]);
   });
 
-  it("does not subtract a skipped date, and keeps overdue dates owed as long as the caller asks", () => {
+  it("subtracts the latest date nobody marked and every date said to be unpaid, and lists the older ones apart", () => {
     const rent = row({ startDay: "2026-01-01", amount: "1000.00", overrides: [{ dueDay: "2026-10-01", action: "skip" }] });
-    const short = cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [], rows: [rent], settlements: [] });
-    const long = cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [], rows: [rent], settlements: [], overdueLookbackDays: 400 });
-    // 45 days back holds the skipped October only; 400 days back owes January to September too.
-    expect(short.duesKnown).toBe(0);
-    expect(long.duesKnown).toBe(9000);
+    const salary = row({ id: 2, kind: "salary", direction: "in", title: "المرتب", amount: "9000.00", startDay: "2026-01-25" });
+    const ask = (over: object = {}) => cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [{ balance: "5000.00", observedAt: null }], rows: [rent], settlements: [], ...over });
+    // 45 days back holds the skipped October only.
+    expect(ask()).toMatchObject({ duesKnown: 0, unmarked: [] });
+    const long = ask({ overdueLookbackDays: 400 });
+    expect(long).toMatchObject({ duesKnown: 1000, freeBeforeIncome: 4000 });
+    expect(long.unmarked.map((o) => o.dueDay)).toEqual(["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01"]);
+    expect(long.occurrences.map((o) => o.dueDay)).toEqual(["2026-09-01"]);
+    const said = ask({ overdueLookbackDays: 400, saidUnpaid: new Set(["1:2026-03-01"]) });
+    expect([said.duesKnown, said.unmarked.length]).toEqual([2000, 7]);
+    // A month partly paid is known to be owed; a salary nobody marked is not a year of salaries to come.
+    const partly = ask({ overdueLookbackDays: 400, rows: [rent, salary], settlements: [{ cashflowId: 1, dueDay: "2026-02-01", amount: "400.00", expenseId: 5 }] });
+    expect([partly.duesKnown, partly.incomeConfirmed]).toEqual([1600, 9000]);
+  });
+
+  it("does not know what is free while no wallet has a balance anybody gave", () => {
+    const ask = (wallets: Array<{ balance: string | null; observedAt: Date | null }>) => cashPosition({ today: "2026-10-20", salaryDay: 25, wallets, rows: [row({ startDay: "2026-10-21" })], settlements: [] });
+    for (const wallets of [[], [{ balance: null, observedAt: null }], [{ balance: "0.00", observedAt: null }]]) {
+      expect(ask(wallets)).toMatchObject({ duesKnown: 4000, freeBeforeIncome: null, freeWithConfirmedIncome: null });
+    }
+    // An empty wallet somebody counted is known to be empty.
+    expect(ask([{ balance: "0.00", observedAt: new Date("2026-10-20T08:00:00Z") }]).freeBeforeIncome).toBe(-4000);
+  });
+
+  it("counts no date of a stopped rent as late since it stopped, and keeps an installment owed", () => {
+    const stopped = { status: "paused", stoppedOn: "2026-09-10", startDay: "2026-08-01" };
+    const status = (over: Partial<ScheduleRow>) => wholeSchedule(row({ ...stopped, ...over }), [], "2026-11-15").filter((o) => o.dueDay < "2026-11-15").map((o) => o.status);
+    expect(status({})).toEqual(["overdue", "overdue", "skipped", "skipped"]);
+    expect(status({ shape: "fixed", occurrenceCount: 12 })).toEqual(["overdue", "overdue", "overdue", "overdue"]);
   });
 });
 

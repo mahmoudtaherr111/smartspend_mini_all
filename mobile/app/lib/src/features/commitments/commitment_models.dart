@@ -262,6 +262,7 @@ class Commitment {
     this.sayHint,
     this.payoutDay,
     this.payoutAmount,
+    this.items = const [],
   });
 
   factory Commitment.fromJson(Map<String, Object?> json) {
@@ -300,6 +301,15 @@ class Commitment {
       ),
       payoutDay: _string(payout?['dueDay']),
       payoutAmount: readAmount(payout?['amount']),
+      items: [
+        for (final raw in json['items'] as List<Object?>? ?? const [])
+          if (raw is Map<String, Object?>)
+            (
+              dueDay: raw['dueDay'] as String? ?? '',
+              amount: readAmount(raw['amount']),
+              label: _string(raw['label']),
+            ),
+      ],
     );
   }
 
@@ -331,6 +341,9 @@ class Commitment {
   final CommitmentProgress progress;
   final String? payoutDay;
   final num? payoutAmount;
+
+  /// A schedule's own dates and amounts as they were entered, before any payment or change to one date.
+  final List<({String dueDay, num? amount, String? label})> items;
 
   bool get isIncome => direction == 'in';
 

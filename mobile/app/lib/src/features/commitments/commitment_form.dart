@@ -46,6 +46,12 @@ class _Item {
   final amount = TextEditingController();
   String? day;
 
+  /// Something was paid toward it: its day and amount stay as they are until that payment is unlinked.
+  bool paid = false;
+
+  bool get isBlank =>
+      day == null && amount.text.trim().isEmpty && label.text.trim().isEmpty;
+
   void dispose() {
     label.dispose();
     amount.dispose();
@@ -211,12 +217,18 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
         : 'flexible';
     if (existing.shape == CommitmentShape.schedule) {
       _items.clear();
-      for (final due in widget.existingDates) {
-        if (due.cashflowId != existing.id) continue;
+      final paid = {
+        for (final due in widget.existingDates)
+          if (due.cashflowId == existing.id && due.paid > 0) due.dueDay,
+      };
+      for (final item in [
+        ...existing.items,
+      ]..sort((a, b) => a.dueDay.compareTo(b.dueDay))) {
         _items.add(
-          _Item(TextEditingController(text: due.label ?? ''))
-            ..day = due.dueDay
-            ..amount.text = _plainNumber(due.amount),
+          _Item(TextEditingController(text: item.label ?? ''))
+            ..day = item.dueDay
+            ..amount.text = _plainNumber(item.amount)
+            ..paid = paid.contains(item.dueDay),
         );
       }
     }
@@ -329,7 +341,7 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
               l10n.cfNeedTotalCount,
             ) ??
             need(_day == null, l10n.cmNeedDay) ??
-            _extrasProblem(l10n);
+            _itemsProblem(l10n, _extras, blankAllowed: false);
         if (problem != null) return (null, problem);
         final provider = _text(_provider);
         final name = title ?? l10n.cfLoanTitle(provider ?? l10n.cmKindLoan);
@@ -387,6 +399,7 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
         final problem =
             need(title == null, l10n.cmNeedSchool) ??
             need(items.isEmpty, l10n.cmNeedItems) ??
+            _itemsProblem(l10n, _items) ??
             need(paid != null && paid > sum, l10n.cfNeedPaidBelowTotal);
         if (problem != null) return (null, problem);
         final child = _text(_person);
@@ -550,8 +563,14 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     }
   }
 
-  String? _extrasProblem(AppLocalizations l10n) {
-    for (final item in _extras) {
+  /// A row half filled in is asked about, never left out of what is saved.
+  String? _itemsProblem(
+    AppLocalizations l10n,
+    List<_Item> items, {
+    bool blankAllowed = true,
+  }) {
+    for (final item in items) {
+      if (blankAllowed && item.isBlank) continue;
       if (item.day == null || (_money(item.amount) ?? 0) <= 0) {
         return l10n.cfNeedExtras;
       }
@@ -661,6 +680,7 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
               },
         ];
         need(items.isEmpty, l10n.cmNeedItems);
+        problem ??= _itemsProblem(l10n, _items);
       case CommitmentShape.recurring:
         need(!_varies && needsAmount, l10n.cmNeedAmount);
         need(_day == null, l10n.cmNeedDay);
@@ -728,8 +748,9 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
       });
       try {
         final api = ref.read(commitmentApiProvider);
-        await api.update(editing.id, patch);
+        // The dates first: they are what the server may refuse, and then nothing was changed.
         if (items != null) await api.replaceItems(editing.id, items);
+        await api.update(editing.id, patch);
         refreshCommitments(ref);
         if (!mounted) return;
         setState(() => _dirty = false);
@@ -1033,56 +1054,74 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   }) => Column(
     children: [
       for (final (index, item) in list.indexed) ...[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 5,
-              child: Column(
-                children: [
-                  if (labelled) ...[
-                    TextField(
-                      key: ValueKey('$keyPrefix-label-$index'),
-                      controller: item.label,
-                      onChanged: (_) => setState(() => _dirty = true),
-                      decoration: InputDecoration(
-                        labelText: l10n.cfItemLabel,
-                        hintText: keyPrefix == 'item'
-                            ? l10n.cfNthInstallment(index + 1)
-                            : l10n.cfExtraHint,
+        if (item.paid)
+          ListTile(
+            key: ValueKey('$keyPrefix-paid-$index'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              Icons.check_circle_rounded,
+              color: context.smartSpendColors.accent,
+            ),
+            title: Text(
+              [
+                ?_text(item.label),
+                commitmentDayLabel(context, item.day!),
+              ].join(' · '),
+            ),
+            subtitle: Text(l10n.cfItemPaidLocked),
+            trailing: Text(moneyText(context, _money(item.amount) ?? 0)),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Column(
+                  children: [
+                    if (labelled) ...[
+                      TextField(
+                        key: ValueKey('$keyPrefix-label-$index'),
+                        controller: item.label,
+                        onChanged: (_) => setState(() => _dirty = true),
+                        decoration: InputDecoration(
+                          labelText: l10n.cfItemLabel,
+                          hintText: keyPrefix == 'item'
+                              ? l10n.cfNthInstallment(index + 1)
+                              : l10n.cfExtraHint,
+                        ),
                       ),
+                      const SizedBox(height: SmartSpendSpacing.xs),
+                    ],
+                    _dayField(
+                      l10n.cmItemDay(index + 1),
+                      value: item.day,
+                      key: '$keyPrefix-day-$index',
+                      onPick: (day) => setState(() => item.day = day),
                     ),
-                    const SizedBox(height: SmartSpendSpacing.xs),
                   ],
-                  _dayField(
-                    l10n.cmItemDay(index + 1),
-                    value: item.day,
-                    key: '$keyPrefix-day-$index',
-                    onPick: (day) => setState(() => item.day = day),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: SmartSpendSpacing.sm),
-            Expanded(
-              flex: 4,
-              child: _field(
-                item.amount,
-                l10n.cmItemAmount,
-                money: true,
-                key: '$keyPrefix-amount-$index',
+              const SizedBox(width: SmartSpendSpacing.sm),
+              Expanded(
+                flex: 4,
+                child: _field(
+                  item.amount,
+                  l10n.cmItemAmount,
+                  money: true,
+                  key: '$keyPrefix-amount-$index',
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: l10n.cfRemove,
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => setState(() {
-                _dirty = true;
-                _disposeItem(list.removeAt(index));
-              }),
-            ),
-          ],
-        ),
+              IconButton(
+                tooltip: l10n.cfRemove,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => setState(() {
+                  _dirty = true;
+                  _disposeItem(list.removeAt(index));
+                }),
+              ),
+            ],
+          ),
         const SizedBox(height: SmartSpendSpacing.sm),
       ],
     ],
@@ -1115,6 +1154,19 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     );
     return [
       _field(_title, l10n.cfName, key: 'field-title'),
+      if (item.contactName != null ||
+          item.beneficiaryName != null ||
+          item.shape == CommitmentShape.balance ||
+          item.shape == CommitmentShape.gam3eya) ...[
+        const SizedBox(height: SmartSpendSpacing.xs),
+        Text(
+          item.shape == CommitmentShape.gam3eya
+              ? l10n.cfTurnStays
+              : l10n.cfPersonStays,
+          key: const ValueKey('edit-stays'),
+          style: small,
+        ),
+      ],
       _gap(),
       ...switch (item.shape) {
         CommitmentShape.fixed => [

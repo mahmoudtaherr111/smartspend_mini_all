@@ -78,8 +78,13 @@ describe("toParsedItem", () => {
   it("files work under the business, with the business's own category when one was named", () => {
     const item = toParsedItem(event({ category: "work", sub: "goods_materials", businessCategory: "خامات" }), { people: [], businessId: 9 });
     expect(item).toMatchObject({ businessId: 9, category: "عمل", subCategory: "خامات" });
-    const personal = toParsedItem(event(), { people: [], businessId: 9 });
-    expect(personal.businessId).toBeUndefined();
+    // Lunch for the staff is the business's too, under its own category.
+    const lunch = toParsedItem(event(), { people: [], businessId: 9 });
+    expect(lunch).toMatchObject({ businessId: 9, category: toParsedItem(event(), { people: [] }).category });
+    // Money lent stays where people's balances are kept.
+    const lent = toParsedItem(event({ kind: "loan", flow: "out", category: "none", sub: "none" } as never), { people: [], businessId: 9 });
+    expect(lent.type).toBe("transfer");
+    expect(lent.businessId).toBeUndefined();
     const noBusiness = toParsedItem(event({ category: "work", sub: "goods_materials", businessCategory: "خامات" }), { people: [] });
     expect(noBusiness.businessId).toBeUndefined();
     expect(noBusiness.subCategory).toBe("عام");

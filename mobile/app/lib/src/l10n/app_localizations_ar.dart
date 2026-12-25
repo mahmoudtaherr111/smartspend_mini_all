@@ -1976,10 +1976,61 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get calLeftUntilPayday => 'المتاح لحد القبض';
+  String get calDueUntilPayday => 'اللي عليك لحد القبض';
 
   @override
-  String get calNoWalletsYetSoThe => 'مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.';
+  String calDaysToPaydayDues(String p0, String p1) {
+    return 'الأيام الباقية على القبض (يوم $p1): $p0. اللي عليك لحد ساعتها:';
+  }
+
+  @override
+  String calDaysToMonthEndDues(String p0) {
+    return 'الأيام الباقية في شهرك المالي: $p0. اللي عليك لحد ساعتها:';
+  }
+
+  @override
+  String get calNoBalanceYet =>
+      'سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.';
+
+  @override
+  String get calAddBalance => 'سجّل رصيدك';
+
+  @override
+  String calUnmarkedDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'فيه $count ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.',
+      few: 'فيه $count مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.',
+      two: 'فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.',
+      one: 'فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get calUnmarkedOpen => 'راجعهم';
+
+  @override
+  String get calLastPlanSeen => 'دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.';
+
+  @override
+  String get calMonthNotLoaded =>
+      'مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.';
+
+  @override
+  String get cfItemPaidLocked => 'عليها سداد. فكّ ربطه لو عايز تغيّرها.';
+
+  @override
+  String get cfPersonStays =>
+      'الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.';
+
+  @override
+  String get cfTurnStays =>
+      'دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.';
+
+  @override
+  String get calLeftUntilPayday => 'المتاح لحد القبض';
 
   @override
   String get calOneBalanceHasNoKnown =>
@@ -3468,7 +3519,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aiYouReInTheWork =>
-      'إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.';
+      'إنت دلوقتي في حساب الشغل. المصاريف والدخل الجداد هيتسجلوا فيه، والسلف والتحويلات بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.';
 
   @override
   String get aiYouReInPersonalMode =>
@@ -4565,7 +4616,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmPastBody =>
-      'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.';
+      'المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.';
 
   @override
   String get cmPastAll => 'اتدفعوا كلهم';
@@ -4992,7 +5043,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmDueChecksBody =>
-      'لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.';
+      'لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.';
 
   @override
   String get cmSkip => 'تخطي';

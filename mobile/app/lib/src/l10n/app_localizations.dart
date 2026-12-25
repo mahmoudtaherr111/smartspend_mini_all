@@ -3410,17 +3410,83 @@ abstract class AppLocalizations {
   /// **'الأيام الباقية في شهرك المالي: {p0}. بعد التزاماتك فاضل معاك:'**
   String calP0DaysToTheEnd(String p0);
 
+  /// No description provided for @calDueUntilPayday.
+  ///
+  /// In ar, this message translates to:
+  /// **'اللي عليك لحد القبض'**
+  String get calDueUntilPayday;
+
+  /// No description provided for @calDaysToPaydayDues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأيام الباقية على القبض (يوم {p1}): {p0}. اللي عليك لحد ساعتها:'**
+  String calDaysToPaydayDues(String p0, String p1);
+
+  /// No description provided for @calDaysToMonthEndDues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأيام الباقية في شهرك المالي: {p0}. اللي عليك لحد ساعتها:'**
+  String calDaysToMonthEndDues(String p0);
+
+  /// No description provided for @calNoBalanceYet.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.'**
+  String get calNoBalanceYet;
+
+  /// No description provided for @calAddBalance.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل رصيدك'**
+  String get calAddBalance;
+
+  /// No description provided for @calUnmarkedDates.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.} =2{فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.} few{فيه {count} مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.} other{فيه {count} ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.}}'**
+  String calUnmarkedDates(int count);
+
+  /// No description provided for @calUnmarkedOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'راجعهم'**
+  String get calUnmarkedOpen;
+
+  /// No description provided for @calLastPlanSeen.
+  ///
+  /// In ar, this message translates to:
+  /// **'دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.'**
+  String get calLastPlanSeen;
+
+  /// No description provided for @calMonthNotLoaded.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.'**
+  String get calMonthNotLoaded;
+
+  /// No description provided for @cfItemPaidLocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'عليها سداد. فكّ ربطه لو عايز تغيّرها.'**
+  String get cfItemPaidLocked;
+
+  /// No description provided for @cfPersonStays.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.'**
+  String get cfPersonStays;
+
+  /// No description provided for @cfTurnStays.
+  ///
+  /// In ar, this message translates to:
+  /// **'دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.'**
+  String get cfTurnStays;
+
   /// No description provided for @calLeftUntilPayday.
   ///
   /// In ar, this message translates to:
   /// **'المتاح لحد القبض'**
   String get calLeftUntilPayday;
-
-  /// No description provided for @calNoWalletsYetSoThe.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.'**
-  String get calNoWalletsYetSoThe;
 
   /// No description provided for @calOneBalanceHasNoKnown.
   ///
@@ -6041,7 +6107,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiYouReInTheWork.
   ///
   /// In ar, this message translates to:
-  /// **'إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.'**
+  /// **'إنت دلوقتي في حساب الشغل. المصاريف والدخل الجداد هيتسجلوا فيه، والسلف والتحويلات بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.'**
   String get aiYouReInTheWork;
 
   /// No description provided for @aiYouReInPersonalMode.
@@ -7931,7 +7997,7 @@ abstract class AppLocalizations {
   /// No description provided for @cmPastBody.
   ///
   /// In ar, this message translates to:
-  /// **'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
+  /// **'المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
   String get cmPastBody;
 
   /// No description provided for @cmPastAll.
@@ -8603,7 +8669,7 @@ abstract class AppLocalizations {
   /// No description provided for @cmDueChecksBody.
   ///
   /// In ar, this message translates to:
-  /// **'لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.'**
+  /// **'لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.'**
   String get cmDueChecksBody;
 
   /// No description provided for @cmSkip.

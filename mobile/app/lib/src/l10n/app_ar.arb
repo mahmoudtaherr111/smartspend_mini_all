@@ -1054,8 +1054,22 @@
       }
     }
   },
+  "calDueUntilPayday": "اللي عليك لحد القبض",
+  "calDaysToPaydayDues": "الأيام الباقية على القبض (يوم {p1}): {p0}. اللي عليك لحد ساعتها:",
+  "@calDaysToPaydayDues": {"placeholders": {"p0": {"type": "String"}, "p1": {"type": "String"}}},
+  "calDaysToMonthEndDues": "الأيام الباقية في شهرك المالي: {p0}. اللي عليك لحد ساعتها:",
+  "@calDaysToMonthEndDues": {"placeholders": {"p0": {"type": "String"}}},
+  "calNoBalanceYet": "سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.",
+  "calAddBalance": "سجّل رصيدك",
+  "calUnmarkedDates": "{count, plural, =1{فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.} =2{فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.} few{فيه {count} مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.} other{فيه {count} ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.}}",
+  "@calUnmarkedDates": {"placeholders": {"count": {"type": "int"}}},
+  "calUnmarkedOpen": "راجعهم",
+  "calLastPlanSeen": "دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.",
+  "calMonthNotLoaded": "مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.",
+  "cfItemPaidLocked": "عليها سداد. فكّ ربطه لو عايز تغيّرها.",
+  "cfPersonStays": "الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.",
+  "cfTurnStays": "دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.",
   "calLeftUntilPayday": "المتاح لحد القبض",
-  "calNoWalletsYetSoThe": "مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.",
   "calOneBalanceHasNoKnown": "فيه رصيد مش معروف اتسجل امتى؛ حدّثه من المحافظ.",
   "calCommitmentsWithNoKnownAmount": "التزامات مبلغها مش معروف: {p0}.",
   "@calCommitmentsWithNoKnownAmount": {
@@ -1873,7 +1887,7 @@
   "aiCurrentWorkAccount": "حساب الشغل الحالي",
   "aiSwitchedToTheWorkAccount": "اتحولت لحساب الشغل",
   "aiSwitchedToPersonal": "اتحولت للشخصي",
-  "aiYouReInTheWork": "إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.",
+  "aiYouReInTheWork": "إنت دلوقتي في حساب الشغل. المصاريف والدخل الجداد هيتسجلوا فيه، والسلف والتحويلات بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.",
   "aiYouReInPersonalMode": "إنت في الوضع الشخصي. شغّل المفتاح علشان تسجل لشغلك.",
   "aiBusinessCategoriesP0": "فئات المشروع ({p0})",
   "@aiBusinessCategoriesP0": {
@@ -2552,7 +2566,7 @@
   "cmMoreConfirm": "أيوه، صح",
   "cmMoreFix": "أعدّل المبلغ",
   "cmPastTitle": "أنهي دول اتدفع؟",
-  "cmPastBody": "المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.",
+  "cmPastBody": "المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.",
   "cmPastAll": "اتدفعوا كلهم",
   "cmShowMoreDates": "{count, plural, =1{كمان ميعاد} =2{كمان ميعادين} few{كمان {count} مواعيد} other{كمان {count} ميعاد}}",
   "@cmShowMoreDates": {
@@ -2850,7 +2864,7 @@
   "cmHowEarly": "قبلها بقد إيه؟",
   "cmAtHour": "الساعة",
   "cmDueChecksTitle": "المواعيد دي عدّت، اتدفعت؟",
-  "cmDueChecksBody": "لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.",
+  "cmDueChecksBody": "لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.",
   "cmSkip": "تخطي",
   "cmWasDueOn": "كان ميعاده {p0}",
   "@cmWasDueOn": {

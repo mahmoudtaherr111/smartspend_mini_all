@@ -177,7 +177,12 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   transactions, transaction search,
   monthly and yearly statistics, the calendar, manual and receipt recording and expense export to that business
   (`businessId`); personal mode sends `businessId: null` on lists and search and leaves business rows out of every
-  personal total, list and offline search.
+  personal total, list and offline search. The switch stays as the person left it when the app is closed, for their
+  account alone (`WorkModeRecord` in the phone's preferences, forgotten on sign-out), and names the business, so an entry
+  made without a network goes to it too (`activeBusinessProvider`). In work mode everything earned or spent by typing, a
+  voice note, the form or a receipt is the business's, whatever its category; money lent, borrowed or moved between
+  accounts stays personal, with people's balances (`toParsedItem`, `submitManual`). The form and the receipt review say
+  so in the same banner as Home. The assistant files under the business when the person says the entry is for it.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in
   `api/notification-engine.ts` runs. A user with budgets gets `budget_near_limit` once per cycle when a budget reaches
   its alert threshold and `budget_category_exceeded` once when it passes its limit (`checkBudgetAlerts`; the cycles
@@ -356,8 +361,15 @@ identify one before preparing a draft. An unknown person's name is retained in t
   different schedules cannot reuse the older transaction snapshot and allocate that payment twice.
 - **Free until payday** (`cashPosition`): the wallets as last entered, minus what is due and unpaid before the next
   payday (the profile's salary day, else the first of next month), with confirmed income added apart and estimated
-  income apart again; unknown amounts, unconfirmed dates and undated commitments are listed, never subtracted. Decimal
-  throughout.
+  income apart again; unknown amounts, unconfirmed dates and undated commitments are listed, never subtracted. Of the
+  dates of the last 400 days that passed, a commitment owes its latest one, those partly paid, and those the person said
+  are not paid («لسه», or left unticked in `settlePast`); older ones nobody marked are returned as `unmarked`, and the
+  calendar shows them as one line that opens the hub. While no wallet has a balance somebody gave (`wallets.known`),
+  `freeBeforeIncome` is null: the calendar's headline is what is due, with a button to add a balance, and the voice call
+  names no figure. Decimal throughout.
+- **Without a network** the calendar keeps the last plan it received and says it is old; with none it says it could not
+  load it, and a month whose spending did not arrive says so above the grid (`coachOverviewProvider`,
+  `calendarMonthStatsProvider`).
 - **Suggestions** (`suggestPayments`): eligible payments from ten days before a due date to today (two months after it at most), using the amount still
   free after all allocations, that carry a sign of it: what is owed to the pound, its very person, a word of its title,
   or the commitment's own filing at close to its amount. A payment that names someone else needs close to the amount and
@@ -412,7 +424,14 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   them again. A debt or an amount due on one day is not asked about: it is entered because it is still owed.
 - **Editing** sends a commitment as it is stored, by its shape: the name as typed, the count in all with what was paid
   and what is left beside it, a debt's total and way of repaying, a schedule's own dates. Whom it is with, the direction
-  and a gam3eya's turns are set when it is added.
+  and a gam3eya's turns are set when it is added, and the form says so. A schedule's date that has a payment is shown and
+  not editable until the payment is unlinked, and `replaceScheduleItems` refuses a list that moves, reprices or drops one;
+  a date without its day or amount is asked about before anything is saved.
+- **Pausing and coming back** (`setCommitmentStatus`, `updateCashflow`): `stopped_on` keeps the day a commitment was paused
+  or ended. A stopped rent, bill, subscription or income asks for nothing meanwhile, and on resuming its unpaid dates since
+  that day are skipped (`commitment_overrides`); what was late before stays late. An installment plan, a debt or a gam3eya
+  still owes its dates, so resuming returns the unpaid ones as `past` and the app asks which were paid
+  (`PastDatesSheet`).
 - **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
   one row per commitment, leaving out a commitment that is already waiting, then every commitment's card. A
   commitment saved without a picked brand gets one when its title or company names a catalog entry of a fitting kind in any form («اشتراك تشات جي بي تي» is ChatGPT; a debt, rent or salary never gets one; a tie gets none; `api/services/coach/commitment-brand.ts`, decision 0074). A
@@ -476,8 +495,8 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed with
   no payment (`commitments_due_prompt_enabled`), five at most, and open link questions, which offer only dates still open.
   A date an open link question names is not asked about apart. «دفعته» opens the pay sheet; «اتدفع بره التسجيل» declares
-  it (through the sheet when the amount is a guess); «لسه» (and the app's skip)
-  leaves it open and stops asking; a link answer is a candidate's `cashflowId:dueDay` or `none`.
+  it (through the sheet when the amount is a guess); «لسه» says it is not paid and stops asking; the app's
+  skip only stops asking (`skip`); a link answer is a candidate's `cashflowId:dueDay` or `none`.
 - **Hub and page** (`commitmentsOverview`, `commitmentDetail`, `commitmentsMonth`): each commitment with its progress
   (paid of total, what is left, the next date, how many are overdue), the open dates of 60 days ahead and those
   overdue, this month's due, paid and left (counted over the person's running payday cycle when a payday is set); one

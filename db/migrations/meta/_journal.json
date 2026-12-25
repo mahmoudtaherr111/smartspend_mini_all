@@ -540,6 +540,13 @@
       "when": 1798148226701,
       "tag": "0076_capture_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "5",
+      "when": 1798149435612,
+      "tag": "0077_commitment_stopped_on",
+      "breakpoints": true
     }
   ]
 }

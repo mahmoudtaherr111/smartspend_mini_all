@@ -19,7 +19,7 @@ import { LOAN_CATEGORY, LOAN_SUBCATEGORY, getDebtAndGam3eyaStanding, isLoanRow, 
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { foldName } from "../../lib/names/name-key";
-import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
+import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, owedFromStart, passedWhileStopped, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
 export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type SettlementWriter = Pick<typeof db, "delete" | "select" | "update">;
@@ -87,6 +87,7 @@ export function toScheduleRow(row: typeof scheduledCashflows.$inferSelect, conta
     endDay: row.endDay,
     certainty: row.certainty === "estimated" ? "estimated" : "confirmed",
     status: row.status,
+    stoppedOn: row.stoppedOn,
     trackedFrom: businessDateKey(row.createdAt),
     contactId: row.contactId,
     contactName,
@@ -389,6 +390,9 @@ export async function updateCashflow(
     const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, id))).limit(1).for("update");
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
     if (!Object.keys(set).length) return;
+    // An ended commitment was stopped the day it was paused, if it was.
+    if (set.status === "active") set.stoppedOn = null;
+    else if (set.status && row.status === "active") set.stoppedOn = businessDateKey();
     const [changed] = await withScheduleDetails(user, [toScheduleRow({ ...row, ...set } as typeof row)], tx);
     assertDates(changed);
     assertDebtInstallments(changed);
@@ -454,11 +458,28 @@ export async function updateCashflow(
     if (lowered && !repeatingPrice && changed.shape !== "balance" && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
     await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
     if (row.shape === "gam3eya") await alignPayouts(tx, user, toScheduleRow(row), changed);
+    if (set.status === "active" && row.stoppedOn) await skipStoppedDates(tx, user, row, allocations);
     if (set.status === "ended" && row.status !== "ended") await claimRepayments(tx, user, { ...row, ...set } as typeof row);
     // A gam3eya's payouts stop, pause and come back with it.
-    if (set.status) await tx.update(scheduledCashflows).set({ status: set.status }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
+    if (set.status) await tx.update(scheduledCashflows).set({ status: set.status, ...(set.stoppedOn !== undefined ? { stoppedOn: set.stoppedOn } : {}) }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
   });
   await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+}
+
+/**
+ * A rent or a bill coming back is not owed for the time it was stopped: its dates since then that nobody paid are
+ * skipped. A plan, a debt or a gam3eya owes its dates all the same, and the app asks which of them were paid
+ * (`setCommitmentStatus` in ./commitments.ts).
+ */
+async function skipStoppedDates(tx: CashflowTx, user: CoachUser, row: typeof scheduledCashflows.$inferSelect, settled: Array<typeof cashflowSettlements.$inferSelect>): Promise<void> {
+  const [before] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
+  if (owedFromStart(before)) return;
+  const today = businessDateKey();
+  const passed = passedWhileStopped(before, wholeSchedule({ ...before, status: "active" }, settled, today), today);
+  if (!passed.length) return;
+  const skip = { action: "skip", newDay: null, amount: null };
+  await tx.insert(commitmentOverrides).values(passed.map((item) => ({ userId: user.userId, userType: user.userType, cashflowId: row.id, dueDay: item.dueDay, ...skip })))
+    .onDuplicateKeyUpdate({ set: skip });
 }
 
 /** The installments of a debt must reach its total and not run past it: the last one is what is left. */
@@ -669,9 +690,13 @@ async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance
 export async function position(user: CoachUser, now = new Date()): Promise<CashPosition> {
   const today = businessDateKey(now);
   const policy = (await getSystemSettings()).capture_financial_version === "cashflow-v1" ? await walletBalancePolicies(user) : null;
-  const [rows, settlements, wallets, profile] = await Promise.all([
+  const [rows, settlements, unpaid, wallets, profile] = await Promise.all([
     listCashflows(user),
     listSettlements(user, addDays(today, -410)),
+    db.select({ cashflowId: commitmentQuestions.cashflowId, dueDay: commitmentQuestions.dueDay }).from(commitmentQuestions).where(and(
+      eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.status, "skipped"),
+      eq(commitmentQuestions.answer, "not_yet"), gte(commitmentQuestions.dueDay, addDays(today, -410)),
+    )),
     db.select({ id: userWallets.id, balance: userWallets.balance, observedAt: userWallets.balanceObservedAt }).from(userWallets)
       .where(and(eq(userWallets.userId, user.userId), eq(userWallets.userType, user.userType))),
     getProfileSnapshot({ userId: user.userId, userType: user.userType }).catch(() => null),
@@ -682,6 +707,7 @@ export async function position(user: CoachUser, now = new Date()): Promise<CashP
     wallets: await balancesNow(user, wallets.filter((wallet) => !policy?.creditWalletIds.has(wallet.id))),
     // An unpaid date stays owed for a year (docs/decisions/0051-commitments-ecosystem.md).
     overdueLookbackDays: 400,
+    saidUnpaid: new Set(unpaid.map((item) => `${item.cashflowId}:${item.dueDay}`)),
   });
 }
 

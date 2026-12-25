@@ -421,3 +421,85 @@ describe("changing or stopping a gam3eya keeps its payout in line", () => {
     expect(kept.map((row) => row.status)).toEqual(["ended", "ended"]);
   });
 });
+
+/** A commitment as it stands for someone who added it [days] ago. */
+const addedAgo = (id: number, days: number) => db.update(scheduledCashflows)
+  .set({ createdAt: new Date(Date.now() - days * 86_400_000) }).where(eq(scheduledCashflows.id, id));
+const stoppedAgo = (id: number, days: number) => db.update(scheduledCashflows)
+  .set({ stoppedOn: ago(days) }).where(eq(scheduledCashflows.id, id));
+const freeUntilPayday = async () => (await coach.overview()).position;
+
+describe("a pause leaves nothing behind it", () => {
+  itWithDatabase("skips the dates of a rent that fell inside the pause, and keeps the one that was late before it", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, recurrence: "weekly", startDay: ago(40) });
+    await addedAgo(id, 41);
+    for (const day of [ago(40), ago(33)]) await commitments.pay({ cashflowId: id, dueDay: day, record: false });
+    await commitments.setStatus({ id, status: "paused" });
+    // Paused twenty days ago, one week late at the time.
+    await stoppedAgo(id, 20);
+    expect((await progress(id)).overdue).toBe(1);
+    expect(await commitments.setStatus({ id, status: "active" })).toEqual({ success: true, past: [] });
+    const { dates, commitment } = await commitments.detail({ id });
+    expect(dates.filter((due) => due.dueDay < today).map((due) => [due.dueDay, due.status])).toEqual([
+      [ago(40), "paid"], [ago(33), "paid"], [ago(26), "overdue"], [ago(19), "skipped"], [ago(12), "skipped"], [ago(5), "skipped"],
+    ]);
+    expect(commitment.progress.overdue).toBe(1);
+    // Pausing again counts from today, not from the first pause.
+    await commitments.setStatus({ id, status: "paused" });
+    const [row] = await db.select({ stoppedOn: scheduledCashflows.stoppedOn }).from(scheduledCashflows).where(eq(scheduledCashflows.id, id));
+    expect(row.stoppedOn).toBe(today);
+  });
+
+  itWithDatabase("asks which installments of a plan were paid during the pause: they are still owed until the person says", async () => {
+    const { id } = await commitments.create({ shape: "fixed", kind: "installment", title: "التلاجة", amount: 500, recurrence: "weekly", startDay: ago(16), occurrenceCount: 6 });
+    await commitments.setStatus({ id, status: "paused" });
+    await stoppedAgo(id, 10);
+    const { past } = await commitments.setStatus({ id, status: "active" });
+    expect(past.map((due) => due.dueDay)).toEqual([ago(16), ago(9), ago(2)]);
+    await commitments.settlePast({ id, paid: past.slice(0, 2).map(({ cashflowId, dueDay }) => ({ cashflowId, dueDay })) });
+    expect(await progress(id)).toMatchObject({ paidCount: 2, totalCount: 6, remainingAmount: 2000, overdue: 1 });
+  });
+});
+
+describe("what is free until payday counts what is known to be owed", () => {
+  itWithDatabase("takes off the latest unmarked month of a rent, and the older ones only when the person said «لسه»", async () => {
+    await db.insert(userWallets).values({ userId: user.userId, userType: user.userType, name: "كاش", provider: "cash", balance: "50000.00", balanceObservedAt: new Date() });
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, recurrence: "monthly", startDay: ago(330) });
+    await addedAgo(id, 331);
+    const before = await freeUntilPayday();
+    const dueSoon = before.occurrences.filter((due) => due.dueDay >= today).length;
+    expect(before.unmarked.length).toBeGreaterThanOrEqual(9);
+    expect(before.duesKnown).toBe(4000 * (1 + dueSoon));
+    expect(before.freeBeforeIncome).toBe(50_000 - before.duesKnown);
+    // «تخطي» says nothing about the month; «لسه» says it is owed.
+    const [first, second] = before.unmarked;
+    await commitments.answer({ key: `due:${id}:${first.dueDay}`, answer: "skip" });
+    expect((await freeUntilPayday()).duesKnown).toBe(before.duesKnown);
+    await commitments.answer({ key: `due:${id}:${second.dueDay}`, answer: "not_yet" });
+    const after = await freeUntilPayday();
+    expect(after.duesKnown).toBe(before.duesKnown + 4000);
+    expect(after.unmarked).toHaveLength(before.unmarked.length - 1);
+  });
+
+  itWithDatabase("says nothing is known to be free while no balance was ever given", async () => {
+    await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, recurrence: "monthly", startDay: today });
+    expect(await freeUntilPayday()).toMatchObject({ duesKnown: 4000, freeBeforeIncome: null, freeWithConfirmedIncome: null, wallets: { count: 0, known: 0 } });
+    await db.insert(userWallets).values({ userId: user.userId, userType: user.userType, name: "كاش", provider: "cash" });
+    expect(await freeUntilPayday()).toMatchObject({ freeBeforeIncome: null, wallets: { count: 1, known: 0 } });
+  });
+});
+
+describe("editing says when it cannot keep a change", () => {
+  itWithDatabase("refuses to move, change or drop a school date that has a payment, and saves the rest", async () => {
+    const [first, second] = [ago(30), addDays(today, 60)];
+    const { id } = await commitments.create({ shape: "schedule", kind: "school", title: "مدرسة", items: [{ dueDay: first, amount: 5000, label: "الأول" }, { dueDay: second, amount: 4000 }] });
+    await commitments.pay({ cashflowId: id, dueDay: first, record: false });
+    const kept = { dueDay: first, amount: 5000, label: "الأول" };
+    for (const items of [[{ ...kept, dueDay: ago(25) }], [{ ...kept, amount: 6000 }], [{ dueDay: second, amount: 4000 }]]) {
+      await expect(commitments.replaceItems({ id, items })).rejects.toThrow("مدفوعة");
+    }
+    await expect(commitments.replaceItems({ id, items: [kept, { dueDay: second, amount: 1 }, { dueDay: second, amount: 2 }] })).rejects.toThrow("يوم مختلف");
+    await commitments.replaceItems({ id, items: [{ ...kept, label: "المقدم" }, { dueDay: second, amount: 4500 }] });
+    expect((await commitments.detail({ id })).dates.map((due) => [due.dueDay, due.amount, due.label])).toEqual([[first, 5000, "المقدم"], [second, 4500, null]]);
+  });
+});

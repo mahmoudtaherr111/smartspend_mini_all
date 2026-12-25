@@ -1033,6 +1033,8 @@ export const scheduledCashflows = mysqlTable(
     remindersEnabled: boolean("reminders_enabled").notNull().default(true),
     /** active | paused | ended */
     status: varchar("status", { length: 20 }).notNull().default("active"),
+    /** The Cairo day it was paused or ended; null while active. The dates since then are not owed when it comes back. */
+    stoppedOn: date("stopped_on", { mode: "string" }),
     /**
      * The key the app sends with a new commitment, the same on every retry of one save, so a save whose answer was
      * lost makes one row and not two. Null on rows made before it and by callers that send none.

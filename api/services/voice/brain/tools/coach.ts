@@ -121,33 +121,36 @@ export async function commitmentsAnswer(ctx: ToolContext, answer: Answer): Promi
   const cash = await position(user, ctx.now());
   const next = cash.occurrences.filter((o) => o.status !== "paid").slice(0, 6);
   const facts: Fact[] = [
-    { label: "اللي في المحافظ زي ما اتسجل", value: cash.wallets.total },
+    ...(cash.wallets.known ? [{ label: "اللي في المحافظ زي ما اتسجل", value: cash.wallets.total }] : []),
     { label: "اللي عليك لحد القبض ولسه مادفعتوش", value: cash.duesKnown },
-    { label: "الفاضل بعد الالتزامات لحد القبض (من غير أي دخل جاي)", value: cash.freeBeforeIncome },
+    ...(cash.freeBeforeIncome !== null ? [{ label: "الفاضل بعد الالتزامات لحد القبض (من غير أي دخل جاي)", value: cash.freeBeforeIncome }] : []),
     ...(cash.incomeConfirmed ? [{ label: "دخل مؤكد جاي قبل القبض", value: cash.incomeConfirmed }] : []),
     ...(cash.incomeEstimated ? [{ label: "دخل متوقع مش مؤكد", value: cash.incomeEstimated }] : []),
     { label: cash.untilIsPayday ? "أيام لحد القبض" : "أيام لحد آخر الشهر", value: cash.days, unit: "days" },
   ];
+  const unmarkedTitles = [...new Set(cash.unmarked.map((o) => o.title))].join("، ");
   const staleCutoff = addDays(cash.today, -7);
   const hasOldBalance = Boolean(cash.wallets.oldestObservedDay && cash.wallets.oldestObservedDay < staleCutoff);
   const caveats = [
-    cash.wallets.count === 0 ? "مفيش محافظ متسجلة فالفاضل من صفر." : null,
+    cash.wallets.known === 0 ? "مفيش رصيد متسجل فالفاضل مش معروف. متقولش رقم للفاضل، واطلب منه رصيده." : null,
     cash.wallets.unknownAge ? `${cash.wallets.unknownAge} محفظة مش معروف اتسجل امتى رصيدها.` : null,
     hasOldBalance
       ? `في رصيد قديم من يوم ${cash.wallets.oldestObservedDay}.` : null,
     cash.duesUnknownAmount.length ? `مبلغ مش معروف: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
     cash.duesUnconfirmed.length ? `مش متأكد اتدفع ولا لأ: ${cash.duesUnconfirmed.map((o) => `${o.title} (${o.dueDay})`).join("، ")}.` : null,
+    cash.unmarked.length ? `${cash.unmarked.length} ميعاد أقدم محدش قال اتدفع ولا لأ (مش محسوبة): ${unmarkedTitles}.` : null,
     cash.undated.length ? `من غير ميعاد (مش محسوبة): ${cash.undated.map((u) => u.title).join("، ")}.` : null,
     cash.incomeEstimated ? "الدخل المتوقع مش داخل في الفاضل، قوله لوحده بـ«لو وصل»." : null,
   ].filter(Boolean);
   const cardNotes = [
-    cash.wallets.count === 0 ? "مفيش محافظ متسجلة، فالمتاح محسوب من صفر." : null,
+    cash.wallets.known === 0 ? "مفيش رصيد متسجل، فالمتاح لحد القبض مش معروف." : null,
     cash.wallets.unknownAge ? "فيه محفظة مش معروف آخر تحديث لرصيدها إمتى." : null,
     hasOldBalance
       ? `آخر تحديث لرصيد محفظة كان يوم ${formatArabicDay(cash.wallets.oldestObservedDay!, cash.today)}.` : null,
     cash.duesUnknownAmount.length ? `التزامات مبلغها مش محدد: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
     cash.duesUnconfirmed.length
       ? `التزامات ميعادها فات ولسه ما اتأكدش دفعها: ${cash.duesUnconfirmed.map((o) => `${o.title} (${formatArabicDay(o.dueDay, cash.today)})`).join("، ")}.` : null,
+    cash.unmarked.length ? `فيه مواعيد أقدم من غير علامة اتدفعت ولا لأ، ومش محسوبة: ${unmarkedTitles}.` : null,
     cash.undated.length ? `مش محسوبة لأن ميعادها مش محدد: ${cash.undated.map((u) => u.title).join("، ")}.` : null,
     cash.incomeEstimated ? "الدخل المتوقع مش داخل في رقم المتاح." : null,
   ].filter(Boolean);
