@@ -77,7 +77,7 @@ const numberSetting = (value: string | undefined, fallback: number) => {
 };
 
 /** The console's models for the report in its order; without them, the one of the report settings. */
-async function reportRoutes(plan: "free" | "pro" | "ultra", settings: Settings): Promise<LlmRoute[]> {
+export async function reportRoutes(plan: "free" | "pro" | "ultra", settings: Settings): Promise<LlmRoute[]> {
   const admin = (await resolveAdminRoutes("report", plan).catch(() => null))?.routes ?? [];
   if (admin.length) return admin.map((route) => ({ ...route, protocol: asLlmProtocol(route.protocol) }));
   // Ultra has no report settings of its own.
@@ -87,13 +87,14 @@ async function reportRoutes(plan: "free" | "pro" | "ultra", settings: Settings):
   const slug = chosen === "nvidia" || isNvidiaModel(model) ? "nvidia"
     : chosen === "fireworks" || isFireworksModel(model) ? "fireworks"
       : chosen === "groq" || isGroqModel(model) ? "groq" : "gemini";
+  const [first, second] = [settings.ai_api_key || env.GEMINI_API_KEY, settings.ai_api_key_2].map((key) => (key === "YOUR_GEMINI_API_KEY" ? "" : key));
   const apiKey = {
-    gemini: settings.ai_api_key || env.GEMINI_API_KEY || settings.ai_api_key_2,
+    gemini: settings[`report_key_slot_${tier}`] === "key2" ? second || first : first || second,
     nvidia: settings.nvidia_api_key || env.NVIDIA_API_KEY,
     fireworks: settings.fireworks_api_key || env.FIREWORKS_API_KEY,
     groq: settings.groq_api_key || env.GROQ_API_KEY,
   }[slug];
-  if (!apiKey || apiKey === "YOUR_GEMINI_API_KEY") return [];
+  if (!apiKey) return [];
   return [{ slug, protocol: slug === "gemini" ? "gemini" : "openai", baseUrl: BUILTIN_BASE_URLS[slug] ?? "", apiKey, model, priority: 1 }];
 }
 
