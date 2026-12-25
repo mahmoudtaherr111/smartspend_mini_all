@@ -219,7 +219,7 @@ day-only stamp (times are bound as the columns store them, whatever zone the ser
 written by the ledger writer) decides
 whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. A captured payment dated by the
 earlier day its late message states keeps when that message was received (`capture.receivedAt` in `parsed_metadata`), and that
-is compared with the balance's time; it is left out when the person typed the balance after that day. Personal spending recorded without naming a wallet and
+is compared with the balance's time, on whichever account the entry is filed now or later; a balance a person gave after that day already holds it, so it is left out. Personal spending recorded without naming a wallet and
 without card or bank evidence defaults to the person's hand-cash account when one exists (`defaultsToHandCash` in
 `api/services/ledger-writer.ts`), shown on the entry and changeable on edit. The evidence
 (`api/services/payment-evidence.ts`) is the way of paying the entry carries (a receipt's printed method, or the

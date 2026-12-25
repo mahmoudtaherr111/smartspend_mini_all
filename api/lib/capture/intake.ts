@@ -1313,19 +1313,6 @@ function ledgerDescription(reading: SignalReading, party: string | null): string
 }
 
 /**
- * When the message of a payment dated by an earlier day was received, for the account's balance (`entriesSinceBalance`):
- * the balance a bank's earlier message gave does not hold this payment, whatever its day. One the person typed after that
- * day does.
- */
-async function receiptAfterBalance(tx: LedgerTx, owner: CaptureOwner, event: typeof captureEvents.$inferSelect, date: Date): Promise<{ receivedAt?: string }> {
-  if (!event.walletId || date >= event.firstReceivedAt) return {};
-  const [wallet] = await tx.select({ source: userWallets.balanceSource, at: userWallets.balanceObservedAt }).from(userWallets)
-    .where(and(eq(userWallets.id, event.walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)));
-  const typedSince = !!wallet?.at && wallet.source !== "bank_message" && wallet.at >= date;
-  return typedSince ? {} : { receivedAt: event.firstReceivedAt.toISOString() };
-}
-
-/**
  * Writes an event's ledger row in the caller's transaction and marks the event recorded: source `sms`,
  * `clientRequestId` `cap:e<event>`, the amount in pounds, the date the message gives, the event's wallet, a description
  * made of the other side and the source's name, no `raw_text`. A refund whose purchase was recorded from a message in
@@ -1406,7 +1393,9 @@ async function recordEventInTx(
   const description = ledgerDescription(reading, party) || names.category;
   const refundPurpose = refundOf && purposeFromColumns(refundOf);
   const date = new Date(reading.occurredAt);
-  const lateReceipt = await receiptAfterBalance(tx, owner, event, date);
+  // A payment dated by an earlier day keeps when its message came, whichever account it is filed on now or later: the
+  // balance the bank gave before that message does not hold it (`entriesSinceBalance`).
+  const lateReceipt = date < event.firstReceivedAt ? { receivedAt: event.firstReceivedAt.toISOString() } : {};
 
   const [expenseId] = await insertLedgerEntriesInTx(tx, owner, [
     {
@@ -1447,7 +1436,7 @@ async function recordEventInTx(
     },
   ]);
   if (fee > 0) {
-    const earlier = await adoptEarlierFee(tx, owner, event, reading, expenseId, fee);
+    const earlier = await adoptEarlierFee(tx, owner, event, reading, { id: expenseId, date }, fee);
     if (earlier.quotaPeriod) await releaseQuota(tx, owner, earlier.quotaPeriod);
     if (!earlier.adopted) {
       const fees = taxonomyNames("installments", "bank_fees");

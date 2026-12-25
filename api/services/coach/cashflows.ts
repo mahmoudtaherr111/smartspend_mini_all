@@ -702,7 +702,7 @@ export async function upcoming(user: CoachUser, from: string, to: string, today 
 }
 
 async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null; source: string | null }>) {
-  const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt })));
+  const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt, balanceSource: wallet.source })));
   return wallets.map((wallet) => ({
     balance: now.get(wallet.id)?.now ?? wallet.balance, observedAt: wallet.observedAt,
     given: balanceGiven({ balance: wallet.balance, balanceObservedAt: wallet.observedAt, balanceSource: wallet.source }),

@@ -63,7 +63,7 @@ function ownSuffixes(stored: SignalReading, facts: CaptureFacts, text: PreparedC
 }
 
 /** Kinds whose message may state another payment's day (the purchase given back) or a due day, not when the money moved. */
-const NAMES_ANOTHER_DAY = new Set<string>(["refund", "reversal", "installment", "bill_payment", "fee", "interest", "cashback"]);
+const NAMES_ANOTHER_DAY = new Set<string>(["refund", "reversal", "installment", "bill_payment", "card_payment", "fee", "interest", "cashback"]);
 
 /**
  * The model's facts as the reading the intake places. Kind, direction, amounts, party and category come from the

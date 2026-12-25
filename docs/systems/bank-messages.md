@@ -161,10 +161,10 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    balance, or a clock time and minutes have passed; an app's notification without either is asked about within a day,
    an SMS within five minutes. Nothing is joined when the person, the shop or the balance differs. The payment is dated by the
    day its message states when that is an earlier day of the last 30 than the one the phone received it on (`statedMoment` in
-   `api/lib/capture/stated-moment.ts`, from the digits of the one date it writes), else by the time of receipt; a refund, a bill, an
-   installment, a fee, interest or cashback may state another day and keeps the time of receipt.
+   `api/lib/capture/stated-moment.ts`, from the digits of the one date it writes), else by the time of receipt; a refund, a bill, a
+   credit card's payment, an installment, a fee, interest or cashback may state another day and keeps the time of receipt.
    A day without a clock time is kept as noon UTC, the ledger's sign for an entry whose day alone is known. The stated day
-   dates the entry only: matching, a fee and its payment (`api/lib/capture/fees.ts`), the two legs of an own move, and which balance came last
+   dates the entry, and a fee whose own message came first and is joined to it: matching, a fee and its payment (`api/lib/capture/fees.ts`), the two legs of an own move, and which balance came last
    go by when the phone received the messages. A new payment counts against
    the month's limit; over it, it is held, every one of them for 60 days. A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction

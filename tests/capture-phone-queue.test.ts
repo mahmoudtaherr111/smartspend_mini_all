@@ -17,7 +17,7 @@ import { registerCaptureDevice } from "../api/lib/capture/devices";
 import { captureUsageOf, ingestSignals } from "../api/lib/capture/intake";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
-import { deleteLedgerEntry } from "../api/services/ledger-writer";
+import { deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
 import { walletBalancesNow } from "../api/services/wallet-balance-now";
 
 const model = vi.hoisted(() => ({ calls: 0 }));
@@ -27,7 +27,7 @@ vi.mock("../api/lib/capture/model-reader", async (original) => ({
     model.calls++;
     const labelled = labelAmounts(text);
     const labelOf = (words: RegExp) => { const value = words.exec(text)?.[1]; return value ? labelled.amounts.find((item) => item.value === Number(value))?.label ?? null : null; };
-    const kind = /استرداد/.test(text) ? "refund" : /تحويل/.test(text) ? "transfer" : /^رسوم/.test(text) ? "fee" : "purchase";
+    const kind = /استرداد/.test(text) ? "refund" : /^تم سداد/.test(text) ? "card_payment" : /تحويل/.test(text) ? "transfer" : /^رسوم/.test(text) ? "fee" : "purchase";
     const fee = labelOf(/شامل رسوم EGP ([\d.]+)/u);
     const reply: CaptureModelReply = { status: "completed", kind, direction: /استرداد|تحويل وارد/.test(text) ? "in" : "out",
       amount: labelled.amounts[0]?.label ?? null, amountEgp: null, fee, feeIncluded: fee ? true : null, balance: labelOf(/الرصيد EGP ([\d.]+)/u),
@@ -199,6 +199,26 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("the phone's queue on the
     expect(await balances()).toEqual([500]);
   });
 
+  it("subtracts a late payment whose account the person names afterwards", async () => {
+    // Two cards of one bank, and a message that names neither.
+    for (const [lastFourDigits, balance] of [["1234", "1000.00"], ["5678", "400.00"]]) {
+      await db.insert(userWallets).values({ ...owner, name: `CIB ${lastFourDigits}`, provider: "CIB", captureSourceSlug: "cib", lastFourDigits, balance, balanceObservedAt: clock(2, "00:01"), balanceSource: "bank_message" });
+    }
+    await take(sms("signal-two-003", `تم خصم EGP 300.00 عند ZED MARKET يوم ${written(3)}`, clock(2, "00:03")));
+    const [row] = await ledger();
+    expect(row.walletId).toBeNull();
+    expect((await balances()).sort()).toEqual([1000, 400]);
+    const [card] = await db.select().from(userWallets).where(and(mine(userWallets), eq(userWallets.lastFourDigits, "1234")));
+    await updateLedgerEntry(owner, row.id, { walletId: card.id });
+    expect((await balances()).sort()).toEqual([400, 700]);
+  });
+
+  it("dates a card's payment by its receipt, since its message may name the due date", async () => {
+    const received = clock(1, "10:00");
+    await take(sms("signal-card-01", `تم سداد EGP 2000.00 لبطاقتك الائتمانية رقم 1234، تاريخ الاستحقاق ${written(6)}`, received));
+    expect((await ledger())[0].date.toISOString()).toBe(received.toISOString());
+  });
+
   it("joins a fee told apart to its late payment, whichever arrives first", async () => {
     const pay = (reference: string) => buy("100.00", ` يوم ${written(5)}. شامل رسوم EGP 5.00 رقم مرجعي ${reference}`);
     const fee = (reference: string) => `رسوم EGP 5.00 من بطاقتك رقم 1234 رقم مرجعي ${reference}`;
@@ -208,7 +228,12 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("the phone's queue on the
     expect((await ledger()).map((row) => row.amount).sort()).toEqual(["5.00", "95.00"]);
     await take(sms("signal-fee-002", fee("899945678902"), new Date(at + 20_000)));
     await take(sms("signal-paid-02", pay("899945678902"), new Date(at + 21_000)));
-    expect((await ledger()).map((row) => row.amount).sort()).toEqual(["5.00", "5.00", "95.00", "95.00"]);
+    const rows = await ledger();
+    expect(rows.map((row) => row.amount).sort()).toEqual(["5.00", "5.00", "95.00", "95.00"]);
+    // The fee is of its payment's day, in the daily totals too.
+    expect(new Set(rows.map((row) => businessDateKey(row.date)))).toEqual(new Set([businessDateKey(clock(5, "12:00"))]));
+    const totals = await db.select().from(expenseDailyRollups).where(mine(expenseDailyRollups));
+    expect(new Set(totals.filter((day) => Number(day.expense) !== 0).map((day) => day.day))).toEqual(new Set([businessDateKey(clock(5, "12:00"))]));
   });
 
   it("asks about a move between two accounts received minutes apart around midnight", async () => {

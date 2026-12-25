@@ -308,7 +308,7 @@ The ledger writer (adding, changing and removing an expense row in one transacti
 | `api/services/ledger-writer.ts` | `capture-ai-reader`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | — | `capture_events`, `expenses`, `local_users`, `user_contacts`, `user_wallets`, `users` | `capture_ai_jobs`, `capture_events`, `expenses`, `ledger_commitment_jobs`, `local_users`, `user_contacts`, `user_purpose_counts`, `user_wallets`, `users` |
 | `api/services/payment-evidence.ts` | `arabic-nlp` | — | — | — |
 | `api/services/rollup-reconciliation.ts` | `contracts`, `database`, `platform` | — | `expense_daily_rollups`, `expenses` | `expense_daily_rollups`, `ledger_day_checks` |
-| `api/services/wallet-balance-now.ts` | `contracts`, `database`, `platform` | — | `expenses`, `local_users`, `user_wallets`, `users` | `user_wallets` |
+| `api/services/wallet-balance-now.ts` | `capture-intake`, `contracts`, `database`, `platform` | — | `expenses`, `local_users`, `user_wallets`, `users` | `user_wallets` |
 | `api/services/wallet-balance-policy.ts` | `contracts`, `database` | — | `capture_markers` | — |
 
 ### `coaching` — Commitments and coaching plans

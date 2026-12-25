@@ -93,7 +93,7 @@ export async function adoptEarlierFee(
   owner: CaptureOwner,
   parent: Event,
   reading: SignalReading,
-  parentExpenseId: number,
+  payment: { id: number; date: Date },
   feeEgp: number,
 ): Promise<{ adopted: boolean; quotaPeriod: string | null }> {
   if (
@@ -142,12 +142,20 @@ export async function adoptEarlierFee(
     Number(row.amount) < 0
   )
     return { adopted: false, quotaPeriod: null };
+  // The fee is of the payment's day, unless the person dated it themselves.
+  const late = payment.date < row.date && row.date.getTime() === event.occurredAt.getTime();
   await patchLedgerRowInTx(tx, row, {
-    parentExpenseId,
+    ...(late ? { date: payment.date } : {}),
+    parentExpenseId: payment.id,
     clientRequestId: `cap:e${parent.id}:fee`,
     parsedMetadata: {
       ...metadata,
-      capture: { ...capture, feeOfEventId: parent.id, parentExpenseId },
+      capture: {
+        ...capture,
+        feeOfEventId: parent.id,
+        parentExpenseId: payment.id,
+        ...(late ? { receivedAt: event.firstReceivedAt.toISOString() } : {}),
+      },
     },
   });
   await tx
