@@ -18,6 +18,8 @@ are deleted after 30 days.
 2. **The breaker.** Every 15 minutes, for each bank, the payments recorded on their own in the last 24 hours: with
    twenty or more, and more than one in twenty taken back (undone, or deleted from the ledger), the bank is added to
    `capture_paused_sources` and its payments are asked about again. Only the admin takes it out of the list.
+   Since 2026-12-24 the people count too: at least three must have taken one back, each weighs five recordings at most,
+   a repeat of a payment still in the ledger does not count, and a bank let go is judged from that moment.
 3. **The bulk undo.** The admin names a bank, a period, optionally a reader version, and whether only payments recorded
    on their own count (the default). The console counts first, then asks once more; each row is removed through the
    ledger writer, the payment stays as a tombstone so a late message does not bring it back, and the month's count is

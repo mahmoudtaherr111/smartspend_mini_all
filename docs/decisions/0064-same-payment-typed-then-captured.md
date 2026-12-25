@@ -21,4 +21,10 @@ deleted through the ledger writer. "No" keeps both and is never asked again for 
 ## Consequences
 
 The month counts the payment once and the commitment stays paid. Two payments of the same amount within three days
-are asked about, which is the price of not guessing. A payment typed after its bank message is not looked for yet.
+are asked about, which is the price of not guessing.
+
+Since 2026-12-24 the question works in both orders: the ledger writer looks for the pair whichever row comes second
+(`api/lib/capture/same-payment-question.ts`), and a payment typed after its bank message is asked about in the notice of
+its saving. Among several rows of that amount, the nearest in time of the same Cairo day is taken. Deleting one of the two rows
+closes the question on the other. A message that was given up and then read again is compared with what the person typed
+any day since it arrived.

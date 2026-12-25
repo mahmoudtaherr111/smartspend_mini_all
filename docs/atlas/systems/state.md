@@ -11,17 +11,17 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 d22fa156 | 2026-12-24 d22fa156 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 dfb2b379 | 2026-12-24 19c9186b | 10 | — | — | 10 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 c42d33d9 | 2026-12-24 feb26804 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 998fc1c5 | 2026-12-24 d22fa156 | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 998fc1c5 | 2026-12-25 998fc1c5 | 12 | — | — | 2 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 998fc1c5 | behind the English page | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 d22fa156 | 2026-12-24 d22fa156 | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 998fc1c5 | 2026-12-25 998fc1c5 | 16 | — | — | 9 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 998fc1c5 | behind the English page | 16 | — | — | 9 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 998fc1c5 | 2026-12-25 998fc1c5 | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 9a85420c | 2026-12-24 0ae27421 | 6 | — | — | 2 | 2 |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 c42d33d9 | 2026-12-24 00d43a6f | 6 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 d22fa156 | 2026-12-24 d22fa156 | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 dfb2b379 | 2026-12-24 19c9186b | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 9a85420c | 2026-12-24 1c538c29 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 998fc1c5 | 2026-12-24 d22fa156 | 11 | — | — | — | 6 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 16666fea | 2026-12-24 feb26804 | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 c42d33d9 | 2026-12-24 00d43a6f | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 998fc1c5 | behind the English page | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-24 550748ae | 2026-12-24 550748ae | 10 | — | — | 3 | 1 |
 
 
@@ -143,7 +143,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 ### Debt (23)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
-- The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
+- The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`handsOverCode`); a code the rule misses would reach the model.
 - Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer teaches nothing new. The form asks for a word in that case only when the person opens it.
 - An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped after the reading is read again when the phone sends it again: nothing of it was kept to say it was seen.
 

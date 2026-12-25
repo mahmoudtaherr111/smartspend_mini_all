@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { chatRouter } from "./chat-router";
-import { aiConversationSummaries, aiMemoryItems, aiPendingActions, pendingClarifications } from "../db/schema";
+import { aiConversationSummaries, aiMemoryItems, aiPendingActions, chatConversations, pendingClarifications } from "../db/schema";
 
 const { dbMock, selectQueries, updateQueries, deleteQueries } = vi.hoisted(
   () => {
@@ -130,7 +130,8 @@ describe("chat router phase 6 memory controls & privacy", () => {
     const result = await caller.clearAllMemories();
 
     expect(result.success).toBe(true);
-    expect(updateQueries).toEqual([]);
+    // Memories are deleted, not marked; the one update is the conversations' mark of what was already read.
+    expect(updateQueries.map((query) => query.table)).toEqual([chatConversations]);
     expect(deleteQueries.length).toBe(2);
     expect(forgetInPendingCalls).toHaveBeenCalledWith(
       { userId: 42, userType: "oauth" },

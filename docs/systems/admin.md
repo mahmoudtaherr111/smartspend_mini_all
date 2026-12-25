@@ -122,11 +122,11 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   accounts; the capacity caps; and `voice.adminStats` for the last day, 7 or 30 days, with no word said in a call.
 - «رسايل البنوك» (`admin/src/pages/bank/`): «جرّب رسالة» sends a typed or example message through capture into the
   admin's own ledger and shows what the user meets (the phone's notice, then the row in the app's list, with the details
-  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo rate, the banks the breaker stopped, the
-  model's queue and the bulk undo of one bank's recordings, counted first and confirmed with a typed word; the banks and
+  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo rate, the banks the breaker stopped with a button that lets one
+  go, the model's queue with a button that reads again what was given up, and the bulk undo of one bank's recordings, counted first and confirmed with a typed word; the banks and
   wallets and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits
   (`captureAdmin.*`, `admin.updateSettings`, [bank messages](bank-messages.md)). Admins also get in-app alerts when the
-  breaker stops a bank or the model's queue waits more than five minutes.
+  breaker stops a bank, the model's queue waits more than five minutes, or 70% of the day's reading money is used.
 - «القاموس والأسئلة» (`admin/src/pages/rules/Rules.tsx`): the words people taught the app (`admin.getLearnedRules`, 50 a
   page, with the owner and a delete that makes the app classify the word afresh, `admin.deleteLearnedRule`), and the
   questions the app asked about an unfinished sentence (`admin.getPendingClarifications`), closed as solved or left

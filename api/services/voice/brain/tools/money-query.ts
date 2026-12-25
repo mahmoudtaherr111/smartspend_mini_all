@@ -818,6 +818,7 @@ async function answer(
               ...(wallet.provider ? { provider: wallet.provider } : {}),
               ...(wallet.lastFourDigits ? { last_four: wallet.lastFourDigits } : {}),
               ...(wallet.source ? { source: wallet.source } : {}),
+              ...(wallet.balanceKind !== "unknown" ? { account_kind: wallet.balanceKind } : {}),
               ...(wallet.creditMeaning ? { credit: wallet.creditMeaning } : {}),
               entered: wallet.observedDay ?? "مش معروف امتى",
               ...(wallet.observedDay && wallet.observedDay < staleCutoff ? { old: true } : {}),

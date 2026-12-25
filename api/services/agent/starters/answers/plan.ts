@@ -1,6 +1,6 @@
 /** The answers that plan: a goal, the salary, a saving, a budget. */
 import { arabicDisplayName } from "../../../../lib/category-registry";
-import { grouped, monthPace, savingTarget, totalOf } from "../catalog";
+import { everyday, everydayOf, grouped, monthPace, savingTarget, totalOf } from "../catalog";
 import { factCard, type Row } from "../figures";
 import { CUTTABLE, englishCategory, theCategory } from "../words";
 import { type Answer, type Answering, budgetLimit, budgetOffer, category, expectedIncome, lever, perDayOf, toStep, until } from "./shared";
@@ -172,7 +172,7 @@ export function saveAmount(a: Answering): Answer {
   const picture = ctx.picture!;
   const target = a.match.amount ?? savingTarget(ctx)!;
   const days = picture.period.daysTotal;
-  const top = grouped(ctx.entries, (entry) => entry.category)
+  const top = grouped(everyday(ctx), (entry) => entry.category)
     .filter((group) => CUTTABLE[group.key])
     .slice(0, 2)
     .map((group) => ({ id: group.key, amount: group.amount, month: monthPace(ctx, group.amount) }));
@@ -180,7 +180,7 @@ export function saveAmount(a: Answering): Answer {
   // One category when a fifth of it is enough, else the two biggest, each in proportion.
   const used = first.month * 0.2 >= target ? top.slice(0, 1) : top;
   const all = used.reduce((sum, item) => sum + item.month, 0);
-  const short = picture.projectedLeft !== null && picture.projectedLeft < 0 ? -picture.projectedLeft : 0;
+  const short = !picture.early && picture.projectedLeft !== null && picture.projectedLeft < 0 ? -picture.projectedLeft : 0;
   const big = !short && target > all * 0.4;
   const part = big ? toStep(all * 0.2, 50) || 50 : target;
   const the = category(a, first.id);
@@ -252,10 +252,11 @@ export async function categoryBudget(a: Answering): Promise<Answer | null> {
   const id = a.match.category ?? lever(ctx)!.id;
   const name = arabicDisplayName(id);
   const amount = totalOf(ctx.entries.filter((entry) => entry.category === id));
-  const limit = budgetLimit(ctx, amount, 0.9);
+  const usual = everydayOf(ctx, id) || amount;
+  const limit = budgetLimit(ctx, usual, 0.9);
   // The limit is in the ledger before the draft is asked for, which takes no figure nothing backs.
   const limitText = f.n(`حد ميزانية ${name}`, limit, "EGP/month");
-  const pace = f.say(`${name} في الشهر`, monthPace(ctx, amount), "EGP/month");
+  const pace = f.say(`${name} في الشهر`, monthPace(ctx, usual), "EGP/month");
   const spent = f.say(name, amount);
   const { response, block } = await a.runTool("change_draft", { action: "budget_create", fields: { category: name, limit } });
   if (!response.ok) return null;

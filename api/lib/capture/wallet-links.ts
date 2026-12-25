@@ -103,6 +103,25 @@ export async function setCreditPosition(tx: Writer, owner: CaptureOwner, walletI
   await replace(tx, owner, "credit_position", walletId, on ? "v2" : null);
 }
 
+/** What an account's balance means: its kind, whether the balance is a debt, and a credit card's limit. */
+export interface WalletFacts {
+  kind: string | null;
+  creditPosition: boolean;
+  limit: number | null;
+}
+
+export async function walletFactsOf(owner: CaptureOwner, walletId: number, reader: Reader = getDb()): Promise<WalletFacts> {
+  const [row] = await reader.select({ value: captureMarkers.value }).from(captureMarkers).where(ofWallet(owner, "wallet_kind", walletId));
+  const links = (await walletLinksOf(owner, reader)).get(walletId);
+  return { kind: row ? row.value.slice(row.value.indexOf(":") + 1) : null, creditPosition: Boolean(links?.creditPosition), limit: links?.limit ?? null };
+}
+
+export async function restoreWalletFacts(tx: Writer, owner: CaptureOwner, walletId: number, facts: WalletFacts): Promise<void> {
+  await replace(tx, owner, "wallet_kind", walletId, facts.kind);
+  await setCreditPosition(tx, owner, walletId, facts.creditPosition);
+  await setWalletLimit(tx, owner, walletId, facts.limit === null ? null : String(facts.limit));
+}
+
 /** Everything about one account in the markers: when it is deleted, or merged into another. */
 export async function removeWalletLinks(tx: Writer, owner: CaptureOwner, walletId: number): Promise<void> {
   await tx.delete(captureMarkers).where(and(

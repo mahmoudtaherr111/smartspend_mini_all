@@ -123,6 +123,7 @@ model {
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.api-routers
+  smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ledger
@@ -469,6 +470,7 @@ model {
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_ai_reservations
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_samples
+  smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_usage
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.users
   smartspend.api.modules.capture-ai-reader -[uses]-> gemini
@@ -496,9 +498,11 @@ model {
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.understanding
   smartspend.api.modules.capture-intake -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_consents
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_devices
+  smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_drop_days
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_events
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_markers
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_memory
@@ -514,6 +518,7 @@ model {
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_consents
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_devices
+  smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_drop_days
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_events
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_markers
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_memory
@@ -635,6 +640,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_ai_reservations
+  smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_drop_days
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_events
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_questions
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.capture_samples
@@ -801,6 +807,7 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.arabic-nlp
+  smartspend.api.modules.voice -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.database
@@ -1261,6 +1268,7 @@ model {
   smartspend.api.trpc.capture.registerDevice -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.capture.registerDevice -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.revokeDevice -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.samePayments -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setAuto -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setConsent -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setConsent -[uses]-> smartspend.shared.contracts
@@ -1279,6 +1287,8 @@ model {
   smartspend.api.trpc.captureAdmin.catalog -[reads]-> smartspend.mysql.subscription_catalog
   smartspend.api.trpc.captureAdmin.catalog -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.funnel -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.readAgain -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.readAgain -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.refreshMissingSubscriptionLogos -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.refreshMissingSubscriptionLogos -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.refreshSubscriptionLogo -[reads]-> smartspend.mysql.subscription_catalog
@@ -1290,6 +1300,8 @@ model {
   smartspend.api.trpc.captureAdmin.restoreSeed -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.restoreSeed -[writes]-> smartspend.mysql.capture_sources
   smartspend.api.trpc.captureAdmin.restoreSeed -[writes]-> smartspend.mysql.subscription_catalog
+  smartspend.api.trpc.captureAdmin.resumeSource -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.resumeSource -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.saveSource -[reads]-> smartspend.mysql.capture_sources
   smartspend.api.trpc.captureAdmin.saveSource -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.saveSource -[uses]-> smartspend.api.modules.security

@@ -25,8 +25,8 @@ flowchart LR
     job_cashflow_cutover["Job · cashflow-cutover"]
     job_cashflow_cutover_at_boot["Job · cashflow-cutover-at-boot"]
     job_seed_capture_catalog["Job · seed-capture-catalog"]
-    router_captureAdmin["captureAdmin API · 14 procedures"]
-    router_capture["capture API · 28 procedures"]
+    router_captureAdmin["captureAdmin API · 16 procedures"]
+    router_capture["capture API · 29 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_capture_ai_reader["Message model reading"]
@@ -41,6 +41,7 @@ flowchart LR
     tbl_capture_ai_reservations[("capture_ai_reservations")]
     tbl_capture_consents[("capture_consents")]
     tbl_capture_devices[("capture_devices")]
+    tbl_capture_drop_days[("capture_drop_days")]
     tbl_capture_events[("capture_events")]
     tbl_capture_markers[("capture_markers")]
     tbl_capture_memory[("capture_memory")]
@@ -84,6 +85,7 @@ flowchart LR
   mod_capture_ai_reader --> sys_ai_platform
   mod_capture_ai_reader --> sys_expense_capture
   mod_capture_ai_reader --> sys_platform
+  mod_capture_ai_reader -.-> tbl_capture_usage
   mod_capture_ai_reader -.-> tbl_local_users
   mod_capture_ai_reader -.-> tbl_users
   mod_capture_ai_reader ==> tbl_capture_ai_accounts
@@ -102,6 +104,7 @@ flowchart LR
   mod_capture_intake --> sys_money
   mod_capture_intake --> sys_notifications
   mod_capture_intake --> sys_platform
+  mod_capture_intake -.-> tbl_capture_ai_days
   mod_capture_intake -.-> tbl_expenses
   mod_capture_intake -.-> tbl_local_users
   mod_capture_intake -.-> tbl_user_contacts
@@ -109,6 +112,7 @@ flowchart LR
   mod_capture_intake ==> tbl_capture_ai_jobs
   mod_capture_intake ==> tbl_capture_consents
   mod_capture_intake ==> tbl_capture_devices
+  mod_capture_intake ==> tbl_capture_drop_days
   mod_capture_intake ==> tbl_capture_events
   mod_capture_intake ==> tbl_capture_markers
   mod_capture_intake ==> tbl_capture_memory
@@ -143,7 +147,7 @@ flowchart LR
 | --- | --- | --- |
 | `capture-ai-reader` — Message model reading | How capture reads a message (decision 0049): the code labels every amount in the redacted message and the model names which label is the amount, the fee, the balance and the pound value, with the status, kind, direction, the other side, the method and a category; checks that read no words keep it honest, and a pure function gives the posting in pounds. The transport asks the admin's routes for bank messages or the server's Gemini key, behind the switch, durable reservations and cost caps; the privacy gate hides identifying numbers and drops one-time codes before anything is stored or sent; the vault seals the private values to the signal. With the admin switch and the user's consent, each reading's redacted text and facts are kept as a sample (decision 0048). A live benchmark scores the same path on a case file without printing message text. | 7 |
 | `capture-catalog` — Capture catalog | The banks, wallets, payment networks, fintech and messaging apps whose notifications are read, and the subscriptions recognised in card charges: the shipped seed, the per-process copy that reloads on an admin change, the lookups by Android app, SMS sender and merchant name, and each known service's real logo, fetched from its own store listing or site, stored and served by the server. | 4 |
-| `capture-intake` — Capture intake | Where captured bank and wallet messages come in and become ledger rows (decisions 0028, 0049): the device tokens phones register while signed in and send with every request, the user's consents with their text version, the /api/capture/v1 routes (signals, config with the phone's keyword list, notices and their acknowledgement, a notification's button, heartbeats), the server's admission (a listed app, no personal sender, a keyword) before every message is sealed with one model job, the worker that reads each job with the model and places the reading, the rules that merge the signals of one payment into one event and link a fee sent apart (decision 0029), recording every complete reading on its own with undo, the user's memory of where each merchant and person is filed (decision 0030), the account each payment belongs to by its sender and digits with «which account?» asked once, and the accounts made from messages when none fits, keyed by a catalog source or an unknown sender id, with a credit card kept as its position and withdrawals raising cash when the user chose so (decision 0069), the pairing of two legs of a move between the user's own accounts at two banks (decision 0063), the question whether a bank message repeats a payment the user typed (decision 0064), the ready-made iPhone shortcuts the admin publishes as iCloud links, one per word a bank writes, with the ones each user's banks need first (decision 0061), optional questions after saving for users who turn them on, the monthly limit with the payments held over it, the breaker that pauses a bank whose recordings are taken back, the admin's bulk undo and the numbers, phone health and deleting the user's data, and the cards, senders and phrases a user says are not theirs: ignored by who sends them and their digits before anything is kept or after the reading shows the side the money moved on, each counting what it hid, with what was recorded from a card and its account removed in one step when the user asks (decision 0084). The admin's simulator sends a typed message through the same path into the admin's own ledger. | 26 |
+| `capture-intake` — Capture intake | Where captured bank and wallet messages come in and become ledger rows (decisions 0028, 0049): the device tokens phones register while signed in and send with every request, the user's consents with their text version, the /api/capture/v1 routes (signals, config with the phone's keyword list, notices and their acknowledgement, a notification's button, heartbeats), the server's admission (a listed app, no personal sender, a keyword) before every message is sealed with one model job, the worker that reads each job with the model and places the reading, the rules that merge the signals of one payment into one event and link a fee sent apart (decision 0029), recording every complete reading on its own with undo, the user's memory of where each merchant and person is filed (decision 0030), the account each payment belongs to by its sender and digits with «which account?» asked once, and the accounts made from messages when none fits, keyed by a catalog source or an unknown sender id, with a credit card kept as its position and withdrawals raising cash when the user chose so (decision 0069), the pairing of two legs of a move between the user's own accounts at two banks (decision 0063), the question whether a bank message repeats a payment the user typed (decision 0064), the ready-made iPhone shortcuts the admin publishes as iCloud links, one per word a bank writes, with the ones each user's banks need first (decision 0061), optional questions after saving for users who turn them on, the monthly limit with the payments held over it, the breaker that pauses a bank whose recordings are taken back, the admin's bulk undo and the numbers, phone health and deleting the user's data, and the cards, senders and phrases a user says are not theirs: ignored by who sends them and their digits before anything is kept or after the reading shows the side the money moved on, each counting what it hid, with what was recorded from a card and its account removed in one step when the user asks (decision 0084). The admin's simulator sends a typed message through the same path into the admin's own ledger. | 28 |
 | `web-bank-capture` — Automatic bank capture activity | User-facing automatic capture activity, processing states, undo and optional purpose questions after a movement has been saved. | 1 |
 
 ## API procedures
@@ -170,6 +174,7 @@ flowchart LR
 | `capture.pending` | query | `authedProcedure` | — | — | — |
 | `capture.registerDevice` | mutation | `authedProcedure` | — | — | — |
 | `capture.revokeDevice` | mutation | `authedProcedure` | — | — | — |
+| `capture.samePayments` | query | `authedProcedure` | — | — | — |
 | `capture.setAuto` | mutation | `authedProcedure` | — | — | — |
 | `capture.setConsent` | mutation | `authedProcedure` | — | — | — |
 | `capture.setWalletKind` | mutation | `authedProcedure` | — | — | `More`, `WalletsPage` |
@@ -181,9 +186,11 @@ flowchart LR
 | `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | — |
 | `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | — |
 | `captureAdmin.funnel` | query | `adminProcedure` | — | — | — |
+| `captureAdmin.readAgain` | mutation | `adminProcedure` | — | — | — |
 | `captureAdmin.refreshMissingSubscriptionLogos` | mutation | `adminProcedure` | — | — | — |
 | `captureAdmin.refreshSubscriptionLogo` | mutation | `adminProcedure` | `subscription_catalog` | — | — |
 | `captureAdmin.restoreSeed` | mutation | `adminProcedure` | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | — |
+| `captureAdmin.resumeSource` | mutation | `adminProcedure` | — | — | — |
 | `captureAdmin.saveSource` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | — |
 | `captureAdmin.saveSubscription` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | — |
 | `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | — |
@@ -213,11 +220,12 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `capture_ai_accounts` | D | `capture-ai-reader` | `capture-ai-reader` |
-| `capture_ai_days` | D | `capture-ai-reader` | `capture-ai-reader` |
+| `capture_ai_days` | D | `capture-ai-reader` | `capture-ai-reader`, `capture-intake` |
 | `capture_ai_jobs` | D | `capture-intake` | `capture-intake` |
 | `capture_ai_reservations` | D | `capture-ai-reader` | `capture-ai-reader` |
 | `capture_consents` | A | `capture-intake` | `capture-intake` |
 | `capture_devices` | A | `capture-intake` | `capture-intake` |
+| `capture_drop_days` | E | `capture-intake` | `capture-intake` |
 | `capture_events` | E | `capture-intake` | `capture-intake` |
 | `capture_markers` | A | `capture-intake` | `capture-intake` |
 | `capture_memory` | A | `capture-intake` | `capture-intake` |
@@ -225,7 +233,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_samples` | E | `capture-ai-reader`, `capture-intake` | `capture-ai-reader` |
 | `capture_signals` | E | `capture-intake` | `capture-intake`, `captureAdmin.unknownSenders` |
 | `capture_sources` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` | `capture-catalog`, `captureAdmin.catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` |
-| `capture_usage` | C | `capture-intake` | `capture-intake` |
+| `capture_usage` | C | `capture-intake` | `capture-ai-reader`, `capture-intake` |
 | `capture_user_pairs` | A | `capture-intake` | `capture-intake` |
 | `cashflow_settlements` | C | `capture-intake` | — |
 | `expenses` | B | — | `capture-intake` |
@@ -247,7 +255,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Plans and payments](billing.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Plans and payments](billing.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
@@ -260,7 +268,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/bank-messages.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>49 files and declarations</summary>
+<details><summary>51 files and declarations</summary>
 
 - `api/boot.ts#GET /api/brand-logos/:file`
 - `api/boot.ts#job:brand-logos`
@@ -286,6 +294,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/capture/catalog.ts`
 - `api/lib/capture/consent.ts`
 - `api/lib/capture/devices.ts`
+- `api/lib/capture/drops.ts`
 - `api/lib/capture/events.ts`
 - `api/lib/capture/fees.ts`
 - `api/lib/capture/identity-links.ts`
@@ -300,6 +309,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/capture/own-pairs.ts`
 - `api/lib/capture/privacy.ts`
 - `api/lib/capture/questions.ts`
+- `api/lib/capture/same-payment-question.ts`
 - `api/lib/capture/same-payment.ts`
 - `api/lib/capture/samples.ts`
 - `api/lib/capture/schema-state.ts`

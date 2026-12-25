@@ -80,9 +80,6 @@
   "captureDeleteCancel": "رجوع",
   "captureDeleteConfirm": "امسح",
   "captureDeleted": "اتمسحت بيانات رسايل البنك.",
-  "captureWalletOfferBody": "هنسجّل عملياته عليها، ورصيدها هيتحدّث من رسايل البنك.",
-  "captureWalletAdd": "ضيفها",
-  "captureWalletNo": "لا",
   "captureIgnoredCard": "كارت آخره {digits}",
   "@captureIgnoredCard": {
     "placeholders": {
@@ -107,25 +104,6 @@
       }
     }
   },
-  "captureWalletOffer": "لقينا كارت {bank} آخره {digits}. نضيفه لمحافظك؟",
-  "captureWalletOfferBare": "بتوصلك رسايل من {bank}. نضيفه لمحافظك عشان عملياته تتسجل عليه؟",
-  "@captureWalletOfferBare": {
-    "placeholders": {
-      "bank": {
-        "type": "String"
-      }
-    }
-  },
-  "@captureWalletOffer": {
-    "placeholders": {
-      "bank": {
-        "type": "String"
-      },
-      "digits": {
-        "type": "String"
-      }
-    }
-  },
   "captureOffline": "مستنيين النت عشان نبعت.",
   "captureRevoked": "الجهاز ده اتفصل. شغّله تاني من هنا.",
   "captureReviewEntry": "{count, plural, =0{مفيش عمليات مستنية ردك} =1{عملية واحدة مستنية ردك} =2{عمليتين مستنيين ردك} few{{count} عمليات مستنية ردك} other{{count} عملية مستنية ردك}}",
@@ -138,7 +116,6 @@
     }
   },
   "captureReviewTitle": "عمليات البنك",
-  "captureReviewEmpty": "مفيش عمليات مستنية ردك.",
   "captureReviewFailed": "مش قادرين نجيب العمليات دلوقتي. جرّب تاني.",
   "captureRecord": "سجّل",
   "captureDismiss": "مش مصروف",
@@ -149,19 +126,6 @@
   },
   "captureCheckAmount": "مش متأكدين من المبلغ ده، راجعه قبل ما تسجّل.",
   "captureMaybeDuplicate": "ممكن تكون نفس العملية اللي قبلها. لو دفعت مرتين دوس «سجّل»، ولو هي نفسها دوس «مش مصروف».",
-  "captureAutoOffer": "نسجّل عمليات «{source}» دي لوحدها بعد كده؟",
-  "@captureAutoOffer": {
-    "description": "Offer to record a bank's transactions of one kind without asking, after three confirmations.",
-    "placeholders": {
-      "source": {
-        "type": "String",
-        "example": "البنك التجاري الدولي"
-      }
-    }
-  },
-  "captureAutoOfferBody": "أكّدت آخر 3 عمليات زي ما اتقرت. لو وافقت، بنسجّلها من غير ما نسألك، ويجيلك إشعار فيه «تراجع».",
-  "captureAutoYes": "أيوه",
-  "captureAutoNo": "لا، اسألني",
   "captureUsage": "اتسجل {used} من {limit} الشهر ده.",
   "@captureUsage": {
     "description": "The month's captured transactions against the free plan's limit.",
@@ -846,6 +810,18 @@
   "transactionOwnPairYesDone": "اتسجلت كنقل بين حساباتك، وبقت برا الصرف والدخل. والمرة الجاية هتتعرف لوحدها.",
   "transactionOwnPairNoDone": "تمام، العمليتين هيفضلوا زي ما هم.",
   "captureNeedsSameCheck": "نفس العملية؟",
+  "captureNeedsConfirm": "مستنية ردك",
+  "captureDirectionNeeded": "الفلوس دي دخلت لك ولا خرجت منك؟",
+  "captureDirectionIn": "دخلت لي",
+  "captureDirectionOut": "خرجت مني",
+  "savedSamePayment": "رسالة البنك كانت مسجلة {amount} قبلها. نفس العملية؟",
+  "@savedSamePayment": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "transactionSameQuestion": "دي نفس العملية اللي سجلتها بإيدك؟",
   "transactionSameBody": "جت رسالة بنك بنفس المبلغ في خلال 3 أيام من عملية انت كاتبها.",
   "transactionSameYes": "آه، نفس العملية",
@@ -2429,6 +2405,7 @@
   "captureStateDelayed": "اتأخرت · هنكمّل لوحدنا",
   "captureStateDelayedUpgrade": "السيرفر بيتحدّث · هنكمّل لوحدنا",
   "captureStateDelayedBudget": "قراية الرسايل وصلت حدها · هنكمّل بعدين",
+  "captureStateDelayedConsent": "مستنية موافقتك على نص الموافقة الجديد",
   "captureStateFailed": "ماقدرناش نقراها · سجّلها بإيدك",
   "captureStateHeld": "محجوزة بسبب حد الباقة",
   "captureStateRemoved": "اتشالت",

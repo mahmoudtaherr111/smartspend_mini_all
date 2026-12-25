@@ -10,4 +10,6 @@ CREATE TABLE `goal_contributions` (
 	CONSTRAINT `goal_contributions_request_unique` UNIQUE(`user_id`,`user_type`,`client_request_id`)
 );
 --> statement-breakpoint
+ALTER TABLE `local_users` ADD `google_union_id` varchar(255);--> statement-breakpoint
+ALTER TABLE `local_users` ADD CONSTRAINT `local_users_google_union_id_unique` UNIQUE(`google_union_id`);--> statement-breakpoint
 CREATE INDEX `goal_contributions_goal_idx` ON `goal_contributions` (`user_id`,`user_type`,`goal_id`,`id`);

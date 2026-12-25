@@ -28,11 +28,13 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   server-sent events `accepted`, `status`, `delta`, `block`, `done`, `error`, and a `ping` every 15 seconds, signed in
   like tRPC and limited like `aiProcedure`, and like it refused without the person's yes to AI reading, [accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages))
   both run `api/services/agent/channels/chat.ts#runChatTurn`.
-- **Before any cost** (`assertAgentAllowed`): the plan's `chatbot_enabled_<plan>`, the chat's stop (`ai_off_chat`), the
-  daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat, WhatsApp and their sub-model tool
+- **Whether they have it** (`assertAgentOn`): the plan's `chatbot_enabled_<plan>` and the chat's stop (`ai_off_chat`).
+- **Before any cost** (`assertModelAllowed`): the daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat, WhatsApp and their sub-model tool
   channels (`chat_analyst`, `whatsapp_analyst`, `chat_market`, `whatsapp_market`, `chat_market_search`,
-  `whatsapp_market_search`) from the AI ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. One turn
-  or draft/undo action (`actOnDraft`, `undoReceipt`) runs at a time per user (`takeTurnLock`, waited for up to 20
+  `whatsapp_market_search`) from the AI ledger against `agent_monthly_budget_egp_<plan>`, the day's AI cost ceiling
+  and the burst guard. The assistant takes nothing from the plan's general token credit. Over a limit, what code answers
+  by itself still is (`answeredByCode`: a suggested question, a switch of assistant); anything else is refused before
+  the message is stored. One turn or draft/undo action (`actOnDraft`, `undoReceipt`) runs at a time per user (`takeTurnLock`, waited for up to 20
   seconds).
 - **A message is answered once.** It carries a key (`clientTurnId`; WhatsApp makes it from Meta's id of the batch's last
   message). While it is answered the key and the user's turn are locked by leases (`stateLease`) that the process
@@ -53,6 +55,12 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   stream ends without `done`, or says nothing for 45 seconds, what arrived stays on the screen and the app asks for the
   rest; only `none` puts the words back in the composer. Other words are not sent before a lost message is settled, and
   a key kept on the phone (no words) finds the answer after the app was closed.
+- **Someone in danger** (`api/services/voice/brain/distress.ts`): words that say the person wants to die, may hurt
+  themselves or is being hurt, in Arabic, English or Franco (`distressIn`), get a fixed answer in their language with
+  the numbers to call (`distressReply`: 16328, 123, 122), with no model, no tool and no figure, whatever the plan, the
+  limits, WhatsApp's daily caps or the chat's stop say. Neither that message
+  nor its answer reaches the conversation's summary or what is remembered (`withoutDistress`). The same rule opens the
+  assistants' instructions for what the words do not catch.
 - **The assistant** (decision 0085): Loji or Hazem answers, the person's own choice
   (`api/services/personas/choice.ts#currentPersona`: `user_profiles.preferences.assistant`, else Loji, skipping one the
   admin turned off). A short message that asks for the other one («عايز أكلم حازم»، «حوّلني للوجي») is read by code
@@ -99,7 +107,9 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   pounds, a percent from ten up has no decimals, months are years and months («حوالي 16 سنة و9 شهور», also for a ratio
   the model calls months), a figure the model typed is written with its separators («33,000») and a rate's «في اليوم»
   is said once. `noteUserNumbers` takes the numbers of the person's message however they put them (`saidNumbers` in
-  `api/services/voice/brain/said-numbers.ts`: digits, `"33 ألف"`, `"خمسمية"`, `"بجنيهين"`, "forty five", "5k"). A sentence with a number it typed is held to its end and let through only when
+  `api/services/voice/brain/said-numbers.ts`: digits, `"33 ألف"`, `"خمسمية"`, `"بجنيهين"`, "forty five", "5k"). The model's own words are read the same way before they are checked (`numbersInDigits`): «9 آلاف»,
+  «خمسة آلاف» and "8k" are the figures they say, never a small count, while «ألف مبروك» and «مية مية» are no
+  figures, «المية» is the water unless an amount goes on after it, and ten minutes or ten people are a count. A sentence with a number it typed is held to its end and let through only when
   the ledger, the user's words, a date, a small count or a stretch of time («في 10 شهور», at most 120) backs it. The
   first sentence that fails in a turn, with the rest of its step, is not shown: the turn hands it back to the model
   once with the figures nothing backs and what the reader already saw (`repairNote` in `api/services/agent/turn.ts`,
@@ -322,8 +332,10 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   cycle (the app's "this month", named by its dates, «من 6 ديسمبر (يوم القبض)…»), its category breakdown, the previous
   cycle, wallets, active goals, commitments due and the first recorded day; `buildMoneyPicture` (pure) splits spending
   into fixed (subscriptions, bills, instalments, home, education, fees: paid once a month) and variable, and works out
-  the variable pace a day and per category, the projection to payday (spent + variable pace × days left + what is due
-  before payday), what is left on payday, what can still be spent a day, what a month leaves (`monthlyCapacity`: the average of
+  the variable pace a day and per category (a purchase far above the person's usual one, whose size does not keep
+  coming back in its category, food and transport aside, `oneOffPurchases`, is counted once and left out of the pace;
+  a phone and a watch in one month are two of them), the projection to payday (spent + variable pace × days left + what is due
+  before payday; in the first seven days it is marked `early` and the answers say it is too early to judge), what is left on payday, what can still be spent a day, what a month leaves (`monthlyCapacity`: the average of
   the last three whole recorded months; without one, this month's own projection once ten days have passed; before
   that it is unknown, and said so), the months what remains of a goal (its target less what was put aside) takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
   once with the same amount and on which days (possibly one payment recorded twice, never called a double charge), and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
@@ -333,7 +345,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   `getGoalProgress` and `getGoalFeasibility` read the same figure through `getMonthlyCapacity` (a business's from its
   own whole months): a deficit stays negative and is rated `challenging`, an unknown one is rated `unknown`. Before
   it the analyst projected a cycle's bills over every remaining day (21,874 for a 13,000 cycle) and read November for
-  «الشهر ده».
+  «الشهر ده». The month's income (`monthIncome`) is what was recorded once the salary is in (`salaryRecorded`: filed as
+  salary, or incomes that together come near its size); until then the profile's salary stands when it is the larger, and the answer
+  says which was used.
 - Periods (`api/services/finance-semantic-layer/period-resolver.ts#resolveFinancePeriod`): today, yesterday, this
   week, this month or salary cycle (from the salary day in the profile), last month, or custom dates. They are Cairo
   business days (`api/lib/app-time.ts`, golden rule 6) whatever timezone the server runs in: the calendar arithmetic
@@ -404,7 +418,7 @@ database.
 ## Rules for changes here
 1. Money numbers come from resolved facts. A model may write `{{fN}}` refs, never fabricate unbacked figures; keep `NumberGuard`.
 2. Clear recordings auto-save with a receipt and undo window; other mutations are always drafts first and execute only after explicit tap (`chat.draftAction`) or clear typed yes after read-back through `DraftBook`.
-3. Every turn checks plan enablement, kill switches, daily limits and monthly EGP budget (`assertAgentAllowed`) before calling a model.
+3. Every turn checks plan enablement, kill switches, daily limits and monthly EGP budget (`assertAgentOn`, `assertModelAllowed`) before calling a model.
 4. Everything reads and writes by `userId` and `userType`, including memory, contacts, drafts and pending actions.
 5. A write to the ledger from here must bump the finance cache generation.
 6. Never log a message, a memory or a draft (golden rule 10). Always log structured events and IDs through `api/lib/log.ts`.
@@ -416,7 +430,7 @@ The agent & golden sets: `api/services/agent/turn.test.ts`, `api/services/agent/
 `tests/security/agent-whatsapp-security.test.ts`, `api/chat-router.phase6.test.ts` (memory controls & privacy),
 `api/services/ai-memory/`, `api/services/finance-semantic-layer/`, `api/services/action-runtime/`,
 `api/services/site-guide/`, and `tests/ai-chatbot-resilience.test.ts`. With MySQL (`npm run test:db`):
-`tests/whatsapp-agent.test.ts` and `tests/action-undo.test.ts`. Load test: `scripts/load/agent-whatsapp-load.ts`.
+`tests/whatsapp-agent.test.ts`, `tests/chat-turns.test.ts`, `tests/assistant-limits.test.ts` and `tests/action-undo.test.ts`. Load test: `scripts/load/agent-whatsapp-load.ts`.
 
 ## Known issues
 Checked against the code; each one names where it lives.

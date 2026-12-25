@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +11,9 @@ import '../ledger/ledger_providers.dart';
 import '../ledger/transaction_detail_screen.dart';
 import 'capture_activity_api.dart';
 import 'capture_activity_providers.dart';
+import 'capture_api.dart';
 import 'capture_controller.dart';
+import 'pending_capture_sheet.dart';
 
 /// The latest bank payments, organized into "Needs your review" and "Recorded" so the user can scan what arrived
 /// and fix missing categories or accounts in one tap.
@@ -81,6 +85,16 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
       if (after.hasValue && recorded(before?.value) != recorded(after.value)) {
         refreshLedger(ref);
       }
+      String waiting(List<CaptureActivityItem>? items) =>
+          (items ?? const <CaptureActivityItem>[])
+              .where((item) => item.waitsForPerson)
+              .map((item) => item.key)
+              .join('|');
+      if (after.hasValue &&
+          before?.hasValue == true &&
+          waiting(before?.value) != waiting(after.value)) {
+        ref.invalidate(capturePendingProvider);
+      }
     });
 
     final l10n = AppLocalizations.of(context);
@@ -91,6 +105,15 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
     final toFile = items.where((item) => item.needsAnswer).length;
     final reviewItems = items.where((item) => item.needsReview).toList();
     final completedItems = items.where((item) => !item.needsReview).toList();
+    final unanswered = items.where((item) => item.waitsForPerson).length;
+    // What each waiting payment is: its shop or bank, and its amount as the message wrote it.
+    final pending = {
+      if (unanswered > 0)
+        for (final item
+            in ref.watch(capturePendingProvider).value ??
+                const <PendingCapture>[])
+          item.eventId: item,
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,10 +123,13 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
           headline: server.aiReading
               ? l10n.captureStatusActive
               : l10n.captureAutomaticStopped,
-          subtitle: toFile > 0
-              ? l10n.captureToFile(toFile)
-              : l10n.captureStatusAllSet,
-          hasPending: toFile > 0,
+          subtitle: unanswered + toFile == 0
+              ? l10n.captureStatusAllSet
+              : [
+                  if (unanswered > 0) l10n.captureReviewEntry(unanswered),
+                  if (toFile > 0) l10n.captureToFile(toFile),
+                ].join(' · '),
+          hasPending: unanswered + toFile > 0,
         ),
         if (activity.isLoading && items.isEmpty) ...[
           const SizedBox(height: SmartSpendSpacing.xl),
@@ -133,6 +159,7 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
             const SizedBox(height: SmartSpendSpacing.sm),
             _ActivityGroupCard(
               items: reviewItems,
+              pending: pending,
               undoing: _undoing,
               online: online,
               onUndo: _undo,
@@ -289,9 +316,11 @@ class _ActivityGroupCard extends StatelessWidget {
     required this.undoing,
     required this.online,
     required this.onUndo,
+    this.pending = const {},
   });
 
   final List<CaptureActivityItem> items;
+  final Map<int, PendingCapture> pending;
   final bool undoing;
   final bool online;
   final ValueChanged<int> onUndo;
@@ -313,6 +342,7 @@ class _ActivityGroupCard extends StatelessWidget {
             if (i > 0) Divider(height: 1, color: colors.border),
             _ActivityRow(
               item: items[i],
+              pending: pending[items[i].eventId],
               undoing: undoing,
               online: online,
               onUndo: () => onUndo(items[i].eventId!),
@@ -326,15 +356,19 @@ class _ActivityGroupCard extends StatelessWidget {
 
 /// One captured bank message: semantic icon, clean title + amount on line 1, date/time + missing chips on line 2,
 /// and overflow undo action so rows stay calm and scannable.
-class _ActivityRow extends StatelessWidget {
+class _ActivityRow extends ConsumerWidget {
   const _ActivityRow({
     required this.item,
+    required this.pending,
     required this.undoing,
     required this.online,
     required this.onUndo,
   });
 
   final CaptureActivityItem item;
+
+  /// The payment as it waits for the person, when it does and is loaded.
+  final PendingCapture? pending;
   final bool undoing;
   final bool online;
   final VoidCallback onUndo;
@@ -347,9 +381,11 @@ class _ActivityRow extends StatelessWidget {
     'delayed' => switch (item.reason) {
       'server_upgrade' => l10n.captureStateDelayedUpgrade,
       'over_budget' => l10n.captureStateDelayedBudget,
+      'needs_consent' => l10n.captureStateDelayedConsent,
       _ => l10n.captureStateDelayed,
     },
     'failed' => l10n.captureStateFailed,
+    'review' => l10n.captureNeedsConfirm,
     _ => l10n.captureStateWaiting,
   };
 
@@ -363,6 +399,7 @@ class _ActivityRow extends StatelessWidget {
     }
     if (item.state == 'processing' ||
         item.state == 'delayed' ||
+        item.state == 'review' ||
         item.state == 'waiting') {
       return (
         Icons.schedule_rounded,
@@ -399,13 +436,19 @@ class _ActivityRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final expenseId = item.expenseId;
+    final eventId = item.eventId;
     final stateLabel = _stateLabel(l10n);
-    final title = item.title;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final title =
+        item.title ?? pending?.party ?? pending?.sourceName(arabic: arabic);
+    // A message that could not be read says who sent it and when, so the person can find it on the phone.
+    final sender = title == null ? item.sourceName(arabic: arabic) : null;
+    final answer = item.waitsForPerson && eventId != null;
     final open = item.state == 'recorded' && expenseId != null;
     final (icon, iconColor, iconBg) = _iconStyle(colors);
 
@@ -415,6 +458,7 @@ class _ActivityRow extends StatelessWidget {
         : null;
 
     final missingLabels = [
+      if (answer && title != null) l10n.captureNeedsConfirm,
       if (item.needsPurpose) l10n.captureNeedsPurpose,
       if (item.needsWallet) l10n.captureNeedsWallet,
       if (item.needsOwnPair) l10n.captureNeedsOwnPair,
@@ -424,6 +468,8 @@ class _ActivityRow extends StatelessWidget {
     return InkWell(
       onTap: open
           ? () => context.push(TransactionDetailScreen.pathFor(expenseId))
+          : answer
+          ? () => unawaited(openPendingCapture(context, ref, eventId))
           : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -465,6 +511,11 @@ class _ActivityRow extends StatelessWidget {
                               ? AmountKind.income
                               : AmountKind.neutral,
                           style: textTheme.titleSmall,
+                        )
+                      else if (pending case final PendingCapture waiting)
+                        Text(
+                          inlineName(waiting.writtenAmount),
+                          style: textTheme.titleSmall,
                         ),
                     ],
                   ),
@@ -474,6 +525,13 @@ class _ActivityRow extends StatelessWidget {
                     runSpacing: SmartSpendSpacing.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (sender != null)
+                        Text(
+                          inlineName(sender),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
                       if (timeLabel != null)
                         Text(
                           timeLabel,
@@ -519,7 +577,7 @@ class _ActivityRow extends StatelessWidget {
                   ),
                 ],
               )
-            else if (open)
+            else if (open || answer)
               Padding(
                 padding: const EdgeInsets.only(top: SmartSpendSpacing.xs),
                 child: Icon(

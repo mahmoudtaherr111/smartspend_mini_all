@@ -4,6 +4,7 @@
  */
 import type { StarterIcon } from "../../../../contracts/chat-starters";
 import type { AppLanguage } from "../../../../contracts/app-language";
+import { canonicalCategoryId } from "../../../lib/category-registry";
 import { addDays } from "../../coach/schedule";
 import type { StarterContext, StarterEntry } from "./context";
 import { CUTTABLE, timesWord } from "./words";
@@ -40,9 +41,22 @@ export function grouped(entries: StarterEntry[], by: (entry: StarterEntry) => st
     .sort((a, b) => b.amount - a.amount || a.key.localeCompare(b.key));
 }
 
+/** The entries that show a pace: the picture's big one-off purchases are left out, each once. */
+export function everyday(ctx: StarterContext): StarterEntry[] {
+  const once = (ctx.picture?.oneOffs ?? []).map((item) => ({ category: canonicalCategoryId(item.category), amount: item.amount }));
+  return ctx.entries.filter((entry) => {
+    const at = once.findIndex((item) => item.category === entry.category && item.amount === entry.amount);
+    if (at >= 0) once.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/** What a category takes day by day, without its one-off purchases. */
+export const everydayOf = (ctx: StarterContext, id: string) => totalOf(everyday(ctx).filter((entry) => entry.category === id));
+
 /** The biggest category a person can do something about, when it is big enough to be worth a word. */
 export function mainCategory(ctx: StarterContext): { id: string; amount: number; count: number } | null {
-  const top = grouped(ctx.entries, (entry) => entry.category).find((group) => CUTTABLE[group.key]);
+  const top = grouped(everyday(ctx), (entry) => entry.category).find((group) => CUTTABLE[group.key]);
   if (!ctx.picture || !top || top.count < 3 || top.amount < ctx.picture.variable * 0.15) return null;
   return { id: top.key, amount: top.amount, count: top.count };
 }

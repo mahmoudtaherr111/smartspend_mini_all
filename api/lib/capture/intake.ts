@@ -24,7 +24,7 @@ import {
   type CaptureSignalsRequest,
 } from "../../../contracts/capture-intake";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, bumpStreakInTx, deleteLedgerEntryInTx, insertLedgerEntriesInTx, patchLedgerRowInTx, lockLedgerOwner, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, bumpStreakInTx, deleteLedgerEntryInTx, insertLedgerEntriesInTx, patchLedgerRowInTx, lockLedgerOwner, updateLedgerEntryInTx, type LedgerTx } from "../../services/ledger-writer";
 import { businessDateKey } from "../app-time";
 import { getSystemSettings } from "../settings-cache";
 import { createLogger } from "../log";
@@ -32,7 +32,7 @@ import { getCaptureCatalog, sourceForPackage, sourceForSender, subscriptionForMe
 import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
 import { captureIgnoreRulesOf, ignoredAtIntake, markedWallet, noteIgnoreHit, walletBalanceKind, walletMarksOf, type CaptureIgnoreRules } from "./markers";
 import type { CaptureDevice, CaptureOwner } from "./devices";
-import { matchSignal, MATCH_WINDOWS, type EventKeys, type SignalKeys } from "./events";
+import { matchSignal, MATCH_WINDOWS, type EventKeys, type PersonKey, type SignalKeys } from "./events";
 import {
   captureHmac,
   memoryFor,
@@ -40,8 +40,8 @@ import {
   rememberFiling,
   type Filing,
 } from "./memory";
-import { looksLikeOneTimeCode, prepareCaptureText, type PreparedCaptureText } from "./privacy";
-import { asciiDigits, endsWithReferenceLabel } from "../anonymizer";
+import { prepareCaptureText, type PreparedCaptureText } from "./privacy";
+import { asciiDigits, endsWithReferenceLabel, statesClockTime } from "../anonymizer";
 import { localInstruments } from "./instruments";
 import type { SmsMessageKind } from "../sms-ai-contract";
 import { sealCaptureText } from "./vault";
@@ -51,13 +51,13 @@ import { purposeFromColumns, type PurposeColumns } from "../../services/recordin
 import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
-import { captureJobOutcome } from "./activity";
+import { captureJobOutcome, PENDING_MAX } from "./activity";
 import { chooseWallet, foldSender, senderHead, type WalletForChoice } from "./wallet-choice";
 import { cardKindOf, createAccountFromMessage, declineKeyOf, declinedAccountKeys, looksLikeSenderId, messageKeyOf, type CardKind } from "./accounts-from-messages";
 import { atmCashSetting, balanceFromMessage, walletLinksOf } from "./wallet-links";
 import { walletBalancePolicies } from "../../services/wallet-balance-policy";
 import { isSelf, proposeOwnPair } from "./own-pairs";
-import { proposeSamePayment } from "./same-payment";
+import { countCaptureDrop } from "./drops";
 
 const log = createLogger("capture-intake");
 
@@ -143,10 +143,14 @@ interface KeptMoney {
 export interface SignalReading {
   /** The signal came from an inbox import: its recording posts no notice on the phone. */
   imported?: boolean;
+  /** Given up once, when the person was told to type it, then read again: its row may repeat one dated any day since. */
+  readAgain?: boolean;
   /** No wallet could be chosen on its own while one of the person's wallets could be it: ask «من أنهي حساب؟». */
   walletPending?: boolean;
   /** The one wallet whose mark the message carried (decision 0068): found at intake, before the text is sealed. */
   markedWalletId?: number | null;
+  /** The message writes its own clock time: the same words again are the same moment, not a second payment. */
+  statesTime?: boolean;
   /** The kind of card the message names, read from its words at intake (decision 0069). */
   cardKind?: CardKind | null;
   /** The sealed message until the model reads it, then the model's facts and the posting they give. */
@@ -179,14 +183,19 @@ export interface SignalReading {
 
 /**
  * The operation's reference, read from the private markers before anything leaves the server: two messages about one
- * payment (a fee sent apart, the two legs of an own transfer) share it. A long reference may have been masked as an
- * account number, so a marker right after a reference word counts too.
+ * payment (a fee sent apart, the two legs of an own transfer) share it. Only the number a reference word stands right
+ * before is one, whatever marker hides it: any other long number (a hotline, the person's own account) is the same in
+ * every message of a bank and would make two payments look like one.
  */
-function referenceOf(text: PreparedCaptureText): string | null {
-  const ref = text.markers.find((marker) => marker.kind === "REF")
-    ?? text.markers.find((marker) => marker.kind === "ACCOUNT" && endsWithReferenceLabel(text.text.slice(0, text.text.indexOf(marker.marker))));
-  const value = ref ? text.localValue(ref.marker) : null;
-  return value ? value.replace(/\s+/g, "").toLowerCase() : null;
+export function referenceOf(text: PreparedCaptureText): string | null {
+  const markers = new Map(text.markers.map((item) => [item.marker, item.kind]));
+  for (const match of text.text.matchAll(/\[[A-Z]+_\d+\]/gu)) {
+    const kind = markers.get(match[0]);
+    if ((kind !== "REF" && kind !== "ACCOUNT") || !endsWithReferenceLabel(text.text.slice(0, match.index))) continue;
+    const value = asciiDigits(text.localValue(match[0]) ?? "").replace(/\s+/g, "").toLowerCase();
+    if (value) return value;
+  }
+  return null;
 }
 
 /** A signal's reading before the model has read it: where it came from and when, nothing it means yet. */
@@ -421,10 +430,13 @@ const KIND_LABELS: Record<string, { ar: string; en: string }> = {
   installment: { ar: "قسط", en: "Installment" },
 };
 
+/** The message did not say whether the money came in or went out: only the person knows. */
+const needsDirection = (reading: SignalReading) => !!reading.modelRead && reading.direction === null;
+
 /** Whether the user can answer from the notification, or has to open the app first. */
 export function canAnswerFromNotice(reading: SignalReading, suggestion: LedgerSuggestion): boolean {
   // The model's reading is never recorded on its own, but its question can be answered from the notification.
-  return (reading.confidence === "certain" || reading.readBy === "model") && suggestion.amountEgp !== null;
+  return (reading.confidence === "certain" || reading.readBy === "model") && suggestion.amountEgp !== null && !needsDirection(reading);
 }
 
 export function buildNotice(
@@ -444,13 +456,13 @@ export function buildNotice(
   if (lang === "en") {
     const title = reading.sourceName?.en ?? "Bank message";
     const what = `${label.en} ${isolate(amount)}${party ? ` · ${isolate(party)}` : ""}`;
-    const ask = answerable ? `${category}. Record it?` : "Open the app to check the amount.";
+    const ask = answerable ? `${category}. Record it?` : needsDirection(reading) ? "Did it come in or go out? Open the app and tell us." : "Open the app to check the amount.";
     const again = options.possibleDuplicate ? "It may be the same payment as the one before. " : "";
     return { title, body: `${again}${what} — ${ask}`, actions };
   }
   const title = reading.sourceName?.ar ?? "رسالة بنك";
   const what = `${label.ar} ${isolate(amount)}${party ? ` · ${isolate(party)}` : ""}`;
-  const ask = answerable ? `${category}. نسجّلها؟` : "افتح التطبيق وأكّد المبلغ.";
+  const ask = answerable ? `${category}. نسجّلها؟` : needsDirection(reading) ? "دخلت لك ولا خرجت منك؟ افتح التطبيق وقولنا." : "افتح التطبيق وأكّد المبلغ.";
   const again = options.possibleDuplicate ? "ممكن تكون نفس العملية اللي قبلها. " : "";
   return { title, body: `${again}${what} — ${ask}`, actions };
 }
@@ -620,7 +632,22 @@ const channelKeyOf = (deviceId: number, channel: string, slugOrApp: string | nul
 
 const money = (value: string | null): number | null => (value === null ? null : Number(value));
 
-function eventKeysOf(row: typeof captureEvents.$inferSelect): EventKeys {
+/** InstaPay, Fawry: a way to pay from an account, whose own message announces a payment the bank announces too. */
+const isRail = (catalog: CaptureCatalog, slug: string | null) => !!slug && catalog.sources.find((source) => source.slug === slug)?.kind === "payment_network";
+
+/** A shop's name that is a way to pay: "FAWRY", "FAWRY VODAFONE", «فوري». */
+const namesRail = (catalog: CaptureCatalog, merchant: string | null) => !!merchant && catalog.sources.some((source) =>
+  source.kind === "payment_network" && [source.slug, ...source.aliases].some((alias) => ` ${merchant}`.includes(` ${alias.toLowerCase()}`)));
+
+/** The person on the other side, as two messages of one payment can be compared on. */
+function personOf(reading: Pick<SignalReading, "counterparty"> | null): PersonKey | null {
+  const party = reading?.counterparty;
+  if (party?.type !== "person") return null;
+  return party.identityKind === "phone" && party.identityHmac ? { phone: party.identityHmac, name: null } : party.name ? { phone: null, name: party.name } : null;
+}
+
+function eventKeysOf(row: typeof captureEvents.$inferSelect, party: unknown, catalog: CaptureCatalog): EventKeys {
+  const counterparty = (typeof party === "string" ? JSON.parse(party) : party) as SignalReading["counterparty"];
   const posting = (row.reading as { capturePosting?: { principalEgp?: unknown } } | null)?.capturePosting;
   return {
     principalEgp: typeof posting?.principalEgp === "string" && /^\d+\.\d{2}$/.test(posting.principalEgp) ? Number(posting.principalEgp) : null,
@@ -641,6 +668,9 @@ function eventKeysOf(row: typeof captureEvents.$inferSelect): EventKeys {
     balanceAfter: money(row.balanceAfter),
     ownAccount: row.ownAccount,
     channels: Array.isArray(row.channels) ? (row.channels as string[]) : [],
+    rail: isRail(catalog, row.sourceSlug),
+    merchantIsNetwork: namesRail(catalog, row.merchantKey),
+    person: personOf({ counterparty }),
   };
 }
 
@@ -812,6 +842,48 @@ export async function lockCaptureUser(tx: LedgerTx, owner: CaptureOwner): Promis
 }
 
 /**
+ * The account a message's money moved on, by its sender and digits (`chooseWallet`); when it cannot be told, the
+ * person is asked once. A completed movement that fits no account and could be one makes that account (decision 0069).
+ */
+async function accountOf(tx: LedgerTx, run: IntakeRun, sourceSlug: string | null, reading: SignalReading, mayCreate: boolean): Promise<{ walletId: number | null; ask: boolean }> {
+  const completed = reading.modelRead?.facts?.status === "completed" || (!reading.modelRead && reading.confidence !== "unsure");
+  let choice = messageForChoice(run, sourceSlug, reading, { mayCreate: completed && mayCreate });
+  let wallet = chooseWallet(run.wallets, choice.message);
+  if (wallet.create) {
+    await freshWallets(tx, run);
+    choice = messageForChoice(run, sourceSlug, reading, { mayCreate: completed && mayCreate });
+    wallet = chooseWallet(run.wallets, choice.message);
+  }
+  if (!wallet.create) return wallet;
+  return { ask: false, walletId: await createAccountFromMessage(tx, run.device, run.wallets, choice.key,
+    { cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix, cardKind: reading.cardKind ?? null }) };
+}
+
+/**
+ * The bank's message of a payment InstaPay announced first: the bank knows which account paid, so the payment moves to
+ * it, unless the person already moved it themselves, and that account takes the balance the message gives.
+ */
+async function adoptBankAccount(tx: LedgerTx, run: IntakeRun, input: SignalToPlace, event: typeof captureEvents.$inferSelect): Promise<void> {
+  const { device } = run;
+  await tx.update(captureEvents).set({ sourceSlug: input.sourceSlug }).where(eq(captureEvents.id, event.id));
+  if (event.status === "dismissed" || event.status === "deleted") return;
+  const { walletId } = await accountOf(tx, run, input.sourceSlug, input.reading, event.status !== "held");
+  await noteWalletBalance(run, input.reading, tx);
+  if (!walletId || walletId === event.walletId) return;
+  await tx.update(captureEvents).set({ walletId }).where(eq(captureEvents.id, event.id));
+  if (event.status !== "recorded" || !event.expenseId) return;
+  const [row] = await tx.select({ walletId: expenses.walletId }).from(expenses)
+    .where(and(eq(expenses.id, event.expenseId), eq(expenses.userId, device.userId), eq(expenses.userType, device.userType)));
+  if (!row || (row.walletId ?? null) !== (event.walletId ?? null)) return;
+  // An edit takes back a notice the phone has not shown yet; this one is still true.
+  const waiting = await tx.select({ id: captureAiJobs.id, notice: captureAiJobs.notice }).from(captureAiJobs)
+    .where(and(eq(captureAiJobs.userId, device.userId), eq(captureAiJobs.userType, device.userType), eq(captureAiJobs.eventId, event.id), isNull(captureAiJobs.noticeDeliveredAt)));
+  await updateLedgerEntryInTx(tx, device, event.expenseId, { walletId });
+  for (const job of waiting) if (job.notice) await tx.update(captureAiJobs).set({ notice: job.notice }).where(eq(captureAiJobs.id, job.id));
+  run.recordedAny = true;
+}
+
+/**
  * Matches a read signal with the user's events, counts it against the month, and either joins it to a payment, holds
  * it, records it on its own, or keeps it for the user's answer. Runs inside the caller's transaction, after
  * `lockCaptureUser`.
@@ -843,17 +915,23 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
     referenceHmac: reading.referenceHmac ?? null,
     balanceAfter: reading.balanceAfter?.value ?? null,
     ownAccount: reading.counterparty?.type === "own_account",
+    rail: isRail(catalog, input.sourceSlug),
+    merchantIsNetwork: namesRail(catalog, reading.counterparty?.merchantKey ?? null),
+    statesTime: reading.statesTime === true,
+    person: personOf(reading),
   };
 
   const since = new Date(receivedAt.getTime() - MATCH_WINDOWS.poundPosting);
   const candidates = (
     await tx
-      .select()
+      // The person comes from the first signal's reading: a recorded event keeps only its posting.
+      .select({ event: captureEvents, party: sql<unknown>`JSON_EXTRACT(${captureSignals.reading}, '$.counterparty')` })
       .from(captureEvents)
+      .leftJoin(captureSignals, and(eq(captureSignals.id, captureEvents.primarySignalId), mineSignals))
       .where(and(mineEvents, gte(captureEvents.firstReceivedAt, since), lte(captureEvents.firstReceivedAt, new Date(receivedAt.getTime() + MATCH_WINDOWS.reference))))
       .orderBy(captureEvents.firstReceivedAt)
       .limit(300)
-  ).map(eventKeysOf);
+  ).map(({ event, party }) => eventKeysOf(event, party, catalog));
   const sameTextRows = await tx
     .select({ eventId: captureSignals.eventId, deviceId: captureSignals.deviceId, channel: captureSignals.channel, sourceSlug: captureSignals.sourceSlug, receivedAt: captureSignals.receivedAt })
     .from(captureSignals)
@@ -861,7 +939,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
       and(
         mineSignals,
         eq(captureSignals.textHmac, input.textHmac),
-        gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - MATCH_WINDOWS.sameTextOtherDevice)),
+        gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - MATCH_WINDOWS.sameTextAgain)),
         lte(captureSignals.receivedAt, new Date(receivedAt.getTime() + MATCH_WINDOWS.sameTextOtherDevice)),
       ),
     );
@@ -927,6 +1005,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
       })
       .where(eq(captureEvents.id, event.id));
     await tx.update(captureSignals).set({ eventId: event.id }).where(eq(captureSignals.id, signalId));
+    if (match.rule === "payment_network" && !keys.rail) await adoptBankAccount(tx, run, input, event);
 
     // A later proved own-account leg enriches only the counter link, never the user's amount/category/note.
     if (reading.modelRead && match.rule === "own_transfer" && event.status === "recorded" && event.expenseId && event.walletId) {
@@ -951,21 +1030,8 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
     return joinedResult(input.clientSignalId, event);
   }
 
-  // The account by its sender and digits (`chooseWallet`); when it cannot be told, the person is asked once. A
-  // completed movement that fits no account and could be one makes that account (decision 0069).
-  const completed = reading.modelRead?.facts?.status === "completed" || (!reading.modelRead && reading.confidence !== "unsure");
-  let choice = messageForChoice(run, input.sourceSlug, reading, { mayCreate: completed && !held });
-  let wallet = chooseWallet(run.wallets, choice.message);
-  if (wallet.create) {
-    await freshWallets(tx, run);
-    choice = messageForChoice(run, input.sourceSlug, reading, { mayCreate: completed && !held });
-    wallet = chooseWallet(run.wallets, choice.message);
-  }
+  const wallet = await accountOf(tx, run, input.sourceSlug, reading, !held);
   if (wallet.ask) reading.walletPending = true;
-  if (wallet.create) {
-    wallet.walletId = await createAccountFromMessage(tx, device, run.wallets, choice.key,
-      { cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix, cardKind: reading.cardKind ?? null });
-  }
   const [created] = await tx.insert(captureEvents).values({
     userId: device.userId,
     userType: device.userType,
@@ -1121,11 +1187,11 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
       if (!gate.accept) return { id: signal.id, result: gate.result, reason: gate.reason };
       const prepared = prepareCaptureText(signal.text);
       if (!prepared.ok) {
+        // A one-time code is never stored or sent to a model, whatever else the message says; the console counts them.
         const otp = prepared.codes.includes("otp");
+        if (otp) await countCaptureDrop(gate.source?.slug ?? null, "otp", now);
         return { id: signal.id, result: otp ? "ignored" : "rejected", reason: otp ? "otp" : "redaction_failed" };
       }
-      // A one-time code is never stored or sent to a model, whatever else the message says.
-      if (looksLikeOneTimeCode(prepared.value.text)) return { id: signal.id, result: "ignored", reason: "otp" };
       // A card the person said is not theirs (decision 0084): dropped here only when nothing in it could be theirs.
       const instruments = localInstruments(prepared.value);
       const ignored = ignoredAtIntake(run.ignore, headOfMessage(run, gate.source?.slug ?? null, signal.sender), instruments.map((item) => item.suffix), signal.text);
@@ -1145,6 +1211,7 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
       // So is the kind of card it names: an account made from it starts as a credit, debit or prepaid card.
       const cardKind = cardKindOf(signal.text);
       if (cardKind) reading.cardKind = cardKind;
+      if (statesClockTime(signal.text)) reading.statesTime = true;
       const referenceValue = referenceOf(prepared.value);
       if (referenceValue) reading.referenceHmac = captureHmac("reference", referenceValue);
       const instrument = instruments.find((item) => item.role !== "to");
@@ -1338,7 +1405,7 @@ async function recordEventInTx(
             recurring: reading.modelRead.facts?.recurring ?? false, memoryKey, balanceAfter: reading.balanceAfter?.value ?? null,
             identityKind: reading.counterparty?.identityKind, sender: reading.sourceSlug ? undefined : reading.sender ?? undefined,
             categoryPending, walletPending: reading.walletPending === true && !event.walletId, ...(atmChoicePending ? { atmChoicePending: true } : {}),
-            promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
+            ...(reading.readAgain ? { readAgain: true } : {}), promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
           ...(options.auto ? { auto: true, provisional: reading.modelRead ? categoryPending : suggestion.from === "default" } : {}),
         },
       },
@@ -1357,8 +1424,6 @@ async function recordEventInTx(
   if (categoryPending) await enqueuePurposeQuestion(tx, owner, event.id, expenseId, names.category, names.subCategory);
   // The other leg of a move between the person's own accounts may already be here: ask once (`own-pairs.ts`).
   if (reading.modelRead && movementKind === undefined) await proposeOwnPair(tx, owner, event, expenseId);
-  // The person may have typed this very payment already: ask once whether it is the same (`same-payment.ts`).
-  if (!refundOf && (movementKind === undefined || movementKind === "card_payment")) await proposeSamePayment(tx, owner, expenseId);
   // A row the user recorded counts for their streak; one recorded on its own does not (the owner's decision).
   if (!options.auto) await bumpStreakInTx(tx, owner);
   await tx
@@ -1405,6 +1470,13 @@ export interface CaptureAnswer {
   subCategoryId?: string;
   /** The amount in pounds, when the message gave only a foreign one. */
   amountEgp?: number;
+  /** Which way the money went, when the message did not say. */
+  direction?: "in" | "out";
+}
+
+/** A reading whose direction the person gave. */
+function towards(reading: SignalReading, direction: "in" | "out"): SignalReading {
+  return { ...reading, direction, kind: reading.kind === "transfer_out" || reading.kind === "transfer_in" ? (direction === "in" ? "transfer_in" : "transfer_out") : reading.kind };
 }
 
 /** A captured payment waiting for an answer, as the app lists it. */
@@ -1417,7 +1489,7 @@ export interface PendingEvent {
   suggestion: LedgerSuggestion & { category: string; subCategory: string };
 }
 
-export async function pendingEvents(owner: CaptureOwner, limit = 50): Promise<PendingEvent[]> {
+export async function pendingEvents(owner: CaptureOwner, limit = PENDING_MAX): Promise<PendingEvent[]> {
   const catalog = await getCaptureCatalog();
   const rows = await getDb()
     .select({ event: captureEvents, reading: captureSignals.reading })
@@ -1501,8 +1573,15 @@ export async function answerEvent(
     }
 
     const [primary] = await tx.select({ reading: captureSignals.reading }).from(captureSignals).where(eq(captureSignals.id, event.primarySignalId));
-    const reading = (event.reading ?? primary?.reading ?? null) as SignalReading | null;
-    if (!reading) throw new TRPCError({ code: "NOT_FOUND", message: "العملية دي مش موجودة" });
+    const kept = (event.reading ?? primary?.reading ?? null) as SignalReading | null;
+    if (!kept) throw new TRPCError({ code: "NOT_FOUND", message: "العملية دي مش موجودة" });
+    const reading = answer.direction && needsDirection(kept) ? towards(kept, answer.direction) : kept;
+    if (needsDirection(reading)) throw new TRPCError({ code: "BAD_REQUEST", message: "قولنا الأول: الفلوس دخلت لك ولا خرجت منك؟" });
+    if (reading !== kept) {
+      event.direction = reading.direction;
+      event.kind = reading.kind;
+      await tx.update(captureEvents).set({ direction: event.direction, kind: event.kind }).where(own);
+    }
     // An unsure reading counts against the month only now, when the user says it is a payment.
     if (!event.quotaPeriod && reading.confidence === "unsure") {
       const [user] = await tx

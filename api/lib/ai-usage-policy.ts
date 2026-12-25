@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gt, gte, notInArray, sql } from "drizzle-orm";
 import { db } from "../queries/connection";
 import { businessDateKey, businessDayRange } from "./app-time";
-import { assertAiSwitchOn, assertDailyAiCost, type AiSwitch } from "./feature-switches";
+import { assertAiSwitchOn, assertDailyAiCost } from "./feature-switches";
 import {
   aiTokenLedgers,
   classificationLogs,
@@ -41,8 +41,6 @@ interface AiBudgetOptions {
   /** The shared quality limits for typed sentences and voice transcripts. */
   recordingQuality?: boolean;
   recordingBudget?: { limit: number; used: number };
-  /** The admin's stop to obey instead of the channel's own: the chat budgets under `parse` but stops with `ai_off_chat`. */
-  switchName?: AiSwitch;
 }
 
 /** Hard per-request token ceiling — prevents 10k+ spikes regardless of admin settings */
@@ -125,9 +123,12 @@ function userLimitKey(user: AiUsageUser): string {
  * Ledger channels with an allowance of their own, never counted against the plan's general monthly budget:
  * recordings (`parse`, and `speech` for a voice note) have the monthly recording allowance
  * (`api/services/recording/admission.ts`), bank messages (`capture`, `sms`) the capture caps, and the live call
- * (`voice` and every `voice_*` channel) its voice entitlements.
+ * (`voice` and every `voice_*` channel) its voice entitlements. The assistant (`chat`, `whatsapp` and the channels
+ * its tools and memory bill under) has its messages a day and its pounds a month
+ * (`api/services/agent/channels/chat.ts`).
  */
-export const OWN_ALLOWANCE_CHANNELS = ["parse", "speech", "capture", "sms", "voice"] as const;
+export const OWN_ALLOWANCE_CHANNELS = ["parse", "speech", "capture", "sms", "voice", "chat", "whatsapp"] as const;
+const OWN_ALLOWANCE_FAMILIES = ["voice", "chat", "whatsapp"] as const;
 
 /** The setting an admin's reset writes: `<Cairo month>:<last ledger id>`; only later rows of that month count. */
 export function generalUsageResetKey(user: Pick<AiUsageUser, "id" | "type">): string {
@@ -143,7 +144,7 @@ export function generalUsageResetAfter(value: string | undefined, period: string
 }
 
 /**
- * Tokens the user's general AI features (chat, receipts, goals, reports, business) used in this Cairo month, read
+ * Tokens the user's general AI features (receipts, goals, reports, business) used in this Cairo month, read
  * from the priced ledger (`api/lib/ai-ledger.ts`), so the limit restarts every month and counts exactly what was
  * billed. Ids, not times, mark an admin's reset: the ledger's own clock and the server's may differ.
  */
@@ -163,7 +164,7 @@ export async function getMonthlyGeneralUsage(
         eq(aiTokenLedgers.userType, user.type),
         eq(aiTokenLedgers.billingPeriod, period),
         notInArray(aiTokenLedgers.channel, [...OWN_ALLOWANCE_CHANNELS]),
-        sql`${aiTokenLedgers.channel} NOT LIKE ${"voice\\_%"}`,
+        ...OWN_ALLOWANCE_FAMILIES.map((family) => sql`${aiTokenLedgers.channel} NOT LIKE ${`${family}\\_%`}`),
         ...(resetAfter !== null ? [gt(aiTokenLedgers.id, resetAfter)] : []),
       ),
     )
@@ -338,10 +339,12 @@ export function clampOutputTokens(
 /** A request's required tokens, including any system context and output it must pay for. */
 export function assertAiBudgetRemaining(budget: AiBudget, requiredTokens: number): void {
   if (budget.remaining > 0 && requiredTokens <= budget.remaining) return;
-  const upgradeTo = budget.plan === "free" ? "Pro" : "Ultra";
   throw new TRPCError({
     code: "FORBIDDEN",
-    message: `استهلكت حد الذكاء الاصطناعي المتاح (${budget.limit.toLocaleString()} توكن). الترقية إلى ${upgradeTo} تفتح حدًا أعلى.`,
+    message:
+      budget.plan === "ultra"
+        ? "رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي."
+        : `رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي، أو تقدر ترقّي لـ ${budget.plan === "free" ? "Pro" : "Ultra"}.`,
     cause: { limitKind: "ai_tokens" },
   });
 }
@@ -356,7 +359,7 @@ export async function assertAiBudget(
   const plan = asPlan(user.plan);
   const config = cfg ?? (await loadSystemConfig());
   // Bank messages have their own switch and cap (api/lib/capture/ai-reader.ts).
-  if (channel !== "sms") await assertAiSwitchOn(options?.switchName ?? channel, config);
+  if (channel !== "sms") await assertAiSwitchOn(channel, config);
   await assertDailyAiCost(config, plan);
   await assertAiAbuseGuard(user, channel);
   const budget = await getAiBudget(user, channel, config, options);

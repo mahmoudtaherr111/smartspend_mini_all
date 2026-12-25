@@ -3,11 +3,11 @@
  * durable model job, the checks, matching, recording, the user's answers and the admin's tools. The model is a stub
  * that reads these invented messages (the repository is public); everything after it is production code.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiDays, captureAiJobs, captureAiReservations, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { commitmentsRouter } from "../api/commitments-router";
 import { businessDateKey } from "../api/lib/app-time";
@@ -21,12 +21,14 @@ import { CAPTURE_CONSENT_TEXT_VERSION, setCaptureConsent } from "../api/lib/capt
 import { registerCaptureDevice, resolveCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
 import { invalidateSettingsCache, getSystemSettings } from "../api/lib/settings-cache";
 import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
-import { drainCaptureModel, nudgeCaptureJobs, readSignalNow } from "../api/lib/capture/ai-queue";
+import { bringWithinDay, drainCaptureModel, nudgeCaptureJobs, readGivenUpAgain, readSignalNow } from "../api/lib/capture/ai-queue";
 import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
-import { applyBulkUndo, captureFunnel, captureTimeline, checkModelQueue, notifyAdmins, previewBulkUndo, runCaptureBreaker } from "../api/lib/capture/operations";
+import { applyBulkUndo, captureFunnel, captureTimeline, checkCaptureBudget, checkModelQueue, notifyAdmins, previewBulkUndo, resumeSource, runCaptureBreaker } from "../api/lib/capture/operations";
+import { ledgerEntryWithPurpose } from "../api/services/ledger-bundles";
 import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
+import { readCaptureWithModel } from "../api/lib/capture/model-reader";
 import { simulateCaptureMessage } from "../api/lib/capture/simulator";
 
 // The model, answered here from the invented messages' own shape: no network.
@@ -47,6 +49,7 @@ function stubReply(text: string): CaptureModelReply {
     return { ...base, kind: "transfer", direction: "out", partyType: "person", method: "transfer", party: /إلى ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null,
       ...(/المعرّف/.test(text) ? { ownAccount: null } : {}) };
   }
+  if (/^حوالة/.test(text)) return { ...base, kind: "transfer", direction: null, partyType: "unknown", method: "bank_transfer" };
   if (/استلام/.test(text)) {
     return { ...base, kind: "transfer", direction: "in", partyType: "person", method: "transfer", party: /من ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null };
   }
@@ -270,12 +273,209 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(await ledger()).toHaveLength(1);
   });
 
+  it("keeps trying for as long as the message is kept, says who sent one that was given up, and reads it again when asked", async () => {
+    const aged = (days: number) => db.update(captureAiJobs).set({ createdAt: new Date(Date.now() - days * 86_400_000), nextAt: new Date(Date.now() - 1000) }).where(mine(captureAiJobs));
+    model.fail = 1;
+    await send(purchase("signal-key-expired"));
+    // The key is renewed days later, after more failures.
+    model.fail = 1;
+    await aged(5);
+    expect(await settle()).toMatchObject([{ status: "queued", outcome: "failed" }]);
+    model.fail = 1;
+    await aged(29);
+    expect(await settle()).toMatchObject([{ status: "done", outcome: "expired_failed" }]);
+    expect(await caller.activity()).toMatchObject([{ state: "failed", reason: "expired", source: "cib", sourceName: { ar: "البنك التجاري الدولي" } }]);
+    expect(await ledger()).toHaveLength(0);
+    expect(await readGivenUpAgain()).toBeGreaterThanOrEqual(1);
+    await settle();
+    expect(await ledger()).toMatchObject([{ amount: "450.00" }]);
+    expect(await readGivenUpAgain()).toBe(0);
+  });
+
+  it("asks whether a message read again repeats what the person typed after it was given up", async () => {
+    const old = new Date(Date.now() - 25 * 86_400_000);
+    model.fail = 1;
+    await send({ ...purchase("signal-typed-since", "328.00"), postedAt: old.toISOString() });
+    await db.update(captureAiJobs).set({ status: "done", outcome: "expired_failed" }).where(mine(captureAiJobs));
+    // Another payment of the same amount days before the message was given up is not what they typed.
+    await createLedgerEntry(owner, { type: "expense", amount: 328, category: "متنوعات", description: "قبلها", source: "manual", date: new Date(Date.now() - 10 * 86_400_000) });
+    const { id } = await createLedgerEntry(owner, { type: "expense", amount: 328, category: "بقالة وتموين", description: "كارفور", source: "manual", date: new Date() });
+    expect(await readGivenUpAgain()).toBeGreaterThanOrEqual(1);
+    await settle();
+    const asked = (await ledger()).filter((row) => ledgerEntryWithPurpose(row).needsSameCheck);
+    expect(asked).toHaveLength(2);
+    expect(asked.map((row) => row.id)).toContain(id);
+    expect(await caller.answerSamePayment({ expenseId: id!, same: true })).toMatchObject({ result: "merged" });
+    expect(await ledger()).toHaveLength(2);
+  });
+
+  it("keeps a waiting message while the person has not answered a new consent text, reads it after their yes, and erases it after a no", async () => {
+    model.fail = 1;
+    await send(purchase("signal-new-text", "640.00"));
+    const due = () => db.update(captureAiJobs).set({ nextAt: new Date(Date.now() - 1000) }).where(mine(captureAiJobs));
+    await db.update(captureConsents).set({ textVersion: "2026-01-01" }).where(mine(captureConsents));
+    await due();
+    expect(await settle()).toMatchObject([{ status: "queued", outcome: "consent" }]);
+    expect(await caller.activity()).toMatchObject([{ state: "delayed", reason: "needs_consent" }]);
+    expect(model.calls).toBe(1);
+    for (const scope of ["capture", "ai_reading"] as const) await caller.setConsent({ scope, granted: true, textVersion: CAPTURE_CONSENT_TEXT_VERSION });
+    await settle();
+    expect(await ledger()).toMatchObject([{ amount: "640.00" }]);
+
+    model.fail = 1;
+    await send(purchase("signal-new-text-no", "641.00"));
+    await db.update(captureConsents).set({ textVersion: "2026-01-01" }).where(mine(captureConsents));
+    await setCaptureConsent(owner, "ai_reading", false, CAPTURE_CONSENT_TEXT_VERSION);
+    await due();
+    await settle();
+    expect(await ledger()).toHaveLength(1);
+    expect(await db.select().from(captureSignals).where(and(mine(captureSignals), eq(captureSignals.clientSignalId, "signal-new-text-no")))).toHaveLength(0);
+  });
+
+  it("brings messages waiting for tomorrow forward once the person's day has room, and no more of them than it has", async () => {
+    model.fail = 3;
+    await send(purchase("signal-share-01", "11.00", "SHOP A"), purchase("signal-share-02", "12.00", "SHOP B"), { ...purchase("signal-share-03", "13.00", "SHOP C"), imported: true });
+    // The reader is told which message it is and whether an import brought it: the two are counted apart.
+    const asked = vi.mocked(readCaptureWithModel).mock.calls.slice(-3).map(([, user]) => user);
+    expect(asked.map((user) => user.imported).sort()).toEqual([false, false, true]);
+    expect(new Set(asked.map((user) => user.signalId)).size).toBe(3);
+    const tomorrow = () => db.update(captureAiJobs).set({ outcome: "daily_share", nextAt: new Date(Date.now() + 3600_000) }).where(and(mine(captureAiJobs), eq(captureAiJobs.status, "queued")));
+    await tomorrow();
+    const day = businessDateKey();
+    await db.insert(captureAiReservations).values(Array.from({ length: 40 }, (_, n) => ({ id: `share-${n}`, ...owner, day, period: day.slice(0, 7), tokens: 10, costUsd: "0", status: "settled", signalId: n + 1, leaseUntil: new Date() })));
+    const read = async () => { await bringWithinDay(owner, new Date()); await settle(); return (await ledger()).map((row) => Number(row.amount)).sort(); };
+    try {
+      // Today's live messages are used up; the import of past ones has its own count.
+      expect(await read()).toEqual([13]);
+      await setting("capture_ai_daily_reads_free", "41");
+      expect(await read()).toEqual([12, 13]);
+      // The other one still waits: the stub reads without a reservation, so the day still holds 40.
+      await db.update(localUsers).set({ plan: "pro" }).where(eq(localUsers.id, owner.userId));
+      expect(await read()).toEqual([11, 12, 13]);
+    } finally {
+      await clearSetting("capture_ai_daily_reads_free");
+      await db.delete(captureAiReservations).where(mine(captureAiReservations));
+    }
+  });
+
   it("records once for a payment that arrives as the bank's SMS and its app's notification", async () => {
     const text = "تم خصم EGP 450.00 من بطاقتك رقم 1234 عند CARREFOUR MAADI المتاح EGP 4,500.75";
     await send(sms("signal-sms-01", text));
     await send(purchase("signal-app-01"));
     expect(await events()).toHaveLength(1);
     expect(await ledger()).toHaveLength(1);
+  });
+
+  it("keeps two payments apart whatever long number, date or hotline both messages carry", async () => {
+    const pairs = [
+      ["تم تحويل 500 جنيه في 22-12-2026 14:05 إلى Ahmed", "تم تحويل 500 جنيه في 22-12-2026 14:40 إلى Mona"],
+      ["تم خصم 100 جنيه عند METRO. للاستفسار 0225772000", "تم خصم 100 جنيه عند METRO. للاستفسار 0225772000"],
+      ["تم تحويل 700 جنيه من حساب 1234567890 إلى Ahmed", "تم تحويل 700 جنيه من حساب 1234567890 إلى Mona"],
+      ["Purchase EGP 60 on 2026-12-22 14:05 at CILANTRO", "Purchase EGP 60 on 2026-12-22 14:50 at CILANTRO"],
+      ["رقم مرجعي 990470670167 بتاريخ 22-12-2026 14:05 تم تحويل 1000 جم إلى Ahmed", "رقم مرجعي 973060217553 بتاريخ 22-12-2026 14:35 تم تحويل 1000 جم إلى Mona"],
+    ];
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    for (const [index, [first, second]] of pairs.entries()) {
+      await send({ ...sms(`signal-two-${index}a`, first), postedAt: ago(45) }, { ...sms(`signal-two-${index}b`, second), postedAt: ago(5) });
+      expect(await ledger()).toHaveLength((index + 1) * 2);
+    }
+    // The same reference again is the same payment.
+    await send({ ...sms("signal-two-again", `${pairs[4][1]}.`), postedAt: ago(1) });
+    expect(await ledger()).toHaveLength(pairs.length * 2);
+  });
+
+  it("records a payment that warns about its secrets, drops a code, and counts the drop for its bank", async () => {
+    await db.delete(captureDropDays);
+    await send(sms("signal-warn-01", "تم خصم 350.00 جنيه عند METRO. للاستفسار اتصل 19666. لا تشارك بياناتك مع أحد"));
+    expect(await ledger()).toHaveLength(1);
+    for (const n of [1, 2]) {
+      const { results } = await send(sms(`signal-code-${n}`, `482913 is your code for a purchase of EGP 500 at NOON ${n}`));
+      expect(results[0]).toMatchObject({ result: "ignored", reason: "otp" });
+    }
+    expect((await captureFunnel(1)).drops).toEqual([{ sourceSlug: "cib", reason: "otp", drops: 2 }]);
+    expect(await db.select().from(captureSignals).where(mine(captureSignals))).toHaveLength(1);
+  });
+
+  it("records one row for a transfer InstaPay and the bank both announce, on the account the bank names", async () => {
+    await send(purchase("signal-net-00", "10.00", "SHOP A"));
+    await send(sms("signal-net-01", "تم تحويل 500 جم إلى Mona Adel.", "InstaPay"));
+    await send(sms("signal-net-02", "تم تحويل 500 جم من حساب رقم 87654321 إلى Mona Adel.", "NBE"));
+    let transfers = (await ledger()).filter((row) => Number(row.amount) === 500);
+    expect(transfers).toHaveLength(1);
+    const [account] = await db.select().from(userWallets).where(and(mine(userWallets), eq(userWallets.captureSourceSlug, "nbe")));
+    expect(transfers[0].walletId).toBe(account.id);
+    // The notice of the first message survives the move.
+    expect((await db.select().from(captureAiJobs).where(mine(captureAiJobs))).filter((job) => job.notice)).toHaveLength(2);
+    // Another transfer of the same amount to the same person, announced twice again, is a second payment.
+    await send(sms("signal-net-03", "تم تحويل 500 جم إلى Mona Adel. شكرا", "InstaPay"), sms("signal-net-04", "تم تحويل 500 جم من حساب رقم 87654321 إلى Mona Adel. شكرا", "NBE"));
+    transfers = (await ledger()).filter((row) => Number(row.amount) === 500);
+    expect(transfers).toHaveLength(2);
+    // Nothing to prove it: it waits for the person and is not counted.
+    await send(sms("signal-net-05", "تم تحويل 640 جم من حساب رقم 87654321 بنجاح إلى فرد", "NBE"), sms("signal-net-06", "تم تحويل 640 جم إلى Omar Said.", "InstaPay"));
+    expect((await ledger()).filter((row) => Number(row.amount) === 640)).toHaveLength(1);
+    expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
+  });
+
+  it("asks when the bank folds InstaPay's fee into its amount and names no person", async () => {
+    await send(sms("signal-fee-01", "تم تحويل 500 جم إلى Mona Adel.", "InstaPay"));
+    await send(sms("signal-fee-02", "تم تحويل 500.50 جم من حساب رقم 87654321 بنجاح إلى فرد", "NBE"));
+    expect((await ledger()).map((row) => Number(row.amount))).toEqual([500]);
+    expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
+  });
+
+  it("asks about a Fawry payment the card's bank announces with Fawry as the shop", async () => {
+    await send(sms("signal-fawry-01", "تم خصم EGP 500.00 من بطاقتك رقم 1234 عند FAWRY.", "NBE"));
+    await send(sms("signal-fawry-02", "تم دفع EGP 500.00 عند VODAFONE.", "Fawry"));
+    expect(await ledger()).toHaveLength(1);
+    expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
+  });
+
+  it("keeps one row when InstaPay or the bank says a joined transfer again in other words", async () => {
+    await send(sms("signal-again-01", "تم تحويل 500 جم إلى Mona Adel. رقم مرجعي 990470670167", "InstaPay"));
+    await send(sms("signal-again-02", "تم تحويل 500.50 جم من حساب رقم 87654321 بنجاح إلى فرد. رقم مرجعي 990470670167", "NBE"));
+    expect(await ledger()).toHaveLength(1);
+    await send(sms("signal-again-03", "عملية ناجحة: تم تحويل 500 جم إلى Mona Adel. رقم مرجعي 990470670167", "InstaPay"));
+    await send(sms("signal-again-04", "عملية ناجحة: تم تحويل 500.50 جم من حساب رقم 87654321 إلى فرد. رقم مرجعي 990470670167", "NBE"));
+    expect(await ledger()).toHaveLength(1);
+    expect(await caller.pending()).toEqual([]);
+  });
+
+  it("lists a payment that waits for an answer after any number of newer ones", async () => {
+    await send(sms("signal-old-01", "Purchase USD 9.99 at NETFLIX."));
+    const [waiting] = await caller.pending();
+    const [row] = await events();
+    const rest = { ...row, id: undefined };
+    await db.insert(captureEvents).values(Array.from({ length: 31 }, (_, n) => ({ ...rest, primarySignalId: 2_000_000_000 + n, status: "recorded", createdAt: new Date(row.createdAt.getTime() + (n + 1) * 1000) })));
+    const list = await caller.activity({ limit: 30 });
+    expect(list).toHaveLength(31);
+    expect(list.filter((item) => item.state === "review").map((item) => item.eventId)).toEqual([waiting.eventId]);
+    expect(list.at(-1)!.eventId).toBe(waiting.eventId);
+  });
+
+  it("does not record an app's notification again when the app posts it again", async () => {
+    const first = purchase("signal-post-01");
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    await send({ ...first, postedAt: ago(60) });
+    await send({ ...first, id: "signal-post-02", postedAt: ago(20) });
+    expect(await ledger()).toHaveLength(1);
+    expect(await caller.pending()).toEqual([]);
+    const plain = { ...first, text: "تم خصم EGP 60.00 من بطاقتك رقم 1234 عند COSTA." };
+    await send({ ...plain, id: "signal-post-03", postedAt: ago(60) });
+    await send({ ...plain, id: "signal-post-04", postedAt: ago(20) });
+    expect(await ledger()).toHaveLength(2);
+    expect(await caller.pending()).toHaveLength(1);
+  });
+
+  it("asks which way a transfer went when the message does not say, and records it that way", async () => {
+    await send(sms("signal-way-01", "حوالة بمبلغ 900.00 جنيه على حسابك رقم 87654321"));
+    const [waiting] = await caller.pending();
+    expect(waiting.reading.direction).toBeNull();
+    const [job] = await db.select().from(captureAiJobs).where(mine(captureAiJobs));
+    expect((job.notice as { actions: string[] }).actions).toEqual([]);
+    await expect(caller.answer({ eventId: waiting.eventId, action: "record" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await caller.answer({ eventId: waiting.eventId, action: "record", direction: "in" });
+    expect(await ledger()).toEqual([expect.objectContaining({ type: "income", amount: "900.00" })]);
+    expect((await events())[0]).toMatchObject({ direction: "in", kind: "transfer_in", status: "recorded" });
   });
 
   it("asks about the same words twice from one channel instead of recording them twice", async () => {
@@ -498,6 +698,51 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(rows.some((row) => row.id === typedId)).toBe(false);
   });
 
+  it("asks the same of a payment typed after its bank message, and stops asking when one of the two is deleted", async () => {
+    await send(purchase("signal-late-01"));
+    const [bank] = await ledger();
+    const type = (amount = 450, extra: Record<string, unknown> = {}) => createLedgerEntry(owner, { type: "expense", amount, category: "بقالة وتموين", subCategory: "سوبر ماركت",
+      description: "كارفور", rawText: "كارفور 450", source: "voice", date: new Date(), purpose: { category: "groceries", sub: "supermarket" }, ...extra });
+    const pending = async () => (await ledger()).filter((row) => ledgerEntryWithPurpose(row).needsSameCheck).map((row) => row.id).sort();
+
+    // Another amount, money coming in, and a business's row are other payments.
+    await type(451);
+    await type(450, { type: "income", category: "دخل آخر", subCategory: "عام", purpose: undefined });
+    expect(await pending()).toEqual([]);
+
+    const { id: typed } = await type();
+    expect(await pending()).toEqual([bank.id, typed].sort());
+    expect(await caller.samePayments({ ids: [typed!] })).toEqual([{ expenseId: typed, amount: 450 }]);
+    const google = captureRouter.createCaller({ user: { id: owner.userId, type: "oauth", role: "user", plan: "free" } } as never);
+    expect(await google.samePayments({ ids: [typed!] })).toEqual([]);
+
+    // Taken back from the saving screen: the bank's row asks nothing any more, and a new typed one is asked about.
+    await deleteLedgerEntry(owner, typed!);
+    expect(await pending()).toEqual([]);
+    const { id: second } = await type();
+    expect(await caller.answerSamePayment({ expenseId: second!, same: true })).toMatchObject({ result: "merged", keptId: bank.id });
+    const kept = (await ledger()).filter((row) => row.type === "expense" && Number(row.amount) === 450);
+    expect(kept).toEqual([expect.objectContaining({ id: bank.id, purposeCategoryId: "groceries" })]);
+    expect(await pending()).toEqual([]);
+  });
+
+  it("asks about the payment of the same day when the same amount is paid every day", async () => {
+    const day = (days: number) => new Date(Date.now() - days * 86_400_000);
+    for (const days of [2, 1, 0]) await send({ ...purchase(`signal-fare-${days}`, "15.00", `METRO ${days}`), text: `تم خصم EGP 15.00 من بطاقتك رقم 1234 عند METRO LINE ${"ABC"[days]}.`, postedAt: day(days).toISOString() });
+    const { id } = await createLedgerEntry(owner, { type: "expense", amount: 15, category: "مواصلات", description: "مترو", source: "manual", date: day(1) });
+    const [asked] = (await ledger()).filter((row) => row.id !== id && ledgerEntryWithPurpose(row).needsSameCheck);
+    expect(asked.description).toContain("METRO LINE B");
+  });
+
+  it("asks about one of two equal payments of the day when the person types one of them", async () => {
+    await send(sms("signal-pair-01", "تم خصم EGP 45.00 من بطاقتك رقم 1234 عند COSTA MAADI."));
+    await send(sms("signal-pair-02", "تم خصم EGP 45.00 من بطاقتك رقم 1234 عند CILANTRO."));
+    const { id } = await createLedgerEntry(owner, { type: "expense", amount: 45, category: "أكل وشرب", description: "قهوة", source: "manual", date: new Date() });
+    expect(await caller.samePayments({ ids: [id!] })).toEqual([{ expenseId: id, amount: 45 }]);
+    expect(await caller.answerSamePayment({ expenseId: id!, same: true })).toMatchObject({ result: "merged" });
+    expect((await ledger()).filter((row) => Number(row.amount) === 45)).toHaveLength(2);
+  });
+
   it("moves a card's wallet to the balance a balance-only message gives, and records nothing", async () => {
     const [made] = await db.insert(userWallets).values({ userId: owner.userId, userType: "local", name: "CIB Visa", provider: "Visa", lastFourDigits: "1234", balance: "100.00" });
     await caller.setWalletKind({ walletId: made.insertId, kind: "debit" });
@@ -556,16 +801,63 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       return all;
     };
 
-    it("stops recording a bank on its own when too many of its recordings are taken back", async () => {
+    const PEOPLE = [88831, 88832, 88833, 88834];
+    /** Payments other people's phones recorded on their own from the bank, some of them taken back. */
+    const othersRecorded = async (people: number[], auto: number, undone: number) => {
+      const now = new Date();
+      await db.insert(captureEvents).values(people.flatMap((userId) => Array.from({ length: auto }, (_, i) => ({
+        userId, userType: "local", status: i < undone ? "dismissed" : "recorded", kind: "card_purchase", direction: "out", amount: `${200 + i}.00`, currency: "EGP",
+        occurredAt: now, firstReceivedAt: now, autoRecorded: true, sourceSlug: "cib", channels: [], primarySignalId: 1, deviceId: 1,
+      }))));
+    };
+    afterEach(async () => {
+      await db.delete(captureEvents).where(inArray(captureEvents.userId, PEOPLE));
+      await clearSetting("capture_paused_sources");
+      await clearSetting("capture_breaker_since");
+    });
+
+    it("never stops a bank for what one person takes back, however much", async () => {
+      await othersRecorded(PEOPLE.slice(1), 10, 0);
+      await othersRecorded([PEOPLE[0]], 100, 100);
+      expect(await runCaptureBreaker()).toEqual([]);
+      // Two people are still not several.
+      await othersRecorded([PEOPLE[1]], 5, 5);
+      expect(await runCaptureBreaker()).toEqual([]);
+    });
+
+    it("does not count a recording taken back because the same payment stands in the ledger", async () => {
+      await othersRecorded(PEOPLE, 10, 3);
+      await db.insert(expenses).values(PEOPLE.flatMap((userId) => [200, 201, 202].map((amount) => ({ userId, userType: "local", type: "expense", amount: `${amount}.00`, category: "طعام", date: new Date() }))));
+      try {
+        expect(await runCaptureBreaker()).toEqual([]);
+      } finally {
+        await db.delete(expenses).where(inArray(expenses.userId, PEOPLE));
+      }
+      expect(await runCaptureBreaker()).toEqual(["cib"]);
+    });
+
+    it("lets a stopped bank go, and judges it on what it records from there", async () => {
+      await othersRecorded(PEOPLE, 10, 3);
+      expect(await runCaptureBreaker()).toEqual(["cib"]);
+      const later = new Date(Date.now() + 5000);
+      expect(await resumeSource("cib", later)).toBe(true);
+      expect(await resumeSource("cib", later)).toBe(false);
+      expect(autoPolicyOf(await getSystemSettings()).paused.has("cib")).toBe(false);
+      expect(await runCaptureBreaker(later)).toEqual([]);
+    });
+
+    it("stops recording a bank on its own when several people take too many of its recordings back", async () => {
       const recorded = await recordMany(20);
       for (const [i, event] of recorded.slice(0, 2).entries()) {
         await post("/api/capture/v1/actions", { actionId: `action-ops-undo-${i}`, eventId: event.id, action: "undo" });
       }
+      expect(await runCaptureBreaker()).toEqual([]);
+      await othersRecorded(PEOPLE, 5, 1);
       try {
         expect(await runCaptureBreaker()).toEqual(["cib"]);
         expect(autoPolicyOf(await getSystemSettings()).paused.has("cib")).toBe(true);
         const funnel = await captureFunnel(1);
-        expect(funnel.rows.find((row) => row.sourceSlug === "cib" && row.kind === "card_purchase")).toMatchObject({ auto: 20, autoUndone: 2, recorded: 18 });
+        expect(funnel.rows.find((row) => row.sourceSlug === "cib" && row.kind === "card_purchase")).toMatchObject({ auto: 40, autoUndone: 6, recorded: 34 });
         // Paused: the next one waits for the user instead of being recorded.
         await send(purchase("signal-ops-paused", "500.00", "PAUSED SHOP"));
         expect((await caller.pending()).length).toBe(1);
@@ -868,6 +1160,36 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_001));
     });
 
+    it("does not call the queue stuck for a message waiting for its person's next day", async () => {
+      const other = { userId: 910_000 + (Date.now() % 80_000), userType: "local" };
+      await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
+      await db.insert(captureAiJobs).values({ ...other, deviceId, signalId: 999_002, outcome: "daily_share", nextAt: new Date(Date.now() + 3600_000), createdAt: new Date(Date.now() - 10 * 60_000) });
+      await stateDel("capture:alert:model-queue");
+      expect(await checkModelQueue()).toBe(false);
+      expect(await nudgeCaptureJobs(other)).toBe(1);
+      const [job] = await db.select().from(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
+      expect(job.nextAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
+      await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
+    });
+
+    it("tells the admins once a day when 70% of the day's reading money is used", async () => {
+      const at = new Date("2044-05-03T09:00:00Z");
+      const key = "capture:alert:capture-budget:2044-05-03";
+      await stateDel(key);
+      await db.insert(captureAiDays).values({ day: "2044-05-03", costUsd: "34.00000000", freeCostUsd: "20.00000000" });
+      try {
+        expect(await checkCaptureBudget(at)).toBe(false);
+        // 28 of the free plan's 40 dollars.
+        await db.update(captureAiDays).set({ freeCostUsd: "28.00000000" }).where(eq(captureAiDays.day, "2044-05-03"));
+        expect(await checkCaptureBudget(at)).toBe(true);
+        await checkCaptureBudget(at);
+        expect(await adminNotices()).toHaveLength(1);
+      } finally {
+        await stateDel(key);
+        await db.delete(captureAiDays).where(eq(captureAiDays.day, "2044-05-03"));
+      }
+    });
+
     it("tells the admins when the breaker stops a bank", async () => {
       expect(await notifyAdmins("اختبار", "تنبيه")).toBeGreaterThanOrEqual(1);
       const [note] = await adminNotices();
@@ -903,6 +1225,20 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     // A message the phone would never send is shown as such.
     expect((await simulateCaptureMessage(owner, { text: "هتيجي امتى النهارده؟", sender: "CIB", channel: "sms" })).admission).toEqual({ result: "ignored", reason: "no_keyword" });
     expect(await db.select().from(captureDevices).where(and(mine(captureDevices), eq(captureDevices.installationId, "admin-message-simulator")))).toHaveLength(1);
+  });
+
+  it("tells phones to go on keeping messages while it is closed or waits for a new yes, and to stop after a no", async () => {
+    const config = async () => (await app.request("/api/capture/v1/config", { headers: { "x-capture-device": token } })).json();
+    expect(await config()).toMatchObject({ enabled: true, keep: true });
+    await setting("capture_enabled", "false");
+    expect(await config()).toMatchObject({ enabled: false, keep: true });
+    await setting("capture_enabled", "true");
+    // The person agreed to an earlier text: nothing is taken before they agree to today's.
+    await db.update(captureConsents).set({ textVersion: "2026-01-01" }).where(mine(captureConsents));
+    expect((await post("/api/capture/v1/signals", { signals: [purchase("signal-old-yes")] })).status).toBe(403);
+    expect(await config()).toMatchObject({ enabled: false, keep: true });
+    await setCaptureConsent(owner, "ai_reading", false, CAPTURE_CONSENT_TEXT_VERSION);
+    expect(await config()).toMatchObject({ enabled: false, keep: false });
   });
 
   it("refuses without consent, while switched off, and without a device token", async () => {

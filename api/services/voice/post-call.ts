@@ -25,6 +25,7 @@ import {
 } from "../ai-memory/slot-store";
 import { enforceMemoryCaps } from "../ai-memory/caps";
 import { contentHash } from "../ai-memory/text-utils";
+import { withoutDistress } from "./brain/distress";
 import { neverKeptUnasked } from "./brain/never-kept";
 import {
   deleteTranscript,
@@ -307,8 +308,8 @@ export async function summarizeCall(
 ): Promise<MemoryOutcome> {
   const call = await deps.loadCall(callId);
   if (!call || !(await deps.claim(callId))) return "skipped";
-  const lines = await deps.readTranscript(callId);
-  if (!lines) {
+  const words = await deps.readTranscript(callId);
+  if (!words) {
     await deps.setStatus(callId, "expired");
     return "expired";
   }
@@ -318,6 +319,7 @@ export async function summarizeCall(
     await deps.setStatus(callId, "suppressed");
     return "skipped";
   }
+  const lines = withoutDistress(words, (line) => line.text);
   const userChars = lines
     .filter((line) => line.role === "user")
     .reduce((sum, line) => sum + line.text.trim().length, 0);

@@ -3,7 +3,7 @@ import type { AgentBlock } from "../../../../../contracts/agent-blocks";
 import type { AppLanguage } from "../../../../../contracts/app-language";
 import { arabicDisplayName } from "../../../../lib/category-registry";
 import type { ToolContext } from "../../../voice/brain/tools/types";
-import { grouped, monthPace } from "../catalog";
+import { everyday, grouped, monthPace } from "../catalog";
 import type { StarterContext } from "../context";
 import type { Figures } from "../figures";
 import type { StarterMatch } from "../pick";
@@ -48,10 +48,22 @@ export function expectedIncome(a: Answering): string {
   const picture = a.ctx.picture!;
   if (picture.incomeSource !== "expected") return "";
   const income = a.figures.say("مرتبك المتوقع", picture.income);
+  if (picture.incomeRecorded > 0) {
+    return a.t(
+      `حسبتها على مرتبك المتوقع (${income})، لأن المرتب لسه مش متسجل الشهر ده.`,
+      `This uses your expected salary (${income}), because the salary isn't recorded yet this month.`,
+    );
+  }
   return a.t(
     `حسبتها على مرتبك المتوقع (${income})، لأن مفيش دخل متسجل الشهر ده.`,
     `This uses your expected salary (${income}), because no income is recorded this month.`,
   );
+}
+
+/** The verdict while too few days have passed: how the month will end is not guessed from them. */
+export function tooEarly(a: Answering): string {
+  const days = a.figures.say("أيام فاتت من الشهر", a.ctx.picture!.period.daysElapsed, "days");
+  return a.t(`لسه بدري نحكم الشهر هيقفل إزاي: فات منه ${days} بس.`, `It's too early to say how the month will end: only ${days} in.`);
 }
 
 /** On WhatsApp there is no card: the first rows of it are said. */
@@ -60,9 +72,9 @@ export function cardLines(a: Answering, rows: Array<{ ar: string; en: string; va
   return rows.slice(0, 4).map((row) => `• ${a.t(row.ar, row.en)}: ${a.figures.say(row.ar, row.value)}`);
 }
 
-/** The biggest category a person can do something about. */
+/** The biggest category a person can do something about, by what they spend on it day by day. */
 export function lever(ctx: StarterContext): { id: string; amount: number } | null {
-  const top = grouped(ctx.entries, (entry) => entry.category).find((group) => CUTTABLE[group.key]);
+  const top = grouped(everyday(ctx), (entry) => entry.category).find((group) => CUTTABLE[group.key]);
   return top ? { id: top.key, amount: top.amount } : null;
 }
 

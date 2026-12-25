@@ -635,6 +635,46 @@ void main() {
     });
 
     testWidgets(
+      'asks right after saving when the bank message had recorded the payment already',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [_item(250, 'بقالة وتموين')]),
+          )
+          ..answer('expense.create', (_) => {'id': 77})
+          ..answer(
+            'capture.samePayments',
+            (_) => [
+              {'expenseId': 77, 'amount': 250},
+            ],
+          )
+          ..answer(
+            'capture.answerSamePayment',
+            (_) => {'result': 'merged', 'keptId': 70},
+          );
+        await _signedIn(tester, api);
+
+        await _send(tester, 'دفعت 250 في كارفور');
+
+        expect(api.lastInput('capture.samePayments'), {
+          'ids': [77],
+        });
+        expect(
+          find.text('رسالة البنك كانت مسجلة 250 ج.م قبلها. نفس العملية؟'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('آه، نفس العملية'));
+        await tester.pumpAndSettle();
+        expect(api.lastInput('capture.answerSamePayment'), {
+          'expenseId': 77,
+          'same': true,
+        });
+        expect(find.textContaining('بقت عملية واحدة'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'a saved payment of a commitment says which one it counted for',
       (tester) async {
         final api = FakeApi()

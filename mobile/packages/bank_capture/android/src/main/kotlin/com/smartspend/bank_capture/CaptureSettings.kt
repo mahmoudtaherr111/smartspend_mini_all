@@ -38,6 +38,9 @@ internal class CaptureSettings(context: Context) {
 
     val configAt: Long get() = prefs.getLong(KEY_CONFIG_AT, 0)
 
+    /** Reads the config again at the next send; the one here goes on until then. */
+    fun readConfigAgain() = prefs.edit().putLong(KEY_CONFIG_AT, 0).apply()
+
     var lastCaptureAt: Long?
         get() = prefs.getLong(KEY_LAST_CAPTURE, 0).takeIf { it > 0 }
         set(value) = prefs.edit().putLong(KEY_LAST_CAPTURE, value ?: 0).apply()
@@ -126,8 +129,8 @@ internal class CaptureSettings(context: Context) {
 /** The parts of the server's `/config` (`contracts/capture-intake.ts#CaptureConfig`) the phone uses. */
 internal class CaptureConfig(
     val raw: String,
-    val enabled: Boolean,
-    val consented: Boolean,
+    /** Messages are kept to be sent: the person agreed, whether or not the server takes them right now. */
+    val keep: Boolean,
     /** Bank, wallet and fintech apps whose notifications are read as they are. */
     val appPackages: Set<String>,
     /** Messaging apps: their notifications are SMS, judged by the sender. */
@@ -161,8 +164,7 @@ internal class CaptureConfig(
             }
             return CaptureConfig(
                 raw = json.toString(),
-                enabled = json.optBoolean("enabled", false),
-                consented = json.optJSONObject("consent")?.optBoolean("capture", false) ?: false,
+                keep = json.optBoolean("keep", false),
                 appPackages = apps,
                 messagingPackages = messaging,
                 senderNames = senders,

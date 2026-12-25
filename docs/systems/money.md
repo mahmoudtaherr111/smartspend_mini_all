@@ -76,6 +76,9 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   holds the owner's lock first, then changes a row it has read by its whole primary key (`ledgerRowKey`), so one person's
   edit or deletion does not hold the place where the accounts stored beside them save. A row recorded from a bank message also marks its capture
   event deleted in the same transaction, so a late message of the same payment does not bring it back.
+- **One payment written twice.** After adding rows the writer looks for the same amount and direction within three days on
+  the other side, the person's own entries against their bank's messages (`proposeSamePayments`), and leaves the question
+  on both; deleting one of the two closes it. [Bank messages](bank-messages.md#the-ledger-row)
 - After a write, the user's cache generation is bumped (`invalidateLedgerCaches`), which drops the month summaries and
   statistics cached in Redis and the finance facts of the [AI Center](ai-center.md). So do deleting a wallet and
   deleting or merging a person, which change expense rows too.
@@ -220,7 +223,8 @@ age: no transaction moves it, and it is said so, never taken for today's.
 Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
 the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
 (`creditLimit`) and what it owes (`owed`, kept as the balance negated with `credit_position`). A card that already
-held a balance keeps its old meaning (the credit available) until its debt is given. Last digits are 3 or 4.
+held a balance keeps its old meaning (the credit available) until its debt is given. `wallet.updateWallet` refuses a plain balance on a card that keeps its debt, and
+`owed` is refused on any account that is not a credit card; a new account given `owed` and no kind is one. Last digits are 3 or 4.
 `wallet.getWallets` adds `captureSender`, `extraDigits`, `fromMessages` (`new` for an account made from messages until
 `wallet.reviewWallet`, then `seen`), `creditLimit`, `creditPosition`, and a credit card's `owed` and `available`
 (null until a balance was ever given).

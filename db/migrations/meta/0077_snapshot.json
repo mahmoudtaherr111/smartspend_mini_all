@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "91a7fb9a-c37d-410e-9960-b0cfa4c9ea36",
-  "prevId": "a778f8e6-06f5-4750-ab7e-51a6d8d49c93",
+  "id": "c686a993-dd2a-4e90-904e-8cbb2d3e00c5",
+  "prevId": "3508b826-a1a1-451b-a258-d1fc12b33c3e",
   "tables": {
     "ad_clicks": {
       "name": "ad_clicks",
@@ -2824,6 +2824,21 @@
           "autoincrement": false,
           "default": "'reserved'"
         },
+        "signal_id": {
+          "name": "signal_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "imported": {
+          "name": "imported",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "lease_until": {
           "name": "lease_until",
           "type": "datetime",
@@ -3104,6 +3119,70 @@
           "name": "capture_devices_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "capture_drop_days": {
+      "name": "capture_drop_days",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_slug": {
+          "name": "source_slug",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drops": {
+          "name": "drops",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "capture_drop_days_created": {
+          "name": "capture_drop_days_created",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "capture_drop_days_day_source_slug_reason_pk": {
+          "name": "capture_drop_days_day_source_slug_reason_pk",
+          "columns": [
+            "day",
+            "source_slug",
+            "reason"
           ]
         }
       },

@@ -127,16 +127,6 @@ final capturePendingProvider = FutureProvider<List<PendingCapture>>(
   (ref) => ref.watch(captureApiProvider).pending(),
 );
 
-/// The banks and kinds the person may now let record on their own.
-final captureAutoOffersProvider = FutureProvider<List<AutoOffer>>(
-  (ref) => ref.watch(captureApiProvider).autoOffers(),
-);
-
-/// Cards and accounts seen in messages with no wallet yet.
-final captureWalletOffersProvider = FutureProvider<List<WalletOffer>>(
-  (ref) => ref.watch(captureApiProvider).walletOffers(),
-);
-
 /// The cards and phrases the person asked capture to ignore.
 final captureIgnoredProvider = FutureProvider<List<IgnoredMarker>>(
   (ref) => ref.watch(captureApiProvider).ignored(),

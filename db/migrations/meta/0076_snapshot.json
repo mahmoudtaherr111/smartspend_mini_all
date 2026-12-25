@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "a778f8e6-06f5-4750-ab7e-51a6d8d49c93",
+  "id": "3508b826-a1a1-451b-a258-d1fc12b33c3e",
   "prevId": "be8ce022-e3d2-4a8f-86d9-b93c0b9149a0",
   "tables": {
     "ad_clicks": {
@@ -2824,6 +2824,21 @@
           "autoincrement": false,
           "default": "'reserved'"
         },
+        "signal_id": {
+          "name": "signal_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "imported": {
+          "name": "imported",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "lease_until": {
           "name": "lease_until",
           "type": "datetime",
@@ -3104,6 +3119,70 @@
           "name": "capture_devices_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "capture_drop_days": {
+      "name": "capture_drop_days",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_slug": {
+          "name": "source_slug",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drops": {
+          "name": "drops",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "capture_drop_days_created": {
+          "name": "capture_drop_days_created",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "capture_drop_days_day_source_slug_reason_pk": {
+          "name": "capture_drop_days_day_source_slug_reason_pk",
+          "columns": [
+            "day",
+            "source_slug",
+            "reason"
           ]
         }
       },
@@ -6812,13 +6891,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "google_union_id": {
-          "name": "google_union_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "avatar": {
           "name": "avatar",
           "type": "varchar(500)",
@@ -6955,12 +7027,6 @@
           "name": "local_users_phone_unique",
           "columns": [
             "phone"
-          ]
-        },
-        "local_users_google_union_id_unique": {
-          "name": "local_users_google_union_id_unique",
-          "columns": [
-            "google_union_id"
           ]
         },
         "local_users_referral_code_unique": {
