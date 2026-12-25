@@ -6547,6 +6547,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get clarifyAmountHint => 'اكتب المبلغ';
 
   @override
+  String get clarifyCorrectLabel => 'فيه غلط؟ اكتب العملية كاملة';
+
+  @override
+  String get clarifyAnswerNoEntry => 'الرد ده مفيهوش عملية كاملة بمبلغها.';
+
+  @override
   String get outboxEditSentence => 'عدّل الجملة';
 
   @override
@@ -7214,6 +7220,13 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get receiptWarnWordsMismatch =>
       'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.';
+
+  @override
+  String get receiptWarnLinesMissing =>
+      'فيه بنود في الفاتورة ماقريناهاش. راجع الإجمالي قبل الحفظ.';
+
+  @override
+  String get receiptRest => 'باقي الفاتورة';
 
   @override
   String receiptExtrasIncluded(String p0) {

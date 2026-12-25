@@ -6597,6 +6597,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clarifyAmountHint => 'Enter the amount';
 
   @override
+  String get clarifyCorrectLabel =>
+      'Something wrong? Write the whole transaction';
+
+  @override
+  String get clarifyAnswerNoEntry =>
+      'That answer had no complete transaction with an amount.';
+
+  @override
   String get outboxEditSentence => 'Edit sentence';
 
   @override
@@ -7269,6 +7277,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiptWarnWordsMismatch =>
       'The digits don\'t match the written-out total — double-check before saving.';
+
+  @override
+  String get receiptWarnLinesMissing =>
+      'Some lines on this receipt weren\'t read. Check the total before saving.';
+
+  @override
+  String get receiptRest => 'Rest of the receipt';
 
   @override
   String receiptExtrasIncluded(String p0) {

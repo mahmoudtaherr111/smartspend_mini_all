@@ -490,6 +490,34 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect(reader).toHaveBeenCalledTimes(1);
     expect(await rows()).toMatchObject([{ classificationLogId: logId, category: item.category }]);
   });
+  itWithDatabase("saves the reviewed entries on any plain agreement and keeps the sentence when the reply holds no entry", async () => {
+    const item = schoolReading(null);
+    const text = "دفعت مصاريف المدرسة 5000 جنيه";
+    const reader = vi.mocked(readSentence);
+    const ask = async () => {
+      const [question] = await db.insert(pendingClarifications).values({
+        ...user, originalText: text, question: "خارج 5000 جنيه", status: "pending",
+        contextData: { recordingEngine: "understanding", awaitingReadingReview: true, source: "ai_parsed", items: [item],
+          classificationLogId: await readingLog(text, [item]) },
+      });
+      return Number(question.insertId);
+    };
+    for (const answer of ["تمام", "نعم", "أحفظ", "Save", "أيوه، احفظها"]) {
+      expect(await ledger.answerClarification({ clarificationId: await ask(), answer }), answer).toMatchObject({ savedCount: 1 });
+    }
+    expect(reader).not.toHaveBeenCalled();
+
+    const clarificationId = await ask();
+    reader.mockResolvedValueOnce({
+      text: "مش عارف", decision: "clarify", items: [], clarificationQuestion: "«مش عارف» كان بكام؟",
+    } as unknown as Awaited<ReturnType<typeof readSentence>>);
+    expect(await ledger.answerClarification({ clarificationId, answer: "مش عارف" })).toMatchObject({
+      needsClarification: true, noEntryInAnswer: true, clarificationId, reviewItems: [{ amount: 5000 }],
+    });
+    const [kept] = await db.select().from(pendingClarifications).where(eq(pendingClarifications.id, clarificationId));
+    expect(kept).toMatchObject({ status: "pending", originalText: text, question: "خارج 5000 جنيه" });
+    expect(await ledger.answerClarification({ clarificationId, answer: "تمام" })).toMatchObject({ savedCount: 1 });
+  });
   itWithDatabase("asks about the model's proposed commitment when no words name it and keeps the v2 purpose", async () => {
     const { id: cashflowId } = await school();
     const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [schoolReading(cashflowId)]);

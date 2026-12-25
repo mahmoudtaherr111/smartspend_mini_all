@@ -331,6 +331,7 @@ Future<void> answerAndSave(
 ) async {
   final l10n = AppLocalizations.of(context);
   var current = item;
+  var noEntry = false;
   // «دفعت نتفليكس» with no amount: one button pays the commitment the sentence names, for what is due.
   SentenceCommitment? named;
   if (!item.isVoice && item.parse?.clarificationId != null) {
@@ -376,6 +377,8 @@ Future<void> answerAndSave(
           question: question,
           originalText: contextText,
           askAbout: current.parse?.askAbout,
+          reviewItems: current.parse?.items ?? const [],
+          noEntryInAnswer: noEntry,
           answerLabel: l10n.clarifyAnswerLabel,
           sendLabel: l10n.clarifySend,
           laterLabel: l10n.clarifyLater,
@@ -403,6 +406,7 @@ Future<void> answerAndSave(
       );
       if (answered == null) return;
       result = answered;
+      noEntry = answered.noEntryInAnswer;
     } on ApiException catch (error) {
       if (context.mounted) showSmartSpendNotice(context, error.message);
       return;
@@ -437,6 +441,7 @@ Future<void> answerPartialQuestion(
 ) async {
   final l10n = AppLocalizations.of(context);
   var question = first;
+  var noEntry = false;
   while (context.mounted) {
     final choice = await showSmartSpendSheet<Object>(
       context: context,
@@ -446,6 +451,8 @@ Future<void> answerPartialQuestion(
         child: _ClarifySheet(
           question: question.question,
           originalText: question.originalText,
+          reviewItems: question.reviewItems,
+          noEntryInAnswer: noEntry,
           answerLabel: l10n.clarifyAnswerLabel,
           sendLabel: l10n.clarifySend,
           laterLabel: l10n.clarifyLater,
@@ -482,7 +489,9 @@ Future<void> answerPartialQuestion(
         id: result.clarificationId ?? question.id,
         originalText: question.originalText,
         question: next,
+        reviewItems: result.reviewItems,
       );
+      noEntry = result.noEntryInAnswer;
     } on ApiException catch (error) {
       if (context.mounted) {
         ref.invalidate(pendingClarificationsProvider);
@@ -633,15 +642,10 @@ class _ReviewSheetState extends State<ReviewSheet> {
 }
 
 class _ReviewRow extends StatelessWidget {
-  const _ReviewRow({
-    super.key,
-    required this.item,
-    required this.onTap,
-    this.onRemove,
-  });
+  const _ReviewRow({super.key, required this.item, this.onTap, this.onRemove});
 
   final ParsedItem item;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onRemove;
 
   @override
@@ -1055,18 +1059,22 @@ String _reviewReason(AppLocalizations l10n, String reason) => switch (reason) {
   'number_role_unverified' ||
   'total_mismatch' ||
   'model_doubt:amount' ||
-  'model_doubt:split' => l10n.reviewReasonAmount,
+  'model_doubt:split' ||
+  'bought_on_instalments' => l10n.reviewReasonAmount,
   'dated' ||
   'date_invalid' ||
   'date_unverified' ||
   'model_doubt:date' => l10n.reviewReasonDate,
-  'flow_impossible' || 'model_doubt:flow' => l10n.reviewReasonDirection,
+  'flow_impossible' ||
+  'model_doubt:flow' ||
+  'own_money_direction' => l10n.reviewReasonDirection,
   'taxonomy_invalid' ||
   'sub_repaired' ||
   'kind_category_mismatch' ||
   'model_doubt:category' ||
   'model_doubt:purpose' ||
-  'model_doubt:kind' => l10n.reviewReasonCategory,
+  'model_doubt:kind' ||
+  'relative_transfer' => l10n.reviewReasonCategory,
   'person_needed' || 'model_doubt:person' => l10n.reviewReasonPerson,
   'commitment_unknown' ||
   'model_doubt:commitment' => l10n.reviewReasonCommitment,
@@ -1094,6 +1102,8 @@ class _ClarifySheet extends StatefulWidget {
     this.originalText,
     this.askAbout,
     this.named,
+    this.reviewItems = const [],
+    this.noEntryInAnswer = false,
   });
 
   final String question;
@@ -1106,6 +1116,12 @@ class _ClarifySheet extends StatefulWidget {
 
   /// A commitment the sentence names, offered as one tap.
   final SentenceCommitment? named;
+
+  /// The entries the question asks to confirm: shown with a button that saves them.
+  final List<ParsedItem> reviewItems;
+
+  /// The last answer held no entry, so the same question is asked again.
+  final bool noEntryInAnswer;
 
   @override
   State<_ClarifySheet> createState() => _ClarifySheetState();
@@ -1127,7 +1143,8 @@ class _ClarifySheetState extends State<_ClarifySheet> {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    final numeric = widget.askAbout == 'amount';
+    final review = widget.reviewItems.isNotEmpty;
+    final numeric = !review && widget.askAbout == 'amount';
     final contextLine = widget.originalText?.trim();
     final hasContext = contextLine != null && contextLine.isNotEmpty;
 
@@ -1172,7 +1189,27 @@ class _ClarifySheetState extends State<_ClarifySheet> {
             ),
             const SizedBox(height: SmartSpendSpacing.md),
           ],
-          Text(widget.question, style: textTheme.titleLarge),
+          Text(
+            review ? l10n.reviewTitle : widget.question,
+            style: textTheme.titleLarge,
+          ),
+          if (review) ...[
+            const SizedBox(height: SmartSpendSpacing.sm),
+            for (final item in widget.reviewItems) _ReviewRow(item: item),
+          ],
+          if (widget.noEntryInAnswer) ...[
+            const SizedBox(height: SmartSpendSpacing.sm),
+            InlineMessage(l10n.clarifyAnswerNoEntry, tone: MessageTone.warning),
+          ],
+          if (review) ...[
+            const SizedBox(height: SmartSpendSpacing.md),
+            SmartSpendButton(
+              key: const ValueKey('clarify-agree'),
+              label: l10n.reviewSave,
+              onPressed: () =>
+                  Navigator.pop(context, ClarificationResult.agree),
+            ),
+          ],
           const SizedBox(height: SmartSpendSpacing.lg),
           if (widget.named case final SentenceCommitment named) ...[
             SmartSpendButton(
@@ -1192,7 +1229,7 @@ class _ClarifySheetState extends State<_ClarifySheet> {
           TextField(
             controller: _answer,
             focusNode: _answerFocus,
-            autofocus: true,
+            autofocus: !review,
             maxLength: 200,
             keyboardType: numeric
                 ? const TextInputType.numberWithOptions(decimal: true)
@@ -1200,13 +1237,14 @@ class _ClarifySheetState extends State<_ClarifySheet> {
             textInputAction: TextInputAction.send,
             onSubmitted: (value) => Navigator.pop(context, value),
             decoration: InputDecoration(
-              labelText: widget.answerLabel,
+              labelText: review ? l10n.clarifyCorrectLabel : widget.answerLabel,
               hintText: numeric ? l10n.clarifyAmountHint : null,
             ),
           ),
           const SizedBox(height: SmartSpendSpacing.sm),
           SmartSpendButton(
             label: widget.sendLabel,
+            variant: review ? ButtonVariant.secondary : ButtonVariant.primary,
             onPressed: () => Navigator.pop(context, _answer.text),
           ),
           const SizedBox(height: SmartSpendSpacing.xs),

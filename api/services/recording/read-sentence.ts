@@ -38,6 +38,7 @@ import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, promptFingerpri
 import { RECORDING_POLICY_VERSION } from "../../lib/understanding/policy";
 import { assembleContext, toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
 import { businessDateKey, resolveRecordedAt } from "../../lib/app-time";
+import { pacedChain } from "../../lib/understanding/pace";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
@@ -404,7 +405,7 @@ async function readWithReservation(
 
   let understanding: Understanding;
   try {
-    understanding = await understandFn({ text, context, settings, routes, maxOutputTokens, spoken: input.channel === "voice" });
+    understanding = await understandFn({ text, context, settings, routes, maxOutputTokens, spoken: input.channel === "voice" }, { execute: pacedChain(settings) });
   } catch (err) {
     const failed = err instanceof UnderstandingUnavailableError ? err : null;
     const attempts = failed?.attempts ?? [];

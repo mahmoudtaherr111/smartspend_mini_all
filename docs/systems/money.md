@@ -70,7 +70,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 - `expense.update` checks that a referenced wallet, business or contact belongs to the user and normalizes the
   category through the registry; `updateLedgerEntry` locks the row, keeps its sign in line with its kind and refund,
   reconciles what it paid toward, backs out the old row's delta and applies the new one. Then the procedure adds a contact for a person category, and when the category changed marks
-  the classification log as corrected and records a correction rule.
+  the classification log as corrected and records a correction rule. An edit or a deletion of an entry that was saved
+  without asking is counted for a day ([recording](expense-capture.md#what-people-change-after-an-automatic-save)).
 - `expense.delete` (`deleteLedgerEntry`) locks the row, deletes it, releases what it paid toward, backs out its delta,
   lowers the contact's count. Its fee rows are found by two plain lookups, one per index (`linkedFeeIdsInTx`). The writer
   holds the owner's lock first, then changes a row it has read by its whole primary key (`ledgerRowKey`), so one person's

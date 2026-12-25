@@ -10,7 +10,9 @@ import 'package:smartspend_call_audio/smartspend_call_audio.dart';
 import '../../../core/preferences.dart';
 import '../../../core/providers.dart';
 import '../../auth/session_controller.dart';
+import '../../commitments/commitment_api.dart';
 import '../../ledger/offline/outbox.dart';
+import '../ai_providers.dart';
 import 'speech_detector.dart';
 import 'voice_call_state.dart';
 import 'voice_connection.dart';
@@ -309,6 +311,11 @@ class VoiceCallController extends Notifier<VoiceCallState>
         _addCaption(fromUser: message.fromUser, text: message.text);
       case VoiceCardMessage():
         _upsertCard(message.card);
+        if (message.card case VoiceDraftCard(
+          status: VoiceDraftStatus.executed,
+        )) {
+          _refreshMoney();
+        }
       case VoiceInterrupted():
         _statInterrupted++;
         unawaited(_audio.flushPlayback().catchError((Object _) {}));
@@ -394,6 +401,14 @@ class VoiceCallController extends Notifier<VoiceCallState>
     state = state.copyWith(assistantCaption: _tail(joined));
   }
 
+  /// The server writes what the call saves, so the screens behind the call read their figures again.
+  void _refreshMoney() {
+    refreshLedgerViews(ref);
+    ref
+      ..invalidate(commitmentDetailProvider)
+      ..invalidate(commitmentsMonthProvider);
+  }
+
   static String _tail(String text) =>
       text.length > 600 ? text.substring(text.length - 600) : text;
 
@@ -459,6 +474,13 @@ class VoiceCallController extends Notifier<VoiceCallState>
   void _onClosed(VoiceConnectionClose outcome) {
     final wasLive = state.durationSeconds > 0 || _clockTimer != null;
     _teardown(keepState: true);
+    if (wasLive) {
+      // Something may have been saved while the connection was down, when its card could not arrive.
+      _refreshMoney();
+      ref
+        ..invalidate(pastVoiceCallsProvider)
+        ..invalidate(voiceEligibilityProvider);
+    }
     switch (outcome) {
       case VoiceConnectionEnded(:final message):
         if (!wasLive) {

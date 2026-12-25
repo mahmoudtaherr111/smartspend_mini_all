@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../../../contracts/constants";
 import {
+  RECEIPT_REST_ID,
   type ReceiptCategoryGroup,
   type ReceiptFailureCode,
   type ReceiptLineItem,
@@ -460,10 +461,12 @@ export function verifyReceiptReply(
     warnings.push("math_mismatch");
   }
 
-  const allocated = allocateAmounts(
-    effectiveRawItems.map((i) => i.lineTotal),
-    finalTotal,
-  );
+  // Tax, service and discount belong to the lines, so they are spread over them. A difference nothing on the receipt
+  // explains is lines that are missing or misread: the lines that were read keep the price printed beside them.
+  const reconciled = math.mathStatus !== "mismatch";
+  const allocated = reconciled
+    ? allocateAmounts(effectiveRawItems.map((i) => i.lineTotal), finalTotal)
+    : effectiveRawItems.map((i) => round2(i.lineTotal));
 
   const items: ReceiptLineItem[] = effectiveRawItems.map((item, idx) => {
     const purpose = resolvePurpose(item.category, item.sub, reply.kind);
@@ -482,20 +485,50 @@ export function verifyReceiptReply(
   });
 
   const merchant = reply.merchant || null;
-  const categoryGroups = buildCategoryGroups(items, merchant);
+  const readGroups = buildCategoryGroups(items, merchant);
 
   // Determine overall receipt purpose.
   let overallPurpose = resolvePurpose(reply.category, reply.sub, reply.kind);
-  if (categoryGroups.length === 1 && overallPurpose.category === "misc") {
-    overallPurpose = categoryGroups[0].purpose;
-  } else if (categoryGroups.length > 1 && reply.docType === "retail" && overallPurpose.category === "misc") {
+  if (readGroups.length === 1 && overallPurpose.category === "misc") {
+    overallPurpose = readGroups[0].purpose;
+  } else if (readGroups.length > 1 && reply.docType === "retail" && overallPurpose.category === "misc") {
     overallPurpose = { category: "groceries", sub: "supermarket" };
   }
 
   const overallFiling = storedFiling(overallPurpose.category, overallPurpose.sub);
   const overallLabels = purposeLabelsOf(overallPurpose.category, overallPurpose.sub);
 
+  // What was paid beyond the lines that were read is a line of its own, under the receipt's own purpose.
+  const rest = reconciled ? 0 : math.adjustment;
+  const categoryGroups = [...readGroups];
+  if (rest > 0) {
+    const line: ReceiptLineItem = {
+      id: RECEIPT_REST_ID,
+      name: "باقي الفاتورة",
+      rawAmount: rest,
+      allocatedAmount: rest,
+      category: overallFiling.category,
+      subCategory: overallFiling.subCategory,
+      purpose: overallPurpose,
+      purposeLabels: overallLabels,
+    };
+    items.push(line);
+    categoryGroups.push({
+      id: `grp:${RECEIPT_REST_ID}`,
+      category: line.category,
+      subCategory: line.subCategory,
+      purpose: line.purpose,
+      purposeLabels: line.purposeLabels,
+      description: merchant ? `${line.name} — ${merchant}`.slice(0, 140) : line.name,
+      rawAmount: rest,
+      allocatedAmount: rest,
+      itemCount: 1,
+      itemIds: [line.id],
+    });
+  }
+
   // Mode selection (per approved UX design):
+  // - Lines that do not add up to the total -> the total, with a split offered only when the lines fit inside it
   // - Utility bills, payment slips, 0-1 items -> ["single"]
   // - Multi-item same main category (restaurant, cosmetics, produce) -> recommended "single", toggle "itemized"
   // - Multi-item across 2+ main categories (supermarket/mixed) -> recommended "by_category", toggle "single" | "itemized"
@@ -503,6 +536,9 @@ export function verifyReceiptReply(
   let recommendedMode: ReceiptMode;
   if (items.length <= 1) {
     availableModes = ["single"];
+    recommendedMode = "single";
+  } else if (!reconciled) {
+    availableModes = rest > 0 ? ["single", "by_category", "itemized"] : ["single"];
     recommendedMode = "single";
   } else if (categoryGroups.length >= 2) {
     availableModes = ["by_category", "single", "itemized"];
@@ -552,7 +588,7 @@ export function verifyReceiptReply(
     serviceCharge: round2(reply.serviceCharge),
     deliveryFee: round2(reply.deliveryFee),
     discount: round2(reply.discount),
-    adjustment: math.adjustment,
+    adjustment: reconciled ? math.adjustment : 0,
     finalTotal,
   };
 

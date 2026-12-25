@@ -4,24 +4,24 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 95 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 94 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 19c9186b | 2026-12-24 c096058a | **none** | — | — | 3 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 c42d33d9 | 2026-12-24 feb26804 | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 00d43a6f | 2026-12-24 00d43a6f | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 00d43a6f | 2026-12-24 00d43a6f | 14 | — | — | 2 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 13 | — | — | 8 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 c42d33d9 | 2026-12-24 9a85420c | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 00d43a6f | behind the English page | 16 | — | 1 | 9 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 784737e4 | 2026-12-24 16666fea | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 c42d33d9 | 2026-12-24 00d43a6f | 6 | — | — | 2 | 2 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 16 | — | 1 | 9 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 17 | **1** | — | 7 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 6 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 16666fea | 2026-12-24 feb26804 | 7 | — | — | 5 | — |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 c42d33d9 | 2026-12-24 00d43a6f | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 00d43a6f | 2026-12-24 feb26804 | 11 | — | — | — | 6 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 da3b0044 | 2026-12-25 da3b0044 | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-24 550748ae | 2026-12-24 550748ae | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (95 issue(s))
+## What is waiting (94 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -50,7 +50,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (67)
+### Gaps (66)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -77,7 +77,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - A spoken minute on plain `v3` costs about 6 to 7.4 US cents at the evaluation's pace (~1.47 cents a user turn after the fixed-text trim, decision 0076), above the owner's target of 3. Both cheaper context modes — session renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against 8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first, and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 - The seats kept for paid plans are read before the seat is taken, so a burst can pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
 - The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's) and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
-- The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is said on a free project, and sign-up does not ask for agreement to them (decision 0087).
 - How many live calls one server carries has not been measured, and nothing caps the pool but its projects (`api/services/voice/gateway/projects.ts`, decision 0089).
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)

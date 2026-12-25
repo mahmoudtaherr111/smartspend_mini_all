@@ -444,6 +444,8 @@ final class ClarificationResult {
     required this.savedItems,
     this.nextQuestion,
     this.clarificationId,
+    this.reviewItems = const [],
+    this.noEntryInAnswer = false,
   });
 
   factory ClarificationResult.fromJson(Map<String, Object?> json) {
@@ -461,8 +463,14 @@ final class ClarificationResult {
           ? json['clarificationQuestion'] as String?
           : null,
       clarificationId: (json['clarificationId'] as num?)?.toInt(),
+      reviewItems: _reviewItems(json['reviewItems']),
+      noEntryInAnswer: json['noEntryInAnswer'] == true,
     );
   }
+
+  /// What the person sends to save the entries a question asks to confirm. The server takes other plain words of
+  /// agreement too.
+  static const String agree = 'save';
 
   final List<int> savedIds;
   final List<ParsedItem> savedItems;
@@ -470,7 +478,18 @@ final class ClarificationResult {
   /// Set when the server needs one more answer.
   final String? nextQuestion;
   final int? clarificationId;
+
+  /// The entries the next question asks to confirm; [agree] saves exactly these.
+  final List<ParsedItem> reviewItems;
+
+  /// The answer held no entry: the same question stands.
+  final bool noEntryInAnswer;
 }
+
+List<ParsedItem> _reviewItems(Object? json) => [
+  for (final item in json as List<Object?>? ?? const [])
+    if (item is Map<String, Object?>) ParsedItem.fromJson(item),
+];
 
 /// A saved transaction, a row of `expenses` as `expense.list` or `expense.getById` returns it.
 final class LedgerEntry {
@@ -737,6 +756,7 @@ final class PendingClarification {
     this.createdAt,
     this.isVoice = false,
     this.restateSentence = false,
+    this.reviewItems = const [],
   });
 
   factory PendingClarification.fromJson(Map<String, Object?> json) {
@@ -754,6 +774,9 @@ final class PendingClarification {
       },
       isVoice: ctxMap['source'] == 'voice',
       restateSentence: ctxMap['restateSentence'] == true,
+      reviewItems: ctxMap['awaitingReadingReview'] == true
+          ? _reviewItems(ctxMap['items'])
+          : const [],
     );
   }
 
@@ -763,6 +786,9 @@ final class PendingClarification {
   final DateTime? createdAt;
   final bool isVoice;
   final bool restateSentence;
+
+  /// The entries this question asks to confirm; empty for a question about a missing detail.
+  final List<ParsedItem> reviewItems;
 }
 
 /// A page of `expense.list` or `wallet.getWalletTransactions`.

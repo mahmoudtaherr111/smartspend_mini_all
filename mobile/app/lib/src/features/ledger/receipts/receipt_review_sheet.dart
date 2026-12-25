@@ -31,11 +31,16 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
   late bool _usePrintedDate;
   late Map<ReceiptMode, List<ParsedItem>> _draftsByMode;
 
-  ReceiptV2 get _v2 => widget.receipt.v2!;
+  ReceiptV2? _receipt;
+  ReceiptV2 get _v2 => _receipt!;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_receipt != null) return;
+    _receipt = widget.receipt.v2!.withRestNamed(
+      AppLocalizations.of(context).receiptRest,
+    );
     _mode = _v2.recommendedMode;
     _usePrintedDate = _v2.dateSuggested != null;
     _draftsByMode = {
@@ -229,6 +234,7 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
         'blurry' || 'cropped' || 'total_unclear' => l10n.receiptWarnBlurry,
         'handwritten' => l10n.receiptWarnHandwritten,
         'words_mismatch' => l10n.receiptWarnWordsMismatch,
+        'items_truncated' => l10n.receiptWarnLinesMissing,
         _ => null,
       };
       if (text != null && !out.contains(text)) out.add(text);

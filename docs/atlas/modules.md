@@ -8,7 +8,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 
 | Cluster | Title | Files | Depends on | Used by | External systems referenced |
 | --- | --- | --- | --- | --- | --- |
-| `api-core` | API server core | 6 | `ai-agent`, `ai-consent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | `ai-agent`, `ai-consent`, `api-routers` | — |
+| `api-core` | API server core | 6 | `ai-agent`, `ai-consent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `ai-agent`, `ai-consent`, `api-routers` | — |
 | `api-routers` | tRPC routers and HTTP sub-apps | 35 | `accounts`, `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `arabic-nlp`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `receipt-parsing`, `security`, `understanding`, `voice`, `whatsapp` | `ai-actions`, `api-core`, `jobs` | `gemini`, `google-oauth`, `groq` |
 | `ai-consent` | Consent to AI reading and the public pages | 3 | `api-core`, `contracts`, `database`, `platform` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `voice` | — |
 | `auth` | Authentication and sessions | 9 | `capture-intake`, `database`, `notifications`, `platform`, `security`, `whatsapp` | `api-core`, `api-routers`, `billing`, `capture-intake` | `google-oauth` |
@@ -34,7 +34,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `capture-catalog` | Capture catalog | 4 | `arabic-nlp`, `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `ledger` | — |
 | `receipt-parsing` | Receipt parsing | 6 | `ai-providers`, `arabic-nlp`, `contracts`, `platform`, `understanding` | `api-routers` | — |
 | `classification-qa` | Classification benchmark helpers | 2 | `classification` | — | — |
-| `understanding` | Sentence understanding engine | 19 | `ai-governance`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `api-routers`, `billing`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
+| `understanding` | Sentence understanding engine | 23 | `ai-governance`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `api-core`, `api-routers`, `billing`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
 | `classification` | Expense classification pipeline | 40 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `arabic-nlp`, `billing`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `understanding`, `voice` | `gemini` |
 | `ai-kernel` | Shared AI fact & artifact types | 1 | — | — | — |
 | `ai-agent` | AI assistant agent (chat and WhatsApp) | 31 | `ai-consent`, `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `site-guide`, `voice`, `whatsapp` | `api-core`, `api-routers`, `billing` | `anthropic`, `fireworks`, `gemini` |
@@ -94,7 +94,7 @@ Hono app and server entry points, request context, tRPC procedure builders and t
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/boot.ts` | `ai-agent`, `ai-consent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | — | — | `auth_challenges` |
+| `api/boot.ts` | `ai-agent`, `ai-consent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | — | — | `auth_challenges` |
 | `api/context.ts` | `auth`, `contracts`, `database`, `platform`, `security` | — | `local_users`, `users` | — |
 | `api/lib/http-server.ts` | `contracts`, `platform` | — | — | — |
 | `api/middleware.ts` | `ai-consent`, `contracts`, `database`, `platform`, `security` | — | — | — |
@@ -600,11 +600,15 @@ Reads a typed or spoken sentence into money events with a model and verifies the
 | `api/lib/understanding/engine.ts` | `ai-providers`, `contracts` | — | — | — |
 | `api/lib/understanding/guard.ts` | `arabic-nlp`, `contracts`, `platform` | — | — | — |
 | `api/lib/understanding/numbers.ts` | `arabic-nlp` | — | — | — |
+| `api/lib/understanding/pace.ts` | `ai-governance`, `ai-providers`, `platform` | — | — | — |
 | `api/lib/understanding/policy.ts` | — | — | — | — |
 | `api/lib/understanding/prompt.ts` | `contracts` | — | — | — |
 | `api/lib/understanding/reading-context.ts` | `arabic-nlp`, `contracts` | — | — | — |
 | `api/lib/understanding/routes.ts` | `ai-governance`, `ai-providers`, `platform` | — | — | — |
+| `api/lib/understanding/traps.ts` | `classification` | — | — | — |
 | `api/services/recording/admission.ts` | `ai-governance`, `database`, `platform` | — | `classification_logs`, `local_users`, `recording_requests`, `recording_usage_monthly`, `users` | `recording_requests`, `recording_usage_monthly` |
+| `api/services/recording/agreement.ts` | — | — | — | — |
+| `api/services/recording/auto-save-watch.ts` | `database`, `platform` | — | `classification_logs` | `classification_logs`, `system_settings` |
 | `api/services/recording/engine-switch.ts` | `platform` | — | — | — |
 | `api/services/recording/items.ts` | `classification`, `contracts` | — | — | — |
 | `api/services/recording/read-sentence.ts` | `ai-governance`, `ai-providers`, `database`, `platform` | — | `user_businesses` | `classification_logs`, `pending_clarifications` |

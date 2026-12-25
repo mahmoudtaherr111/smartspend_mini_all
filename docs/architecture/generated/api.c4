@@ -346,7 +346,7 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 18 procedures.'
+      description 'api/admin-console-router.ts — 19 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
@@ -441,6 +441,16 @@ model {
         }
       }
       promptCache = procedure 'adminConsole.promptCache' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      readingPace = procedure 'adminConsole.readingPace' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -3763,6 +3773,14 @@ model {
   }
 
   extend smartspend.api.scheduler {
+    auto-save-watch = job 'auto-save-watch' {
+      technology 'cron 17 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '17 * * * *'
+        file 'api/boot.ts'
+      }
+    }
     brand-logos = job 'brand-logos' {
       technology 'cron 23 4 * * *'
       description 'Scheduled in api/boot.ts.'

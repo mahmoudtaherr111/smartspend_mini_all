@@ -8,6 +8,7 @@ import { invalidateMemoryUserCache } from "../ai-memory";
 import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner, type LedgerTx } from "../ledger-writer";
 import { readSentence } from "../recording/read-sentence";
 import { recordingKey } from "../recording/admission";
+import { noteAutoSavedChange } from "../recording/auto-save-watch";
 import { readingOf } from "../recording/saved-reading";
 import type { RecordedItem } from "../recording/types";
 import { actionConfirmationArtifact } from "./artifacts";
@@ -189,13 +190,14 @@ export async function undoChatReading(
   payment: { expenseIds: number[]; questionIds?: number[] },
 ) {
   const owner = { userId: ctx.userId, userType: ctx.userType };
+  const removed: Array<number | null> = [];
   await db.transaction(async (tx) => {
     await lockLedgerOwner(tx, owner);
     const own = and(eq(aiActionMemory.id, target.id), eq(aiActionMemory.userId, owner.userId),
       eq(aiActionMemory.userType, owner.userType), eq(aiActionMemory.status, "executed"));
     const [claimed] = await tx.update(aiActionMemory).set({ status: "undone" }).where(own);
     if (!claimed.affectedRows) throw new TRPCError({ code: "CONFLICT", message: "التسجيل ده اتلغى بالفعل." });
-    for (const id of payment.expenseIds) await deleteLedgerEntryInTx(tx, owner, id);
+    for (const id of payment.expenseIds) removed.push((await deleteLedgerEntryInTx(tx, owner, id)).classificationLogId);
     if (payment.questionIds?.length) {
       await tx.update(pendingClarifications).set({ status: "ignored" }).where(and(
         eq(pendingClarifications.userId, owner.userId), eq(pendingClarifications.userType, owner.userType),
@@ -204,6 +206,7 @@ export async function undoChatReading(
     }
   });
   await afterLedgerWrite(owner);
+  for (const logId of new Set(removed)) await noteAutoSavedChange(owner, logId, "deleted");
   return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseIds: payment.expenseIds };
 }
 

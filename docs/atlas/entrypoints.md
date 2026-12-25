@@ -59,6 +59,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 
 | Job | Schedule | Depends on | Reads | Writes |
 | --- | --- | --- | --- | --- |
+| `auto-save-watch` | `17 * * * *` | `api/services/recording/auto-save-watch.ts` | — | — |
 | `brand-logos` | `23 4 * * *` | `api/lib/capture/brand-logos.ts` | — | — |
 | `capture-ai-sweep` | `* * * * *` | `api/lib/capture/ai-queue.ts`, `api/lib/capture/operations.ts` | — | — |
 | `capture-breaker` | `*/15 * * * *` | `api/lib/capture/operations.ts` | — | — |

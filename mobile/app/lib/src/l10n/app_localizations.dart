@@ -11372,6 +11372,18 @@ abstract class AppLocalizations {
   /// **'اكتب المبلغ'**
   String get clarifyAmountHint;
 
+  /// No description provided for @clarifyCorrectLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه غلط؟ اكتب العملية كاملة'**
+  String get clarifyCorrectLabel;
+
+  /// No description provided for @clarifyAnswerNoEntry.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرد ده مفيهوش عملية كاملة بمبلغها.'**
+  String get clarifyAnswerNoEntry;
+
   /// No description provided for @outboxEditSentence.
   ///
   /// In ar, this message translates to:
@@ -12523,6 +12535,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.'**
   String get receiptWarnWordsMismatch;
+
+  /// No description provided for @receiptWarnLinesMissing.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه بنود في الفاتورة ماقريناهاش. راجع الإجمالي قبل الحفظ.'**
+  String get receiptWarnLinesMissing;
+
+  /// No description provided for @receiptRest.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي الفاتورة'**
+  String get receiptRest;
 
   /// No description provided for @receiptExtrasIncluded.
   ///

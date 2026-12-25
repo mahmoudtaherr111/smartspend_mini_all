@@ -54,6 +54,8 @@ import {
   type LedgerRow,
   type LedgerTx,
 } from "./services/ledger-writer";
+import { changesReading, noteAutoSavedChange } from "./services/recording/auto-save-watch";
+import { isPlainAgreement } from "./services/recording/agreement";
 import { loadReadingLogItems } from "./services/recording/reading-log";
 import { readSentence } from "./services/recording/read-sentence";
 import { recordingKey, recordingPayloadDigest } from "./services/recording/admission";
@@ -926,6 +928,10 @@ type ReadingAnswer = {
   needsClarification: boolean;
   clarificationQuestion?: string;
   clarificationId?: number;
+  /** The entries the question asks to confirm: agreement saves exactly these. */
+  reviewItems?: ClarifiedItem[];
+  /** The reply held no entry, so nothing changed and the same question stands. */
+  noEntryInAnswer?: true;
   enrichedText?: string;
   newlyAddedContact: null;
 };
@@ -934,7 +940,7 @@ type ReadingAnswer = {
  * The answer completes one pending recording. The answer is added to the sentence and
  * the sentence is read again through the recording service, which writes its own log row and opens no second
  * question. A clean reading can be saved. A reading that needs review becomes an explicit confirmation of the
- * displayed entries, which uses the stored proposal without a second model call.
+ * displayed entries: any plain agreement saves the stored proposal without a second model call.
  */
 export async function prepareReadingAnswer(
   user: { id: number; type: "oauth" | "local"; plan?: string },
@@ -965,7 +971,7 @@ export async function prepareReadingAnswer(
   const partialBusinessId = typeof ctxData.partialBusinessId === "number" ? ctxData.partialBusinessId : undefined;
   if (partialBusinessId) await assertEntityOwnership({ ...owner, businessId: partialBusinessId });
   const awaitingReview = ctxData.awaitingReadingReview === true;
-  const confirmed = awaitingReview && answer === "احفظ";
+  const confirmed = awaitingReview && isPlainAgreement(answer);
   const storedRelations = ctxData.resolvedAnswers;
   const originalText = storedRelations && typeof storedRelations === "object" && !Array.isArray(storedRelations)
     ? Object.entries(storedRelations).reduce((text, [name, relation]) =>
@@ -998,6 +1004,26 @@ export async function prepareReadingAnswer(
   const items: ClarifiedItem[] = read?.items ?? (confirmed && Array.isArray(ctxData.items) ? ctxData.items : []);
   const savable = items.filter(item => item.amount > 0);
 
+  // A reply that holds no entry replaces nothing: the sentence, its entries and its question stay as they were.
+  if (read && read.decision !== "auto_save" && savable.length === 0 && (awaitingReview || (freshSentence && read.noticeOnly))) {
+    const apply = async (): Promise<ReadingAnswer> => ({
+      success: false,
+      savedCount: 0,
+      saved: [],
+      needsClarification: true,
+      // The app says it in its own words from `noEntryInAnswer`; a chat has only the text.
+      clarificationQuestion: ctxData.chatConversationId
+        ? `الرد ده مفيهوش عملية كاملة بمبلغها.\n${clarification.question}`
+        : clarification.question,
+      clarificationId: input.clarificationId,
+      noEntryInAnswer: true,
+      ...(awaitingReview && Array.isArray(ctxData.items) ? { reviewItems: ctxData.items as ClarifiedItem[] } : {}),
+      enrichedText: clarification.originalText,
+      newlyAddedContact: null,
+    });
+    return { savable, apply };
+  }
+
   if (read && (read.decision !== "auto_save" || options.requireReview)) {
     const review = read.decision !== "clarify" && savable.length > 0;
     const question = review
@@ -1006,7 +1032,7 @@ export async function prepareReadingAnswer(
         const purpose = [item.category, item.subCategory].filter(Boolean).join("/");
         const day = item.date ? `، ${businessDateKey(new Date(item.date))}` : "";
         return `${incoming ? "داخل" : "خارج"} ${item.amount} جنيه، ${purpose}${day}`;
-      }).join("\n")}\nلو التفاصيل صح اكتب «احفظ»، أو اكتب العملية كاملة بعد التعديل.`
+      }).join("\n")}\nلو التفاصيل صح ابعت «احفظ»، أو اكتب العملية كاملة بعد التعديل.`
       : read.clarificationQuestion || "ممكن تكتب العملية تاني بالغرض والمبلغ؟";
     const apply = async (tx: LedgerTx): Promise<ReadingAnswer> => {
       const [updated] = await tx
@@ -1045,6 +1071,7 @@ export async function prepareReadingAnswer(
         needsClarification: true,
         clarificationQuestion: question,
         clarificationId: input.clarificationId,
+        ...(review ? { reviewItems: savable } : {}),
         enrichedText: text,
         newlyAddedContact: null,
       };
@@ -1875,6 +1902,9 @@ export const expenseRouter = router({
         businessId: input.businessId,
         contactId,
       });
+      if (changesReading(originalExpense, { ...input, category, subCategory, date: input.date !== undefined ? new Date(input.date) : undefined })) {
+        await noteAutoSavedChange({ userId, userType }, originalExpense.classificationLogId, "edited");
+      }
 
       let newlyAddedContact: { isNew: boolean; name: string; totalContacts: number } | null = null;
       // Phase 2.5: Auto-learn dynamic contacts from manually edited expenses
@@ -1987,7 +2017,9 @@ export const expenseRouter = router({
       // Locks the row, deletes it, releases what it paid toward, backs out its rollup and lowers its contact's
       // count; then muscle memory and the caches forget it, so a removed row stops teaching
       // (api/services/ledger-writer.ts).
-      await deleteLedgerEntry({ userId: ctx.user!.id, userType: ctx.user!.type }, input.id);
+      const owner = { userId: ctx.user!.id, userType: ctx.user!.type };
+      const removed = await deleteLedgerEntry(owner, input.id);
+      await noteAutoSavedChange(owner, removed.classificationLogId, "deleted");
       return { success: true };
     }),
 

@@ -271,6 +271,7 @@ model {
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.storage
+  smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.understanding
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.voice
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.whatsapp
   smartspend.api.modules.api-core -[imports]-> smartspend.shared.contracts
@@ -796,6 +797,7 @@ model {
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.recording_requests
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.recording_usage_monthly
+  smartspend.api.modules.understanding -[writes]-> smartspend.mysql.system_settings
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-actions
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-consent
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-governance
@@ -855,6 +857,7 @@ model {
   smartspend.api.modules.whatsapp -[uses]-> whatsapp
   smartspend.api.modules.whatsapp -[writes]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.whatsapp -[writes]-> smartspend.mysql.whatsapp_messages
+  smartspend.api.scheduler.auto-save-watch -[uses]-> smartspend.api.modules.understanding
   smartspend.api.scheduler.brand-logos -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.scheduler.capture-ai-sweep -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.scheduler.capture-breaker -[uses]-> smartspend.api.modules.capture-intake
@@ -1011,6 +1014,8 @@ model {
   smartspend.api.trpc.adminConsole.personUsage -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.promptCache -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.adminConsole.promptCache -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.adminConsole.readingPace -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.adminConsole.readingPace -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.understanding
@@ -1033,6 +1038,7 @@ model {
   smartspend.api.trpc.adminConsole.today -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.understandingQuality -[reads]-> smartspend.mysql.classification_logs
   smartspend.api.trpc.adminConsole.understandingQuality -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.adminConsole.understandingQuality -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.adminWhatsapp.broadcastTemplate -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.adminWhatsapp.broadcastTemplate -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.trpc.adminWhatsapp.broadcastTemplate -[uses]-> smartspend.api.modules.security
@@ -1428,6 +1434,7 @@ model {
   smartspend.api.trpc.expense.createCategory -[writes]-> smartspend.mysql.expense_categories
   smartspend.api.trpc.expense.createInstallmentPlan -[writes]-> smartspend.mysql.installment_plans
   smartspend.api.trpc.expense.delete -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.expense.delete -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.expense.deleteInstallmentPlan -[writes]-> smartspend.mysql.installment_plans
   smartspend.api.trpc.expense.dismissClarification -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.expense.getById -[uses]-> smartspend.api.modules.ledger

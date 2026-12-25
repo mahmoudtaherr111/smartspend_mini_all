@@ -56,13 +56,19 @@ export interface ReceiptPurposeLabels {
   subEn: string;
 }
 
+/** The line standing for what was paid beyond the lines that were read; the app names it in its own language. */
+export const RECEIPT_REST_ID = "rest";
+
 export interface ReceiptLineItem {
   id: string;
   name: string;
   quantity?: number;
   /** Line total as printed on the receipt before tax/service/discount allocation. */
   rawAmount: number;
-  /** Proportional share of the final paid total (so sum of allocatedAmount === finalTotal). */
+  /**
+   * What this line cost of the paid total: its printed price with its share of tax, service and discount. Lines that do
+   * not add up to the total keep their printed price, and a `RECEIPT_REST_ID` line holds the difference.
+   */
   allocatedAmount: number;
   /** Legacy stored Arabic category name (`contracts/categories.ts`). */
   category: string;
@@ -92,7 +98,7 @@ export interface ReceiptTotals {
   serviceCharge: number;
   deliveryFee: number;
   discount: number;
-  /** Difference between finalTotal and raw items sum (when items exist). */
+  /** Tax, service, delivery and discount spread over the lines: finalTotal minus the sum of the lines (when lines exist). */
   adjustment: number;
   finalTotal: number;
 }

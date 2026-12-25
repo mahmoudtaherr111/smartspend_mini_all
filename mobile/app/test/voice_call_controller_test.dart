@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
 import 'package:smartspend_app/src/core/providers.dart';
+import 'package:smartspend_app/src/features/ai/ai_providers.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_controller.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_state.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_protocol.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
 import 'package:smartspend_call_audio/smartspend_call_audio.dart';
 
@@ -39,7 +43,8 @@ const _launch = VoiceCallLaunch(
 );
 
 class _Call {
-  _Call({FakeCallAudio? audio}) : audio = audio ?? FakeCallAudio() {
+  _Call({FakeCallAudio? audio, List<Override> overrides = const []})
+    : audio = audio ?? FakeCallAudio() {
     container = ProviderContainer(
       overrides: [
         appConfigProvider.overrideWithValue(
@@ -53,6 +58,7 @@ class _Call {
         voiceSocketFactoryProvider.overrideWithValue(sockets.call),
         sessionProvider.overrideWith(_Session.new),
         connectivityProvider.overrideWith((ref) => connectivity.stream),
+        ...overrides,
       ],
     );
     // Keep the controller alive for the whole test, as the app's screens do.
@@ -319,6 +325,53 @@ void main() {
         (call.state.cards.single.card as VoiceDraftCard).status,
         VoiceDraftStatus.executed,
       );
+      call.dispose();
+    });
+  });
+
+  test('what the call saves is read again when its card is done and when the call ends', () {
+    fakeAsync((async) {
+      var entries = 0;
+      var calls = 0;
+      final call = _Call(
+        overrides: [
+          recentEntriesProvider.overrideWith((ref) async {
+            entries++;
+            return const LedgerPage(entries: []);
+          }),
+          pastVoiceCallsProvider.overrideWith((ref) async {
+            calls++;
+            return const [];
+          }),
+        ],
+      );
+      call.container
+        ..listen(recentEntriesProvider, (_, _) {})
+        ..listen(pastVoiceCallsProvider, (_, _) {});
+      call.goLive(async);
+      Map<String, Object?> draft(String status) => {
+        'type': 'card',
+        'card': {
+          'kind': 'draft',
+          'draftId': 'draft_0123456789',
+          'title': 'مصروف',
+          'items': <Object?>[],
+          'status': status,
+          'expiresAt': '2026-12-10T12:05:00.000Z',
+        },
+      };
+      call.server(async, draft('pending'));
+      expect((entries, calls), (1, 1));
+      call.server(async, draft('executed'));
+      async.elapse(const Duration(milliseconds: 10));
+      expect((entries, calls), (2, 1));
+
+      call.server(async, {'type': 'ended', 'reason': 'user'});
+      call.socket.drop();
+      async.flushMicrotasks();
+      expect(call.state.status, VoiceCallStatus.ended);
+      async.elapse(const Duration(milliseconds: 10));
+      expect((entries, calls), (3, 2));
       call.dispose();
     });
   });

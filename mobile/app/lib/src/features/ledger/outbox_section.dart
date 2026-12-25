@@ -564,7 +564,9 @@ class _PendingEntryRow extends StatelessWidget {
       case _ServerClarificationEntry(:final item):
         icon = Icons.help_outline_rounded;
         color = colors.ai;
-        rawTitle = item.question.trim().isNotEmpty
+        rawTitle = item.reviewItems.isNotEmpty
+            ? l10n.reviewTitle
+            : item.question.trim().isNotEmpty
             ? item.question.trim()
             : l10n.outboxNeedsAnswer;
         final orig = item.originalText.trim();
@@ -614,7 +616,9 @@ class _PendingEntryRow extends StatelessWidget {
             item.parse?.decision == ParseDecision.clarify &&
             specificQuestion != null &&
             specificQuestion.isNotEmpty;
-        rawTitle = showQuestionAsTitle ? specificQuestion : item.text;
+        rawTitle = showQuestionAsTitle
+            ? (item.parse!.items.isEmpty ? specificQuestion : l10n.reviewTitle)
+            : item.text;
         status = showQuestionAsTitle ? '${item.text} · $rowStatus' : rowStatus;
         final savableTotal = item.parse?.items
             .where((entry) => entry.isSavable)

@@ -16,7 +16,8 @@ and `.github/workflows/ci.yml`.
 | End to end | `npm run test:e2e` (`npm run test:e2e:mobile` for the two phone projects only) | Playwright, configured in `playwright.config.ts` | `e2e-tests` |
 | Types and generated facts | `npm run check` | nothing | `typecheck` (types), `knowledge` (facts) |
 | The Flutter app in `mobile/` | `dart test` in `mobile/packages/smartspend_api`, `flutter test` in the other three packages, after `flutter pub get`, `dart format .` and `flutter analyze` | the Flutter release pinned in `mobile/pubspec.yaml` ([setup](../../mobile/README.md)) | `.github/workflows/mobile.yml`, which also builds an Android debug APK and an unsigned iOS build |
-| Classification quality: the local engine on the labelled sentences, then the gates against the frozen baseline | `npm run bench:classify`, then `npm run bench:classify:compare` | nothing: no model is called | `classification-quality` |
+| Recording quality: a real model's recorded answers to the labelled sentences, through the reader the app uses, against the frozen baseline | `npx vitest run api/qa/understanding/replay.test.ts`; `npm run eval:understand:replay` lists what changed | nothing: no model is called | `classification-quality` |
+| The retired reader's benchmark | `npm run bench:classify`, then `npm run bench:classify:compare` | nothing: no model is called | run by hand |
 
 The benchmark's other commands (calibration, live providers, freezing a new baseline) are in `api/lib/AGENTS.md`.
 `npm run qa:ai-center` seeds a QA user in the database `DATABASE_URL` names, runs the AI Center kernel over a fixed set

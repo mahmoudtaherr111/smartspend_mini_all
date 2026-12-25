@@ -19,7 +19,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/app-config-router.ts` | [platform](platform.md) |
 | `api/assistant-router.ts` | [ai-center](ai-center.md) |
 | `api/auth-router.ts` | [accounts](accounts.md) |
-| `api/boot.ts` | [accounts](accounts.md): `GET /api/auth/google/callback`, `GET /api/auth/google/start`, `job:daily-auth-cleanup` · [admin](admin.md): `GET /admin` · [ai-center](ai-center.md): `POST /api/chat/stream`, `job:memory-consolidation`, `job:memory-embedding-backfill` · [bank-messages](bank-messages.md): `GET /api/brand-logos/:file`, `job:brand-logos`, `job:capture-ai-sweep`, `job:capture-breaker`, `job:capture-silent-devices`, `job:cashflow-cutover`, `job:cashflow-cutover-at-boot`, `job:seed-capture-catalog` · [billing](billing.md): `POST /api/webhooks/apple-asn`, `POST /api/webhooks/google-play`, `POST /api/webhooks/paymob`, `job:renewal-reminders`, `job:subscription-expiry` · [insights](insights.md): `job:monthly-behavior-snapshots`, `job:monthly-report-generation`, `job:yearly-report` · [money](money.md): `job:coaching-reminders`, `job:commitment-match-sweep`, `job:commitment-reminders`, `job:nightly-rollup-reconciliation`, `job:taxonomy-migration` · [notifications](notifications.md): `GET /api/webhooks/whatsapp`, `POST /api/webhooks/whatsapp`, `job:scheduled-notifications`, `job:seed-default-templates`, `job:smart-activity-notifications`, `job:whatsapp-inbound`, `job:whatsapp-outbox` · [platform](platform.md): `ALL /api/trpc/*`, `GET /`, `GET /health`, `GET /ready`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /sw.js`, `job:data-retention-lifecycle`, `job:ops-watch` · [voice-calls](voice-calls.md): `job:voice-abandoned-calls`, `job:voice-call-memory`, `job:voice-line-watch`, `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
+| `api/boot.ts` | [accounts](accounts.md): `GET /api/auth/google/callback`, `GET /api/auth/google/start`, `job:daily-auth-cleanup` · [admin](admin.md): `GET /admin` · [ai-center](ai-center.md): `POST /api/chat/stream`, `job:memory-consolidation`, `job:memory-embedding-backfill` · [bank-messages](bank-messages.md): `GET /api/brand-logos/:file`, `job:brand-logos`, `job:capture-ai-sweep`, `job:capture-breaker`, `job:capture-silent-devices`, `job:cashflow-cutover`, `job:cashflow-cutover-at-boot`, `job:seed-capture-catalog` · [billing](billing.md): `POST /api/webhooks/apple-asn`, `POST /api/webhooks/google-play`, `POST /api/webhooks/paymob`, `job:renewal-reminders`, `job:subscription-expiry` · [expense-capture](expense-capture.md): `job:auto-save-watch` · [insights](insights.md): `job:monthly-behavior-snapshots`, `job:monthly-report-generation`, `job:yearly-report` · [money](money.md): `job:coaching-reminders`, `job:commitment-match-sweep`, `job:commitment-reminders`, `job:nightly-rollup-reconciliation`, `job:taxonomy-migration` · [notifications](notifications.md): `GET /api/webhooks/whatsapp`, `POST /api/webhooks/whatsapp`, `job:scheduled-notifications`, `job:seed-default-templates`, `job:smart-activity-notifications`, `job:whatsapp-inbound`, `job:whatsapp-outbox` · [platform](platform.md): `ALL /api/trpc/*`, `GET /`, `GET /health`, `GET /ready`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /sw.js`, `job:data-retention-lifecycle`, `job:ops-watch` · [voice-calls](voice-calls.md): `job:voice-abandoned-calls`, `job:voice-call-memory`, `job:voice-line-watch`, `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
 | `api/budget-router.ts` | [money](money.md) |
 | `api/business-router.ts` | [money](money.md) |
 | `api/capture-admin-router.ts` | [bank-messages](bank-messages.md) |
@@ -212,10 +212,12 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/understanding/engine.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/understanding/guard.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/understanding/numbers.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/understanding/pace.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/understanding/policy.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/understanding/prompt.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/understanding/reading-context.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/understanding/routes.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/understanding/traps.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/unified-normalizer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/voice-intake-gate.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/voice-settings.ts` | [platform](platform.md) |
@@ -359,6 +361,8 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/plan-allowances.ts` | [billing](billing.md) |
 | `api/services/pro-report-engine.ts` | [insights](insights.md) |
 | `api/services/recording/admission.ts` | [expense-capture](expense-capture.md) |
+| `api/services/recording/agreement.ts` | [expense-capture](expense-capture.md) |
+| `api/services/recording/auto-save-watch.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/engine-switch.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/items.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/read-sentence.ts` | [expense-capture](expense-capture.md) |

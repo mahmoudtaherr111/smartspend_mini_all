@@ -240,6 +240,12 @@ scheduleProtectedJob("*/5 * * * *", "voice-abandoned-calls", async () => {
   await closeAbandonedCalls(null);
 });
 
+// Entries saved without asking that people then changed: the admins hear of it when it happens too often.
+scheduleProtectedJob("17 * * * *", "auto-save-watch", async () => {
+  const { watchAutoSave } = await import("./services/recording/auto-save-watch");
+  await watchAutoSave();
+});
+
 // The call lines, every minute (decision 0087): peaks for the admin, a free line for who waits, alerts when lines are short.
 scheduleProtectedJob("* * * * *", "voice-line-watch", async () => {
   const { watchLines } = await import("./services/voice/gateway/line-watch");

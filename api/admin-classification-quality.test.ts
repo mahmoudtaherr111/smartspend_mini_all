@@ -57,15 +57,15 @@ describe("understanding engine quality for the deployed admin console", () => {
 
   it("returns decisions, surviving ledger links and category feedback by version and model", async () => {
     execute.mockResolvedValue({ rows: [
-      ["u2-p3-t2.0", "example-model", "10", "6", "3", "1", "7", "1"],
-      ["u1-p1-t2.0", null, "3", "0", "1", "2", "1", "0"],
+      ["u2-p3-t2.0", "example-model", "10", "6", "3", "1", "7", "1", "2"],
+      ["u1-p1-t2.0", null, "3", "0", "1", "2", "1", "0", "0"],
     ] });
     await expect(caller("admin").understandingQuality({ days: 7 })).resolves.toEqual({
       groups: [
-        { version: "u2-p3-t2.0", model: "example-model", total: 10, autoSave: 6, review: 3, clarify: 1, linked: 7, corrected: 1 },
-        { version: "u1-p1-t2.0", model: null, total: 3, autoSave: 0, review: 1, clarify: 2, linked: 1, corrected: 0 },
+        { version: "u2-p3-t2.0", model: "example-model", total: 10, autoSave: 6, review: 3, clarify: 1, linked: 7, corrected: 1, changed: 2 },
+        { version: "u1-p1-t2.0", model: null, total: 3, autoSave: 0, review: 1, clarify: 2, linked: 1, corrected: 0, changed: 0 },
       ],
-      totals: { total: 13, autoSave: 6, review: 4, clarify: 3, linked: 8, corrected: 1 },
+      totals: { total: 13, autoSave: 6, review: 4, clarify: 3, linked: 8, corrected: 1, changed: 2 },
     });
     expect(execute).toHaveBeenCalledOnce();
     const [query, params] = execute.mock.calls[0];
@@ -87,7 +87,7 @@ describe("understanding engine quality for the deployed admin console", () => {
     execute.mockResolvedValue({ rows: [] });
     const admin = caller("admin");
     await expect(admin.understandingQuality({ days: 1 })).resolves.toEqual({
-      groups: [], totals: { total: 0, autoSave: 0, review: 0, clarify: 0, linked: 0, corrected: 0 },
+      groups: [], totals: { total: 0, autoSave: 0, review: 0, clarify: 0, linked: 0, corrected: 0, changed: 0 },
     });
     await expect(admin.understandingQuality({ days: 91 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(execute).toHaveBeenCalledOnce();

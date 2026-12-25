@@ -148,6 +148,7 @@ flowchart LR
   mod_api_core --> sys_ai_platform
   mod_api_core --> sys_bank_messages
   mod_api_core --> sys_billing
+  mod_api_core --> sys_expense_capture
   mod_api_core --> sys_money
   mod_api_core --> sys_notifications
   mod_api_core --> sys_voice_calls

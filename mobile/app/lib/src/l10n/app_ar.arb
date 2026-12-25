@@ -3536,6 +3536,8 @@
   "clarifyOriginalLabel": "الكلام الأصلي",
   "clarifyDismiss": "شيلها",
   "clarifyAmountHint": "اكتب المبلغ",
+  "clarifyCorrectLabel": "فيه غلط؟ اكتب العملية كاملة",
+  "clarifyAnswerNoEntry": "الرد ده مفيهوش عملية كاملة بمبلغها.",
   "outboxEditSentence": "عدّل الجملة",
   "outboxDismissTooltip": "شيلها من القايمة",
   "outboxDismissedNotice": "اتشالت من القايمة.",
@@ -3789,6 +3791,8 @@
   "receiptWarnBlurry": "الصورة مش واضحة أوي — اتأكد من الأرقام قبل الحفظ.",
   "receiptWarnHandwritten": "فاتورة مكتوبة بخط اليد — راجع المبلغ والبنود كويس.",
   "receiptWarnWordsMismatch": "المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.",
+  "receiptWarnLinesMissing": "فيه بنود في الفاتورة ماقريناهاش. راجع الإجمالي قبل الحفظ.",
+  "receiptRest": "باقي الفاتورة",
   "receiptExtrasIncluded": "شامل الضريبة والخدمة (+{p0}) موزّعة نسبيًا على البنود",
   "@receiptExtrasIncluded": {
     "placeholders": {

@@ -65,6 +65,8 @@ export type ProjectAudience = "all" | "paid_plans" | "free_plan";
 /** What decides which projects a user's call may use. */
 export interface ProjectAccess {
   plan: string;
+  /** Staff may call on any project; anyone else on a free one only while the admin lets everyone (`callsOnUnpaid`). */
+  staff?: boolean;
   /** Only free projects: the user's dollar cap is used up, and those cost nothing. */
   freeOnly?: boolean;
 }
@@ -108,8 +110,9 @@ export function defaultProject(settings: Record<string, string | undefined>): Vo
     id: "default",
     label: "default",
     keys: [settings.ai_api_key || env.GEMINI_API_KEY || "", settings.ai_api_key_2 || ""].filter(Boolean),
-    tier: "free",
-    // The admin's own keys, as before projects: which tier they are on is not recorded, so no agreement is asked.
+    // The admin's own keys count as unpaid until the admin says their Google project is billed.
+    tier: settings.voice_settings_keys_paid === "true" ? "paid" : "free",
+    // Whichever it is, their calls are held to the dollar caps.
     free: false,
     audience: "all",
     open: true,
@@ -306,13 +309,21 @@ export function rankProjects(candidates: Candidate[]): Candidate[] {
     );
 }
 
+/** Whether calls may run where Google is not paid and may use what is said: everyone's, or only the staff's. */
+export function callsOnUnpaid(settings: Record<string, string | undefined>, staff: boolean | undefined): boolean {
+  return staff === true || settings.voice_free_projects_for !== "staff";
+}
+
+export const isVoiceStaff = (role: string | null | undefined) => role === "admin" || role === "moderator";
+
 const onPaidPlan = (plan: string) => plan === "pro" || plan === "ultra";
 
 /** The projects a user's call may use now. */
-function allowedProjects(projects: VoiceProject[], access: ProjectAccess | undefined): VoiceProject[] {
+function allowedProjects(projects: VoiceProject[], access: ProjectAccess | undefined, settings: Record<string, string | undefined>): VoiceProject[] {
   if (!access) return projects;
+  const unpaid = callsOnUnpaid(settings, access.staff);
   return projects.filter(
-    (p) => (p.audience === "all" || (p.audience === "paid_plans") === onPaidPlan(access.plan)) && (p.free || !access.freeOnly),
+    (p) => (unpaid || p.tier === "paid") && (p.audience === "all" || (p.audience === "paid_plans") === onPaidPlan(access.plan)) && (p.free || !access.freeOnly),
   );
 }
 
@@ -340,7 +351,7 @@ export async function admitToProject(
     // A call not yet live whose project filled up or paused may take another one.
   }
 
-  let projects = allowedProjects(loaded.projects, options.access);
+  let projects = allowedProjects(loaded.projects, options.access, settings);
   const refuse = (reason: AdmissionRefusal, inUse: number, retryAfterMs?: number): ProjectAdmission => ({
     ok: false,
     reason,

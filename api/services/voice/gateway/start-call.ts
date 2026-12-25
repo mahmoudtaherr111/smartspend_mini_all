@@ -21,7 +21,7 @@ import { pickPersona, savedPersona } from "../../personas/choice";
 import { personaForVoiceGender, type PersonaId } from "../../personas";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { assertDailyVoiceCost } from "../../../lib/feature-switches";
-import { admitToProject, loadVoiceProjects, releaseProjectSeat } from "./projects";
+import { admitToProject, callsOnUnpaid, isVoiceStaff, loadVoiceProjects, releaseProjectSeat } from "./projects";
 import { countLine } from "./line-stats";
 import { alertOnRefusal, expectedWaitSeconds, leaveWaitList } from "./line-watch";
 import { closeAbandonedCalls } from "./persistence";
@@ -86,12 +86,14 @@ const BLOCKED_MESSAGES: Record<string, string> = {
 export async function callEntitlements(user: VoiceEntitlementUser): Promise<{ entitlements: VoiceEntitlements; freeOnly: boolean }> {
   const entitlements = await getVoiceEntitlements(user);
   const capped = entitlements.blockedReason === "daily_cost_cap" || entitlements.blockedReason === "monthly_cost_cap";
-  if (!capped || !(await freeSkipsCostCaps())) return { entitlements, freeOnly: false };
+  if (!capped) return { entitlements, freeOnly: false };
+  const settings = await getSystemSettings();
+  if (!freeSkipsCostCaps(settings) || !callsOnUnpaid(settings, isVoiceStaff(user.role))) return { entitlements, freeOnly: false };
   if (!(await loadVoiceProjects()).some((project) => project.free)) return { entitlements, freeOnly: false };
   return { entitlements: await getVoiceEntitlements(user, new Date(), { costCaps: false }), freeOnly: true };
 }
 
-const freeSkipsCostCaps = async () => (await getSystemSettings()).voice_free_project_cost_caps !== "true";
+const freeSkipsCostCaps = (settings: Record<string, string>) => settings.voice_free_project_cost_caps !== "true";
 
 /** "دقيقة تقريبًا": the wait in words, rounded up, for a line that is busy. */
 export function waitWords(seconds: number): string {
@@ -151,7 +153,7 @@ async function tryStartCall(
   // said now, not after the app has connected. The call keeps its project, renews the seat while it lives and gives
   // it back when it ends.
   const seat = { model, callId, user: { id: user.id, type: user.type } };
-  const access = { plan: entitlements.plan, freeOnly };
+  const access = { plan: entitlements.plan, staff: isVoiceStaff(user.role), freeOnly };
   let admitted = await admitToProject(seat, { access });
 
   // The user's other call dropped (reconnecting) or never connected (starting): it is ended here and its server told
@@ -192,7 +194,7 @@ async function tryStartCall(
     };
   }
   const { project } = admitted;
-  const costBudgetUsd = project.free && (await freeSkipsCostCaps()) ? null : entitlements.costBudgetUsd;
+  const costBudgetUsd = project.free && freeSkipsCostCaps(await getSystemSettings()) ? null : entitlements.costBudgetUsd;
 
   try {
     await db.insert(voiceCalls).values({

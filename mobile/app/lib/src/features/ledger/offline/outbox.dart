@@ -841,7 +841,8 @@ class Outbox extends AsyncNotifier<OutboxView> {
           state: OutboxState.needsYou,
           parse: ParseResult(
             decision: ParseDecision.clarify,
-            items: parse.items,
+            // The entries the question asks to confirm, kept so the person can agree to them later.
+            items: result.reviewItems,
             clarificationQuestion: result.nextQuestion,
             clarificationId: result.clarificationId ?? clarificationId,
             classificationLogId: parse.classificationLogId,

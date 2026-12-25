@@ -22,6 +22,9 @@ import {
 import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
 import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import { changedAfterAutoSave } from "./services/recording/auto-save-watch";
+import { paceOf } from "./lib/understanding/pace";
+import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
@@ -521,6 +524,7 @@ export const adminConsoleRouter = router({
         linked: sql<number>`SUM(CASE WHEN EXISTS (SELECT 1 FROM ${expenses} WHERE ${ledgerLink}) THEN 1 ELSE 0 END)`,
         corrected: sql<number>`SUM(CASE WHEN ${classificationLogs.wasCorrected} = true
           AND EXISTS (SELECT 1 FROM ${expenses} WHERE ${correctedLink}) THEN 1 ELSE 0 END)`,
+        changed: sql<number>`COALESCE(SUM(${changedAfterAutoSave}), 0)`,
       }).from(classificationLogs)
         .where(and(
           classificationWindow(input.days),
@@ -539,6 +543,7 @@ export const adminConsoleRouter = router({
         clarify: Number(row.clarify),
         linked: Number(row.linked),
         corrected: Number(row.corrected),
+        changed: Number(row.changed),
       }));
       return {
         groups,
@@ -549,7 +554,8 @@ export const adminConsoleRouter = router({
           clarify: totals.clarify + row.clarify,
           linked: totals.linked + row.linked,
           corrected: totals.corrected + row.corrected,
-        }), { total: 0, autoSave: 0, review: 0, clarify: 0, linked: 0, corrected: 0 }),
+          changed: totals.changed + row.changed,
+        }), { total: 0, autoSave: 0, review: 0, clarify: 0, linked: 0, corrected: 0, changed: 0 }),
       };
     }),
 
@@ -834,6 +840,12 @@ export const adminConsoleRouter = router({
   promptCache: adminProcedure.query(async () => {
     const models = await cachedInputShareSince("parse", new Date(Date.now() - 86_400_000));
     return models.slice(0, 5).map((row) => ({ ...row, breakEvenPerHour: promptCacheBreakEvenPerHour(row.model) }));
+  }),
+
+  /** The providers a recording may go to, what each takes a minute as the admin wrote it, and the last minute's use. */
+  readingPace: adminProcedure.query(async () => {
+    const settings = await getSystemSettings();
+    return paceOf(await resolveUnderstandingRoutes("free", settings), settings);
   }),
 
   settingsCatalog: adminProcedure.query(() =>

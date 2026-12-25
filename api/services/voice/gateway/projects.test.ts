@@ -118,6 +118,32 @@ describe("new input of each response", () => {
   });
 });
 
+describe("calls where Google is not paid", () => {
+  const caller = { access: { plan: "pro" } };
+  it("takes only the staff's calls once the admin says so, and everyone's on a paid project", async () => {
+    rows = [row(1)];
+    invalidateVoiceProjects();
+    expect(await admitToProject(seat("vc_1"), caller)).toMatchObject({ ok: true, project: { id: "p1" } });
+
+    settings = { ...settings, voice_free_projects_for: "staff" };
+    expect(await admitToProject(seat("vc_2"), caller)).toMatchObject({ ok: false, reason: "unavailable" });
+    expect(await admitToProject(seat("vc_3"), { access: { plan: "free", staff: true } })).toMatchObject({ ok: true });
+
+    rows = [row(1), row(2, { tier: "paid" })];
+    invalidateVoiceProjects();
+    expect(await admitToProject(seat("vc_4"), caller)).toMatchObject({ ok: true, project: { id: "p2" } });
+  });
+
+  it("counts the AI setup's own keys as unpaid until the admin confirms them", async () => {
+    settings = { ...settings, voice_free_projects_for: "staff" };
+    invalidateVoiceProjects();
+    expect(await admitToProject(seat("vc_5"), caller)).toMatchObject({ ok: false, reason: "unavailable" });
+    settings = { ...settings, voice_settings_keys_paid: "true" };
+    invalidateVoiceProjects();
+    expect(await admitToProject(seat("vc_6"), caller)).toMatchObject({ ok: true, project: { id: "default" } });
+  });
+});
+
 describe("which project takes a call", () => {
   it("prefers free seats, then fewer tokens this minute, then the admin's priority, and skips full projects", () => {
     const ranked = rankProjects([
