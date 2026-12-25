@@ -2,6 +2,7 @@ import { useState } from "react";
 import { APP_VERSION, MIN_VERSION_SETTINGS } from "@contracts/app-version";
 import { trpc } from "@admin/lib/trpc";
 import { Confirm } from "./Confirm";
+import { versionImpactText } from "./words";
 
 type Platform = keyof typeof MIN_VERSION_SETTINGS;
 const NAMES: Record<Platform, string> = { android: "أندرويد", ios: "آيفون" };
@@ -12,7 +13,7 @@ function Impact({ platform, version }: { platform: Platform; version: string }) 
     <p>
       <b>{NAMES[platform]} {version}:</b>{" "}
       {impact.data
-        ? `ده هيوقف ${impact.data.stopped} من ${impact.data.total} موبايل استعملوا التطبيق آخر 7 أيام، لحد ما يحدّثوا.`
+        ? versionImpactText(impact.data)
         : impact.isError
           ? "ماقدرناش نعد الموبايلات اللي هتقف."
           : "بنعد الموبايلات…"}

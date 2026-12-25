@@ -55,7 +55,7 @@ export function Learned({ person }: { person?: { type: "oauth" | "local"; id: nu
                 <tr key={`${row.kind}-${row.id}`}>
                   <td className="p-3">
                     <span className="font-semibold">{row.text}</span>
-                    <div className="text-xs text-muted-foreground">{row.kind === "rule" ? `من تصحيحه · اتطبقت ${row.timesApplied ?? 0} مرة` : "كلمة علّمها للتطبيق"}</div>
+                    <div className="text-xs text-muted-foreground">{row.kind === "rule" ? "من تصحيحه" : "كلمة علّمها للتطبيق"}</div>
                   </td>
                   <td className="p-3">{categoryName(row.category, row.subCategory)}</td>
                   {!person && <td className="p-3"><Link className="underline" to={`/people/${row.userType}/${row.userId}`}>{row.userName}</Link></td>}

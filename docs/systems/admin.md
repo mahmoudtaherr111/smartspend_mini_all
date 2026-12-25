@@ -35,7 +35,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action.
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
-  and plan. A number typed in Arabic digits, with spaces or dashes, or with the country code finds the same account
+  and plan. A number typed in Arabic digits, with spaces or dashes, with the country code, or with the hidden marks a paste carries finds the same account
   (`phoneSearchText`). It downloads everyone as CSV, the same columns on every row, after a warning that it is personal
   data (`export.allUsers`, which
   now writes `EXPORT_ALL_USERS` to the audit log). A person's page (`admin/src/pages/Person.tsx`, `adminConsole.person`) shows their numbers this
@@ -99,7 +99,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   links, saved through `admin.updateSettings` from a bar that appears with the count of unsaved changes (and a
   warning before leaving the page with them). The oldest version allowed (`mobile_min_version_android`, `_ios`) must be
   three numbers and no newer than the newest version anyone used in the last 7 days (with nobody seen yet, any version
-  is taken), and before saving one the console asks, saying how many of those phones it stops
+  is taken, and the question before saving says the number cannot be checked), and before saving one the console asks, saying how many of those phones it stops
   (`adminConsole.minVersionImpact`, `admin/src/ui/VersionGuard.tsx`); the background jobs (`adminConsole.jobs`, `admin/src/pages/Jobs.tsx`):
   each job in words with how often it runs, its last run and how long it took or the error's class, its last success,
   its runs and failures in the last day, the late and failing ones first ([platform](platform.md#jobs)); and the last

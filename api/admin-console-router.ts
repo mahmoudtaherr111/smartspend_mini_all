@@ -59,12 +59,14 @@ function payingStorePurchases(now: Date) {
 
 /**
  * A typed or pasted phone number as accounts store it (01xxxxxxxxx): Arabic digits, spaces, dashes and the country
- * code are all the same number. Anything that is not a number is left as typed.
+ * code, and the hidden marks and other dashes a paste carries, are all the same number. Anything that is not a number
+ * is left as typed.
  */
 export function phoneSearchText(query: string): string {
-  const latin = arabicToEnglishNumbers(query);
-  if (!/^\+?[\d\s().-]+$/.test(latin)) return query;
-  return latin.replace(/[^\d+]/g, "").replace(/^(?:\+|00)?2(?=01)/, "");
+  const latin = arabicToEnglishNumbers(query).replace(/\p{Cf}/gu, "");
+  if (!/^\+?[\d\s().\p{Pd}\u2212]+$/u.test(latin)) return query;
+  // "+2 01…" and "+20 01…" both name the local number 01…
+  return latin.replace(/[^\d+]/g, "").replace(/^(?:\+|00)?20?(?=01)/, "");
 }
 
 const personRef = z.object({ type: z.enum(["oauth", "local"]), id: z.number().int().positive() });
@@ -270,9 +272,12 @@ export const adminConsoleRouter = router({
       }),
     )
     .query(async ({ input }) => {
-      const text = input.query.replace(/[%_\\]/g, "");
-      const term = `%${text}%`;
-      const phoneTerm = `%${phoneSearchText(text)}%`;
+      // Direction marks arrive with a paste and are no part of a name or an email.
+      const text = input.query.replace(/\p{Bidi_Control}/gu, "").trim();
+      // %, _ and \ are searched for as themselves.
+      const contains = (value: string) => `%${value.replace(/[%_\\]/g, "\\$&")}%`;
+      const term = contains(text);
+      const phoneTerm = contains(phoneSearchText(text));
       const roles = input.role === "staff" ? ["admin", "moderator"] : input.role ? [input.role] : null;
       const [googleBefore, phoneBefore] = (input.cursor ?? ":").split(":").map((id) => (id ? Number(id) : null));
       const [google, phone] = await Promise.all([

@@ -186,3 +186,10 @@ export const AUDIT_ACTION: Record<string, string> = {
 export function auditAction(action: string): string {
   return AUDIT_ACTION[action] ?? (action.includes(".") ? `نفّذ ${action}` : action);
 }
+
+/** What requiring a version would do, from `adminConsole.minVersionImpact`, asked before saving it. */
+export function versionImpactText({ newest, stopped, total }: { newest: string | null; stopped: number; total: number }): string {
+  return newest === null
+    ? "مفيش ولا موبايل من النوع ده استعمل التطبيق آخر 7 أيام، فمش هنقدر نتأكد إن الإصدار ده موجود. لو لسه مش في المتجر، محدش هيعرف يفتح التطبيق."
+    : `ده هيوقف ${stopped} من ${total} موبايل استعملوا التطبيق آخر 7 أيام، لحد ما يحدّثوا.`;
+}

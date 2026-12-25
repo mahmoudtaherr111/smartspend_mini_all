@@ -725,7 +725,6 @@ export const adminRouter = router({
         category: string;
         subCategory: string | null;
         createdAt: Date;
-        timesApplied: number | null;
       }[] = [];
 
       if (from === "rule") {
@@ -749,7 +748,6 @@ export const adminRouter = router({
           category: rule.purpose?.category ?? rule.category,
           subCategory: rule.purpose?.sub ?? rule.subCategory,
           createdAt: rule.createdAt,
-          timesApplied: rule.timesApplied,
         })));
       }
       if (items.length <= limit) {
@@ -772,7 +770,6 @@ export const adminRouter = router({
           category: row.category,
           subCategory: row.subCategory,
           createdAt: row.createdAt,
-          timesApplied: null,
         })));
       }
 

@@ -49,7 +49,7 @@ describeWithDatabase("the admin console", () => {
       { id: PERSON, name: "Console person", phone: PHONE, password: "x", plan: "pro" },
       { id: STAFF, name: "Console support", phone: "01000093503", password: "x", role: "moderator" },
     ] as never);
-    await db.insert(users).values({ id: GOOGLE, unionId: `console-${GOOGLE}`, name: "Console google", email: "console@example.invalid" } as never);
+    await db.insert(users).values({ id: GOOGLE, unionId: `console-${GOOGLE}`, name: "Console google", email: "console_google@example.invalid" } as never);
   });
   afterAll(clean);
 
@@ -180,6 +180,21 @@ describeWithDatabase("the admin console", () => {
     expect(staff.people.map((p) => p.id).sort()).toEqual([ADMIN, STAFF]);
     const pro = await admin().adminConsole.searchPeople({ query: "Console", plan: "pro" });
     expect(pro.people.map((p) => p.id)).toEqual([PERSON]);
+  });
+
+  it("finds a number pasted with hidden direction marks or other dashes, and an email with its underscore", async () => {
+    const found = async (query: string) => (await admin().adminConsole.searchPeople({ query })).people.map((p) => p.id);
+    for (const query of [
+      "\u202A+20 100 009 3502\u202C", "\u2066+20 100 009 3502\u2069", "\u200F01000093502",
+      "0100\u2011009\u20113502", "0100\u2013009\u20133502", "+20 0100 009 3502",
+    ]) {
+      expect(await found(query), JSON.stringify(query)).toEqual([PERSON]);
+    }
+    expect(await found("console_google@example.invalid")).toEqual([GOOGLE]);
+    expect(await found("\u200Fconsole_google")).toEqual([GOOGLE]);
+    // The underscore and the percent sign are only themselves, not "any character".
+    expect(await found("Cons_le")).toEqual([]);
+    expect(await found("Cons%google")).toEqual([]);
   });
 
   it("has no procedure that asks an outside service for a model list on a settings page", () => {

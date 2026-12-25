@@ -69,8 +69,8 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "fc7200e844c5",
-        "api/admin-router.ts": "1ecb53619322",
+        "api/admin-console-router.ts": "c35f84b93287",
+        "api/admin-router.ts": "4d06eab9e962",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "6189dcd2b684",
         "api/analytics-router.ts": "d8becbef1947",
@@ -81,9 +81,9 @@
         "api/support-router.ts": "04257951bfee",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-25 9b34ac6f",
-      "arabic": "ccfeaa014736",
-      "arabicChecked": "2026-12-25 9b34ac6f"
+      "checked": "2026-12-25 ec17e1fa",
+      "arabic": "84b3ce4db3fa",
+      "arabicChecked": "2026-12-25 ec17e1fa"
     },
     "ai-center": {
       "files": {
