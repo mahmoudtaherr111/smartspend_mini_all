@@ -76,6 +76,8 @@ export const localUsers = mysqlTable(
     phoneVerifiedAt: datetime("phone_verified_at"),
     password: varchar("password", { length: 255 }).notNull(),
     email: varchar("email", { length: 255 }),
+    /** A Google account the person added as a second way into this one (`auth.linkGoogle`); null when none. */
+    googleUnionId: varchar("google_union_id", { length: 255 }).unique(),
     avatar: varchar("avatar", { length: 500 }), // Added for profile pictures
     role: varchar("role", { length: 50 }).notNull().default("user"),
     plan: varchar("plan", { length: 50 }).notNull().default("free"), // free | pro | ultra
@@ -374,6 +376,14 @@ export const userWallets = mysqlTable(
      * a capture offer or answers "which account?" once. A captured payment of that source lands here (decision 0063).
      */
     captureSourceSlug: varchar("capture_source_slug", { length: 60 }),
+    /**
+     * What the entries between the time the balance was given (`settledFrom`, equal to `balanceObservedAt` or this is
+     * not its balance's) and `settledTo` moved it by, so a balance given years ago is not added up from years of entries.
+     * Written and dropped by `services/wallet-balance-now.ts` alone.
+     */
+    settledFrom: datetime("settled_from"),
+    settledTo: datetime("settled_to"),
+    settledMoved: decimal("settled_moved", { precision: 14, scale: 2 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("wallets_user_idx").on(t.userId, t.userType)],
@@ -904,6 +914,24 @@ export const financialGoals = mysqlTable(
   ],
 );
 
+/** Money a person said they put aside toward a goal. It moves nothing in the ledger. */
+export const goalContributions = mysqlTable(
+  "goal_contributions",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    goalId: int("goal_id").notNull(),
+    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    clientRequestId: varchar("client_request_id", { length: 64 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("goal_contributions_request_unique").on(t.userId, t.userType, t.clientRequestId),
+    index("goal_contributions_goal_idx").on(t.userId, t.userType, t.goalId, t.id),
+  ],
+);
+
 /**
  * An installment plan the user follows ("قسط الموبايل فاليو 800 × 12"). The plan holds the
  * terms; payments are the user's own expenses in أقساط وفوايد whose text names the plan,
@@ -1033,6 +1061,8 @@ export const scheduledCashflows = mysqlTable(
     remindersEnabled: boolean("reminders_enabled").notNull().default(true),
     /** active | paused | ended */
     status: varchar("status", { length: 20 }).notNull().default("active"),
+    /** The Cairo day it was paused or ended; null while active. The dates since then are not owed when it comes back. */
+    stoppedOn: date("stopped_on", { mode: "string" }),
     /**
      * The key the app sends with a new commitment, the same on every retry of one save, so a save whose answer was
      * lost makes one row and not two. Null on rows made before it and by callers that send none.
@@ -1198,6 +1228,7 @@ export const cashflowSettlements = mysqlTable(
   },
   (t) => [
     index("cashflow_settlements_user_idx").on(t.userId, t.userType, t.cashflowId, t.dueDay),
+    index("cashflow_settlements_user_due_idx").on(t.userId, t.userType, t.dueDay),
     index("cashflow_settlements_expense_idx").on(t.expenseId),
     uniqueIndex("cashflow_settlements_once").on(t.cashflowId, t.dueDay, t.expenseId),
     uniqueIndex("cashflow_settlements_request_unique").on(t.userId, t.userType, t.clientRequestId),
@@ -1504,6 +1535,7 @@ export const captureEvents = mysqlTable(
     resolvedAt: datetime("resolved_at"),
   },
   (t) => [
+    index("capture_events_user_idx").on(t.userId, t.userType, t.id),
     index("capture_events_user_status_idx").on(t.userId, t.userType, t.status, t.createdAt),
     index("capture_events_user_received_idx").on(t.userId, t.userType, t.firstReceivedAt),
     index("capture_events_user_reference_idx").on(t.userId, t.userType, t.referenceHmac),
@@ -1636,6 +1668,7 @@ export const captureAiJobs = mysqlTable(
   (t) => [
     uniqueIndex("capture_ai_jobs_signal_idx").on(t.signalId),
     index("capture_ai_jobs_due_idx").on(t.status, t.nextAt),
+    index("capture_ai_jobs_user_outcome_idx").on(t.userId, t.userType, t.status, t.outcome),
     index("capture_ai_jobs_user_device_idx").on(t.userId, t.userType, t.deviceId, t.noticeDeliveredAt),
     index("capture_ai_jobs_created_idx").on(t.createdAt),
   ],
@@ -2004,7 +2037,7 @@ export const inAppNotifications = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("in_app_notif_user_idx").on(t.userId, t.userType),
+    index("in_app_notif_user_created_idx").on(t.userId, t.userType, t.createdAt),
     index("in_app_notif_read_idx").on(t.isRead),
   ]
 );
@@ -2043,7 +2076,7 @@ export const chatConversations = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("chat_conv_user_idx").on(t.userId, t.userType),
+    index("chat_conv_user_last_idx").on(t.userId, t.userType, t.lastMessageAt),
     index("chat_conv_last_msg_idx").on(t.lastMessageAt),
   ]
 );

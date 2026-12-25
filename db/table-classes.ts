@@ -103,6 +103,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   monthly_behavior_snapshots: "C",
   ai_summaries: "C",
   financial_goals: "C",
+  goal_contributions: "C",
   user_budgets: "C",
   installment_plans: "C",
   scheduled_cashflows: "C",

@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db, mysqlPool } from "../api/queries/connection";
-import { cashflowSettlements, expenseDailyRollups, expenses, ledgerCommitmentJobs, ledgerDayChecks, localUsers, scheduledCashflows, systemSettings, userBudgets, userContacts, userPurposeCounts, userWallets } from "../db/schema";
+import { captureAiJobs, captureEvents, cashflowSettlements, expenseDailyRollups, expenses, ledgerCommitmentJobs, ledgerDayChecks, localUsers, scheduledCashflows, systemSettings, userBudgets, userContacts, userPurposeCounts, userWallets } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { checkUserBudgetExceeded } from "../api/notification-engine";
 import { daySpans, runRollupReconciliationJob } from "../api/jobs/rollup-reconciliation-job";
@@ -14,7 +14,10 @@ import { getDebtAndGam3eyaStanding } from "../api/services/debt-ledger";
 import { createLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
 import { invalidateFinanceUserCache } from "../api/services/finance-semantic-layer";
 import { reconcileRollupsForRange } from "../api/services/rollup-reconciliation";
-import { walletBalancesNow } from "../api/services/wallet-balance-now";
+import { settleBalances, walletBalancesNow } from "../api/services/wallet-balance-now";
+import { captureActivity } from "../api/lib/capture/activity";
+import { coachRouter } from "../api/coach-router";
+import { commitmentsMonth, pendingQuestions } from "../api/services/coach/commitments";
 import { walletRouter } from "../api/wallet-router";
 import { businessDateKey } from "../api/lib/app-time";
 
@@ -34,7 +37,7 @@ const wallets = walletRouter.createCaller({ user: { id: LONG, type: "local", rol
 
 async function clean() {
   if (!withDatabase) return;
-  for (const table of [expenses, expenseDailyRollups, ledgerDayChecks, ledgerCommitmentJobs, userPurposeCounts, userWallets, userContacts, userBudgets, cashflowSettlements, scheduledCashflows]) {
+  for (const table of [expenses, expenseDailyRollups, ledgerDayChecks, ledgerCommitmentJobs, userPurposeCounts, userWallets, userContacts, userBudgets, cashflowSettlements, scheduledCashflows, captureEvents, captureAiJobs]) {
     await db.delete(table).where(inArray(table.userId, PEOPLE));
   }
   await db.delete(localUsers).where(inArray(localUsers.id, PEOPLE));
@@ -47,14 +50,14 @@ async function put(rows: Array<typeof expenses.$inferInsert>) {
 }
 
 /** The rows MySQL reads to run `run` again, statement by statement on one connection. */
-async function rowsRead(run: () => Promise<unknown>): Promise<number> {
+async function rowsRead(run: () => Promise<unknown>, table = /`expenses`/): Promise<number> {
   const spy = vi.spyOn(mysqlPool, "query");
   let sent: Array<[string, unknown[]]>;
   try {
     await run();
     sent = (spy.mock.calls as unknown as Array<[{ sql: string } | string, unknown[]?]>)
       .map(([query, values]) => [typeof query === "string" ? query : query.sql, values ?? []] as [string, unknown[]])
-      .filter(([text]) => /`expenses`/.test(text) && /^\s*\(?\s*select/i.test(text));
+      .filter(([text]) => table.test(text) && /^\s*\(?\s*select/i.test(text));
   } finally {
     spy.mockRestore();
   }
@@ -128,6 +131,56 @@ describe.runIf(withDatabase)("ten years of a ledger", () => {
     expect(now.get(CASH)?.now).toBe(1000 + after.filter((i) => i % 50 === 0).length * 10);
     expect(now.get(EMPTY)?.now).toBe(1000);
     expect(read).toBeLessThan(after.length * 3);
+  });
+
+  it("adds up a balance given ten years ago from the last weeks, once its older part is kept", async () => {
+    const given = new Date(END - 3_640 * 86_400_000);
+    const ids = [MAIN, CASH];
+    const input = ids.map((id) => ({ id, balance: "1000", balanceObservedAt: given }));
+    await db.update(userWallets).set({ balanceObservedAt: given }).where(inArray(userWallets.id, ids));
+    const today = new Date(END);
+    const whole = await walletBalancesNow(owner, input, new Date(given.getTime() + 86_400_000));
+    await settleBalances(owner, ids, today);
+    let now!: Awaited<ReturnType<typeof walletBalancesNow>>;
+    const read = await rowsRead(async () => { now = await walletBalancesNow(owner, input, today); });
+    expect(now).toEqual(whole);
+    // Forty days at four entries a day, each found by its index and then read.
+    expect(read).toBeLessThan(500);
+  });
+
+  it("reads the messages shown and not the messages of a year, for the list of bank payments", async () => {
+    const at = (i: number) => new Date(END - i * 3 * 3_600_000);
+    const events = Array.from({ length: 3_000 }, (_, i) => ({ ...owner, status: i === 2_000 ? "review" : "dismissed", kind: "purchase", amount: "10.00", currency: "EGP", occurredAt: at(3_000 - i), firstReceivedAt: at(3_000 - i),
+      createdAt: at(3_000 - i), channels: [], primarySignalId: 1, deviceId: 1 }));
+    const jobs = Array.from({ length: 3_000 }, (_, i) => ({ ...owner, deviceId: 1, signalId: 973_000_000 + i, status: i === 2_999 ? "queued" : "done", outcome: i === 2_999 ? null : i === 1_500 ? "unreadable" : i % 2 ? "read" : "not_transaction", nextAt: at(0), createdAt: at(3_000 - i) }));
+    for (let i = 0; i < 3_000; i += 1_000) {
+      await db.insert(captureEvents).values(events.slice(i, i + 1_000));
+      await db.insert(captureAiJobs).values(jobs.slice(i, i + 1_000));
+    }
+    let items!: Awaited<ReturnType<typeof captureActivity>>;
+    const read = await rowsRead(async () => { items = await captureActivity(owner); }, /`capture_events`|`capture_ai_jobs`/);
+    // The newest, and the payment that still waits for an answer from long before them.
+    expect(items.filter((item) => item.state === "review")).toHaveLength(1);
+    expect(items.map((item) => item.state)).toContain("processing");
+    expect(read).toBeLessThan(150);
+  });
+
+  it("reads the payments of the dates shown, for the calendar and the questions on opening", async () => {
+    const day = (monthsAgo: number) => { const [y, m] = businessDateKey().split("-").map(Number); return new Date(Date.UTC(y, m - 1 - monthsAgo, 5)).toISOString().slice(0, 10); };
+    for (let c = 0; c < 10; c++) {
+      const [{ insertId }] = await db.insert(scheduledCashflows).values({ ...owner, kind: "bill", direction: "out", title: `فاتورة ${c}`, amount: "100.00", recurrence: "monthly", startDay: day(120), createdAt: new Date(`${day(120)}T00:00:00Z`), source: "user", status: "active", shape: "recurring" });
+      await db.insert(cashflowSettlements).values(Array.from({ length: 120 }, (_, i) => ({ ...owner, cashflowId: insertId, dueDay: day(i + 1), amount: "100.00", source: "declared" })));
+    }
+    const month = day(1).slice(0, 7);
+    let dates!: Awaited<ReturnType<typeof commitmentsMonth>>;
+    expect(await rowsRead(async () => { dates = await commitmentsMonth(owner, month); }, /from `cashflow_settlements`/)).toBeLessThan(40);
+    expect(dates.map((item) => item.status)).toEqual(Array(10).fill("paid"));
+    let asked!: Awaited<ReturnType<typeof pendingQuestions>>;
+    expect(await rowsRead(async () => { asked = await pendingQuestions(owner); }, /from `cashflow_settlements`/)).toBeLessThan(60);
+    // This month's fifth, when it has come, is the only date nobody paid.
+    expect(asked.dueChecks).toHaveLength(day(0) <= businessDateKey() ? 5 : 0);
+    const coach = coachRouter.createCaller({ user: { id: LONG, type: "local", role: "user", plan: "free" }, req: new Request("http://localhost"), ip: "127.0.0.1" } as never);
+    expect(await rowsRead(() => coach.overview(), /from `cashflow_settlements`/)).toBeLessThan(200);
   });
 
   it("decides the first suggestions without counting the history", async () => {

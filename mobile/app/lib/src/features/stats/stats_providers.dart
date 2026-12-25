@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
+import '../account/smart_profile.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
 import '../business/business_providers.dart';
@@ -432,10 +433,7 @@ final smartProfileSummaryProvider = FutureProvider<SmartProfileSummary>((
   if (!scope.signedIn) {
     return const SmartProfileSummary(profileCompleted: false);
   }
-  final res = await ref
-      .watch(trpcClientProvider)
-      .query(Procedures.profile.getSmartProfile);
   return SmartProfileSummary.fromJson(
-    res is Map<String, Object?> ? res : const <String, Object?>{},
+    await ref.watch(smartProfileProvider.future),
   );
 });

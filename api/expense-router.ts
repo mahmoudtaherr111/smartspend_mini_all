@@ -15,6 +15,7 @@ import {
   classificationLogs,
   pendingClarifications,
   userContacts,
+  userWallets,
   userBusinesses,
   businessCategories as bizCategoriesTable,
   expenseDailyRollups,
@@ -28,19 +29,21 @@ import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
-import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
+import { executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
+import { samePaymentsOf } from "./lib/capture/same-payment";
+import { ledgerVersion } from "./lib/ledger-version";
+import { invalidateFinanceUserCache } from "./services/finance-semantic-layer/cache";
 import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
-import { expandArabicSearchVariants } from "./lib/unified-normalizer";
+import { ledgerSearchCondition } from "./lib/ledger-search";
 import { SEASON_IDS, SEASON_LABELS, latestSeasonRange, seasonRange, type SeasonRange } from "./lib/seasons";
 import { assertEntityOwnership } from "./lib/ownership-guard";
-import { DISCRETIONARY_CATEGORIES } from "../contracts/categories";
 import { CATEGORIES, normalizeCategoryName, normalizeSubCategoryName } from "./lib/category-registry";
-import { calculateSpendingBehavior } from "./lib/spending-behavior";
+import { compareWithMonthBefore } from "./lib/month-comparison";
 import { createLogger } from "./lib/log";
 import {
   afterLedgerWrite,
@@ -63,6 +66,7 @@ import { needsRecordingRestatement } from "./lib/understanding/policy";
 import { labelsFromColumns, matchLogItem, movementKindFor, readingItemFor, storedReadingItemId, readingOf, savedAsRead, savedPurposeLabels, withReadingMetadata } from "./services/recording/saved-reading";
 import type { PurposeLabels } from "./services/recording/types";
 
+const saveLog = createLogger("expense-save");
 const reviewLog = createLogger("expense-review");
 const readingLog = createLogger("expense-reading");
 
@@ -857,6 +861,21 @@ function ledgerCacheTtl(period: { month?: string; year?: string }): number {
   return open ? 5 * 60 : 60 * 60 * 24;
 }
 
+/**
+ * What the saving screen says about rows just saved, sent with the save so nothing is asked after it: the commitment each
+ * paid or may pay, and the ones a bank's message had recorded already (decision 0064). The rows are saved whatever happens
+ * here: without this answer the app asks for both itself, as it does for a save found again after its answer was lost.
+ */
+async function toldAfterSave(owner: { userId: number; userType: string }, ids: Array<number | undefined>) {
+  const saved = ids.filter((id): id is number => typeof id === "number" && id > 0);
+  try {
+    return { commitmentLinks: await commitmentLinksFor(owner, saved), samePayments: await samePaymentsOf(owner, saved) };
+  } catch (err) {
+    saveLog.warn({ err, event: "expense.told_after_save.failed", userId: owner.userId }, "A save was answered without its news");
+    return {};
+  }
+}
+
 /** Links what was just saved to the commitment it pays, when certain (docs/decisions/0051-commitments-ecosystem.md). */
 export async function commitmentLinksFor(owner: { userId: number; userType: string }, ids: Array<number | undefined>) {
   const { matchSavedExpenses } = await import("./services/coach/commitments");
@@ -1165,7 +1184,7 @@ async function answerByReading(
   if (replayed || !result.saved.length) return result;
   const newlyAddedContact = await addMentionedContacts(savable, user.id, user.type);
   await afterLedgerWrite(owner, { spending: savable.some(item => item.type === "expense") });
-  return { ...result, newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, result.saved.map(entry => entry.id)) };
+  return { ...result, newlyAddedContact, ...(await toldAfterSave(owner, result.saved.map(entry => entry.id))) };
 }
 
 /** The category installment payments are filed under, read from the registry. */
@@ -1327,13 +1346,13 @@ export const expenseRouter = router({
       const result = await getDb().transaction(tx => commitPartialReadingInTx(tx, owner, input.classificationLogId));
       if (!result.replay) {
         await afterLedgerWrite(owner, { spending: true });
-        await commitmentLinksFor(owner, result.ids);
       }
+      const told = result.replay ? {} : await toldAfterSave(owner, result.ids);
       const pending = await getDb().select({ id: pendingClarifications.id, question: pendingClarifications.question })
         .from(pendingClarifications).where(and(eq(pendingClarifications.userId, owner.userId),
           eq(pendingClarifications.userType, owner.userType), eq(pendingClarifications.status, "pending"),
           inArray(pendingClarifications.id, result.questionIds))).orderBy(pendingClarifications.id);
-      return { savedIds: result.ids, questions: pending };
+      return { savedIds: result.ids, questions: pending, ...told };
     }),
 
   create: authedProcedure
@@ -1455,7 +1474,7 @@ export const expenseRouter = router({
         };
       }
 
-      return { success: true, id, newlyAddedContact: references.newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, [id]) };
+      return { success: true, id, newlyAddedContact: references.newlyAddedContact, ...(await toldAfterSave(owner, [id])) };
     }),
 
   batchCreate: authedProcedure
@@ -1608,14 +1627,14 @@ export const expenseRouter = router({
         await learnFromReview(userId, requestUserType, item.classificationLogId, item);
       }
       if (inserted.length) await afterLedgerWrite(owner, { spending: inserted.some(i => itemsToInsert[i].type === "expense") });
-      const insertedIds = inserted.map(i => ids[input.indexOf(itemsToInsert[i])]);
       return {
         success: true,
         count: ids.length,
         ids,
         ...(inserted.length ? {} : { duplicate: true }),
         newlyAddedContact: references.find((reference) => reference.newlyAddedContact)?.newlyAddedContact || null,
-        commitmentLinks: await commitmentLinksFor(owner, insertedIds),
+        // Rows an earlier request saved may still be on their way to their commitment: the app asks about all of them.
+        ...(inserted.length === input.length ? await toldAfterSave(owner, ids) : {}),
       };
     }),
 
@@ -1754,30 +1773,25 @@ export const expenseRouter = router({
       const { endExclusive } = window;
       const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql, ...ledgerScope(input.businessId));
 
-      // Search across category, subCategory, description, and rawText within a bounded date window
-      // over the owner's clustered (user_id, user_type, date, id) primary key. The words of a linked fee
-      // find the entry it belongs to.
-      //
-      // The text matches go through or(), which parenthesizes them. and() does not wrap a
-      // raw fragment, so the bare `a LIKE ? OR b LIKE ?` this used to pass bound tighter
-      // to the user filter than to the other matches and returned other users' rows.
-      const variants = expandArabicSearchVariants(input.query);
-      const textConditions = variants.flatMap((v) => {
-        const q = `%${v}%`;
-        return [expenses, linkedLedgerFee].flatMap((row) => [
-          like(row.category, q),
-          like(row.subCategory, q),
-          like(row.description, q),
-          like(row.rawText, q),
-        ]);
-      });
+      // A bounded date window over the owner's clustered (user_id, user_type, date, id) primary key. The words of a
+      // linked fee find the entry it belongs to.
+      const [contacts, wallets] = await Promise.all([
+        db
+          .select({ id: userContacts.id, name: userContacts.name })
+          .from(userContacts)
+          .where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType))),
+        db
+          .select({ id: userWallets.id, name: userWallets.name })
+          .from(userWallets)
+          .where(and(eq(userWallets.userId, userId), eq(userWallets.userType, userType))),
+      ]);
       const found = await selectLedgerBundles(db)
         .where(and(
           mine,
           gte(expenses.date, start),
           ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
           ...(cursor ? [beforeCursor(cursor)] : []),
-          or(...textConditions),
+          ledgerSearchCondition({ query: input.query, entry: expenses, fee: linkedLedgerFee, contacts, wallets }),
         ))
         .orderBy(desc(expenses.date), desc(expenses.id))
         .limit(SEARCH_PAGE + 1);
@@ -2223,11 +2237,10 @@ export const expenseRouter = router({
       // Rollups are read for this user only, so another user's business id finds nothing.
       const rollupBusiness = input.businessId ?? 0;
 
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = `v2:summary:g${gen}:${userId}:${userType}:${input.month}:${input.salaryDay || 0}:b${rollupBusiness}`;
 
-      return withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
+      const totals = await withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
         const { getFinancialMonthDayRange } =
           await import("./services/financial-month");
         const period = getFinancialMonthDayRange(
@@ -2266,6 +2279,8 @@ export const expenseRouter = router({
           count: Number(summary?.count || 0),
         };
       });
+      // Read before the totals, so a change made meanwhile shows as a newer version (`appConfig.get`).
+      return { ...totals, ledgerVersion: gen };
     }),
 
   getMonthlyStats: authedProcedure
@@ -2282,8 +2297,7 @@ export const expenseRouter = router({
       const userType = ctx.user!.type;
       
       const bizFilter = input.businessId !== undefined ? input.businessId : null;
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = CacheKeys.expenseStats(
         gen,
         userType,
@@ -2604,89 +2618,29 @@ export const expenseRouter = router({
       const dailyAverage =
         totalExpense / dailyAverageDays(startDate, endDate, userStartDate, today);
       const previousNetFlow = previousTotalIncome - previousTotalExpense;
-      // Day-matched weekly vs monthly comparison logic
-      const getDayOfFinancialMonth = (d: Date, start: Date) => {
-        return Math.max(1, Math.ceil((d.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
-      };
-
-      const currentDayNumber = Math.max(1, getDayOfFinancialMonth(today, startDate));
-      let comparisonType: "weekly" | "monthly" = "monthly";
-      let weekNumber = 1;
-      let expenseChangePercent: number | null = null;
-
-      if (currentDayNumber > 24) {
-        comparisonType = "monthly";
-        expenseChangePercent =
-          previousTotalExpense > 0
-            ? Math.round(
-                ((totalExpense - previousTotalExpense) / previousTotalExpense) *
-                  100,
-              )
-            : null;
-      } else {
-        comparisonType = "weekly";
-        let startDay = 1;
-        let endDay = 7;
-
-        if (currentDayNumber > 21) {
-          weekNumber = 4;
-          startDay = 22;
-          endDay = 28;
-        } else if (currentDayNumber > 14) {
-          weekNumber = 3;
-          startDay = 15;
-          endDay = 21;
-        } else if (currentDayNumber > 7) {
-          weekNumber = 2;
-          startDay = 8;
-          endDay = 14;
-        } else {
-          weekNumber = 1;
-          startDay = 1;
-          endDay = 7;
-        }
-
-        const currWeekStart = new Date(startDate);
-        currWeekStart.setDate(currWeekStart.getDate() + (startDay - 1));
-        const currWeekEnd = new Date(startDate);
-        currWeekEnd.setDate(currWeekEnd.getDate() + (Math.min(endDay, currentDayNumber) - 1));
-        const currWeekStartDay = toDayString(currWeekStart);
-        const currWeekEndDay = toDayString(currWeekEnd);
-
-        const currentWeekSum = currentRollups
-          .filter((r) => {
-            const dayStr = toDayString(r.day);
-            return dayStr >= currWeekStartDay && dayStr <= currWeekEndDay;
-          })
-          .reduce((sum, r) => sum + Number(r.expense || 0), 0);
-
-        // Previous week sum from rollups
-        const prevWeekStart = new Date(prevStartDate);
-        prevWeekStart.setDate(prevWeekStart.getDate() + (startDay - 1));
-        const prevWeekEnd = new Date(prevStartDate);
-        prevWeekEnd.setDate(prevWeekEnd.getDate() + (Math.min(endDay, currentDayNumber) - 1));
-
-        const [prevWeekRollup] = await db
-          .select({
-            expense: sql<string>`COALESCE(SUM(${expenseDailyRollups.expense}), 0)`,
-          })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              eq(expenseDailyRollups.userId, userId),
-              eq(expenseDailyRollups.userType, userType),
-              bizFilter === null
-                ? eq(expenseDailyRollups.businessId, 0)
-                : eq(expenseDailyRollups.businessId, bizFilter),
-              gte(expenseDailyRollups.day, toDayString(prevWeekStart)),
-              lte(expenseDailyRollups.day, toDayString(prevWeekEnd)),
-            ),
-          );
-
-        const prevWeekSum = Number(prevWeekRollup?.expense || 0);
-
-        expenseChangePercent = prevWeekSum > 0 ? Math.round(((currentWeekSum - prevWeekSum) / prevWeekSum) * 100) : null;
-      }
+      // The previous month day by day, for a comparison over the same number of days.
+      const previousDays = await db
+        .select({ day: expenseDailyRollups.day, expense: expenseDailyRollups.expense })
+        .from(expenseDailyRollups)
+        .where(
+          and(
+            eq(expenseDailyRollups.userId, userId),
+            eq(expenseDailyRollups.userType, userType),
+            eq(expenseDailyRollups.businessId, bizFilter ?? 0),
+            gte(expenseDailyRollups.day, prevPeriod.startDay),
+            lte(expenseDailyRollups.day, prevPeriod.endDay),
+          ),
+        );
+      const dayTotals = (rows: Array<{ day: unknown; expense: unknown }>) =>
+        rows.map((row) => ({ day: toDayString(row.day as string), expense: Number(row.expense || 0) }));
+      const comparison = compareWithMonthBefore({
+        today: businessDateKey(today),
+        period: { startDay, endDay },
+        before: { startDay: prevPeriod.startDay, endDay: prevPeriod.endDay },
+        currentDays: dayTotals(currentRollups),
+        beforeDays: dayTotals(previousDays),
+      });
+      const expenseChangePercent = comparison.changePercent;
       const incomeChangePercent =
         previousTotalIncome > 0
           ? Math.round(
@@ -2807,27 +2761,6 @@ export const expenseRouter = router({
         }))
         .sort((a, b) => Math.abs(b.netBalance) - Math.abs(a.netBalance));
 
-      const flexCategories = new Set(DISCRETIONARY_CATEGORIES);
-      const flexSpend = sortedCategories
-        .filter((cat) => flexCategories.has(cat.name))
-        .reduce((sum, cat) => sum + cat.value, 0);
-      const flexPercent =
-        totalExpense > 0 ? (flexSpend / totalExpense) * 100 : 0;
-      const dailyAverageSpike =
-        dayTrend.length > 0 ? totalExpense / dayTrend.length : 0;
-      const hasSpike = dayTrend.some(
-        (d) => d.amount > Math.max(500, dailyAverageSpike * 2.5),
-      );
-
-      const behaviorResult = calculateSpendingBehavior({
-        totalExpense,
-        totalIncome,
-        flexPercent,
-        hasSpike,
-        categoryCount: sortedCategories.length,
-      });
-      const spendingBehavior = behaviorResult.behavior;
-
       return {
         structuredMonthlyBreakdown: {
           totalIncome,
@@ -2882,11 +2815,8 @@ export const expenseRouter = router({
           incomeChangePercent,
           spendingIncreased:
             expenseChangePercent === null ? null : expenseChangePercent > 0,
-          spendingBehavior,
-          spendingBehaviorLabelAr: behaviorResult.labelAr,
-          spendingBehaviorLabelEn: behaviorResult.labelEn,
-          comparisonType,
-          weekNumber,
+          /** What `expenseChangePercent` compares. */
+          comparison,
         },
         comparativeAnalysis: {
           previousMonth: {
@@ -2924,8 +2854,7 @@ export const expenseRouter = router({
       const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
       const rollupBusiness = input.businessId ?? 0;
 
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
@@ -3031,6 +2960,7 @@ export const expenseRouter = router({
             sql`JSON_EXTRACT(${pendingClarifications.contextData}, '$.chatConversationId') IS NULL`,
           ),
         );
+      await invalidateFinanceUserCache(ctx.user!.id, ctx.user!.type);
       return { success: Number((result as { affectedRows?: number })?.affectedRows ?? 0) === 1 };
     }),
 

@@ -8,18 +8,20 @@ import { type Answer, type Answering, budgetLimit, budgetOffer, category, expect
 export function goalPace(a: Answering): Answer {
   const { ctx, figures: f, t } = a;
   const picture = ctx.picture!;
-  const goal = picture.goals[0];
+  // The newest goal still being saved for.
+  const goal = picture.goals.find((item) => item.remaining > 0)!;
   const capacity = picture.monthlyCapacity;
   const months = (label: string, value: number) => f.say(label, value, "months");
   const rows: Row[] = [{ label: goal.title, value: goal.target }];
+  if (goal.saved > 0) rows.push({ label: "متحوش", value: goal.saved }, { label: "فاضل", value: goal.remaining });
   if (capacity !== null && capacity > 0) rows.push({ label: "بيفضل في الشهر", value: Math.round(capacity), unit: "EGP/month" });
 
   if (capacity === null) {
-    const three = f.say("المطلوب في الشهر على 3 سنين", goal.target / 36, "EGP/month");
-    const five = f.say("المطلوب في الشهر على 5 سنين", goal.target / 60, "EGP/month");
+    const three = f.say("المطلوب في الشهر على 3 سنين", goal.remaining / 36, "EGP/month");
+    const five = f.say("المطلوب في الشهر على 5 سنين", goal.remaining / 60, "EGP/month");
     rows.push(
-      { label: "في الشهر علشان 3 سنين", value: Math.round(goal.target / 36), unit: "EGP/month" },
-      { label: "في الشهر علشان 5 سنين", value: Math.round(goal.target / 60), unit: "EGP/month" },
+      { label: "في الشهر علشان 3 سنين", value: Math.round(goal.remaining / 36), unit: "EGP/month" },
+      { label: "في الشهر علشان 5 سنين", value: Math.round(goal.remaining / 60), unit: "EGP/month" },
     );
     const early = picture.income > 0;
     return {
@@ -41,12 +43,12 @@ export function goalPace(a: Answering): Answer {
     const leaves = f.say("اللي بيفضل في الشهر", capacity);
     const rest = [t(`الشهر بيفضّل معاك حوالي ${leaves}.`, `A month leaves you about ${leaves}.`)];
     const extra = toStep(capacity * 0.25, 50);
-    if (extra > 0 && Math.round(goal.target / (capacity + extra)) < Math.round(goal.months)) {
+    if (extra > 0 && Math.ceil(goal.remaining / (capacity + extra)) < goal.months) {
       const more = f.say("الزيادة المقترحة", extra);
-      const sooner = months(`مدة هدف ${goal.title} بالزيادة`, goal.target / (capacity + extra));
+      const sooner = months(`مدة هدف ${goal.title} بالزيادة`, Math.ceil(goal.remaining / (capacity + extra)));
       rest.push(t(`لو زوّدتهم ${more}، توصل في ${sooner}.`, `Add ${more} and it takes ${sooner}.`));
     }
-    rows.push({ label: "المدة بالشهور", value: Math.round(goal.months), unit: "months" });
+    rows.push({ label: "المدة بالشهور", value: goal.months, unit: "months" });
     return {
       verdict: t(`بالمعدل ده توصل لـ«${goal.title}» في ${time}.`, `At this pace you reach “${goal.title}” in ${time}.`),
       rest,
@@ -62,7 +64,8 @@ export function goalPace(a: Answering): Answer {
     verdict = t("بعيد شوية دلوقتي: الشهر مش بيفضّل حاجة تتحوش.", "It is a way off for now: the month leaves nothing to save.");
   }
   // A stage a year long: it can be reached, where a share of a far goal could still be ten years away.
-  const monthly = Math.max(50, toStep(picture.income * 0.1, 50));
+  // Never more in the year than what remains.
+  const monthly = Math.max(50, Math.min(toStep(picture.income * 0.1, 50), Math.ceil(goal.remaining / 12 / 50) * 50));
   const saved = f.say("التحويش في الشهر", monthly, "EGP/month");
   const first = f.say("اللي يتجمع في سنة", monthly * 12);
   rows.push({ label: "لو حوّشت في الشهر", value: monthly, unit: "EGP/month" }, { label: "بعد سنة", value: monthly * 12 });

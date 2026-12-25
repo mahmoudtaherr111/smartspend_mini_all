@@ -56,6 +56,7 @@ final class DevicePreferences {
     this.holdToRecord = false,
     this.paydayTip = const PaydayTipRecord(),
     this.aiConsent,
+    this.workMode,
   });
 
   final AppLanguage language;
@@ -95,9 +96,17 @@ final class DevicePreferences {
   /// phone that starts without a network does not ask again. The server holds the yes itself.
   final String? aiConsent;
 
+  /// Work mode as the person left it on; null in personal mode. It names its account and goes when that account signs
+  /// out.
+  final WorkModeRecord? workMode;
+
   /// These choices with [aiConsent] set, or forgotten when null.
   DevicePreferences withAiConsent(String? aiConsent) =>
       DevicePreferences.fromJson({...toJson(), 'aiConsent': aiConsent});
+
+  /// These choices with [workMode] set, or off when null.
+  DevicePreferences withWorkMode(WorkModeRecord? workMode) =>
+      DevicePreferences.fromJson({...toJson(), 'workMode': workMode?.toJson()});
 
   DevicePreferences copyWith({
     AppLanguage? language,
@@ -124,6 +133,7 @@ final class DevicePreferences {
     holdToRecord: holdToRecord ?? this.holdToRecord,
     paydayTip: paydayTip ?? this.paydayTip,
     aiConsent: aiConsent,
+    workMode: workMode,
   );
 
   Map<String, Object?> toJson() => {
@@ -141,6 +151,7 @@ final class DevicePreferences {
     if (holdToRecord) 'holdToRecord': true,
     if (paydayTip.salaryDay != null) 'paydayTip': paydayTip.toJson(),
     'aiConsent': ?aiConsent,
+    'workMode': ?workMode?.toJson(),
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -172,7 +183,43 @@ final class DevicePreferences {
           final String mark when mark.isNotEmpty => mark,
           _ => null,
         },
+        workMode: WorkModeRecord.fromJson(json['workMode']),
       );
+}
+
+/// Work mode kept through closing the app: whose it is (`accountKeyOf`) and the business that entries go to, so what is
+/// recorded before the server answers, or without a network, still goes there.
+final class WorkModeRecord {
+  const WorkModeRecord({
+    required this.accountKey,
+    this.businessId,
+    this.businessName,
+  });
+
+  final String accountKey;
+  final int? businessId;
+  final String? businessName;
+
+  Map<String, Object?> toJson() => {
+    'accountKey': accountKey,
+    'businessId': ?businessId,
+    'businessName': ?businessName,
+  };
+
+  static WorkModeRecord? fromJson(Object? json) => switch (json) {
+    {'accountKey': final String key} when key.isNotEmpty => WorkModeRecord(
+      accountKey: key,
+      businessId: switch (json['businessId']) {
+        final int id when id > 0 => id,
+        _ => null,
+      },
+      businessName: switch (json['businessName']) {
+        final String name => name,
+        _ => null,
+      },
+    ),
+    _ => null,
+  };
 }
 
 /// What a person typed for the support team and has not sent, with the account it belongs to (`accountKeyOf`; null when

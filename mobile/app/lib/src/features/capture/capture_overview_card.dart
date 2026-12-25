@@ -11,6 +11,7 @@ import '../ledger/ledger_providers.dart';
 import '../ledger/transaction_detail_screen.dart';
 import 'capture_activity_api.dart';
 import 'capture_activity_providers.dart';
+import 'capture_activity_watcher.dart';
 import 'capture_api.dart';
 import 'capture_controller.dart';
 import 'pending_capture_sheet.dart';
@@ -25,27 +26,7 @@ class CaptureOverviewCard extends ConsumerStatefulWidget {
 }
 
 class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
-  late final AppLifecycleListener _lifecycle;
   bool _undoing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (!mounted) return;
-        ref.invalidate(captureActivityProvider);
-        ref.invalidate(captureServerStatusProvider);
-        refreshLedger(ref);
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
 
   Future<void> _undo(int eventId) async {
     setState(() => _undoing = true);
@@ -77,12 +58,8 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
     }
     final activity = ref.watch(captureActivityProvider);
     ref.listen(captureActivityProvider, (before, after) {
-      String recorded(List<CaptureActivityItem>? items) =>
-          (items ?? const <CaptureActivityItem>[])
-              .where((item) => item.state == 'recorded')
-              .map((item) => item.key)
-              .join('|');
-      if (after.hasValue && recorded(before?.value) != recorded(after.value)) {
+      if (after.value case final items?
+          when recordedSince(before?.value, items)) {
         refreshLedger(ref);
       }
       String waiting(List<CaptureActivityItem>? items) =>
@@ -115,83 +92,85 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
           item.eventId: item,
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _StatusStrip(
-          active: server.aiReading,
-          headline: server.aiReading
-              ? l10n.captureStatusActive
-              : l10n.captureAutomaticStopped,
-          subtitle: unanswered + toFile == 0
-              ? l10n.captureStatusAllSet
-              : [
-                  if (unanswered > 0) l10n.captureReviewEntry(unanswered),
-                  if (toFile > 0) l10n.captureToFile(toFile),
-                ].join(' · '),
-          hasPending: unanswered + toFile > 0,
-        ),
-        if (activity.isLoading && items.isEmpty) ...[
-          const SizedBox(height: SmartSpendSpacing.xl),
-          const Center(child: CircularProgressIndicator.adaptive()),
-        ] else if (activity.hasError && items.isEmpty) ...[
-          const SizedBox(height: SmartSpendSpacing.lg),
-          ErrorState(
-            message: l10n.captureReviewFailed,
-            retryLabel: l10n.retry,
-            onRetry: () => ref.invalidate(captureActivityProvider),
+    return CaptureActivityWatcher(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _StatusStrip(
+            active: server.aiReading,
+            headline: server.aiReading
+                ? l10n.captureStatusActive
+                : l10n.captureAutomaticStopped,
+            subtitle: unanswered + toFile == 0
+                ? l10n.captureStatusAllSet
+                : [
+                    if (unanswered > 0) l10n.captureReviewEntry(unanswered),
+                    if (toFile > 0) l10n.captureToFile(toFile),
+                  ].join(' · '),
+            hasPending: unanswered + toFile > 0,
           ),
-        ] else if (items.isEmpty) ...[
-          const SizedBox(height: SmartSpendSpacing.lg),
-          EmptyState(
-            icon: Icons.sms_outlined,
-            title: l10n.captureStatusActive,
-            message: l10n.captureEmptyHistory,
-          ),
-        ] else ...[
-          if (reviewItems.isNotEmpty) ...[
+          if (activity.isLoading && items.isEmpty) ...[
+            const SizedBox(height: SmartSpendSpacing.xl),
+            const Center(child: CircularProgressIndicator.adaptive()),
+          ] else if (activity.hasError && items.isEmpty) ...[
             const SizedBox(height: SmartSpendSpacing.lg),
-            _SectionHeading(
-              title: l10n.captureSectionNeedsReview,
-              count: reviewItems.length,
-              highlight: true,
+            ErrorState(
+              message: l10n.captureReviewFailed,
+              retryLabel: l10n.retry,
+              onRetry: () => ref.invalidate(captureActivityProvider),
             ),
-            const SizedBox(height: SmartSpendSpacing.sm),
-            _ActivityGroupCard(
-              items: reviewItems,
-              pending: pending,
-              undoing: _undoing,
-              online: online,
-              onUndo: _undo,
-            ),
-          ],
-          if (completedItems.isNotEmpty) ...[
+          ] else if (items.isEmpty) ...[
             const SizedBox(height: SmartSpendSpacing.lg),
-            _SectionHeading(
-              title: l10n.captureSectionCompleted,
-              count: completedItems.length,
-              highlight: false,
+            EmptyState(
+              icon: Icons.sms_outlined,
+              title: l10n.captureStatusActive,
+              message: l10n.captureEmptyHistory,
             ),
-            const SizedBox(height: SmartSpendSpacing.sm),
-            _ActivityGroupCard(
-              items: completedItems,
-              undoing: _undoing,
-              online: online,
-              onUndo: _undo,
-            ),
+          ] else ...[
+            if (reviewItems.isNotEmpty) ...[
+              const SizedBox(height: SmartSpendSpacing.lg),
+              _SectionHeading(
+                title: l10n.captureSectionNeedsReview,
+                count: reviewItems.length,
+                highlight: true,
+              ),
+              const SizedBox(height: SmartSpendSpacing.sm),
+              _ActivityGroupCard(
+                items: reviewItems,
+                pending: pending,
+                undoing: _undoing,
+                online: online,
+                onUndo: _undo,
+              ),
+            ],
+            if (completedItems.isNotEmpty) ...[
+              const SizedBox(height: SmartSpendSpacing.lg),
+              _SectionHeading(
+                title: l10n.captureSectionCompleted,
+                count: completedItems.length,
+                highlight: false,
+              ),
+              const SizedBox(height: SmartSpendSpacing.sm),
+              _ActivityGroupCard(
+                items: completedItems,
+                undoing: _undoing,
+                online: online,
+                onUndo: _undo,
+              ),
+            ],
+            if (activity.hasError) ...[
+              const SizedBox(height: SmartSpendSpacing.md),
+              SmartSpendButton(
+                label: l10n.retry,
+                variant: ButtonVariant.quiet,
+                onPressed: () => ref.invalidate(captureActivityProvider),
+              ),
+            ],
           ],
-          if (activity.hasError) ...[
+          if (textTheme.bodySmall != null && colors.border.a >= 0)
             const SizedBox(height: SmartSpendSpacing.md),
-            SmartSpendButton(
-              label: l10n.retry,
-              variant: ButtonVariant.quiet,
-              onPressed: () => ref.invalidate(captureActivityProvider),
-            ),
-          ],
         ],
-        if (textTheme.bodySmall != null && colors.border.a >= 0)
-          const SizedBox(height: SmartSpendSpacing.md),
-      ],
+      ),
     );
   }
 }

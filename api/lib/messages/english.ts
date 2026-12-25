@@ -20,6 +20,10 @@ export const ENGLISH: Record<string, string> = {
   "ماقدرناش نمسح الحساب. جرّب تاني.": "We couldn't delete the account. Try again.",
   // api/privacy-router.ts
   "نص الموافقة اتغيّر. حدّث التطبيق وجرّب تاني.": "The consent text has changed. Update the app and try again.",
+  // api/profile-router.ts, onboarding answers
+  "اكتب المبلغ بالأرقام بس، زي 15000.": "Write the amount in digits only, like 15000.",
+  "اكتب يوم من 1 لـ 31، أو اختار «مافيش يوم ثابت».": "Write a day from 1 to 31, or choose “No fixed day”.",
+  "اكتب شغلك في كلمة أو اتنين.": "Write your work in a word or two.",
   // api/assistant-router.ts
   "{} مش {} دلوقتي.": "{} isn't {} right now.",
   "متاحة": "available",
@@ -32,6 +36,10 @@ export const ENGLISH: Record<string, string> = {
   "الدخول بحساب Google من التطبيق مش متاح دلوقتي. ادخل برقم التليفون.": "Signing in with Google isn't available in the app right now. Use your phone number.",
   "ماقدرناش نتأكد من حساب Google. جرّب تاني.": "We couldn't verify the Google account. Try again.",
   "مش قادرين نوصل لـ Google دلوقتي. جرّب تاني بعد شوية.": "We can't reach Google right now. Try again shortly.",
+  "حساب Google ده بيفتح حساب تاني عندنا. امسح الحساب التاني الأول، أو اختار حساب Google غيره.": "This Google account already opens another account here. Delete that one first, or choose a different Google account.",
+  "ربط Google متاح لحسابات رقم التليفون بس.": "Only phone accounts can add Google.",
+  "اتربط حساب Google بحسابك": "Google was added to your account",
+  "دلوقتي تقدر تدخل بـ Google على نفس الحساب. لو مش انت، فك الربط من «الملف الشخصي» وغيّر الباسورد.": "You can now sign in with Google to the same account. If this wasn't you, remove it from Profile and change your password.",
   // api/boot.ts
   "سجّل دخولك الأول.": "Sign in first.",
   // api/budget-router.ts
@@ -232,6 +240,8 @@ export const ENGLISH: Record<string, string> = {
   "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
   "اتغيّر باسورد حسابك": "Your password was changed",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية وفكينا ربط حساب Google. تقدر تربطه تاني من «الملف الشخصي».":
+    "Your password was changed. We signed out all other devices and removed the linked Google account. You can link it again from your profile.",
   "مفيش طلب لتغيير الباسورد دلوقتي.": "There's no request to change the password right now.",
   "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
   "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
@@ -387,6 +397,7 @@ export const ENGLISH: Record<string, string> = {
   "اكتب فاضل كام قسط.": "Enter how many installments are left.",
   "ضيف دفعة واحدة على الأقل بتاريخها ومبلغها.": "Add at least one payment with its date and amount.",
   "كل دفعة ليها يوم مختلف.": "Each payment needs a different day.",
+  "فيه دفعة مدفوعة ميعادها أو مبلغها اتغيّر. فكّ ربط سدادها الأول.": "The date or amount of a paid installment changed. Unlink its payment first.",
   "اختار الميعاد الجاي.": "Choose the next date.",
   "اكتب المبلغ، أو اختار «بيتغير».": "Enter the amount, or choose “It varies”.",
   "اختار الشخص أو اكتب اسمه.": "Choose the person or write their name.",
@@ -883,6 +894,8 @@ export const ENGLISH: Record<string, string> = {
   "باقي الاشتراكات": "Other subscriptions",
   "هدفك": "Your goal",
   "بيفضل في الشهر": "Left each month",
+  "متحوش": "Saved",
+  "فاضل": "Left",
   "في الشهر علشان 3 سنين": "A month, to get there in 3 years",
   "في الشهر علشان 5 سنين": "A month, to get there in 5 years",
   "المدة بالشهور": "How long",

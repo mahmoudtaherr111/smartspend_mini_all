@@ -242,8 +242,12 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.edit_outlined));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, 'عمرة رمضان');
-      await tester.enterText(find.byType(TextField).at(1), '45000');
+      Finder formField() => find.descendant(
+        of: find.byType(GoalFormSheet),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(formField().first, 'عمرة رمضان');
+      await tester.enterText(formField().at(1), '45000');
       await tester.pumpAndSettle();
       final save = find.text('احفظ التعديلات').last;
       await tester.ensureVisible(save);
@@ -257,7 +261,8 @@ void main() {
       Finder inSheet(Pattern text) =>
           find.descendant(of: sheet, matching: find.textContaining(text));
       expect(inSheet('عمرة رمضان'), findsOneWidget);
-      expect(inSheet('45,000'), findsOneWidget);
+      // The header and what is saved toward it.
+      expect(inSheet('45,000'), findsNWidgets(2));
       expect(change, containsPair('goalId', 1));
       // The assistant's long note is kept whole.
       expect(change, containsPair('description', long));
@@ -410,6 +415,62 @@ void main() {
         // UpgradePromptSheet should appear because active goals limit is 3 on Free plan
         expect(find.byType(UpgradePromptSheet), findsOneWidget);
       },
+    );
+  });
+
+  testWidgets('money put aside is added from the goal and counted', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    var saved = 0;
+    api
+      ..answer('localAuth.me', (_) => phoneUser())
+      ..answer(
+        'goals.list',
+        (_) => {
+          'goals': [
+            {
+              'id': 5,
+              'title': 'عمرة',
+              'targetAmount': '40000.00',
+              'status': 'active',
+              'savedAmount': saved,
+              'remainingAmount': 40000 - saved,
+              'monthlyNeeded': 3800,
+            },
+          ],
+          'isPro': false,
+        },
+      )
+      ..answer('goals.contributions', (_) => <Object?>[])
+      ..answer('goals.addContribution', (_) {
+        saved = 2000;
+        return {'success': true};
+      });
+    final app = TestApp(token: 'test-token', api: api);
+    await app.pump(tester);
+    app.container.read(routerProvider).go(GoalsScreen.path);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('عمرة'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(GoalDetailSheet);
+    await tester.enterText(
+      find.descendant(of: sheet, matching: find.byType(TextField)),
+      '٢٠٠٠',
+    );
+    final add = find.text('ضيف للهدف');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    final sent =
+        api.lastInput('goals.addContribution')! as Map<String, Object?>;
+    expect(sent['amount'], 2000);
+    expect(sent['clientRequestId'], isNotEmpty);
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining('2,000')),
+      findsOneWidget,
     );
   });
 }

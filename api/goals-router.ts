@@ -2,7 +2,8 @@ import { z } from "zod";
 import { router, authedProcedure, goalAnalysisProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
-import { financialGoals, expenses, userBudgets } from "../db/schema";
+import { financialGoals, goalContributions, expenses, userBudgets } from "../db/schema";
+import { goalFigures, savedByGoal } from "./services/goal-savings";
 import { eq, and, desc, gte, lt, sql } from "drizzle-orm";
 import { env } from "./lib/env";
 import {
@@ -35,6 +36,11 @@ const STORED_DESCRIPTION_MAX = 2_000;
 type GoalOwner = { id: number; type: "oauth" | "local" };
 const ownGoal = (user: GoalOwner, goalId: number) =>
   and(eq(financialGoals.id, goalId), eq(financialGoals.userId, user.id), eq(financialGoals.userType, user.type));
+
+/** The newest contributions a goal's sheet lists; the saved total counts every one. */
+const CONTRIBUTIONS_SHOWN = 200;
+const ownContributions = (user: GoalOwner, goalId: number) =>
+  and(eq(goalContributions.userId, user.id), eq(goalContributions.userType, user.type), eq(goalContributions.goalId, goalId));
 
 const goalNotFound = () => new TRPCError({ code: "NOT_FOUND", message: "الهدف غير موجود" });
 
@@ -90,8 +96,10 @@ export const goalsRouter = router({
 
       const isPro = await hasGoalAnalysis(ctx.user);
 
+      const saved = await savedByGoal(ctx.user.id, ctx.user.type, goals.map((goal) => goal.id));
+
       return {
-        goals,
+        goals: goals.map((goal) => ({ ...goal, ...goalFigures(goal, saved.get(goal.id) ?? 0) })),
         isPro,
         upsell: isPro ? null : PRO_UPSELL,
       };
@@ -192,7 +200,64 @@ export const goalsRouter = router({
         return changed;
       });
       await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
-      return { success: true, goal };
+      const saved = (await savedByGoal(ctx.user.id, ctx.user.type, [input.goalId])).get(input.goalId) ?? 0;
+      return { success: true, goal: { ...goal, ...goalFigures(goal, saved) } };
+    }),
+
+  contributions: authedProcedure
+    .input(z.object({ goalId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) =>
+      db
+        .select({ id: goalContributions.id, amount: goalContributions.amount, createdAt: goalContributions.createdAt })
+        .from(goalContributions)
+        .where(ownContributions(ctx.user, input.goalId))
+        .orderBy(desc(goalContributions.id))
+        .limit(CONTRIBUTIONS_SHOWN),
+    ),
+
+  /** Records money put aside. A request sent again with its id is stored once. */
+  addContribution: authedProcedure
+    .input(
+      z.object({
+        goalId: z.number().int().positive(),
+        amount: z.number().positive().max(ExpenseInputLimits.amountMax),
+        clientRequestId: z.string().min(8).max(64),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await db.transaction(async (tx) => {
+        // The goal is held, so it is not deleted between the check and the write.
+        const [goal] = await tx.select({ id: financialGoals.id }).from(financialGoals).where(ownGoal(ctx.user, input.goalId)).limit(1).for("update");
+        if (!goal) throw goalNotFound();
+        await tx
+          .insert(goalContributions)
+          .values({
+            userId: ctx.user.id,
+            userType: ctx.user.type,
+            goalId: input.goalId,
+            amount: input.amount.toFixed(2),
+            clientRequestId: input.clientRequestId,
+          })
+          .onDuplicateKeyUpdate({ set: { clientRequestId: input.clientRequestId } });
+      });
+      await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
+      return { success: true };
+    }),
+
+  removeContribution: authedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      await db
+        .delete(goalContributions)
+        .where(
+          and(
+            eq(goalContributions.id, input.id),
+            eq(goalContributions.userId, ctx.user.id),
+            eq(goalContributions.userType, ctx.user.type),
+          ),
+        );
+      await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
+      return { success: true };
     }),
 
   analyze: goalAnalysisProcedure
@@ -227,10 +292,12 @@ export const goalsRouter = router({
           ),
         );
 
+      const saved = (await savedByGoal(ctx.user.id, ctx.user.type, [goal.id])).get(goal.id) ?? 0;
       const promptText = `هدف: ${goal.title}
 وصف: ${goal.description || ""}
 مبلغ مستهدف: ${goal.targetAmount || "غير محدد"}
 تاريخ مستهدف: ${goal.targetDate || "غير محدد"}
+المبلغ المحوّش لحد دلوقتي: ${saved}
 مصاريف الشهر الحالي: ${monthExpense[0]?.total || 0}
 ملف المستخدم: ${summarizeProfileForAI(profile)}`;
 
@@ -325,6 +392,7 @@ export const goalsRouter = router({
           );
         const [removed] = await tx.delete(financialGoals).where(ownGoal(ctx.user, input.goalId));
         if (removed.affectedRows === 0) throw goalNotFound();
+        await tx.delete(goalContributions).where(ownContributions(ctx.user, input.goalId));
       });
       await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
       return { success: true };

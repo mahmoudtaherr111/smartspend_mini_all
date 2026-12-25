@@ -100,7 +100,7 @@ class LedgerApi {
   /// through `expense.batchCreate`. Every item carries a request id the server deduplicates on (`[requestId]`, or
   /// `[requestId]:index` for several), so a save retried after a lost answer is not saved twice; pass the same
   /// [requestId] on every retry of one sentence.
-  Future<List<int>> save(
+  Future<SavedEntries> save(
     List<ParsedItem> items, {
     required String rawText,
     int? classificationLogId,
@@ -139,7 +139,10 @@ class LedgerApi {
         input: payload(single, single.clientRequestId ?? baseId),
       );
       final id = _object(data)['id'];
-      return id is num ? [id.toInt()] : const [];
+      return (
+        ids: id is num ? [id.toInt()] : const <int>[],
+        news: SaveNews.of(_object(data)),
+      );
     }
     final data = await _client.mutate(
       Procedures.expense.batchCreate,
@@ -148,10 +151,13 @@ class LedgerApi {
           payload(item, item.clientRequestId ?? '$baseId:$index'),
       ],
     );
-    return [
-      for (final id in _object(data)['ids'] as List<Object?>? ?? const [])
-        if (id is num) id.toInt(),
-    ];
+    return (
+      ids: [
+        for (final id in _object(data)['ids'] as List<Object?>? ?? const [])
+          if (id is num) id.toInt(),
+      ],
+      news: SaveNews.of(_object(data)),
+    );
   }
 
   /// Looks up entries already saved under [clientRequestIds], and those booked from the partly read sentence
@@ -246,16 +252,12 @@ class LedgerApi {
   }
 
   /// Of the rows just saved, the first one the bank's message had recorded already (decision 0064), or null.
-  Future<({int expenseId, num amount})?> samePaymentOf(List<int> ids) async {
+  Future<SamePayment?> samePaymentOf(List<int> ids) async {
     final data = await _client.query(
       Procedures.capture.samePayments,
       input: {'ids': ids.take(100).toList()},
     );
-    final first = data is List<Object?> ? data.firstOrNull : null;
-    if (first is! Map<String, Object?>) return null;
-    final id = first['expenseId'];
-    final amount = first['amount'];
-    return id is int && amount is num ? (expenseId: id, amount: amount) : null;
+    return data is List<Object?> ? samePaymentIn(data) : null;
   }
 
   Future<void> update({
@@ -443,23 +445,6 @@ class LedgerApi {
       },
     );
     return MonthSummary.fromJson(_object(data));
-  }
-
-  /// The person's payday when their month starts on it, from the smart profile (`profile.getSmartProfile`), as
-  /// `src/pages/Home.tsx` reads it.
-  Future<int?> salaryDay() async {
-    final data = await _client.query(Procedures.profile.getSmartProfile);
-    if (data is! Map<String, Object?>) return null;
-    final info = data['financialInfo'];
-    if (info is! Map<String, Object?> || info['hasFixedSalary'] != true) {
-      return null;
-    }
-    final day = switch (info['salaryDay']) {
-      final num value => value.toInt(),
-      final String value => int.tryParse(value),
-      _ => null,
-    };
-    return day != null && day >= 1 && day <= 31 ? day : null;
   }
 
   /// A random id for one save, 32 hex characters (the server allows 64).

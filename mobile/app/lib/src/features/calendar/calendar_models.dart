@@ -111,6 +111,7 @@ final class CashPosition {
     required this.walletsCount,
     required this.duesKnown,
     required this.freeBeforeIncome,
+    this.unmarkedCount = 0,
     this.incomeConfirmed = 0,
     this.incomeEstimated = 0,
     this.unknownBalanceAge = false,
@@ -136,7 +137,8 @@ final class CashPosition {
       walletsTotal: readAmount(wallets['total']) ?? 0,
       walletsCount: walletsCount,
       duesKnown: readAmount(json['duesKnown']) ?? 0,
-      freeBeforeIncome: readAmount(json['freeBeforeIncome']) ?? 0,
+      freeBeforeIncome: readAmount(json['freeBeforeIncome']),
+      unmarkedCount: (json['unmarked'] as List<Object?>? ?? const []).length,
       incomeConfirmed: readAmount(json['incomeConfirmed']) ?? 0,
       incomeEstimated: readAmount(json['incomeEstimated']) ?? 0,
       // The number of wallets whose balance has no known date.
@@ -152,7 +154,12 @@ final class CashPosition {
   final num walletsTotal;
   final int walletsCount;
   final num duesKnown;
-  final num freeBeforeIncome;
+
+  /// Null while no balance is known: then nobody can say what is left.
+  final num? freeBeforeIncome;
+
+  /// Older dates nobody marked paid or unpaid: listed on the commitments page, not counted here.
+  final int unmarkedCount;
   final num incomeConfirmed;
   final num incomeEstimated;
   final bool unknownBalanceAge;

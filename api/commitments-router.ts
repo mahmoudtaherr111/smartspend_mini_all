@@ -149,11 +149,12 @@ export const commitmentsRouter = router({
       return { success: true };
     }),
 
+  /** Resuming what is owed in all returns `past`, like `create`: the unpaid dates behind, to answer with `settlePast`. */
   setStatus: commitmentsProcedure
     .input(z.object({ id: z.number().int().positive(), status: z.enum(["active", "paused", "ended"]) }))
     .mutation(async ({ ctx, input }) => {
-      await setCommitmentStatus(me(ctx), input.id, input.status);
-      return { success: true };
+      const { past } = await setCommitmentStatus(me(ctx), input.id, input.status);
+      return { success: true, past };
     }),
 
   /** One date: skip it this time, move it, or another amount; `action` null clears the change. */

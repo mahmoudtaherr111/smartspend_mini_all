@@ -10,6 +10,7 @@ import 'features/capture/capture_controller.dart';
 import 'features/commitments/logo_cache.dart';
 import 'features/infrastructure/app_update_screen.dart';
 import 'features/infrastructure/remote_config.dart';
+import 'features/infrastructure/return_refresh.dart';
 import 'features/limits/limits_api.dart';
 import 'features/lock/lock_screen.dart';
 import 'features/notifications/push_notice_listener.dart';
@@ -37,7 +38,11 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
     final session = ref.read(sessionProvider);
     _schedulePushInitIfSignedIn(session);
     _followStore(session);
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
+    _lifecycle = AppLifecycleListener(
+      onHide: () => ref.read(returnRefreshProvider).left(),
+      onResume: _onResume,
+    );
+    ref.read(returnRefreshProvider).started();
   }
 
   @override
@@ -54,13 +59,13 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
   }
 
   void _onResume() {
+    unawaited(ref.read(returnRefreshProvider).cameBack());
     _sendCapturedMessages();
     // Notifications turned on in the phone's settings start now; a token unheard of for half a day registers again.
     if (mounted && ref.read(sessionProvider) is SignedIn) {
       unawaited(ref.read(pushNotificationServiceProvider).refreshOnResume());
-      // A payment that completed while the app was away, and the plan as the server has it now.
+      // A payment that completed while the app was away.
       unawaited(ref.read(storePurchasesProvider).sendWaiting());
-      ref.invalidate(userPlanProvider);
       // A day or a month may have begun, and calls and bank payments use the plan with no word to this screen.
       ref.invalidate(planAllowancesProvider);
     }
@@ -121,10 +126,8 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
         builder: (context, ref, _) {
           final config = ref.watch(updateRequiredProvider);
           return config == null
-              ? RemoteConfigRefresher(
-                  child: PushNoticeListener(
-                    child: LogoCacheScope(child: LockGate(child: child!)),
-                  ),
+              ? PushNoticeListener(
+                  child: LogoCacheScope(child: LockGate(child: child!)),
                 )
               : AppUpdateScreen(
                   minimumVersion: config.minVersion,

@@ -11,6 +11,7 @@ import '../../l10n/app_localizations.dart';
 import 'auth_api.dart';
 import 'human_check.dart';
 import 'session_controller.dart';
+import 'support_contact.dart';
 
 /// Bottom sheet guiding forgotten password recovery via WhatsApp OTP (AUTH-04, GAP-22, GAP-23).
 class ForgotPasswordSheet extends ConsumerStatefulWidget {
@@ -402,6 +403,7 @@ class _ForgotPasswordSheetState extends ConsumerState<ForgotPasswordSheet> {
                 textAlign: TextAlign.center,
               ),
             ],
+            const SupportContact(),
           ],
         ),
       ),

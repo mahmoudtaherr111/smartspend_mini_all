@@ -136,6 +136,8 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/http-server.ts` | [platform](platform.md) |
 | `api/lib/image-magic-bytes.ts` | [accounts](accounts.md) |
 | `api/lib/intent-detector.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/ledger-search.ts` | [money](money.md) |
+| `api/lib/ledger-version.ts` | [platform](platform.md) |
 | `api/lib/lexicon/dictionary.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/lexicon/index.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/lexicon/merchant-catalog.ts` | [expense-capture](expense-capture.md) |
@@ -149,6 +151,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/messages/english.ts` | [platform](platform.md) |
 | `api/lib/messages/translate.ts` | [platform](platform.md) |
 | `api/lib/model-mapper.ts` | [ai-platform](ai-platform.md) |
+| `api/lib/month-comparison.ts` | [money](money.md) |
 | `api/lib/muscle-memory.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/names/brand-names.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/names/name-key.ts` | [expense-capture](expense-capture.md) |
@@ -191,7 +194,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/smart-pipeline.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/sms-ai-contract.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/speech-routes.ts` | [ai-platform](ai-platform.md) |
-| `api/lib/spending-behavior.ts` | [insights](insights.md) |
 | `api/lib/ssrf-guard.ts` | [accounts](accounts.md) |
 | `api/lib/store-billing/apple-app-store-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/entitlement.ts` | [billing](billing.md) |
@@ -331,6 +333,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/financial-migration.ts` | [money](money.md) |
 | `api/services/financial-month.ts` | [money](money.md) |
 | `api/services/firebase.ts` | [notifications](notifications.md) |
+| `api/services/goal-savings.ts` | [money](money.md) |
 | `api/services/installments.ts` | [money](money.md) |
 | `api/services/job-runs.ts` | [platform](platform.md) |
 | `api/services/ledger-bundles.ts` | [money](money.md) |

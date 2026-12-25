@@ -384,6 +384,7 @@ export function createVoiceAppCalls(router: {
         eq(pendingClarifications.userType, identity.userType),
         eq(pendingClarifications.status, "pending"),
       ));
+      await invalidateLedgerCaches(identity.userId, identity.userType);
     },
 
     async waitingEntry(identity, clarificationId) {

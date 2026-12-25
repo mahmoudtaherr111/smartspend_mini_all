@@ -201,7 +201,7 @@ export const STARTERS: Starter[] = [
     "goal_pace", "target", "plan",
     () => ["هوصل لهدفي امتى؟", "When will I reach my goal?"],
     () => ["هدفي امتى؟", "My goal"],
-    (ctx) => Boolean(ctx.picture?.goals.length),
+    (ctx) => Boolean(ctx.picture?.goals.some((goal) => goal.remaining > 0)),
     50,
   ),
   starter(

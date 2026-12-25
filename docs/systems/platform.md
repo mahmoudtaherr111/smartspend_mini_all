@@ -78,6 +78,11 @@ storage, the contracts shared with the web app, and the retention job that prune
   503 with "try again" for a read, and for a change asks the person to check whether it was saved first. The call's and
   the assistant's writes say the same.
   `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write.
+- **The wait for a connection is shared** (`fairTurns` in the same file, decision 0098). When all are taken, finding out
+  whose request it is (`askingFirst`, in `api/context.ts`) goes first; then the accounts are served in a circle, whatever
+  each has waiting, and the reads of one account hold at most a quarter of the pool. `askingFor` in `api/middleware.ts`
+  says whose a procedure's statements are; those of somebody not signed in, a job or another route stand in the circle by
+  themselves.
 - A failed query carries every value it was writing: Drizzle puts them in its message, and the mysql2 error
   inside keeps the statement with the values filled in. `api/queries/connection.ts` installs
   `hideQueryValuesFromConsole()`, so `console.*` prints such an error without them, as the logger does. The
@@ -148,7 +153,10 @@ storage, the contracts shared with the web app, and the retention job that prune
   (`settingsgen`), the admin's AI providers, models and prices (`aiconfiggen`), and the capture catalog of banks, wallets
   and subscriptions (`capturecataloggen`, [bank messages](bank-messages.md)), checked at most every ten seconds.
 - `appConfig.get` (`api/app-config-router.ts`, public) tells a client the oldest mobile build the server works with,
-  where to update, which AI features an admin stopped, and the Cairo date, so the app never works out a ledger month from the phone's clock.
+  where to update, which AI features an admin stopped, where someone who cannot sign in writes to, and the Cairo date, so the app never works out a ledger month from the phone's clock.
+  To the person signed in it also gives the version of their records (`ledgerVersion` in `api/lib/ledger-version.ts`, the
+  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved. Whatever
+  changes an entry, an account, a person or a waiting question moves it (`invalidateFinanceUserCache`).
 - `system_settings` is read through `getSystemSettings()`, cached in the process for five minutes and cleared
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other
   process compares it at most every ten seconds and reloads. Every cache in the system, with its key, lifetime and
@@ -304,7 +312,10 @@ Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archi
 `capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day; it clears unlinked
 `whatsapp_contacts.bsuid` rows. Migration 0073 adds `store_accounts`, the values an account buys with in the stores.
 Migration 0074 gives `expenses` the columns that say what an entry is and adds `ledger_day_checks` (decision 0095). Migration 0075 adds
-`ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096).
+`ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096). Migration 0077 adds
+`local_users.google_union_id`, the Google account that opens a phone account, and `goal_contributions`, what was put aside for a goal. Migration 0078 adds
+`scheduled_cashflows.stopped_on`, the day a commitment was paused or ended. Migration 0079 adds the
+indexes the app's bounded reads use and `user_wallets.settled_from`, `settled_to` and `settled_moved`, the older part of a balance (decision 0098).
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

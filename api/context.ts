@@ -1,6 +1,7 @@
 import { HonoRequest } from "hono";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
+import { askingFirst } from "./queries/limits";
 import { localUsers, users } from "../db/schema";
 import { eq } from "drizzle-orm";
 import { APP_LANGUAGE_HEADER, appLanguageOf, type AppLanguage } from "../contracts/app-language";
@@ -119,7 +120,8 @@ export async function createContext(
   const language = getIncomingHeader(req, APP_LANGUAGE_HEADER);
   let user: UnifiedUser | null;
   try {
-    user = await signedInUser(req, resHeaders);
+    // Everything a person opens begins with this: it does not wait behind other people's statistics.
+    user = await askingFirst(() => signedInUser(req, resHeaders));
   } catch (error) {
     // Who is asking could not be looked up. That is "try again", never "signed out": on the second the app forgets the
     // session and asks for the password.

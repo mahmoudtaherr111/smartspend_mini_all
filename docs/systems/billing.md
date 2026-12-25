@@ -157,7 +157,7 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   product the app cannot describe is not shown.
 - `userPlanProvider` keeps the last plan the server gave this account on the phone. When the server does not answer, the app
   gates from that and the plans page says it is not confirmed; with none kept, the page says it cannot check. It asks again
-  within a minute, when another call gets through, and when the app comes back. A person whose plan is unknown is never
+  within a minute, when another call gets through, and when the app comes back after an hour or on a new day. A person whose plan is unknown is never
   offered Pro.
 - The usage card (`LimitsCard`) draws `ai.getAllowances` (`api/services/plan-allowances.ts`): one row for each limit that can
   refuse the person — recordings today and this month, voice recording, assistant messages, the assistant's month as a

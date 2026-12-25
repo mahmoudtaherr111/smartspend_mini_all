@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:smartspend_api/smartspend_api.dart';
 
 /// Normalizes Eastern and Western Arabic-Indic digits (U+0660..U+0669, U+06F0..U+06F9) to ASCII 0-9.
@@ -26,6 +28,25 @@ String normalizePhoneNumber(String input) {
 /// Which table the account lives in on the server: `users` for Google, `local_users` for phone numbers (golden
 /// rule 1 in the root `AGENTS.md`).
 enum AccountKind { google, phone }
+
+/// The kind of account a session token opens, as the server wrote in it (`userType`); null when it does not say. Only a
+/// hint for which question to ask: the server decides whose session it is.
+AccountKind? accountKindOf(String? token) {
+  final parts = token?.split('.');
+  if (parts == null || parts.length != 3) return null;
+  try {
+    final claims = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    return switch (claims) {
+      {'userType': 'oauth'} => AccountKind.google,
+      {'userType': 'local'} => AccountKind.phone,
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}
 
 /// The signed-in person, as `auth.me`, `localAuth.me` or a sign-in answer describe them.
 final class AppUser {
@@ -230,23 +251,69 @@ final class AuthApi {
 
   /// Exchanges the phone's Google sign-in for a session (`auth.signInWithGoogle`). [nonce] is the value made for
   /// this sign-in, whose hash Google put in [idToken].
-  Future<SignedInAnswer> signInWithGoogle({
+  ///
+  /// Null when the Google account opens nothing here yet: nothing was made, and the same token is sent again with
+  /// [createNew] once the person says a new account is what they meant.
+  Future<SignedInAnswer?> signInWithGoogle({
     required String idToken,
     required String nonce,
+    bool createNew = false,
   }) async {
     final data = await _client.mutate(
       Procedures.auth.signInWithGoogle,
-      input: {'idToken': idToken, 'nonce': nonce},
+      input: {
+        'idToken': idToken,
+        'nonce': nonce,
+        if (createNew) 'createNew': true,
+      },
     );
-    return _signedIn(data, AccountKind.google);
+    if (data case {'newAccount': true}) return null;
+    return _signedIn(data, switch (data) {
+      // A Google account added to a phone account opens the phone account.
+      {'accountType': 'local'} => AccountKind.phone,
+      _ => AccountKind.google,
+    });
+  }
+
+  /// Adds the phone's Google account as a second way into the signed-in phone account.
+  Future<void> linkGoogle({
+    required String idToken,
+    required String nonce,
+    required String password,
+  }) async {
+    await _client.mutate(
+      Procedures.auth.linkGoogle,
+      input: {'idToken': idToken, 'nonce': nonce, 'password': password},
+    );
+  }
+
+  Future<void> unlinkGoogle({required String password}) async {
+    await _client.mutate(
+      Procedures.auth.unlinkGoogle,
+      input: {'password': password},
+    );
+  }
+
+  /// Whether a Google account opens the signed-in phone account too.
+  Future<bool> googleLinked() async {
+    final data = await _client.query(Procedures.localAuth.me);
+    return data is Map<String, Object?> && data['googleLinked'] == true;
   }
 
   /// Who the stored token belongs to, or null when the server resolves it to nobody. Both kinds are asked, as the
   /// web app does: each answers null for the other kind's session.
-  Future<AppUser?> me() async {
-    final answers = await Future.wait([
-      _client.query(Procedures.auth.me),
-      _client.query(Procedures.localAuth.me),
+  /// One question when [token] says which kind of account it opens, else both.
+  Future<AppUser?> me({String? token}) async {
+    final kind = accountKindOf(token);
+    final answers = await Future.wait<Object?>([
+      if (kind == AccountKind.phone)
+        Future.value()
+      else
+        _client.query(Procedures.auth.me),
+      if (kind == AccountKind.google)
+        Future.value()
+      else
+        _client.query(Procedures.localAuth.me),
     ]);
     if (answers[0] case final Map<String, Object?> google) {
       return AppUser.fromJson(google, AccountKind.google);

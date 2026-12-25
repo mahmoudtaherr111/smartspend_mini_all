@@ -1,21 +1,25 @@
 import 'dart:io' show Platform;
 
 import 'package:clock/clock.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 
-/// What the server says about this app build, read once at launch: the oldest version it still works with, where to
-/// update, and which AI features an admin stopped.
+/// What the server says about this app build, read at launch and compared on each return (`ReturnRefresh`): the oldest
+/// version it still works with, where to update, which AI features an admin stopped, and where someone who cannot sign
+/// in writes to.
 final class RemoteConfig {
   const RemoteConfig({
     this.minVersion = '',
     this.storeUrl = '',
     this.aiOff = const {},
     this.today = '',
+    this.ledgerVersion,
+    this.supportEmail = '',
+    this.supportWhatsapp = '',
   });
 
   factory RemoteConfig.fromJson(Map<String, Object?> json, String platform) {
@@ -26,11 +30,18 @@ final class RemoteConfig {
           : '';
     }
 
+    final support = json['support'];
+    String contact(String key) =>
+        support is Map<String, Object?> ? support[key] as String? ?? '' : '';
+
     return RemoteConfig(
+      supportEmail: contact('email'),
+      supportWhatsapp: contact('whatsapp'),
       minVersion: read('minVersion'),
       storeUrl: read('storeUrl'),
       aiOff: {...(json['aiOff'] as List<Object?>? ?? const []).whereType()},
       today: json['today'] as String? ?? '',
+      ledgerVersion: (json['ledgerVersion'] as num?)?.toInt(),
     );
   }
 
@@ -38,8 +49,38 @@ final class RemoteConfig {
   final String storeUrl;
   final Set<String> aiOff;
 
+  /// Where someone who cannot sign in writes to; empty when the server names none.
+  final String supportEmail;
+
+  /// International digits without "+".
+  final String supportWhatsapp;
+
   /// The Cairo day as the server counts it, "2026-11-02"; empty when the server did not answer.
   final String today;
+
+  /// The version of the signed-in person's records at that moment: it moves with every change of them. Not part of the
+  /// configuration ([==] leaves it out), only sent with it.
+  final int? ledgerVersion;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RemoteConfig &&
+      other.minVersion == minVersion &&
+      other.storeUrl == storeUrl &&
+      setEquals(other.aiOff, aiOff) &&
+      other.supportEmail == supportEmail &&
+      other.supportWhatsapp == supportWhatsapp &&
+      other.today == today;
+
+  @override
+  int get hashCode => Object.hash(
+    minVersion,
+    storeUrl,
+    Object.hashAllUnordered(aiOff),
+    supportEmail,
+    supportWhatsapp,
+    today,
+  );
 }
 
 /// Whether [installed] comes before [minimum], part by part: "1.9.0" before "1.10.0". An empty or unreadable minimum
@@ -61,14 +102,16 @@ bool isOlderVersion(String installed, String minimum) {
   return false;
 }
 
+Future<RemoteConfig> fetchRemoteConfig(TrpcClient client) async {
+  final data = await client.query(Procedures.appConfig.get);
+  if (data is! Map<String, Object?>) return const RemoteConfig();
+  return RemoteConfig.fromJson(data, Platform.isIOS ? 'ios' : 'android');
+}
+
 /// Without an answer the app works as it did: this check must never be the reason it stops.
 final remoteConfigProvider = FutureProvider<RemoteConfig>((ref) async {
   try {
-    final data = await ref
-        .watch(trpcClientProvider)
-        .query(Procedures.appConfig.get);
-    if (data is! Map<String, Object?>) return const RemoteConfig();
-    return RemoteConfig.fromJson(data, Platform.isIOS ? 'ios' : 'android');
+    return await fetchRemoteConfig(ref.watch(trpcClientProvider));
   } on Object {
     return const RemoteConfig();
   }
@@ -102,36 +145,3 @@ final updateRequiredProvider = Provider<RemoteConfig?>((ref) {
   if (config == null || installed == null) return null;
   return isOlderVersion(installed, config.minVersion) ? config : null;
 });
-
-/// Reads the configuration again when the app returns from the background: a phone can sleep past midnight or past a
-/// stopped feature.
-class RemoteConfigRefresher extends ConsumerStatefulWidget {
-  const RemoteConfigRefresher({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  ConsumerState<RemoteConfigRefresher> createState() =>
-      _RemoteConfigRefresherState();
-}
-
-class _RemoteConfigRefresherState extends ConsumerState<RemoteConfigRefresher> {
-  late final AppLifecycleListener _lifecycle;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(remoteConfigProvider),
-    );
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}

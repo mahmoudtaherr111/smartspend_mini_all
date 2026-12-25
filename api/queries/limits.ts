@@ -7,9 +7,16 @@
  * pool's connections may be busy writing, so reads go on while writes are stuck. A connection given up on goes back to
  * the pool when the database at last finishes with it, and an open transaction is rolled back then.
  *
+ * When every connection is taken, the wait is shared: finding out whose request it is goes first, then each account has
+ * its turn in order, however many statements it has waiting, and one account's reads hold at most `readsPerAccount`
+ * connections at once. So one person's long history, or an app that asks for everything, does not hold up everybody.
+ *
  * Giving up does not cancel: a write of one statement, or a COMMIT, that the database holds still happens when it can.
  * So a change that ends in this error is told to the person as "check before trying again", never as "not saved".
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** Nobody answered in time: no connection came free, or a statement did not end. */
 export class DatabaseBusyError extends Error {
   readonly code = "DB_BUSY";
 
@@ -29,7 +36,20 @@ export function isDatabaseBusy(error: unknown): boolean {
   return false;
 }
 
+/** Whose statements these are: an account's key, or `first` for the short reads every request begins with. */
+type Asker = { first: true } | { account: string };
+const askers = new AsyncLocalStorage<Asker>();
+
+/** Runs `work` with its statements counted as this account's. */
+export const askingFor = <T>(account: { type: string; id: number | string }, work: () => T): T => askers.run({ account: `${account.type}:${account.id}` }, work);
+/** Runs `work` ahead of everybody waiting for a connection: for finding out whose request it is, and nothing longer. */
+export const askingFirst = <T>(work: () => T): T => askers.run({ first: true }, work);
+
 export interface PoolLimits {
+  /** Connections in the pool: who gets the next free one is decided here, not by the pool. */
+  connections: number;
+  /** Connections one account's reads may hold at once. A transaction is not counted: it may need a read to finish. */
+  readsPerAccount: number;
   /** Connections that may be busy writing at once; the rest stay for reads. */
   writers: number;
   /** Longest wait for a connection, 0 for no limit. */
@@ -79,53 +99,120 @@ function within<T>(promise: Promise<T>, ms: number, waitedFor: DatabaseBusyError
   });
 }
 
-/** `size` turns, handed out in order; a caller that waits longer than `waitMs` leaves the line. */
-function turns(size: number) {
+type GiveBack = () => void;
+
+type Account = string | symbol;
+
+interface Waiting {
+  account: Account;
+  counted: boolean;
+  start: () => void;
+}
+
+/**
+ * `size` turns. A free one goes to the first of the `first` line, else to the next account in a circle; an account that
+ * already holds `perAccount` counted turns waits for one of its own. A statement of no known account (somebody
+ * signing in, a job, a route outside the app's procedures) stands in the circle by itself.
+ */
+export function fairTurns(size: number, perAccount: number) {
   let free = size;
-  const line: Array<() => void> = [];
-  const giveBack = () => {
-    const next = line.shift();
-    if (next) next();
-    else free++;
-  };
-  return (waitMs: number): Promise<() => void> => {
-    if (free > 0) {
-      free--;
-      return Promise.resolve(giveBack);
+  const first: Waiting[] = [];
+  /** Accounts with somebody waiting, the next to be served at the front. */
+  const lines = new Map<Account, Waiting[]>();
+  const held = new Map<Account, number>();
+  const mayStart = (one: Waiting) => !one.counted || (held.get(one.account) ?? 0) < perAccount;
+
+  const next = (): Waiting | undefined => {
+    if (first.length) return first.shift();
+    for (const [account, line] of lines) {
+      const index = line.findIndex(mayStart);
+      if (index < 0) continue;
+      const [one] = line.splice(index, 1);
+      // To the back of the circle, or out of it.
+      lines.delete(account);
+      if (line.length) lines.set(account, line);
+      return one;
     }
-    return new Promise((resolve, reject) => {
-      let timer: NodeJS.Timeout | undefined;
-      const mine = () => {
-        clearTimeout(timer);
-        resolve(giveBack);
-      };
-      line.push(mine);
-      if (waitMs) {
-        timer = setTimeout(() => {
-          line.splice(line.indexOf(mine), 1);
-          reject(new DatabaseBusyError("connection"));
-        }, waitMs);
-        timer.unref?.();
-      }
-    });
+    return undefined;
+  };
+  const serve = () => {
+    while (free > 0) {
+      const one = next();
+      if (!one) return;
+      free--;
+      if (one.counted) held.set(one.account, (held.get(one.account) ?? 0) + 1);
+      one.start();
+    }
+  };
+  const leave = (one: Waiting) => {
+    const line = first.includes(one) ? first : lines.get(one.account);
+    if (!line) return;
+    line.splice(line.indexOf(one), 1);
+    if (!line.length) lines.delete(one.account);
+  };
+
+  return {
+    waiting: () => first.length + [...lines.values()].reduce((sum, line) => sum + line.length, 0),
+    /** `counted`: held against the account's own share. */
+    take: (waitMs: number, asker: Asker | undefined, counted: boolean): Promise<GiveBack> =>
+      new Promise((resolve, reject) => {
+        const ahead = asker !== undefined && "first" in asker;
+        const account: Account = asker && "account" in asker ? asker.account : Symbol("no account");
+        let timer: NodeJS.Timeout | undefined;
+        const one: Waiting = {
+          account,
+          counted: counted && typeof account === "string",
+          start: () => {
+            clearTimeout(timer);
+            resolve(() => {
+              free++;
+              if (one.counted) {
+                const left = (held.get(account) ?? 1) - 1;
+                if (left) held.set(account, left);
+                else held.delete(account);
+              }
+              serve();
+            });
+          },
+        };
+        if (ahead) first.push(one);
+        else lines.set(account, [...(lines.get(account) ?? []), one]);
+        serve();
+        if (waitMs && (first.includes(one) || lines.get(account)?.includes(one))) {
+          timer = setTimeout(() => {
+            leave(one);
+            reject(new DatabaseBusyError("connection"));
+          }, waitMs);
+          timer.unref?.();
+        }
+      }),
   };
 }
 
 const WRITE = /^\s*(insert|update|delete|replace)\b/i;
 
-/** Replaces the pool's `query`, `execute` and `getConnection` with ones that keep to `limits`. */
-export function limitPool(pool: LimitedPool, limits: PoolLimits): void {
+/** Replaces the pool's `query`, `execute` and `getConnection` with ones that keep to `limits`. Returns how many wait. */
+export function limitPool(pool: LimitedPool, limits: PoolLimits): { waiting: () => number } {
   const rawGetConnection = pool.getConnection.bind(pool);
-  const takeWriterTurn = turns(limits.writers);
+  const writers = fairTurns(limits.writers, limits.writers);
+  const line = fairTurns(limits.connections, limits.readsPerAccount);
 
   async function connect(writes: boolean): Promise<Checkout> {
     const started = Date.now();
-    const endTurn = writes ? await takeWriterTurn(limits.waitMs) : noop;
+    const left = () => (limits.waitMs ? Math.max(1, limits.waitMs - (Date.now() - started)) : 0);
+    const endWriterTurn = writes ? await writers.take(limits.waitMs, askers.getStore(), false) : noop;
+    const endOwnTurn = await line.take(left(), askers.getStore(), !writes).catch((error) => {
+      endWriterTurn();
+      throw error;
+    });
+    const endTurn = () => {
+      endOwnTurn();
+      endWriterTurn();
+    };
     const pending = rawGetConnection();
     let connection: Checkout;
     try {
-      const left = limits.waitMs ? Math.max(1, limits.waitMs - (Date.now() - started)) : 0;
-      connection = await within(pending, left, "connection");
+      connection = await within(pending, left(), "connection");
     } catch (error) {
       // The pool hands the connection over later anyway: it goes straight back.
       pending.then((late) => late.release(), noop);
@@ -198,4 +285,5 @@ export function limitPool(pool: LimitedPool, limits: PoolLimits): void {
   pool.execute = once("execute");
   // A connection asked for by name is a transaction, or a job that writes.
   pool.getConnection = () => connect(true);
+  return { waiting: () => line.waiting() + writers.waiting() };
 }

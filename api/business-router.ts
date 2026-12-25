@@ -11,6 +11,7 @@ import {
 } from "../db/schema";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { getSystemSettings } from "./lib/settings-cache";
+import { invalidateFinanceUserCache } from "./services/finance-semantic-layer/cache";
 import { recordModelCalls } from "./lib/ai-ledger";
 import { resolveFeatureRoutes } from "./lib/feature-routes";
 import { executeLlmChain } from "./lib/llm-router";
@@ -305,7 +306,6 @@ export const businessRouter = router({
       try {
         const { cacheIncr } = await import("./lib/redis-client");
         const { CacheKeys } = await import("./lib/cache-keys");
-        const { invalidateFinanceUserCache } = await import("./services/finance-semantic-layer");
         await cacheIncr(CacheKeys.cacheGen(ctx.user.type, ctx.user.id));
         await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
       } catch (err) {
@@ -496,6 +496,7 @@ export const businessRouter = router({
           eq(userContacts.userId, ctx.user.id),
           eq(userContacts.userType, ctx.user.type),
         ));
+      await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
 
       return { success: true };
     }),

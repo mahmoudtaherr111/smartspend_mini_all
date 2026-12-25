@@ -13,6 +13,8 @@ const NONCE = "q5Jr0dTzYxW1n8Kc3vB6mP2sA9eH4uLg7fZoXi_Rk-M";
 const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   findUser: vi.fn(),
+  findLinked: vi.fn(),
+  password: vi.fn(),
   inserted: [] as Record<string, unknown>[],
   updated: [] as Record<string, unknown>[],
   createSession: vi.fn(),
@@ -27,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./queries/connection", () => ({
   db: {
-    query: { users: { findFirst: mocks.findUser } },
+    query: { users: { findFirst: mocks.findUser }, localUsers: { findFirst: mocks.findLinked } },
     insert: () => ({
       values: (values: Record<string, unknown>) => ({
         $returningId: async () => {
@@ -46,7 +48,13 @@ vi.mock("./queries/connection", () => ({
   },
 }));
 
+vi.mock("./services/account-security", () => ({ tellAccount: vi.fn() }));
+
+vi.mock("./lib/password-guesses", () => ({ countPasswordGuess: vi.fn() }));
+vi.mock("./lib/current-session", () => ({ currentSessionHash: () => "session" }));
+
 vi.mock("./local-auth-utils", () => ({
+  comparePassword: mocks.password,
   generateToken: vi.fn(async (userId: number, type: string) => `session-for-${type}-${userId}`),
   createSession: mocks.createSession,
   getSessionMetadata: vi.fn((_req: unknown, ip: string) => ({ ipAddress: ip })),
@@ -116,13 +124,15 @@ beforeEach(() => {
   mocks.clients.android = [ANDROID];
   mocks.clients.ios = [];
   mocks.verify.mockResolvedValue(identity);
+  mocks.findUser.mockReset();
+  mocks.findLinked.mockReset();
 });
 
 describe("auth.signInWithGoogle", () => {
   it("creates the account the redirect flow would, and returns a session token", async () => {
     mocks.findUser.mockResolvedValueOnce(undefined).mockResolvedValueOnce(storedUser());
 
-    const answer = await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE });
+    const answer = await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE, createNew: true });
 
     expect(mocks.verify).toHaveBeenCalledWith("header.payload.signature", mocks.clients, { nonce: NONCE });
     expect(mocks.inserted).toEqual([
@@ -138,6 +148,7 @@ describe("auth.signInWithGoogle", () => {
     expect(answer).toEqual({
       success: true,
       token: "session-for-oauth-77",
+      accountType: "oauth",
       user: {
         id: 77,
         name: "Mona",
@@ -149,6 +160,25 @@ describe("auth.signInWithGoogle", () => {
     });
   });
 
+  it("opens nothing for a new Google account until the person asks for a new one", async () => {
+    const answer = await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE });
+
+    expect(answer).toEqual({ success: false, newAccount: true });
+    expect(mocks.inserted).toHaveLength(0);
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    // The same token is still good for the answer that follows.
+    expect(mocks.claimed.size).toBe(0);
+  });
+
+  it("opens the phone account a Google account was added to", async () => {
+    mocks.findLinked.mockResolvedValue({ id: 5, name: "Mona", phone: "01000000000", role: "user", plan: "free" });
+
+    const answer = await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE });
+
+    expect(answer).toMatchObject({ accountType: "local", token: "session-for-local-5", user: { id: 5 } });
+    expect(mocks.inserted).toHaveLength(0);
+  });
+
   it("signs an existing account in by its Google id and records the sign-in", async () => {
     mocks.findUser.mockResolvedValueOnce(storedUser({ plan: "pro" }));
 
@@ -156,14 +186,14 @@ describe("auth.signInWithGoogle", () => {
 
     expect(mocks.inserted).toHaveLength(0);
     expect(mocks.updated).toEqual([{ lastSignInAt: expect.any(Date) }]);
-    expect(answer.user.plan).toBe("pro");
+    expect(answer).toMatchObject({ user: { plan: "pro" } });
   });
 
   it("names a new account after its email when Google gives no name", async () => {
     mocks.verify.mockResolvedValue({ sub: "1", email: "sara.ali@example.com" });
     mocks.findUser.mockResolvedValueOnce(undefined).mockResolvedValueOnce(storedUser({ id: 78 }));
 
-    await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE });
+    await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE, createNew: true });
 
     expect(mocks.inserted[0]).toMatchObject({ name: "sara.ali" });
   });
@@ -203,10 +233,10 @@ describe("auth.signInWithGoogle", () => {
   it("never logs the token, the email or the name", async () => {
     mocks.findUser.mockResolvedValueOnce(undefined).mockResolvedValueOnce(storedUser());
 
-    await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE });
+    await caller().signInWithGoogle({ idToken: "header.payload.signature", nonce: NONCE, createNew: true });
 
     expect(mocks.logged).toEqual([
-      ["info", { event: "auth.google_id_token.signed_in", userId: 77, created: true }, expect.any(String)],
+      ["info", { event: "auth.google_id_token.signed_in", userId: 77, userType: "oauth", created: true }, expect.any(String)],
     ]);
     const written = JSON.stringify(mocks.logged);
     for (const secret of ["header.payload.signature", "session-for-oauth-77", identity.email, "Mona"]) {
@@ -263,5 +293,38 @@ describe("auth.signInWithGoogle", () => {
     await expect(caller(ip).signInWithGoogle({ idToken: "a.b.c", nonce: NONCE })).rejects.toMatchObject({
       code: "TOO_MANY_REQUESTS",
     });
+  });
+});
+
+describe("auth.linkGoogle", () => {
+  const phoneCaller = () =>
+    authRouter.createCaller({
+      user: { id: 5, type: "local", name: "Mona", role: "user", plan: "free" },
+      req: new Request("http://localhost/api/trpc/auth.linkGoogle", { method: "POST" }),
+      resHeaders: new Headers(),
+      ip: "197.38.3.1",
+    } as unknown as Context);
+  const input = { idToken: "header.payload.signature", nonce: NONCE, password: "secret123" };
+
+  beforeEach(() => {
+    mocks.findLinked.mockResolvedValueOnce({ id: 5, password: "hash" }).mockResolvedValue(undefined);
+    mocks.password.mockResolvedValue(true);
+  });
+
+  it("adds the Google account to the signed-in phone account", async () => {
+    await expect(phoneCaller().linkGoogle(input)).resolves.toEqual({ success: true });
+    expect(mocks.updated).toEqual([{ googleUnionId: identity.sub }]);
+  });
+
+  it("changes nothing on a wrong password", async () => {
+    mocks.password.mockResolvedValue(false);
+    await expect(phoneCaller().linkGoogle(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.updated).toEqual([]);
+  });
+
+  it("refuses a Google account that already opens another account", async () => {
+    mocks.findUser.mockResolvedValue({ id: 9 });
+    await expect(phoneCaller().linkGoogle(input)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(mocks.updated).toEqual([]);
   });
 });

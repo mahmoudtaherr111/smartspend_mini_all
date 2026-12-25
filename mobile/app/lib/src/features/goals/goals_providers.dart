@@ -110,6 +110,34 @@ class GoalsNotifier extends AsyncNotifier<GoalsListResponse> {
     return ok;
   }
 
+  /// Records money put aside; the saved total and the monthly figure come back with the list.
+  Future<void> addContribution({
+    required int goalId,
+    required double amount,
+    required String clientRequestId,
+  }) async {
+    await ref
+        .read(goalsApiProvider)
+        .addContribution(
+          goalId: goalId,
+          amount: amount,
+          clientRequestId: clientRequestId,
+        );
+    if (!ref.mounted) return;
+    ref.invalidate(goalContributionsProvider(goalId));
+    await refresh();
+  }
+
+  Future<void> removeContribution({
+    required int goalId,
+    required int id,
+  }) async {
+    await ref.read(goalsApiProvider).removeContribution(id);
+    if (!ref.mounted) return;
+    ref.invalidate(goalContributionsProvider(goalId));
+    await refresh();
+  }
+
   Future<GoalAnalysis> analyzeGoal(int goalId) async {
     final api = ref.read(goalsApiProvider);
     final analysis = await api.analyzeGoal(goalId);
@@ -117,6 +145,11 @@ class GoalsNotifier extends AsyncNotifier<GoalsListResponse> {
     return analysis;
   }
 }
+
+final goalContributionsProvider = FutureProvider.autoDispose
+    .family<List<GoalContribution>, int>(
+      (ref, goalId) => ref.watch(goalsApiProvider).contributions(goalId),
+    );
 
 final goalsProvider = AsyncNotifierProvider<GoalsNotifier, GoalsListResponse>(
   GoalsNotifier.new,

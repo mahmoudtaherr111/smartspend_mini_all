@@ -28,6 +28,7 @@ import {
   userPurposeCounts,
   ledgerDayChecks,
   financialGoals,
+  goalContributions,
   inAppNotifications,
   localUsers,
   monthlyBehaviorSnapshots,
@@ -175,6 +176,7 @@ export async function purgeUserData(
   await tx.delete(scheduledCashflows).where(userScope(scheduledCashflows, userId, userType));
   await tx.delete(coachingSteps).where(userScope(coachingSteps, userId, userType));
   await tx.delete(coachingPlans).where(userScope(coachingPlans, userId, userType));
+  await tx.delete(goalContributions).where(userScope(goalContributions, userId, userType));
   await tx.delete(financialGoals).where(userScope(financialGoals, userId, userType));
   await tx.delete(monthlyReports).where(userScope(monthlyReports, userId, userType));
   await tx.delete(userWallets).where(userScope(userWallets, userId, userType));

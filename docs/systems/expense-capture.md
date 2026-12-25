@@ -90,7 +90,7 @@ the reading. The accounting movement and the spending purpose are independent fi
   part bounded and filtered on the user: their contacts, active commitments with what is due next and a reference
   (`c1`…) for each, wallets with references, the words they taught (correction rules and dictionary, translated to
   v2 ids by `api/lib/understanding/bridge.ts#v2OfStored`), the stored pairs they saved at least twice, and the
-  business's categories in business mode. A part whose query fails is left empty. The pure half
+  business's categories in business mode (then every item of the sentence but a transfer carries the business). A part whose query fails is left empty. The pure half
   (`api/lib/understanding/reading-context.ts#assembleContext`) has no database, so the engine imports only that.
   `toPromptContext` writes it into the prompt; with `understanding_context_focus` on (off until measured, decision
   0065) it keeps only the commitments and taught words the sentence names, by name in any spelling
@@ -164,7 +164,7 @@ Tests: `api/lib/understanding/understanding-core.test.ts`, `api/lib/understandin
 requests-per-minute limit and writes a report (the share of automatic saves that are wrong, questions, field
 accuracy, tokens and time). `api/qa/understanding/replay.test.ts` sends a real model's recorded answers through the parser,
 guard, policy, bridge and items against a frozen baseline, with no key or cost, and CI runs it
-([decision 0098](../decisions/0098-recording-is-replayed-paced-and-watched.md)). The harness also runs on the locked set. Reports separate provider coverage, wrong automatic saves, errors across all labelled fields, and latency. For receipt images, `npm run eval:receipts` (`api/qa/receipts/run.ts`) evaluates any local folder of receipt photos for parsing success, warnings, latency, tokens, and USD/EGP cost.
+([decision 0099](../decisions/0099-recording-is-replayed-paced-and-watched.md)). The harness also runs on the locked set. Reports separate provider coverage, wrong automatic saves, errors across all labelled fields, and latency. For receipt images, `npm run eval:receipts` (`api/qa/receipts/run.ts`) evaluates any local folder of receipt photos for parsing success, warnings, latency, tokens, and USD/EGP cost.
 
 ## Known issues
 Checked against the code; each one names where it lives.

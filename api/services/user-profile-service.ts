@@ -12,25 +12,11 @@ import { getRelationshipSuffix, isRelationshipTerm, meansAnother, normalizeRelat
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
 import { foldName } from "../lib/names/name-key";
 import { createLogger } from "../lib/log";
+import { invalidateFinanceUserCache } from "./finance-semantic-layer/cache";
 
 // A profile holds income, goals and the names of the people in someone's life: log counts and ids only
 // (golden rule 10).
 const log = createLogger("user-profile");
-
-/** Where the learning events used to be appended to the stored spending behaviour. */
-const LEARNING_EVENTS_MARKER = "أحدث أحداث التعلم:";
-
-/**
- * The spending behaviour as inferred, without the learning events a read used to append to it: every save wrote the
- * appended text back, so it grew with each onboarding answer or profile edit and went to classification prompts.
- */
-export function storedSpendingBehavior(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const at = value.indexOf(LEARNING_EVENTS_MARKER);
-  // The old text joined its lines with a literal backslash-n.
-  const kept = (at === -1 ? value : value.slice(0, at)).replace(/(\\n|\s)+$/u, "");
-  return kept || null;
-}
 
 /** Fields of aiInferredAttributes a read fills in and a save must not keep. */
 const READ_ONLY_INFERRED_KEYS = ["recentLearningEvents"] as const;
@@ -238,7 +224,6 @@ export function buildDefaultSmartProfile(
         topSpendingCategories: [],
         topSpendingDays: [],
         weeklySpendingPattern: null,
-        spendingBehavior: null,
         hasSpikeSpending: false,
         financialPersonality,
       },
@@ -509,10 +494,6 @@ export async function getSmartProfile(
       .orderBy(desc(profileLearningEvents.createdAt))
       .limit(5);
 
-    // Kept beside the spending behaviour, not inside it: a save writes the behaviour back.
-    result.aiInferredAttributes.spendingBehavior = storedSpendingBehavior(
-      result.aiInferredAttributes.spendingBehavior,
-    );
     result.aiInferredAttributes.recentLearningEvents = events.map((e) => {
       const meta =
         e.metadata && typeof e.metadata === "object"
@@ -562,7 +543,6 @@ export async function saveSmartProfile(
   const lifestyleJson = JSON.stringify(profile.lifestyleInfo || {});
   const inferred: Record<string, unknown> = { ...(profile.aiInferredAttributes || {}) };
   for (const key of READ_ONLY_INFERRED_KEYS) delete inferred[key];
-  if ("spendingBehavior" in inferred) inferred.spendingBehavior = storedSpendingBehavior(inferred.spendingBehavior);
   const inferredJson = JSON.stringify(inferred);
   const prefsJson = JSON.stringify(profile.preferences || {});
   const completed = profile.profileCompleted ? 1 : 0;
@@ -817,7 +797,6 @@ export function summarizeProfileForAI(profile: SmartUserProfile): string {
     `Has car: ${lifestyleInfo.carOwnership ?? "unknown"}${lifestyleInfo.carType ? ` (${lifestyleInfo.carType})` : ""}`,
     `Smoker: ${lifestyleInfo.smoking ?? "unknown"}`,
     `Financial stability: ${inferred.financialStability ?? "unknown"}`,
-    `Spending behavior: ${storedSpendingBehavior(inferred.spendingBehavior) ?? "unknown"}`,
     `Recent learning: ${Array.isArray(inferred.recentLearningEvents) && inferred.recentLearningEvents.length > 0 ? inferred.recentLearningEvents.join("; ") : "none"}`,
     `Report preference: ${preferences.detailLevel ?? "summary"}`,
   ].join("\n");
@@ -969,12 +948,14 @@ export async function addDynamicContact(
         await db.update(userContacts).set({ ...(keepsRelation ? {} : { relation }), archivedAt: null }).where(and(
           eq(userContacts.id, existing.id), eq(userContacts.userId, userId), eq(userContacts.userType, userType),
         ));
+        await invalidateFinanceUserCache(userId, userType);
       }
       return { isNew: false, name: existing.name, totalContacts: 0, contactId: existing.id };
     }
     const [created] = await db.insert(userContacts).values({
       userId, userType, name: newName, relation, contactType: "personal", isSilenced: false,
     });
+    await invalidateFinanceUserCache(userId, userType);
     log.info({ event: "contact.saved", userId }, "Saved a new contact");
     const all = await db.select({ id: userContacts.id }).from(userContacts).where(and(
       eq(userContacts.userId, userId), eq(userContacts.userType, userType), isNull(userContacts.archivedAt),
@@ -1023,6 +1004,7 @@ export async function silenceContact(
       });
     }
 
+    await invalidateFinanceUserCache(userId, userType);
     log.info({ event: "contact.silenced", userId }, "Silenced a contact");
   } catch (err) {
     log.error({ err, event: "contact.silence_failed", userId }, "Could not silence a contact");

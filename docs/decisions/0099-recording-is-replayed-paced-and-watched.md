@@ -1,4 +1,4 @@
-# 0098. Recording is checked by replaying a real model's answers, kept inside each provider's minute, and watched after a save
+# 0099. Recording is checked by replaying a real model's answers, kept inside each provider's minute, and watched after a save
 
 Status: accepted (2026-12-25). Extends [0052](0052-understanding-engine.md) and [0055](0055-understanding-runtime.md).
 

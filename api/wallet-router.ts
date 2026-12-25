@@ -153,6 +153,10 @@ export const walletRouter = router({
       const currentBalance = now.get(row.id)?.now ?? null;
       return {
         ...row,
+        // How the balance is worked out is not the app's (services/wallet-balance-now.ts).
+        settledFrom: undefined,
+        settledTo: undefined,
+        settledMoved: undefined,
         captureMark: marks.get(row.id) ?? null,
         currentBalance,
         balanceMoved: now.get(row.id)?.moved ?? 0,
@@ -273,6 +277,7 @@ export const walletRouter = router({
         await writeWalletFacts(tx, owner, insertResult.insertId, { ...input, balanceKind: kind });
         return insertResult.insertId;
       });
+      await bumpFinanceCacheGen(owner.userId, owner.userType as "oauth" | "local");
       return { success: true, insertId };
     }),
 
@@ -348,6 +353,7 @@ export const walletRouter = router({
         if (!wallet) throw new TRPCError({ code: "NOT_FOUND", message: "المحفظة مش موجودة في حسابك." });
         if ((await walletLinksOf(owner, tx)).get(input.id)?.auto === "new") await setWalletAuto(tx, owner, input.id, "seen");
       });
+      await bumpFinanceCacheGen(owner.userId, owner.userType as "oauth" | "local");
       return { success: true };
     }),
 
