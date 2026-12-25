@@ -23,7 +23,8 @@ const ABOUT_THE_PERSON = new Set(["131026", "131047", "131049", "131050", "13047
 /** Codes that stop every send until the owner acts: a credential, the payment method, the account or a template. */
 const URGENT: Record<SendChannel, Set<string>> = {
   whatsapp: new Set(["10", "190", "200", "368", "131005", "131031", "131042", "131045", "132001", "132015", "132016", "133010", "http_401"]),
-  push: new Set(["messaging/third-party-auth-error", "messaging/authentication-error", "messaging/mismatched-credential", "webpush/401", "webpush/403"]),
+  // `app/invalid-credential` is Firebase's own word for a service-account key it can no longer get a token with.
+  push: new Set(["app/invalid-credential", "messaging/third-party-auth-error", "messaging/authentication-error", "messaging/mismatched-credential", "webpush/401", "webpush/403"]),
 };
 
 /** The fewest refusals, and their least share of the hour's sends, that are worth an alert. */

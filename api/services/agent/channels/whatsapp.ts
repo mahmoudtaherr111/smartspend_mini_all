@@ -733,14 +733,22 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   }
 
   const todayKey = businessDateKey(new Date());
+  // The platform's ceilings stop the assistant for everyone, for hours or weeks: each person who writes is told their
+  // message was not recorded, once a day, so the messages billed past a ceiling stay at one a person a day.
+  const stopped = async (): Promise<Handled> => {
+    if (await stateClaim(`wa:stopped:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
+      tell(to, worded("رسالتك دي ماتسجلتش. المساعد على الواتساب واقف مؤقتًا، فسجّل مصاريفك من تطبيق SmartSpend لحد ما يرجع."));
+    }
+    return { outcome: "ignored", owner, sends };
+  };
   const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
     log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
-    return { outcome: "done", owner, sends };
+    return stopped();
   }
   if (await ceilingReached(settings)) {
     log.warn({ event: "whatsapp.month_ceiling_reached" }, "WhatsApp's monthly ceiling of billed messages is reached");
-    return { outcome: "done", owner, sends };
+    return stopped();
   }
 
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");

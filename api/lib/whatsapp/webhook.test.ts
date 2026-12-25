@@ -98,6 +98,10 @@ describe("stop words", () => {
     }
     expect(consentAsk({ text: "وقّف الكل", payload: "consent:stop_all" })).toBe("stop_all");
     expect(consentAsk({ text: "سيبها", payload: "consent:keep" })).toBe("keep");
+    // A template's quick reply carries a payload of its own.
+    expect(consentAsk({ text: "إلغاء الاشتراك", payload: "إلغاء الاشتراك" })).toBe("stop_offers");
+    expect(consentAsk({ text: "STOP", payload: "promo-7" })).toBe("stop_offers");
+    expect(consentAsk({ text: "الغي", payload: "draft:cancel:5:dr_1" })).toBeNull();
   });
 });
 

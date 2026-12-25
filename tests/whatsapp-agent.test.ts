@@ -29,6 +29,7 @@ vi.mock("../api/lib/whatsapp/client", async (importOriginal) => {
 });
 
 const turns: Array<{ message: string; channel: string }> = [];
+const overrides = vi.hoisted(() => ({ settings: {} as Record<string, string> }));
 const turnKeys: string[] = [];
 let nextTurn: (message: string) => Record<string, unknown> = (message) => ({ response: `رد على ${message}`, toolsUsed: [], blocks: [] });
 
@@ -67,11 +68,12 @@ vi.mock("../api/lib/settings-cache", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/lib/settings-cache")>();
   return {
     ...actual,
-    getSystemSettings: vi.fn(async () => ({ ...(await actual.getSystemSettings()), whatsapp_debounce_ms: "0", whatsapp_typing_min_ms: "0", whatsapp_typing_max_ms: "0", whatsapp_ack_mode: "reaction" })),
+    getSystemSettings: vi.fn(async () => ({ ...(await actual.getSystemSettings()), whatsapp_debounce_ms: "0", whatsapp_typing_min_ms: "0", whatsapp_typing_max_ms: "0", whatsapp_ack_mode: "reaction", ...overrides.settings })),
   };
 });
 
 import { setAiConsent } from "../api/lib/ai-consent";
+import { businessDateKey } from "../api/lib/app-time";
 import { db } from "../api/queries/connection";
 import { stateDel, stateLease } from "../api/lib/redis-client";
 import { registerAgentApp } from "../api/services/agent/app";
@@ -345,6 +347,29 @@ describe("the assistant on WhatsApp", () => {
     await acceptWhatsAppMessages([inbound("wamid.C2", "الغاء")]);
     await settle(`u:local:${user.userId}`);
     await vi.waitFor(() => expect(turns).toEqual([{ message: "الغاء", channel: "whatsapp" }]), 5_000);
+  });
+
+  itWithDatabase("at a platform ceiling says the message was not recorded, once a day, and reads nothing", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await db.insert(whatsappMessages).values({ userId: user.userId, userType: "local", purpose: "reply", status: "sent", sentAt: new Date(), billable: true });
+    const day = businessDateKey(new Date());
+    for (const settings of [{ whatsapp_monthly_billed_ceiling: "1" }, { whatsapp_global_daily_cap: "1" }] as Array<Record<string, string>>) {
+      await stateDel(`wa:stopped:local:${user.userId}:${day}`);
+      sent.length = 0;
+      overrides.settings = settings;
+      try {
+        for (const id of ["wamid.CAP1", "wamid.CAP2"]) {
+          await db.delete(whatsappInbound).where(eq(whatsappInbound.metaMessageId, id));
+          await acceptWhatsAppMessages([inbound(id, "كشري 85")]);
+          await settle(`u:local:${user.userId}`);
+        }
+      } finally {
+        overrides.settings = {};
+      }
+      expect(sent).toEqual([expect.objectContaining({ kind: "text", to: number, text: expect.stringContaining("ماتسجلتش") })]);
+    }
+    expect(turns).toEqual([]);
+    expect(await inboundRow("wamid.CAP2")).toMatchObject({ status: "ignored" });
   });
 
   describe("when something fails on the way", () => {

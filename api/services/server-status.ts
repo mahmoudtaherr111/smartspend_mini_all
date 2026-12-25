@@ -6,9 +6,9 @@
  * down). Nothing here holds a secret: a key is reported as set or not set.
  */
 import os from "node:os";
-import { count, eq, gte, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
 import journal from "../../db/migrations/meta/_journal.json";
-import { aiProviders, localUsers, pushSubscriptions, scheduledJobRuns, users } from "../../db/schema";
+import { aiProviders, localUsers, pushSubscriptions, scheduledJobRuns, users, whatsappMessages } from "../../db/schema";
 import { env } from "../lib/env";
 import { openProviderKey } from "../lib/provider-key-crypto";
 import { createLogger } from "../lib/log";
@@ -16,6 +16,7 @@ import { getCacheRuntimeStatus, stateClaim, stateDel, stateGet, stateSet } from 
 import { recordSends, sendHealth } from "../lib/send-health";
 import { getSystemSettings } from "../lib/settings-cache";
 import { businessNumber, listTemplates, whatsAppConfig, WhatsAppApiError } from "../lib/whatsapp/client";
+import { PRODUCT_TEMPLATES } from "../lib/whatsapp/templates";
 import { db, mysqlPool } from "../queries/connection";
 import { isFirebaseInitialized } from "./firebase";
 import { getStorageDriver } from "./storage";
@@ -52,13 +53,25 @@ const ACCOUNT_KEY = "ops:whatsapp:account";
 export interface WhatsAppAccount {
   quality: string;
   tier: string | null;
-  /** Names of templates Meta paused or disabled. */
+  /** Names of templates we send that Meta paused or disabled. */
   paused: string[];
 }
 
 async function whatsAppAccount(): Promise<WhatsAppAccount | null> {
   const stored = await stateGet(ACCOUNT_KEY);
   return stored ? (JSON.parse(stored) as WhatsAppAccount) : null;
+}
+
+/** Of the templates Meta stopped, the ones we send: the product's own, the commitments one, and any sent lately. */
+async function ofOurs(stopped: string[]): Promise<string[]> {
+  if (!stopped.length) return [];
+  const settings = await getSystemSettings();
+  const lately = await db
+    .selectDistinct({ name: whatsappMessages.templateName })
+    .from(whatsappMessages)
+    .where(and(gte(whatsappMessages.createdAt, new Date(Date.now() - 30 * 24 * 3600_000)), inArray(whatsappMessages.templateName, stopped)));
+  const ours = new Set([...PRODUCT_TEMPLATES.map((template) => template.name), settings.commitments_whatsapp_template, ...lately.map((row) => row.name)]);
+  return stopped.filter((name) => ours.has(name));
 }
 
 /**
@@ -71,9 +84,11 @@ export async function refreshWhatsAppAccount(): Promise<void> {
   try {
     const number = await businessNumber(config);
     const templates = config.wabaId ? await listTemplates(config) : [];
-    const paused = templates.filter((template) => template.status === "PAUSED" || template.status === "DISABLED").map((template) => template.name);
+    const paused = await ofOurs(templates.filter((template) => template.status === "PAUSED" || template.status === "DISABLED").map((template) => template.name));
     const account: WhatsAppAccount = { quality: number.qualityRating, tier: number.messagingLimitTier ?? null, paused };
     await stateSet(ACCOUNT_KEY, 3 * 24 * 3600, JSON.stringify(account));
+    // While something is wrong, look again within the hour, so a repair is not reported as broken until tomorrow.
+    if (paused.length || account.quality === "RED") await stateSet(`${ACCOUNT_KEY}:asked`, 3600, "1");
   } catch (err) {
     await stateDel(`${ACCOUNT_KEY}:asked`);
     if (err instanceof WhatsAppApiError) await recordSends("whatsapp", 0, { [String(err.code ?? `http_${err.httpStatus}`)]: 1 });

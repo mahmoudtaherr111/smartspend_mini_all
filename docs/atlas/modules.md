@@ -216,7 +216,7 @@ Environment validation, Redis client (cache, shared state for one-time codes, ge
 | `api/services/admin-alerts.ts` | `database`, `whatsapp` | — | `in_app_notifications`, `local_users`, `users` | `in_app_notifications` |
 | `api/services/job-runs.ts` | `database` | — | `scheduled_job_runs` | `scheduled_job_runs` |
 | `api/services/scheduler-lock.ts` | `database` | — | — | — |
-| `api/services/server-status.ts` | `ai-providers`, `database`, `notifications`, `storage`, `whatsapp` | — | `ai_providers`, `local_users`, `push_subscriptions`, `scheduled_job_runs`, `users` | — |
+| `api/services/server-status.ts` | `ai-providers`, `database`, `notifications`, `storage`, `whatsapp` | — | `ai_providers`, `local_users`, `push_subscriptions`, `scheduled_job_runs`, `users`, `whatsapp_messages` | — |
 
 ### `database` — Database schema and access
 

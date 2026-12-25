@@ -190,7 +190,8 @@ const STOP_ALL = new Set(["stop all", "ايقاف كل الرسايل", "ايق�
 export function consentAsk(event: { text?: string; payload?: string }): ConsentAsk | null {
   if (event.payload === STOP_ALL_PAYLOAD) return "stop_all";
   if (event.payload === KEEP_PAYLOAD) return "keep";
-  if (!event.text || event.payload) return null;
+  // A button's words count like typed ones: a template's «STOP» button arrives with its words as the payload.
+  if (!event.text) return null;
   const words = plainWords(event.text);
   if (STOP_OFFERS.has(words)) return "stop_offers";
   return STOP_ALL.has(words) ? "ask_stop_all" : null;

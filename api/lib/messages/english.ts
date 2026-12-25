@@ -337,6 +337,7 @@ export const ENGLISH: Record<string, string> = {
   "قراءة صور الإيصالات مش في باقتك. اكتبلي المبلغ وكان في إيه.": "Reading receipt photos isn't in your plan. Write me the amount and what it was for.",
   "مقدرتش أقرا الصورة دي. جرّب صورة أوضح أو اكتب المبلغ.": "I couldn't read this photo. Try a clearer one, or write the amount.",
   "الرسالة دي ماتسجلتش. عشان أقدر أقرا رسايلك، افتح التطبيق ووافق من «الإعدادات» ثم «البيانات والخصوصية». بعدها ابعتلي تاني كل اللي بعته هنا قبل الموافقة.": "This message was not recorded. Before I can read your messages, open the app and agree under “Settings” then “Data & Privacy”. Then send me again everything you wrote here before agreeing.",
+  "رسالتك دي ماتسجلتش. المساعد على الواتساب واقف مؤقتًا، فسجّل مصاريفك من تطبيق SmartSpend لحد ما يرجع.": "That message wasn't recorded. The WhatsApp assistant is paused for now, so record your spending in the SmartSpend app until it's back.",
   "المساعد على الواتساب مش في باقتك الحالية. تقدر تكلمني من «مركز AI» في التطبيق.": "The WhatsApp assistant isn't in your current plan. You can talk to me from “AI Center” in the app.",
   "تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت.": "Done, this WhatsApp is no longer linked to your account. You can link it again from the app any time.",
   "وصلت حد رسايل الواتساب النهارده ({}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.": "You've reached today's WhatsApp messages ({}). Let's continue tomorrow, or talk to me from “AI Center” in the app.",

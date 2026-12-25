@@ -297,6 +297,7 @@ flowchart LR
   mod_platform -.-> tbl_push_subscriptions
   mod_platform -.-> tbl_system_settings
   mod_platform -.-> tbl_users
+  mod_platform -.-> tbl_whatsapp_messages
   mod_platform ==> tbl_api_key_errors
   mod_platform ==> tbl_in_app_notifications
   mod_platform ==> tbl_scheduled_job_runs
@@ -429,7 +430,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
 | `whatsapp_inbound` | E | `jobs` | `api-routers` |
-| `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers`, `jobs`, `platform` |
 
 ## Outside systems
 

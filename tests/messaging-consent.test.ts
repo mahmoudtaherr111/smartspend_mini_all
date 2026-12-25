@@ -9,8 +9,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 const pushed: Array<{ token: string; title: string; url: string }> = [];
 const fcm = vi.hoisted(() => {
   // Read once, when the server's settings load: fake credentials, and an address the fetch below answers.
-  Object.assign(process.env, { WHATSAPP_CLOUD_ACCESS_TOKEN: "expired", WHATSAPP_CLOUD_PHONE_NUMBER_ID: "p", ALERT_WEBHOOK_URL: "https://alerts.invalid/hook" });
-  return { refuse: null as string | null };
+  Object.assign(process.env, { WHATSAPP_CLOUD_ACCESS_TOKEN: "expired", WHATSAPP_CLOUD_PHONE_NUMBER_ID: "p", WHATSAPP_CLOUD_WABA_ID: "w", ALERT_WEBHOOK_URL: "https://alerts.invalid/hook" });
+  return { refuse: null as string | null, templates: null as Array<{ name: string; status: string }> | null };
 });
 /** Every request that would leave the server: Meta refuses the token, the alert address takes the message. */
 const rung: string[] = [];
@@ -19,6 +19,8 @@ vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { body?: string }) => {
     rung.push(String(init?.body));
     return new Response("ok");
   }
+  // With templates set, Meta answers about the account; otherwise it refuses the token.
+  if (fcm.templates) return new Response(JSON.stringify(url.includes("message_templates") ? { data: fcm.templates } : { quality_rating: "GREEN" }));
   return new Response(JSON.stringify({ error: { code: 190, message: "expired" } }), { status: 401 });
 }));
 vi.mock("../api/services/firebase", () => ({
@@ -34,13 +36,14 @@ vi.mock("../api/services/firebase", () => ({
   },
 }));
 
-const { coachingPlans, coachingSteps, inAppNotifications, localUsers, pushSubscriptions, userProfiles, whatsappContacts, whatsappMessages } = await import("../db/schema");
+const { coachingPlans, coachingSteps, inAppNotifications, localUsers, pushSubscriptions, systemSettings, userProfiles, whatsappContacts, whatsappMessages } = await import("../db/schema");
+const { invalidateSettingsCache } = await import("../api/lib/settings-cache");
 const { db } = await import("../api/queries/connection");
 const { sendPushToUser } = await import("../api/notification-engine");
 const { deliverDueReminders } = await import("../api/services/coach/plans");
 const { applyStatus, enqueueMessage, processOutbox, recordInbound } = await import("../api/lib/whatsapp/outbox");
 const { watchOperations } = await import("../api/services/admin-alerts");
-const { sendHealth } = await import("../api/lib/send-health");
+const { recordSends, sendHealth } = await import("../api/lib/send-health");
 const { sendTemplate } = await import("../api/lib/whatsapp/client");
 const { billedThisMonth, ceilingReached } = await import("../api/lib/whatsapp/ceiling");
 const { stateDel, getRedisClient } = await import("../api/lib/redis-client");
@@ -56,6 +59,9 @@ const mine = <T extends { userId: unknown; userType: unknown }>(table: T) =>
 async function clean() {
   pushed.length = 0;
   fcm.refuse = null;
+  fcm.templates = null;
+  await db.delete(systemSettings).where(eq(systemSettings.key, "whatsapp_monthly_billed_ceiling"));
+  invalidateSettingsCache();
   for (const table of [coachingSteps, coachingPlans, inAppNotifications, pushSubscriptions, userProfiles, whatsappContacts, whatsappMessages] as const) {
     await db.delete(table).where(mine(table));
   }
@@ -71,6 +77,12 @@ const device = () => db.insert(pushSubscriptions).values({ ...person, fcmToken: 
 const prefer = (preferences: Record<string, unknown>) =>
   db.insert(userProfiles).values({ ...person, preferences } as never).onDuplicateKeyUpdate({ set: { preferences } });
 const push = (type: string) => sendPushToUser(person.userId, person.userType, { title: type, body: "x", actionUrl: "/notifications", type, lang: "ar" });
+async function ceiling(value: number) {
+  await db.insert(systemSettings).values({ key: "whatsapp_monthly_billed_ceiling", value: String(value) }).onDuplicateKeyUpdate({ set: { value: String(value) } });
+  invalidateSettingsCache();
+}
+const billed = (count: number) =>
+  db.insert(whatsappMessages).values(Array.from({ length: count }, () => ({ ...person, purpose: "reply", status: "read", sentAt: new Date(), billable: true })));
 const contact = async () => (await db.select().from(whatsappContacts).where(mine(whatsappContacts)))[0];
 const agreed = () => db.insert(whatsappContacts).values({ ...person, waNumber: phone, reportsConsent: true, remindersConsent: true, marketingConsent: true });
 
@@ -140,6 +152,28 @@ describe("what a person agreed to receive", () => {
     expect((await contact()).optedOutAt).not.toBeNull();
   });
 
+  itWithDatabase("sends nothing queued before the person said stop, and drops an offer held too long", async () => {
+    await agreed();
+    const offer = { owner: person, purpose: "broadcast" as const, message: { name: "offer", language: "ar" } };
+    const send = vi.fn(async () => ({ messageId: `wamid.held.${send.mock.calls.length}` }));
+    const statuses = async () => (await db.select().from(whatsappMessages).where(and(mine(whatsappMessages), eq(whatsappMessages.purpose, "broadcast")))).map((row) => row.status);
+
+    await billed(1);
+    await ceiling(1);
+    await enqueueMessage(offer);
+    await processOutbox({}, config, send);
+    expect(await statuses()).toEqual(["queued"]);
+    await processOutbox({ now: new Date(Date.now() + 49 * 3_600_000) }, config, send);
+    expect(await statuses()).toEqual(["cancelled"]);
+
+    await ceiling(0);
+    await enqueueMessage(offer);
+    await recordInbound({ kind: "inbound", messageType: "text", messageId: "wamid.in", at: new Date(), phone, text: "STOP" }, config, vi.fn(async () => ({ messageId: "wamid.stopped" })));
+    await processOutbox({}, config, send);
+    expect(send).not.toHaveBeenCalled();
+    expect(await statuses()).toEqual(["cancelled", "cancelled"]);
+  });
+
   itWithDatabase("sends a reminder queued for a person, not a number, to their WhatsApp, and fails one with nowhere to go", async () => {
     await agreed();
     const outcome = await enqueueMessage({ owner: person, purpose: "reminder", message: { name: "smartspend_payment_reminder", language: "ar", body: ["a", "b"] } });
@@ -172,6 +206,38 @@ describe("what the owner is told", () => {
     expect((await watchOperations()).sent).toEqual(expect.arrayContaining(["check:whatsapp", "check:push"]));
     await watchOperations();
     expect(rung.filter((body) => body.includes("رسايل واتساب مش بتتبعت"))).toHaveLength(1);
+  });
+
+  itWithDatabase("says a raised ceiling was reached too", async () => {
+    const already = await billedThisMonth();
+    const titles: string[] = [];
+    const notify = async (title: string, _body: string, key?: string) => (key?.startsWith("wa-ceiling") && titles.push(key), 0);
+    await billed(2);
+    await ceiling(already + 2);
+    await watchOperations(new Date(), notify);
+    await ceiling(already + 3);
+    await billed(1);
+    await watchOperations(new Date(), notify);
+    expect(new Set(titles).size).toBe(2);
+  });
+
+  itWithDatabase("alerts for a stopped template only when it is one we send, and not as a stop of sending", async () => {
+    const keys: string[] = [];
+    const notify = async (_title: string, _body: string, key?: string) => (keys.push(key ?? ""), 1);
+    for (const [name, expected] of [["old_unused", []], ["smartspend_payment_reminder", ["check:whatsapp-account"]]] as const) {
+      await stateDel("ops:whatsapp:account:asked");
+      fcm.templates = [{ name, status: "DISABLED" }];
+      keys.length = 0;
+      await watchOperations(new Date(), notify);
+      expect(keys.filter((key) => key.startsWith("check:whatsapp")), name).toEqual(expected);
+    }
+    await stateDel("ops:whatsapp:account");
+    await stateDel("ops:whatsapp:account:asked");
+  });
+
+  itWithDatabase("treats a Firebase key that gets no token as urgent", async () => {
+    await recordSends("push", 0, { "app/invalid-credential": 1 });
+    expect(await sendHealth("push")).toMatchObject({ urgent: true, failing: true });
   });
 
   itWithDatabase("counts what Meta billed this month, a late status included, and stops at the ceiling", async () => {

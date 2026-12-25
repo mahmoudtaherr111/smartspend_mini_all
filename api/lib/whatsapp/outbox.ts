@@ -81,6 +81,31 @@ export type EnqueueOutcome =
   | { enqueued: true; id: number; messageId: string }
   | { enqueued: false; error: string; id?: undefined; messageId?: undefined };
 
+/** Why a person's consents refuse a message of this purpose, or null when they allow it. */
+function consentRefusal(contact: typeof whatsappContacts.$inferSelect, purpose: string): string | null {
+  if (contact.optedOutAt) return "RECIPIENT_OPTED_OUT";
+  if (purpose === "report" && !contact.reportsConsent) return "RECIPIENT_DECLINED_REPORTS_CONSENT";
+  if (purpose === "broadcast" && !contact.marketingConsent) return "RECIPIENT_DECLINED_MARKETING_CONSENT";
+  if (purpose === "reminder" && !contact.remindersConsent) return "RECIPIENT_DECLINED_REMINDERS_CONSENT";
+  return null;
+}
+
+/** Whether the person a queued row is for, or the holder of its number, has withdrawn consent since it was queued. */
+async function withdrawnSince(row: typeof whatsappMessages.$inferSelect): Promise<boolean> {
+  const whose =
+    row.userId && row.userType
+      ? and(eq(whatsappContacts.userId, row.userId), eq(whatsappContacts.userType, row.userType))
+      : row.recipient
+        ? eq(whatsappContacts.waNumber, row.recipient)
+        : null;
+  if (!whose) return false;
+  const [contact] = await getDb().select().from(whatsappContacts).where(whose).limit(1);
+  return Boolean(contact && consentRefusal(contact, row.purpose));
+}
+
+/** How long past its time a broadcast held at the month's ceiling still waits: an offer goes stale. */
+const HELD_BROADCAST_MS = 48 * 3_600_000;
+
 /** Queues a template for the job after verifying recipient consent; returns EnqueueOutcome. */
 export async function enqueueMessage(input: EnqueueMessageInput): Promise<EnqueueOutcome> {
   let recipient = input.to || input.recipientPhone || "";
@@ -140,30 +165,8 @@ export async function enqueueMessage(input: EnqueueMessageInput): Promise<Enqueu
       return { enqueued: false, error: "RECIPIENT_CONSENT_REQUIRED_NO_RECORD" };
     }
 
-    if (contact.optedOutAt) {
-      return { enqueued: false, error: "RECIPIENT_OPTED_OUT" };
-    }
-
-    if (
-      (effectivePurpose === "report" || input.messageType === "reports") &&
-      !contact.reportsConsent
-    ) {
-      return { enqueued: false, error: "RECIPIENT_DECLINED_REPORTS_CONSENT" };
-    }
-
-    if (
-      (effectivePurpose === "broadcast" || input.messageType === "marketing") &&
-      !contact.marketingConsent
-    ) {
-      return { enqueued: false, error: "RECIPIENT_DECLINED_MARKETING_CONSENT" };
-    }
-
-    if (
-      (effectivePurpose === "reminder" || input.messageType === "reminders") &&
-      !contact.remindersConsent
-    ) {
-      return { enqueued: false, error: "RECIPIENT_DECLINED_REMINDERS_CONSENT" };
-    }
+    const refusal = consentRefusal(contact, effectivePurpose);
+    if (refusal) return { enqueued: false, error: refusal };
 
     // A caller that names only the person: their linked WhatsApp, else their proved phone number.
     recipient ||= contact.waNumber ?? (await provedNumber({ userId: contact.userId, userType: contact.userType as MessageOwner["userType"] }));
@@ -260,8 +263,20 @@ export async function processOutbox(
   if (!config) return outcome;
   const now = options.now ?? new Date();
   const db = getDb();
-  // At the month's ceiling broadcasts wait; what a person asked for still goes.
+  // At the month's ceiling broadcasts wait; what a person asked for still goes. One held too long is cancelled.
   const held = await ceilingReached(await getSystemSettings(), now);
+  if (held) {
+    await db
+      .update(whatsappMessages)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(whatsappMessages.status, "queued"),
+          eq(whatsappMessages.purpose, "broadcast"),
+          lte(sql`COALESCE(${whatsappMessages.nextAttemptAt}, ${whatsappMessages.createdAt})`, new Date(now.getTime() - HELD_BROADCAST_MS)),
+        ),
+      );
+  }
   const due = await db
     .select()
     .from(whatsappMessages)
@@ -285,6 +300,11 @@ export async function processOutbox(
     if (!row.recipient || !row.templateName) {
       await db.update(whatsappMessages).set({ status: "failed", failedAt: new Date() }).where(eq(whatsappMessages.id, row.id));
       outcome.failed += 1;
+      continue;
+    }
+    // Consent is asked again at the moment of sending: a row can wait in the queue long enough to be withdrawn.
+    if (await withdrawnSince(row)) {
+      await db.update(whatsappMessages).set({ status: "cancelled" }).where(eq(whatsappMessages.id, row.id));
       continue;
     }
 

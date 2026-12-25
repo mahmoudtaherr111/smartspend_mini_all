@@ -106,7 +106,7 @@
         "api/services/agent/channels/chat-stream.ts": "2bd09ea3c8d4",
         "api/services/agent/channels/chat.ts": "1e2200cdb4a1",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
-        "api/services/agent/channels/whatsapp.ts": "9d7dead10c3d",
+        "api/services/agent/channels/whatsapp.ts": "1953f8867246",
         "api/services/agent/chat-memory.ts": "eba1a16b5ac5",
         "api/services/agent/explore-entries.ts": "d80731636993",
         "api/services/agent/guard.ts": "54cc2451dff4",
@@ -179,7 +179,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-25 dcb29946",
+      "checked": "2026-12-25 930f789e",
       "arabic": "7af4b51cfe34",
       "arabicChecked": "2026-12-25 dcb29946"
     },
@@ -545,12 +545,12 @@
         "api/boot.ts#job:smart-activity-notifications": "f8e2642a5b89",
         "api/boot.ts#job:whatsapp-inbound": "3912552ddeff",
         "api/boot.ts#job:whatsapp-outbox": "3a669c15b3e3",
-        "api/lib/whatsapp/ceiling.ts": "3edeea65cc4b",
+        "api/lib/whatsapp/ceiling.ts": "e89bde122cf3",
         "api/lib/whatsapp/client.ts": "0c98c14d55df",
         "api/lib/whatsapp/link-code.ts": "888dc8dfd42c",
-        "api/lib/whatsapp/outbox.ts": "3f64a983b5b8",
+        "api/lib/whatsapp/outbox.ts": "9c555113e2a5",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
-        "api/lib/whatsapp/webhook.ts": "c27f1b5f0e6f",
+        "api/lib/whatsapp/webhook.ts": "fd162613d522",
         "api/notification-engine.ts": "f21cc2905265",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
@@ -562,9 +562,9 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-25 dcb29946",
-      "arabic": "a584e93d1652",
-      "arabicChecked": "2026-12-25 dcb29946"
+      "checked": "2026-12-25 930f789e",
+      "arabic": "e8b809266e4e",
+      "arabicChecked": "2026-12-25 930f789e"
     },
     "platform": {
       "files": {
@@ -591,11 +591,11 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "58ee706d9f59",
+        "api/lib/messages/english.ts": "8ed4c4affc86",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
-        "api/lib/send-health.ts": "685677d73e59",
+        "api/lib/send-health.ts": "e4f8eecbb9a2",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "217f4d876cb4",
@@ -605,10 +605,10 @@
         "api/queries/limits.ts": "8bbed6e5fb66",
         "api/router.ts": "72255039af2d",
         "api/server.ts#rest-of-file": "5d6e0e0ad2fe",
-        "api/services/admin-alerts.ts": "5f34cd880b8a",
+        "api/services/admin-alerts.ts": "2276664ed9dd",
         "api/services/job-runs.ts": "3c081129871f",
         "api/services/scheduler-lock.ts": "a8ff6d6a822f",
-        "api/services/server-status.ts": "03da2c3bc907",
+        "api/services/server-status.ts": "a163fc300185",
         "api/services/storage/avatar-service.ts": "d0562e7ea889",
         "api/services/storage/index.ts": "f1351d7807f4",
         "api/services/storage/local-driver.ts": "8b6018101876",
@@ -646,9 +646,9 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "2bc3d1250444"
       },
-      "checked": "2026-12-25 dcb29946",
-      "arabic": "f3132fe329b6",
-      "arabicChecked": "2026-12-25 dcb29946"
+      "checked": "2026-12-25 930f789e",
+      "arabic": "c2ad130cf53f",
+      "arabicChecked": "2026-12-25 930f789e"
     },
     "voice-calls": {
       "files": {

@@ -227,9 +227,13 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 
 - **Delivery counts and the month's ceiling.** Every send to Meta is counted by its refusal code for the last hour, a
   failure that arrives by webhook among them; `ops-watch` alerts on a refused token, payment or template at once, and
-  asks Meta once a day for the number's quality, limit and stopped templates. `whatsapp_monthly_billed_ceiling` (0 for
-  none) caps the messages Meta billed in a Cairo month (`api/lib/whatsapp/ceiling.ts`): at it the assistant's replies
-  and admin broadcasts stop, codes, reports and reminders still go; admins are told at 80% and at the ceiling.
+  asks Meta once a day (every hour while something is wrong) for the number's quality, limit and the stopped templates
+  among those we send. `whatsapp_monthly_billed_ceiling` (0 for none) caps the messages Meta billed in a Cairo month
+  (`api/lib/whatsapp/ceiling.ts`): at it, as at the daily cap, the assistant stops and tells whoever writes, once a
+  day, that the message was not recorded; admin broadcasts wait, and one held more than two days is cancelled; codes,
+  reports and reminders still go; admins are told at 80% and at the ceiling.
+- **Consent at the moment of sending.** A queued message is checked against the person's consents again before it
+  leaves, and is cancelled when they withdrew meanwhile. A button's words count as a stop sentence like typed ones.
 - **A queued message with no number** takes the person's linked WhatsApp or proved phone number, and one that cannot be
   sent is marked failed.
 

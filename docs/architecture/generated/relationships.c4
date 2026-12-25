@@ -754,6 +754,7 @@ model {
   smartspend.api.modules.platform -[reads]-> smartspend.mysql.system_settings
   smartspend.api.modules.platform -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.platform -[reads]-> smartspend.mysql.users
+  smartspend.api.modules.platform -[reads]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.platform -[uses]-> sentry
   smartspend.api.modules.platform -[uses]-> smartspend.redis
   smartspend.api.modules.platform -[writes]-> smartspend.mysql.api_key_errors
