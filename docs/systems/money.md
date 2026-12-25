@@ -485,8 +485,16 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `commitment_reminders`): for each open date, the stages
   `before` (the commitment's `remindDaysBefore`, else `commitments_remind_days_default`), `due`, `after` (the next
   day) and `week1`/`week2` (`commitments_overdue_followups`), from the hour `commitments_remind_hour_default` unless the
-  commitment sets one, each claimed once per date, stage and channel by an `INSERT IGNORE` on `commitment_reminders`.
-  Several dates due together become one notification (`commitment_due`, to `/commitments`) in the inbox and by push.
+  commitment sets one, each told once per date, stage and channel (`commitment_reminders`, unique).
+  `scheduled_cashflows.next_reminder_at`, under an index, says when each commitment is looked at next: the coming stage of
+  its dates, or a month ahead. A pass takes those whose moment has come, 300 at a time, until none is left; one
+  transaction writes the bell item, the `commitment_reminders` rows and the next moments, and the push follows from the
+  rows' `delivery`, so a pass cut anywhere is finished by the next one (what was queued on an earlier day stays in the
+  bell only). A change of the dates, the price or the reminder settings writes null (`REMIND_AGAIN` in
+  `api/services/coach/cashflows.ts`), which is "at the next pass"; a change of the admin's defaults does it for everybody
+  (`remindAllAgain`).
+  Several dates due together become one notification (`commitment_due`, to `/commitments`) in the inbox and by push; money
+  to pay and money to receive are named and added up apart («عليك: … ليك: …»).
   A charge taken automatically (`paymentMethod` card, auto_debit or app) is worded as one: «هيتخصم قريب، اتأكد إن في
   رصيد كفاية، ولو عايز تلغيه ده وقته».
   WhatsApp sends only with `commitments_whatsapp_enabled`, a template (`commitments_whatsapp_template`, two body
@@ -584,7 +592,7 @@ The business types of `business.types` come in the app's language (decision 0088
 | The shapes of commitments and their dates | `api/services/coach/schedule.ts` | `api/services/coach/schedule.test.ts` |
 | When a saved payment links to a commitment, or asks | `api/services/coach/matcher.ts` | `api/services/coach/matcher.test.ts`, `tests/commitments-ecosystem.test.ts` (`npm run test:db`) |
 | Where a commitment's payments are filed | `filingOf` in `api/services/coach/commitments.ts` | `tests/commitments-ecosystem.test.ts` |
-| Commitment reminders and their WhatsApp gates | `api/services/coach/reminders.ts`, the `commitments_*` settings | `api/services/coach/reminders.test.ts`, `tests/commitments-ecosystem.test.ts` |
+| Commitment reminders and their WhatsApp gates | `api/services/coach/reminders.ts`, the `commitments_*` settings | `api/services/coach/reminders.test.ts`, `tests/commitment-reminders-scale.test.ts`, `tests/commitments-ecosystem.test.ts` |
 | The app's commitments screens | `mobile/app/lib/src/features/commitments/` | `mobile/app/test/commitments_test.dart`, `mobile/app/test/calendar_test.dart`, `mobile/app/test/ledger_test.dart` |
 
 ## Rules for changes here
@@ -612,7 +620,8 @@ database cases run with
 `src/components/dashboard/NativeTabPanels.test.tsx`. The commitments: `api/services/coach/schedule.test.ts`,
 `api/services/coach/matcher.test.ts` and `api/services/coach/reminders.test.ts` without a database, `tests/commitment-standing.test.ts`
 on MySQL (one balance per person whichever screen recorded the debt, long and late plans, partial, larger and varying
-payments, a payment typed before it was asked about, links undone, relatives and people of one name, a deleted person), and `tests/commitments-ecosystem.test.ts` on MySQL
+payments, a payment typed before it was asked about, links undone, relatives and people of one name, a deleted person), and `tests/commitment-reminders-scale.test.ts` on MySQL (6,000 people due the same day told once each across a server that stops,
+an idle pass, a moved date), and `tests/commitments-ecosystem.test.ts` on MySQL
 (a fridge linked on its own and undone, «دفعت نتفلكس», «دهان الشقة» left alone, two schools and a question, a debt
 repaid in parts, a passed date answered «لسه» then «دفعته», a gam3eya's payout, a reminder sent once, an installment
 plan moved in).

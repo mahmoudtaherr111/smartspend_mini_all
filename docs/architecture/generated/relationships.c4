@@ -86,6 +86,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.monthly_behavior_snapshots
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.monthly_reports
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.notification_logs
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.notification_sends
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.pro_subscriptions
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.profile_learning_events
@@ -391,7 +392,6 @@ model {
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.installment_plans
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.monthly_behavior_snapshots
-  smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.notification_logs
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.notification_templates
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.pro_subscriptions
@@ -560,6 +560,7 @@ model {
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.commitment_reminders
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.commitment_schedule_items
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.expenses
+  smartspend.api.modules.coaching -[reads]-> smartspend.mysql.in_app_notifications
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.installment_plans
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.ledger_commitment_jobs
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.local_users
@@ -651,6 +652,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ledger_day_checks
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.monthly_reports
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.notification_logs
+  smartspend.api.modules.jobs -[writes]-> smartspend.mysql.notification_sends
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.pro_subscriptions
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.profile_learning_events
@@ -712,12 +714,14 @@ model {
   smartspend.api.modules.market-data -[uses]-> exchange-rates
   smartspend.api.modules.market-data -[uses]-> gemini
   smartspend.api.modules.market-data -[uses]-> gold-api
+  smartspend.api.modules.notifications -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.notifications -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.notifications -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.notifications -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.notifications -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.modules.notifications -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.notifications -[reads]-> smartspend.mysql.notification_logs
+  smartspend.api.modules.notifications -[reads]-> smartspend.mysql.notification_sends
   smartspend.api.modules.notifications -[reads]-> smartspend.mysql.notification_templates
   smartspend.api.modules.notifications -[reads]-> smartspend.mysql.push_subscriptions
   smartspend.api.modules.notifications -[reads]-> smartspend.mysql.user_profiles
@@ -726,6 +730,7 @@ model {
   smartspend.api.modules.notifications -[uses]-> web-push
   smartspend.api.modules.notifications -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.modules.notifications -[writes]-> smartspend.mysql.notification_logs
+  smartspend.api.modules.notifications -[writes]-> smartspend.mysql.notification_sends
   smartspend.api.modules.notifications -[writes]-> smartspend.mysql.notification_templates
   smartspend.api.modules.notifications -[writes]-> smartspend.mysql.push_subscriptions
   smartspend.api.modules.personas -[imports]-> smartspend.api.modules.platform
@@ -922,6 +927,7 @@ model {
   smartspend.api.trpc.admin.getLearnedRules -[reads]-> smartspend.mysql.user_dictionaries
   smartspend.api.trpc.admin.getLearnedRules -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.getNotificationLogs -[reads]-> smartspend.mysql.notification_logs
+  smartspend.api.trpc.admin.getNotificationSends -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.admin.getNotificationStats -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.admin.getNotificationTemplates -[reads]-> smartspend.mysql.notification_templates
   smartspend.api.trpc.admin.getPendingClarifications -[reads]-> smartspend.mysql.pending_clarifications
@@ -939,16 +945,13 @@ model {
   smartspend.api.trpc.admin.resolveClarification -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.admin.revokeSession -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.admin.revokeSession -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.sendInstantNotification -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.sendInstantNotification -[reads]-> smartspend.mysql.push_subscriptions
-  smartspend.api.trpc.admin.sendInstantNotification -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.sendInstantNotification -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.admin.sendInstantNotification -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.sendInstantNotification -[writes]-> smartspend.mysql.notification_logs
   smartspend.api.trpc.admin.setUserTokenLimit -[reads]-> smartspend.mysql.system_settings
   smartspend.api.trpc.admin.setUserTokenLimit -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.setUserTokenLimit -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.setUserTokenLimit -[writes]-> smartspend.mysql.system_settings
+  smartspend.api.trpc.admin.toggleNotificationTemplate -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.admin.toggleNotificationTemplate -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.toggleNotificationTemplate -[writes]-> smartspend.mysql.notification_templates
   smartspend.api.trpc.admin.updateAiProvider -[uses]-> smartspend.api.modules.ai-providers
@@ -956,6 +959,7 @@ model {
   smartspend.api.trpc.admin.updateAiProvider -[writes]-> smartspend.mysql.ai_providers
   smartspend.api.trpc.admin.updateNotificationTemplate -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateNotificationTemplate -[writes]-> smartspend.mysql.notification_templates
+  smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateSettings -[writes]-> smartspend.mysql.system_settings

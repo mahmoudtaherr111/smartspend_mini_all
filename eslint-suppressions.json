@@ -3,9 +3,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 7
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-console": {
       "count": 3
     }
@@ -331,16 +328,13 @@
   },
   "api/notification-engine.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 14
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
     },
     "no-empty": {
       "count": 1
-    },
-    "prefer-const": {
-      "count": 2
     }
   },
   "api/profile-router.ts": {

@@ -268,6 +268,13 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     description: "Notification dispatch history for rate-limit and deduplication.",
   },
   {
+    tableName: "notification_sends",
+    class: "E",
+    retainDays: 400,
+    dateColumn: "created_at",
+    description: "Messages an admin sent to many people, with what became of each.",
+  },
+  {
     tableName: "in_app_notifications",
     class: "E",
     retainDays: 180,

@@ -18,6 +18,11 @@ export async function finishScheduledJobs(): Promise<void> {
   while (running.size > 0) await Promise.allSettled([...running]);
 }
 
+/** Whether this process is stopping: a job that sends to many people ends after its present batch and is resumed later. */
+export function schedulerIsStopping(): boolean {
+  return stopping;
+}
+
 /**
  * Holds a MySQL advisory lock on a dedicated connection while one scheduled
  * job runs.  Every replica may register the cron expression safely; at most

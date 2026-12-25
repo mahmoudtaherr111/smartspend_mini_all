@@ -38,6 +38,7 @@ flowchart LR
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
     tbl_notification_logs[("notification_logs")]
+    tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
     tbl_push_subscriptions[("push_subscriptions")]
     tbl_system_settings[("system_settings")]
@@ -71,6 +72,7 @@ flowchart LR
   mod_notifications -.-> tbl_users
   mod_notifications ==> tbl_in_app_notifications
   mod_notifications ==> tbl_notification_logs
+  mod_notifications ==> tbl_notification_sends
   mod_notifications ==> tbl_notification_templates
   mod_notifications ==> tbl_push_subscriptions
   mod_whatsapp --> ext_whatsapp
@@ -106,7 +108,7 @@ flowchart LR
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `notifications` — Notifications | Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates. | 2 |
+| `notifications` — Notifications | Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates. | 3 |
 | `whatsapp` — WhatsApp | WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`). | 5 |
 
 ## API procedures
@@ -158,6 +160,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `in_app_notifications` | D | `notifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead` | `profile.getInAppNotifications` |
 | `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
 | `notification_logs` | E | `notifications` | `notifications` |
+| `notification_sends` | E | `notifications` | `notifications` |
 | `notification_templates` | A | `notifications` | `notifications` |
 | `push_subscriptions` | A | `notifications`, `profile.savePushSubscription` | `notifications`, `profile.savePushSubscription` |
 | `system_settings` | A | `adminWhatsapp.toggleOtpVerification`, `adminWhatsapp.updateSettings` | — |
@@ -196,7 +199,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/notifications.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>22 files and declarations</summary>
+<details><summary>23 files and declarations</summary>
 
 - `api/admin-whatsapp-router.ts`
 - `api/boot.ts#GET /api/webhooks/whatsapp`
@@ -218,6 +221,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/profile-router.ts#profile.savePushSubscription`
 - `api/profile-router.ts#rest-of-file`
 - `api/services/firebase.ts`
+- `api/services/notification-sends.ts`
 - `api/whatsapp-router.ts`
 - `src/pages/Notifications.tsx`
 

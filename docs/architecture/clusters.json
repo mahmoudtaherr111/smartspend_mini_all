@@ -173,6 +173,7 @@
       "description": "Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates.",
       "paths": [
         "api/notification-engine.ts",
+        "api/services/notification-sends.ts",
         "api/services/firebase.ts"
       ]
     },

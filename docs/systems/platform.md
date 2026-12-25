@@ -122,7 +122,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
   trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
-  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
+  (`ad_impressions`, of which only today's are counted) and 400 for messages admins sent to many people (`notification_sends`), sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
   stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
   days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
   in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
@@ -175,7 +175,7 @@ fails on two passes in a row (once per 6 hours), so a Redis or database a moment
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
 [docs/atlas/entrypoints.md](../atlas/entrypoints.md). In short: session, challenge and phone-code cleanup
-(daily), scheduled notifications (every minute) and the smart activity check
+(daily), admin messages, now or scheduled (every minute; see [notifications](notifications.md#messages-to-many-people)) and the smart activity check
 (20:00), coaching reminders (every five minutes), commitment reminders (every five) and the matching of payments
 from bank messages to commitments (every ten; see [money](money.md#commitments-hub-التزاماتي)), the known services' logos (04:23), the captured messages left for the model (every minute), the
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding

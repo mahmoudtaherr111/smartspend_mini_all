@@ -75,6 +75,12 @@ export interface CashflowInput {
 
 const scope = (user: CoachUser) => and(eq(scheduledCashflows.userId, user.userId), eq(scheduledCashflows.userType, user.userType));
 
+/**
+ * Written with every change to a commitment's dates, price or reminder settings: the reminder job works out again when
+ * to look at it (`scheduled_cashflows.next_reminder_at`).
+ */
+export const REMIND_AGAIN = { nextReminderAt: null } as const;
+
 export function toScheduleRow(row: typeof scheduledCashflows.$inferSelect, contactName: string | null = null): ScheduleRow {
   return {
     id: row.id,
@@ -114,6 +120,18 @@ export async function withScheduleDetails(user: CoachUser, rows: ScheduleRow[], 
         .from(cashflowSettlements).where(owner(cashflowSettlements)).orderBy(desc(cashflowSettlements.dueDay)).limit(500)
       : Promise.resolve([]),
   ]);
+  return attachScheduleDetails(rows, { items, overrides, paid });
+}
+
+type DetailRows = {
+  items: Array<Pick<typeof commitmentScheduleItems.$inferSelect, "cashflowId" | "dueDay" | "amount" | "label">>;
+  overrides: Array<Pick<typeof commitmentOverrides.$inferSelect, "cashflowId" | "dueDay" | "action" | "newDay" | "amount">>;
+  /** Latest due day first. */
+  paid: Array<Pick<typeof cashflowSettlements.$inferSelect, "cashflowId" | "dueDay" | "amount">>;
+};
+
+/** The same from rows already read: the reminder job reads those of many people at once. */
+export function attachScheduleDetails(rows: ScheduleRow[], { items, overrides, paid }: DetailRows): ScheduleRow[] {
   return rows.map((row) => {
     const own = paid.filter((settlement) => settlement.cashflowId === row.id);
     const byDay = new Map<string, Decimal>();
@@ -452,11 +470,11 @@ export async function updateCashflow(
     const lowered = set.amount != null && (row.amount === null || new Decimal(set.amount).lt(row.amount));
     // A debt's installments share its total: a repayment above one of them belongs to the next ones.
     if (lowered && !repeatingPrice && changed.shape !== "balance" && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
-    await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
+    await tx.update(scheduledCashflows).set({ ...set, ...REMIND_AGAIN }).where(and(scope(user), eq(scheduledCashflows.id, id)));
     if (row.shape === "gam3eya") await alignPayouts(tx, user, toScheduleRow(row), changed);
     if (set.status === "ended" && row.status !== "ended") await claimRepayments(tx, user, { ...row, ...set } as typeof row);
     // A gam3eya's payouts stop, pause and come back with it.
-    if (set.status) await tx.update(scheduledCashflows).set({ status: set.status }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
+    if (set.status) await tx.update(scheduledCashflows).set({ status: set.status, ...REMIND_AGAIN }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
   });
   await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
@@ -489,7 +507,7 @@ async function alignPayouts(tx: CashflowTx, user: CoachUser, before: ScheduleRow
     const turn = payout.startDay ? old.indexOf(payout.startDay) : -1;
     if (turn >= 0 && !next[turn]) throw new TRPCError({ code: "BAD_REQUEST", message: `دورك في القبض رقم ${turn + 1}. عدد الشهور لازم يوصله.` });
     await tx.update(scheduledCashflows).set({
-      amount: share.times(after.occurrenceCount).toFixed(2), ...(turn >= 0 ? { startDay: next[turn] } : {}),
+      amount: share.times(after.occurrenceCount).toFixed(2), ...(turn >= 0 ? { startDay: next[turn] } : {}), ...REMIND_AGAIN,
     }).where(and(scope(user), eq(scheduledCashflows.id, payout.id)));
   }
 }

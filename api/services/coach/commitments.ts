@@ -49,6 +49,7 @@ import { addDynamicContact } from "../user-profile-service";
 import { GAM3EYA_SUBCATEGORY, LOAN_CATEGORY, LOAN_SUBCATEGORY, isLoanRow, plannedDebtTotal } from "../debt-ledger";
 import {
   assertDebtInstallments,
+  REMIND_AGAIN,
   canPayCashflow,
   cashflowByRequest,
   createCashflow,
@@ -483,6 +484,7 @@ export async function setOverride(
     eq(commitmentOverrides.cashflowId, id), eq(commitmentOverrides.dueDay, dueDay));
   if (!change) {
     await db.delete(commitmentOverrides).where(where);
+    await remindAgain(db, user, id);
     await reopenPrice(db, user, id, dueDay);
     return;
   }
@@ -495,6 +497,7 @@ export async function setOverride(
   };
   await db.insert(commitmentOverrides).values({ userId: user.userId, userType: user.userType, cashflowId: id, dueDay, ...values })
     .onDuplicateKeyUpdate({ set: values });
+  await remindAgain(db, user, id);
   // The amount the person gives the date stands over what closed it.
   if (change.action === "amount") await reopenPrice(db, user, id, dueDay);
 }
@@ -521,7 +524,13 @@ export async function replaceScheduleItems(
       userId: user.userId, userType: user.userType, cashflowId: id, dueDay: item.dueDay,
       amount: new Decimal(item.amount).toFixed(2), label: item.label?.trim() || null,
     })));
+    await remindAgain(tx, user, id);
   });
+}
+
+/** The commitment's dates changed: the reminder job works out again when to look at it. */
+async function remindAgain(tx: Pick<typeof db, "update">, user: CoachUser, id: number): Promise<void> {
+  await tx.update(scheduledCashflows).set(REMIND_AGAIN).where(and(own(user), eq(scheduledCashflows.id, id)));
 }
 
 export { updateCashflow as updateCommitment };
@@ -559,26 +568,29 @@ export async function loadCommitments(user: CoachUser, options: { ids?: number[]
   )) : [];
   const nameOf = new Map(contacts.map((contact) => [contact.id, contact.name]));
   const detailed = await withScheduleDetails(user, rows.map((row) => toScheduleRow(row, row.contactId ? nameOf.get(row.contactId) ?? null : null)), reader);
-  return detailed.map((schedule, index) => {
-    const row = rows[index];
-    return {
-      ...schedule,
-      provider: row.provider,
-      catalogSlug: row.catalogSlug,
-      beneficiaryContactId: row.beneficiaryContactId,
-      beneficiaryName: row.beneficiaryContactId ? nameOf.get(row.beneficiaryContactId) ?? null : null,
-      paymentMethod: row.paymentMethod,
-      gam3eyaTurn: row.gam3eyaTurn,
-      category: row.category,
-      subCategory: row.subCategory,
-      remindDaysBefore: row.remindDaysBefore,
-      remindHour: row.remindHour,
-      remindersEnabled: row.remindersEnabled,
-      createdDay: businessDateKey(row.createdAt),
-      originExpenseId: row.originExpenseId,
-      openingRecorded: Number(row.openingRecorded),
-    };
-  });
+  return detailed.map((schedule, index) => toCommitmentRow(rows[index], schedule,
+    rows[index].beneficiaryContactId ? nameOf.get(rows[index].beneficiaryContactId!) ?? null : null));
+}
+
+/** A commitment as the app and the reminders read it: its schedule with the stored fields beside it. */
+export function toCommitmentRow(row: typeof scheduledCashflows.$inferSelect, schedule: ScheduleRow, beneficiaryName: string | null = null): CommitmentRow {
+  return {
+    ...schedule,
+    provider: row.provider,
+    catalogSlug: row.catalogSlug,
+    beneficiaryContactId: row.beneficiaryContactId,
+    beneficiaryName,
+    paymentMethod: row.paymentMethod,
+    gam3eyaTurn: row.gam3eyaTurn,
+    category: row.category,
+    subCategory: row.subCategory,
+    remindDaysBefore: row.remindDaysBefore,
+    remindHour: row.remindHour,
+    remindersEnabled: row.remindersEnabled,
+    createdDay: businessDateKey(row.createdAt),
+    originExpenseId: row.originExpenseId,
+    openingRecorded: Number(row.openingRecorded),
+  };
 }
 
 async function settlementsOf(user: CoachUser, ids: number[], reader: Pick<typeof db, "select"> = db) {

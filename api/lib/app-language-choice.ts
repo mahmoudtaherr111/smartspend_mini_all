@@ -2,7 +2,7 @@
  * The language each person's app is in, kept in `user_profiles.preferences.language` (decision 0088): what is sent with
  * no request to read it from (a reminder, a notification, a report made at night) follows the app they last used.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { appLanguageOf, type AppLanguage } from "../../contracts/app-language";
 import { userProfiles } from "../../db/schema";
 import { db } from "../queries/connection";
@@ -49,6 +49,21 @@ export async function saveAppLanguage(user: { id: number; type: string }, langua
     .insert(userProfiles)
     .values({ userId: user.id, userType: user.type, preferences: { language } })
     .onDuplicateKeyUpdate({ set: { preferences } });
+}
+
+/** The same for many people at once, by `type:id`; a person not in the map reads Arabic. */
+export async function savedAppLanguages(people: Array<{ userId: number; userType: string }>): Promise<Map<string, AppLanguage>> {
+  const byType = new Map<string, number[]>();
+  for (const person of people) byType.set(person.userType, [...(byType.get(person.userType) ?? []), person.userId]);
+  const found = new Map<string, AppLanguage>();
+  for (const [userType, ids] of byType) {
+    const rows = await db
+      .select({ userId: userProfiles.userId, language: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${userProfiles.preferences}, '$.language'))` })
+      .from(userProfiles)
+      .where(and(eq(userProfiles.userType, userType), inArray(userProfiles.userId, ids)));
+    for (const row of rows) found.set(`${userType}:${row.userId}`, appLanguageOf(row.language));
+  }
+  return found;
 }
 
 /** The language of a person's app, for what is sent without a request; Arabic when it was never named. */

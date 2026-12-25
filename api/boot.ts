@@ -39,7 +39,6 @@ import { initErrorReporting } from "./lib/error-reporting";
 import { reportRequestError } from "./lib/request-errors";
 import { startHttpServer } from "./lib/http-server";
 import {
-  processScheduledNotifications,
   seedDefaultTemplates,
   checkAndTriggerSmartActivityNotifications,
 } from "./notification-engine";
@@ -144,7 +143,10 @@ scheduleProtectedJob("0 0 * * *", "daily-auth-cleanup", async () => {
 scheduleProtectedJob(
   "* * * * *",
   "scheduled-notifications",
-  processScheduledNotifications,
+  async () => {
+    const { processNotificationSends } = await import("./services/notification-sends");
+    await processNotificationSends();
+  },
 );
 
 // Coaching reminders the user asked for: each delivered once as an in-app notification, in the transaction that marks

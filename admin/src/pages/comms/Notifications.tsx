@@ -49,26 +49,70 @@ function Preview({ title, body }: { title: string; body: string }) {
   );
 }
 
+/** The latest messages sent from here or on a schedule, with how far each one got; it follows one still going out. */
+function Sends() {
+  const sends = trpc.admin.getNotificationSends.useQuery(undefined, {
+    refetchInterval: (query) => (query.state.data?.some((row) => row.status !== "done") ? 3000 : false),
+  });
+  if (!sends.data?.length) return null;
+  return (
+    <section className="space-y-2 rounded-xl border p-4 lg:col-span-2">
+      <h2 className="text-sm font-semibold">آخر الرسايل</h2>
+      <ul className="divide-y text-sm">
+        {sends.data.map((row) => (
+          <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <span className="min-w-0 flex-1 truncate">{row.title}</span>
+            <span className="text-muted-foreground">
+              {row.status === "queued" ? "هيبدأ خلال دقيقة" : row.status === "sending" ? "بيتبعت دلوقتي" : "خلص"} · {row.people} شخص · وصل لـ {row.sent} من {row.devices} جهاز
+            </span>
+            <span className="text-xs text-muted-foreground">{dayTime(row.createdAt)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function SendNow() {
+  const utils = trpc.useUtils();
   const stats = trpc.admin.getNotificationStats.useQuery();
   const [target, setTarget] = useState<"all" | "free" | "pro" | "ultra" | "specific" | "self">("all");
   const [search, setSearch] = useState("");
   const [person, setPerson] = useState<{ id: number; type: string; name: string } | null>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [titleEn, setTitleEn] = useState("");
+  const [bodyEn, setBodyEn] = useState("");
   const [confirming, setConfirming] = useState(false);
+  // One key per message: pressing again after a lost answer is the same message. Another text or audience is another one.
+  const [request, setRequest] = useState({ key: "", of: "" });
   const people = trpc.adminConsole.searchPeople.useQuery({ query: search.trim() }, { enabled: target === "specific" && search.trim().length >= 2 });
   const send = trpc.admin.sendInstantNotification.useMutation({
-    // The answer says what Firebase did with each device, not only that the request went out.
+    // One person's message is sent by now; one to many people goes out in the background, and the list below follows it.
     onSuccess: (result) => {
       setConfirming(false);
-      if (result.sent > 0) { toast.success(result.message); setTitle(""); setBody(""); }
-      else toast.error(result.message);
+      void utils.admin.getNotificationSends.invalidate();
+      if (result.status !== "done") toast.success("الرسالة اتسجلت وهتبدأ تتبعت خلال دقيقة.");
+      else if (result.sent > 0) toast.success(`وصل لـ ${result.sent} من ${result.devices} جهاز${result.removed ? `، واتشال ${result.removed} جهاز التطبيق اتمسح منه` : ""}.`);
+      else if (result.people === 0) toast.error("الحساب ده مش موجود.");
+      else toast.error(result.devices === 0 ? "مفيش جهاز سامح بالإشعارات. الرسالة موجودة في صفحة الإشعارات في التطبيق." : "الإشعار ماوصلش لأي جهاز. الرسالة موجودة في صفحة الإشعارات في التطبيق.");
+      setRequest({ key: "", of: "" });
+      setTitle(""); setBody(""); setTitleEn(""); setBodyEn("");
     },
     onError: (error) => toast.error(error.message),
   });
-  const ready = title.trim() && body.trim() && (target !== "specific" || person);
+  const ready = title.trim() && body.trim() && Boolean(titleEn.trim()) === Boolean(bodyEn.trim()) && (target !== "specific" || person);
   const audience = target === "specific" ? person?.name : target === "self" ? "موبايلاتك انت (تجربة)" : target === "all" ? "كل الناس" : `باقة ${PLAN[target]}`;
+
+  const message = {
+    targetType: target, title: title.trim(), body: body.trim(), ...(titleEn.trim() && bodyEn.trim() ? { titleEn: titleEn.trim(), bodyEn: bodyEn.trim() } : {}),
+    ...(target === "specific" && person ? { targetUserId: person.id, targetUserType: person.type === "oauth" ? ("oauth" as const) : ("local" as const) } : {}),
+  };
+  const confirm = () => {
+    const of = JSON.stringify(message);
+    if (request.of !== of) setRequest({ key: crypto.randomUUID(), of });
+    setConfirming(true);
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -97,17 +141,25 @@ function SendNow() {
         )}
         <div className="space-y-1.5"><Label htmlFor="n-title">العنوان</Label><Input id="n-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
         <div className="space-y-1.5"><Label htmlFor="n-body">النص</Label><Textarea id="n-body" maxLength={240} rows={3} value={body} onChange={(e) => setBody(e.target.value)} /></div>
-        <p className="text-xs text-muted-foreground">بيوصل للموبايلات اللي سمحت بالإشعارات: {stats.data ? `${stats.data.android} أندرويد و${stats.data.ios} آيفون` : "…"}، وبيفتح صفحة الإشعارات في التطبيق.</p>
-        <Button disabled={!ready} onClick={() => setConfirming(true)}>ابعت</Button>
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold">النسخة الإنجليزي (لو لغة التطبيق إنجليزي)</summary>
+          <div className="mt-2 space-y-2" dir="ltr">
+            <Input placeholder="Title" aria-label="Title" maxLength={80} value={titleEn} onChange={(e) => setTitleEn(e.target.value)} />
+            <Textarea placeholder="Body" aria-label="Body" maxLength={240} rows={2} value={bodyEn} onChange={(e) => setBodyEn(e.target.value)} />
+          </div>
+        </details>
+        <p className="text-xs text-muted-foreground">بيتحفظ في صفحة الإشعارات عند كل اللي اخترتهم، وبيوصل للموبايلات اللي سمحت بالإشعارات: {stats.data ? `${stats.data.android} أندرويد و${stats.data.ios} آيفون` : "…"}.</p>
+        <Button disabled={!ready} onClick={confirm}>ابعت</Button>
       </section>
       <div className="space-y-2">
         <div className="text-sm font-semibold">هيظهر كده</div>
         <Preview title={title} body={body} />
       </div>
       <Confirm open={confirming} onOpenChange={setConfirming} title="ابعت الإشعار" confirmLabel="ابعت" busy={send.isPending}
-        onConfirm={() => send.mutate({ targetType: target, title: title.trim(), body: body.trim(), ...(target === "specific" && person ? { targetUserId: person.id, targetUserType: person.type } : {}) })}>
+        onConfirm={() => send.mutate({ requestKey: request.key, ...message })}>
         <p>«{title}» هيتبعت دلوقتي لـ {audience}. الإشعار اللي اتبعت مايرجعش.</p>
       </Confirm>
+      <Sends />
     </div>
   );
 }
@@ -235,8 +287,8 @@ function SentLog() {
             <tr key={row.id}>
               <td className="p-3">{dayTime(row.sentAt)}</td>
               <td className="p-3">{row.userId ? <Link className="underline" to={`/people/${row.userType}/${row.userId}`}>صفحته</Link> : "—"}</td>
-              <td className="p-3">{row.templateId ? "إشعار تلقائي أو مجدول" : "إرسال من اللوحة"} · {row.sentVia === "whatsapp" ? "واتساب" : row.sentVia === "in_app" ? "جوه التطبيق" : "إشعار"}</td>
-              <td className="p-3">{row.status === "failed" ? <span className="text-red-700">ماوصلش</span> : "اتبعت"}</td>
+              <td className="p-3">{row.sendId ? (row.templateId ? "إشعار مجدول" : "إرسال من اللوحة") : "إشعار تلقائي"} · {row.sentVia === "whatsapp" ? "واتساب" : row.sentVia === "in_app" ? "جوه التطبيق" : "إشعار"}</td>
+              <td className="p-3">{row.status === "failed" ? <span className="text-red-700">ماوصلش</span> : row.status === "queued" || row.status === "sending" ? "بيتبعت" : "اتبعت"}</td>
             </tr>
           ))}
         </tbody>

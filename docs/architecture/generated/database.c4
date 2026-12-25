@@ -357,7 +357,7 @@ model {
     }
     commitment_reminders = table 'commitment_reminders' {
       #classE #dualOwner
-      description '8 columns, 2 indexes, storage class E.'
+      description '10 columns, 3 indexes, storage class E.'
       metadata {
         export 'commitmentReminders'
         storageClass 'E'
@@ -469,9 +469,17 @@ model {
     }
     notification_logs = table 'notification_logs' {
       #classE #dualOwner
-      description '8 columns, 2 indexes, storage class E.'
+      description '9 columns, 3 indexes, storage class E.'
       metadata {
         export 'notificationLogs'
+        storageClass 'E'
+      }
+    }
+    notification_sends = table 'notification_sends' {
+      #classE
+      description '22 columns, 2 indexes, storage class E.'
+      metadata {
+        export 'notificationSends'
         storageClass 'E'
       }
     }
@@ -557,7 +565,7 @@ model {
     }
     scheduled_cashflows = table 'scheduled_cashflows' {
       #classC #dualOwner
-      description '38 columns, 3 indexes, storage class C.'
+      description '39 columns, 4 indexes, storage class C.'
       metadata {
         export 'scheduledCashflows'
         storageClass 'C'

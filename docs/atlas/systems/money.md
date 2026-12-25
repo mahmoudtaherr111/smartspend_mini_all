@@ -343,7 +343,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `ledger` |
 | `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus`, `goals.update` | `goals.analyze`, `goals.create`, `goals.list`, `goals.setStatus`, `goals.update` |
-| `in_app_notifications` | D | `coaching` | — |
+| `in_app_notifications` | D | `coaching` | `coaching` |
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
 | `ledger_commitment_jobs` | D | `coaching`, `ledger` | `coaching` |
 | `ledger_day_checks` | D | `ledger` | `ledger` |

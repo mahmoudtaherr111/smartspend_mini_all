@@ -77,6 +77,7 @@ flowchart LR
     tbl_monthly_reports[("monthly_reports")]
     tbl_more[("9 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
+    tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
@@ -172,6 +173,7 @@ flowchart LR
   mod_api_routers -.-> tbl_api_key_errors
   mod_api_routers -.-> tbl_capture_signals
   mod_api_routers -.-> tbl_more
+  mod_api_routers -.-> tbl_notification_logs
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -198,7 +200,6 @@ flowchart LR
   mod_api_routers ==> tbl_installment_plans
   mod_api_routers ==> tbl_local_users
   mod_api_routers ==> tbl_monthly_behavior_snapshots
-  mod_api_routers ==> tbl_notification_logs
   mod_api_routers ==> tbl_notification_templates
   mod_api_routers ==> tbl_pending_clarifications
   mod_api_routers ==> tbl_pro_subscriptions
@@ -265,6 +266,7 @@ flowchart LR
   mod_jobs ==> tbl_ledger_day_checks
   mod_jobs ==> tbl_monthly_reports
   mod_jobs ==> tbl_notification_logs
+  mod_jobs ==> tbl_notification_sends
   mod_jobs ==> tbl_pending_clarifications
   mod_jobs ==> tbl_pro_subscriptions
   mod_jobs ==> tbl_profile_learning_events
@@ -390,7 +392,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `monthly_behavior_snapshots` | C | `api-routers` | — |
 | `monthly_reports` | C | `jobs` | `jobs` |
-| `notification_logs` | E | `api-routers`, `jobs` | `api-routers` |
+| `notification_logs` | E | `jobs` | `api-routers` |
+| `notification_sends` | E | `jobs` | — |
 | `notification_templates` | A | `api-routers` | `api-routers` |
 | `onboarding_questions` | A | — | `api-routers` |
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |

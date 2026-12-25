@@ -4,7 +4,7 @@
 model {
   extend smartspend.api.trpc {
     admin = router 'admin' {
-      description 'api/admin-router.ts — 32 procedures.'
+      description 'api/admin-router.ts — 33 procedures.'
       metadata {
         file 'api/admin-router.ts'
       }
@@ -149,6 +149,16 @@ model {
         }
       }
       getNotificationLogs = procedure 'admin.getNotificationLogs' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      getNotificationSends = procedure 'admin.getNotificationSends' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'

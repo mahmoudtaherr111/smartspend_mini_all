@@ -181,8 +181,8 @@ model {
     notifications = module 'Notifications' {
       description 'Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates.'
       metadata {
-        files '2'
-        paths 'api/notification-engine.ts, api/services/firebase.ts'
+        files '3'
+        paths 'api/notification-engine.ts, api/services/notification-sends.ts, api/services/firebase.ts'
       }
     }
     personas = module 'Assistants' {
