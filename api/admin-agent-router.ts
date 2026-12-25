@@ -10,6 +10,7 @@ import { z } from "zod";
 import { aiTokenLedgers, chatMessages, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
 import { adminProcedure, router } from "./middleware";
 import { getSystemSettings } from "./lib/settings-cache";
+import { billedThisMonth, monthlyCeiling } from "./lib/whatsapp/ceiling";
 import { db } from "./queries/connection";
 
 /** What one WhatsApp message costs by Meta's category, in US dollars: the console's rates, else Egypt's rate card. */
@@ -123,6 +124,7 @@ export const adminAgentRouter = router({
         userMessages: Number(said?.messages ?? 0),
         saidWrong: Number(said?.wrong ?? 0),
       },
+      whatsappMonth: { billed: await billedThisMonth(), ceiling: monthlyCeiling(settings) },
       linkedAccounts: Number(linked?.accounts ?? 0),
       reportsConsent: Number(reports?.accounts ?? 0),
     };

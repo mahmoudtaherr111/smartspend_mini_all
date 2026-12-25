@@ -43,7 +43,8 @@ import {
 } from "../../../lib/whatsapp/client";
 import { issueLinkCode, linkCodeOfStranger, linkRequestIn, takeLinkCode } from "../../../lib/whatsapp/link-code";
 import { ownerOfSender } from "../../../lib/whatsapp/outbox";
-import { isOptOut, type WebhookEvent } from "../../../lib/whatsapp/webhook";
+import { ceilingReached } from "../../../lib/whatsapp/ceiling";
+import { consentAsk, plainWords, type WebhookEvent } from "../../../lib/whatsapp/webhook";
 import { sendPushToUser } from "../../../notification-engine";
 import { db } from "../../../queries/connection";
 import { ledgerEntriesByRequestId } from "../../ledger-writer";
@@ -55,7 +56,7 @@ import type { AppLanguage } from "../../../../contracts/app-language";
 import { loadStarterContext } from "../starters/context";
 import { pickStarters } from "../starters/pick";
 import { questionButtons, suggestedIn, wordsOfButton, type ReplyButton } from "./whatsapp-buttons";
-import { actOnDraft, openConversation, runChatTurn, undoReceipt, type ChatTurnResponse, type ChatUser } from "./chat";
+import { actOnDraft, openConversation, runChatTurn, undoReceipt, waitingDraft, type ChatTurnResponse, type ChatUser } from "./chat";
 
 const log = createLogger("agent-whatsapp");
 
@@ -65,6 +66,8 @@ type Owner = { userId: number; userType: "oauth" | "local" };
 /** A person's lock while their messages are handled: renewed while the work runs, free this long after a stop. */
 const DRAIN_LOCK_SECONDS = 30;
 const UNLINK_WORDS = new Set(["الغاء الربط", "إلغاء الربط", "فك الربط", "unlink"]);
+/** Typed instead of tapping «الغي» while a draft waits. */
+const CANCEL_WORDS = new Set(["الغاء", "الغي", "الغيها", "cancel"]);
 
 function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: string | null }): string {
   return owner ? `u:${owner.userType}:${owner.userId}` : `s:${row.bsuid ?? row.sender ?? "unknown"}`;
@@ -73,7 +76,7 @@ function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: str
 // ─── Accepting messages ────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Keeps the messages of one signed webhook and starts handling them; a stop word alone is the outbox's to answer.
+ * Keeps the messages of one signed webhook and starts handling them; a stop request is the outbox's to answer.
  * Throws when one could not be kept, after keeping the others: the webhook is then refused and Meta sends it again,
  * and the ones already kept are the same rows.
  */
@@ -84,7 +87,7 @@ export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<vo
   let lost: unknown = null;
   for (const event of events) {
     if (event.kind !== "inbound") continue;
-    if (event.messageType === "text" && isOptOut(event.text)) continue;
+    if (consentAsk(event)) continue;
     try {
       // Explicit link commands are resolved before any existing account match so a link code never lands in another account.
       const asksToLink = event.messageType === "text" && (await linkRequestIn(event.text)) !== null;
@@ -709,6 +712,13 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
       tell(to, worded("تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت."));
       return { outcome: "done", owner: null, sends };
     }
+    if (row.kind === "text" && row.body && CANCEL_WORDS.has(plainWords(row.body))) {
+      const draftId = await waitingDraft(user, conversationId);
+      if (draftId) {
+        tell(to, await pressButton(user, conversationId, `draft:cancel:${conversationId}:${draftId}`, worded, lastTry));
+        continue;
+      }
+    }
     content.push(row);
   }
   if (!content.length) return { outcome: "done", owner, sends };
@@ -726,6 +736,10 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
     log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
+    return { outcome: "done", owner, sends };
+  }
+  if (await ceilingReached(settings)) {
+    log.warn({ event: "whatsapp.month_ceiling_reached" }, "WhatsApp's monthly ceiling of billed messages is reached");
     return { outcome: "done", owner, sends };
   }
 

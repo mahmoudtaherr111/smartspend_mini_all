@@ -248,7 +248,6 @@ export function buildDefaultSmartProfile(
       {
         reportStyle: "balanced",
         detailLevel: "summary",
-        alertsEnabled: true,
         questionFriction: "medium",
       },
       asObject(legacy?.preferences),

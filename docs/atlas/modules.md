@@ -13,7 +13,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `ai-consent` | Consent to AI reading and the public pages | 3 | `api-core`, `contracts`, `database`, `platform` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `voice` | — |
 | `auth` | Authentication and sessions | 9 | `capture-intake`, `database`, `notifications`, `platform`, `security`, `whatsapp` | `api-core`, `api-routers`, `billing`, `capture-intake` | `google-oauth` |
 | `security` | Request security | 14 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `platform` | `turnstile` |
-| `platform` | Platform services | 20 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
+| `platform` | Platform services | 21 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
 | `database` | Database schema and access | 8 | `contracts`, `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
 | `contracts` | Shared contracts | 25 | — | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
 | `billing` | Billing | 13 | `ai-agent`, `ai-governance`, `auth`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `understanding`, `voice` | `ai-agent`, `api-core`, `api-routers`, `jobs`, `understanding` | `app-store`, `google-oauth`, `google-play`, `paymob` |
@@ -22,7 +22,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `accounts` | Account lifecycle | 1 | `capture-intake`, `database` | `api-routers` | — |
 | `jobs` | Scheduled job bodies | 8 | `ai-insights`, `api-routers`, `billing`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `api-core` | — |
 | `notifications` | Notifications | 3 | `coaching`, `contracts`, `database`, `ledger`, `platform` | `ai-agent`, `api-core`, `api-routers`, `auth`, `capture-intake`, `coaching`, `jobs`, `ledger`, `platform`, `voice` | `firebase`, `web-push` |
-| `whatsapp` | WhatsApp | 5 | `database`, `platform` | `ai-agent`, `api-core`, `api-routers`, `auth`, `coaching`, `jobs`, `platform` | `whatsapp` |
+| `whatsapp` | WhatsApp | 6 | `database`, `platform` | `ai-agent`, `api-core`, `api-routers`, `auth`, `coaching`, `jobs`, `platform` | `whatsapp` |
 | `personas` | Assistants | 3 | `contracts`, `database`, `platform` | `ai-agent`, `api-routers`, `voice` | — |
 | `voice` | Voice | 50 | `ai-actions`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `site-guide` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `billing`, `understanding` | `anthropic`, `gemini` |
 | `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | `voice` | `exchange-rates`, `gemini`, `gold-api` |
@@ -107,7 +107,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/admin-agent-router.ts` | `api-core`, `database`, `platform` | — | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — |
+| `api/admin-agent-router.ts` | `api-core`, `database`, `platform`, `whatsapp` | — | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — |
 | `api/admin-console-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `billing`, `contracts`, `database`, `platform`, `understanding` | — | `ai_token_ledgers`, `api_key_errors`, `capture_devices`, `classification_logs`, `expense_daily_rollups`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_events`, `store_purchases`, `support_assignments`, `support_tickets`, `user_analytics`, `users` | — |
 | `api/admin-router.ts` | `accounts`, `ai-governance`, `ai-providers`, `api-core`, `auth`, `coaching`, `database`, `notifications`, `platform`, `security` | `gemini` | `admin_audit_logs`, `ai_models`, `ai_providers`, `ai_token_ledgers`, `classification_logs`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `system_settings`, `user_dictionaries`, `users` | `ai_models`, `ai_providers`, `local_users`, `notification_templates`, `pending_clarifications`, `pro_subscriptions`, `system_settings`, `user_dictionaries`, `users` |
 | `api/admin-whatsapp-router.ts` | `api-core`, `database`, `platform`, `security`, `whatsapp` | — | `local_users`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `system_settings`, `whatsapp_messages` |
@@ -208,11 +208,12 @@ Environment validation, Redis client (cache, shared state for one-time codes, ge
 | `api/lib/messages/translate.ts` | `arabic-nlp`, `contracts`, `site-guide` | — | — | — |
 | `api/lib/redis-client.ts` | — | `redis` | — | — |
 | `api/lib/request-errors.ts` | — | — | — | — |
+| `api/lib/send-health.ts` | — | — | — | — |
 | `api/lib/settings-cache.ts` | `database` | — | `system_settings` | — |
 | `api/lib/shared-generation.ts` | — | — | — | — |
 | `api/lib/system-settings-registry.ts` | `contracts` | — | — | — |
 | `api/lib/voice-settings.ts` | — | — | — | — |
-| `api/services/admin-alerts.ts` | `database` | — | `in_app_notifications`, `local_users`, `users` | `in_app_notifications` |
+| `api/services/admin-alerts.ts` | `database`, `whatsapp` | — | `in_app_notifications`, `local_users`, `users` | `in_app_notifications` |
 | `api/services/job-runs.ts` | `database` | — | `scheduled_job_runs` | `scheduled_job_runs` |
 | `api/services/scheduler-lock.ts` | `database` | — | — | — |
 | `api/services/server-status.ts` | `ai-providers`, `database`, `notifications`, `storage`, `whatsapp` | — | `ai_providers`, `local_users`, `push_subscriptions`, `scheduled_job_runs`, `users` | — |
@@ -316,7 +317,7 @@ Scheduled commitments and expected income with their due dates (the 31st on a sh
 | `api/services/coach/commitment-brand.ts` | `capture-catalog` | — | — | — |
 | `api/services/coach/commitments.ts` | `ai-insights`, `capture-catalog`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | — | `cashflow_settlements`, `commitment_hints`, `commitment_questions`, `commitment_schedule_items`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `subscription_catalog`, `user_contacts` | `commitment_hints`, `commitment_overrides`, `commitment_questions`, `commitment_schedule_items`, `installment_plans`, `ledger_commitment_jobs`, `scheduled_cashflows` |
 | `api/services/coach/matcher.ts` | `arabic-nlp` | — | — | — |
-| `api/services/coach/plans.ts` | `contracts`, `database`, `platform` | — | `coaching_plans`, `coaching_steps` | `coaching_plans`, `coaching_steps`, `in_app_notifications` |
+| `api/services/coach/plans.ts` | `contracts`, `database`, `notifications`, `platform` | — | `coaching_plans`, `coaching_steps` | `coaching_plans`, `coaching_steps`, `in_app_notifications` |
 | `api/services/coach/recording-narration.ts` | `arabic-nlp` | — | — | — |
 | `api/services/coach/reminders.ts` | `contracts`, `database`, `ledger`, `notifications`, `platform`, `whatsapp` | — | `cashflow_settlements`, `commitment_overrides`, `commitment_reminders`, `commitment_schedule_items`, `expenses`, `in_app_notifications`, `ledger_commitment_jobs`, `local_users`, `scheduled_cashflows`, `users` | `commitment_reminders`, `in_app_notifications`, `ledger_commitment_jobs`, `scheduled_cashflows` |
 | `api/services/coach/schedule.ts` | — | — | — | — |
@@ -360,6 +361,7 @@ WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the t
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
+| `api/lib/whatsapp/ceiling.ts` | `database`, `platform` | — | `whatsapp_messages` | — |
 | `api/lib/whatsapp/client.ts` | `platform` | `whatsapp` | — | — |
 | `api/lib/whatsapp/link-code.ts` | `platform` | — | — | — |
 | `api/lib/whatsapp/outbox.ts` | `database`, `platform` | — | `local_users`, `whatsapp_contacts`, `whatsapp_messages` | `whatsapp_contacts`, `whatsapp_messages` |
@@ -1002,7 +1004,7 @@ Biometric lock and passkeys, the smart profile, business and people settings, an
 | `src/components/auth/SignOutDialog.tsx` | `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit` | — | — | — |
 | `src/components/auth/TurnstileWidget.tsx` | `web-lib` | `turnstile` | — | — |
 | `src/components/notifications/NotificationList.tsx` | `contracts`, `web-lib`, `web-shell` | — | — | — |
-| `src/components/notifications/NotificationSettings.tsx` | `web-hooks`, `web-shell`, `web-ui-kit` | — | — | — |
+| `src/components/notifications/NotificationSettings.tsx` | `contracts`, `web-hooks`, `web-shell`, `web-ui-kit` | — | — | — |
 | `src/components/notifications/PushNotificationPrompt.tsx` | `web-hooks`, `web-lib`, `web-ui-kit` | — | — | — |
 | `src/components/profile/ProfileFieldInput.tsx` | `web-lib`, `web-shell`, `web-ui-kit` | — | — | — |
 | `src/components/profile/ProfileScreen.tsx` | `contracts`, `web-hooks`, `web-shell`, `web-ui-kit` | — | — | — |

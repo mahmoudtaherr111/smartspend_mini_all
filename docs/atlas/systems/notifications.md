@@ -109,7 +109,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `notifications` — Notifications | Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates. | 3 |
-| `whatsapp` — WhatsApp | WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`). | 5 |
+| `whatsapp` — WhatsApp | WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`). | 6 |
 
 ## API procedures
 
@@ -199,7 +199,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/notifications.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>23 files and declarations</summary>
+<details><summary>24 files and declarations</summary>
 
 - `api/admin-whatsapp-router.ts`
 - `api/boot.ts#GET /api/webhooks/whatsapp`
@@ -209,6 +209,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#job:smart-activity-notifications`
 - `api/boot.ts#job:whatsapp-inbound`
 - `api/boot.ts#job:whatsapp-outbox`
+- `api/lib/whatsapp/ceiling.ts`
 - `api/lib/whatsapp/client.ts`
 - `api/lib/whatsapp/link-code.ts`
 - `api/lib/whatsapp/outbox.ts`

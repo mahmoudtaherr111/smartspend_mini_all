@@ -70,6 +70,7 @@
       "paths": [
         "api/lib/env.ts",
         "api/lib/log.ts",
+        "api/lib/send-health.ts",
         "api/lib/request-errors.ts",
         "api/lib/app-language-choice.ts",
         "api/lib/messages/**",

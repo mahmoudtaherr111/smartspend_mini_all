@@ -92,7 +92,7 @@ beforeEach(async () => {
 afterAll(clean, 60_000);
 
 describe.runIf(ready)("a message to 3,000 people", () => {
-  const message = { requestKey: "synthetic-key-1", targetType: "all" as const, title: "صيانة بكرة", body: "التطبيق هيقف ساعة.", titleEn: "Maintenance tomorrow", bodyEn: "The app stops for an hour." };
+  const message = { requestKey: "synthetic-key-1", targetType: "all" as const, title: "صيانة بكرة", body: "التطبيق هيقف ساعة.", titleEn: "Maintenance tomorrow", bodyEn: "The app stops for an hour.", kind: "service" as const };
 
   it("answers at once, and pressed again is the same message", async () => {
     const started = Date.now();
@@ -183,6 +183,8 @@ describe.runIf(ready)("the evening's activity notices", () => {
     await recorded(yesterdayEarly, at(addDays(today, -1), "07:00"), 5);
     await recorded(yesterdayEvening, at(addDays(today, -1), "20:00"), 5);
     await recorded(weekAgo, at(addDays(today, -7), "06:00"), 1);
+    // The streak's notice offers Pro: only someone who chose offers gets it.
+    await db.insert(userProfiles).values({ userId: thisMorning, userType: "local", preferences: { notifyOffers: true } });
     await checkAndTriggerSmartActivityNotifications(at(today, "20:00"));
     await checkAndTriggerSmartActivityNotifications(at(today, "20:00"));
     const got = await bell();

@@ -1,3 +1,4 @@
+import { notificationAllowed } from "@contracts/notification-types";
 import { trpc } from "@/providers/trpc";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -28,7 +29,7 @@ export function NotificationSettings() {
   const save = trpc.profile.updateSmartProfile.useMutation({
     onSuccess: () => utils.profile.getSmartProfile.invalidate(),
   });
-  const alertsEnabled = (profile?.preferences as Record<string, unknown> | undefined)?.alertsEnabled !== false;
+  const alertsEnabled = notificationAllowed(profile?.preferences, "budget_near_limit");
   const state = deviceState(isSupported, isSubscribed);
 
   return (
@@ -57,7 +58,7 @@ export function NotificationSettings() {
             className="data-[state=checked]:bg-emerald-600"
             checked={alertsEnabled}
             disabled={!profile || save.isPending}
-            onCheckedChange={(checked) => save.mutate({ preferences: { alertsEnabled: checked } })}
+            onCheckedChange={(checked) => save.mutate({ preferences: { notifyBudgets: checked, notifyPayments: checked, notifyDaily: checked } })}
           />
         </label>
       </section>

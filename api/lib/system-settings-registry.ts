@@ -431,6 +431,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_typing_ms_per_char", default: "12" },
   { key: "whatsapp_unlinked_reply_days", default: "7" },
   { key: "whatsapp_global_daily_cap", default: "0" },
+  { key: "whatsapp_monthly_billed_ceiling", default: "0" },
   // The monthly report (decision 0079): sent when each person's own month closes, from this Cairo hour until 21:00,
   // at most this many a run (an unverified business reaches 250 people a day).
   { key: "whatsapp_report_hour", default: "10" },

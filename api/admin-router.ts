@@ -1096,6 +1096,8 @@ export const adminRouter = router({
       titleEn: z.string().trim().max(120).optional(),
       bodyEn: z.string().trim().max(500).optional(),
       actionUrl: z.string().max(500).optional(),
+      // `offers` reaches only the phones of people who chose offers and news; `service` is about the service itself.
+      kind: z.enum(["offers", "service"]).default("offers"),
     }))
     .mutation(async ({ input, ctx }) => {
       if (input.targetType === "specific" && !(input.targetUserId && input.targetUserType)) {
@@ -1109,7 +1111,9 @@ export const adminRouter = router({
         : input.targetType === "specific" ? { userId: input.targetUserId!, userType: input.targetUserType! } : null;
       const { queueSend, runSend, sendProgress } = await import("./services/notification-sends");
       const id = await queueSend({
-        requestKey: `console:${input.requestKey}`, type: "admin_broadcast", titleAr: input.title, bodyAr: input.body, titleEn: input.titleEn, bodyEn: input.bodyEn,
+        requestKey: `console:${input.requestKey}`,
+        // The admin's own trial checks delivery, whatever their switches say.
+        type: input.kind === "service" || input.targetType === "self" ? "service_notice" : "admin_broadcast", titleAr: input.title, bodyAr: input.body, titleEn: input.titleEn, bodyEn: input.bodyEn,
         actionUrl: input.actionUrl || "/notifications", createdBy: ctx.user.id as number,
         audience: person ? { person } : { plan: input.targetType as "all" | "free" | "pro" | "ultra" },
       });
@@ -1117,7 +1121,7 @@ export const adminRouter = router({
         action: "SEND_INSTANT_NOTIFICATION",
         targetType: "instant_notification",
         targetId: input.targetType,
-        details: { targetType: input.targetType, sendId: id },
+        details: { targetType: input.targetType, sendId: id, kind: input.kind },
       });
       if (person) await runSend(id);
       return (await sendProgress(id))!;

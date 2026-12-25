@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { hasValidSignature, isOptOut, parseWebhook, subscriptionChallenge } from "./webhook";
+import { hasValidSignature, consentAsk, parseWebhook, subscriptionChallenge } from "./webhook";
 
 describe("subscribing the webhook", () => {
   it("echoes the challenge only for our verify token", () => {
@@ -87,9 +87,17 @@ describe("reading events", () => {
 });
 
 describe("stop words", () => {
-  it("withdraw marketing consent when sent alone, in Arabic or English", () => {
-    for (const word of ["إيقاف", "ايقاف", " STOP ", "Unsubscribe", "إلغاء الاشتراك", "وقف"]) expect(isOptOut(word), word).toBe(true);
-    for (const text of ["وقفت العربية", "stop sending me reports please", "", undefined]) expect(isOptOut(text), String(text)).toBe(false);
+  it("stops offers only on a sentence that means nothing else, and asks before stopping everything", () => {
+    for (const text of [" STOP ", "Unsubscribe", "إلغاء الاشتراك", "الغاء الاشتراك.", "إيقاف الرسايل", "ايقاف العروض"]) {
+      expect(consentAsk({ text }), text).toBe("stop_offers");
+    }
+    for (const text of ["إيقاف كل الرسايل", "stop all"]) expect(consentAsk({ text }), text).toBe("ask_stop_all");
+    // Everyday words are for the assistant.
+    for (const text of ["الغاء", "إلغاء", "وقف", "إيقاف", "ايقاف", "وقفت العربية", "stop sending me reports please", ""]) {
+      expect(consentAsk({ text }), text).toBeNull();
+    }
+    expect(consentAsk({ text: "وقّف الكل", payload: "consent:stop_all" })).toBe("stop_all");
+    expect(consentAsk({ text: "سيبها", payload: "consent:keep" })).toBe("keep");
   });
 });
 

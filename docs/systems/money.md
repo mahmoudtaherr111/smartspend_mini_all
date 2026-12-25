@@ -368,12 +368,12 @@ for a category, a saving, a payment, recording, a review), and a review day. `ac
 plan in a transaction; a plan it replaces ends as `replaced` and its reminders stop. A step is done by the user's word
 or the records, never inferred from a balance. A reminder is its own consent: `setReminder` (a future time, the day and
 hour read on Cairo's clock) raises the step's reminder revision; the `coaching-reminders` job (every five minutes,
-`scheduleProtectedJob` in `api/boot.ts`) delivers each due one as an in-app notification in the same transaction that
+`scheduleProtectedJob` in `api/boot.ts`) delivers each due one as an in-app notification, then a push that opens the calendar; the notification is written in the same transaction that
 moves it from `scheduled` to `sent` for that revision (`deliverDueReminders`), so a restart, a retry or a second
 replica sends nothing twice and a moved or cancelled reminder never fires the old one. The notification says a step is
 due, never an amount.
 
-The page «خطتك والتزاماتك» (`/plan`, linked from the More page and from the reminder) shows what is free until payday
+The page «خطتك والتزاماتك» (`/plan`, linked from the More page) shows what is free until payday
 with every unknown named, the active plan with its steps (done, skipped, back), a reminder per step (set on Cairo's
 clock, cancel), the due dates of 45 days either side with a payment to confirm from the suggestions or "paid off the
 records", and a form to add a commitment or expected income. A partial date shows the amount paid and remaining;
@@ -642,15 +642,13 @@ Checked against the code; each one names where it lives.
     spending in a month when the purchase fell in an earlier one.
 6. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
     `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
-7. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
-    (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
-8. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
+7. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
     its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`,
     [bank messages](bank-messages.md)); every service the seed ships has its real logo.
-9. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
+8. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
     (`commitments_whatsapp_template`) and turns them on; the template's two variables are the title and the text
     (`api/services/coach/reminders.ts`).
-10. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
+9. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
     `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
 
 ## Related systems

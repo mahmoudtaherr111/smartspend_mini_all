@@ -26,8 +26,8 @@ const EVENTS: Record<string, { label: string; when: string; vars: string[] }> = 
 };
 
 type Template = { id: number; name: string; eventType: string; titleTemplateAr: string | null; bodyTemplateAr: string | null; titleTemplateEn: string | null; bodyTemplateEn: string | null; isActive: boolean | null; targetSegment: unknown; sendAt: string | Date | null };
-type Segment = { plan?: string; device?: string; minUsage?: number };
-type Form = { id?: number; name: string; eventType: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; sendAt: string; plan: string; device: string; minUsage: string };
+type Segment = { plan?: string; device?: string; minUsage?: number; service?: boolean };
+type Form = { id?: number; name: string; eventType: string; titleAr: string; bodyAr: string; titleEn: string; bodyEn: string; sendAt: string; plan: string; device: string; minUsage: string; service: boolean };
 
 const segmentOf = (value: unknown): Segment => {
   let parsed = value;
@@ -83,6 +83,7 @@ function SendNow() {
   const [body, setBody] = useState("");
   const [titleEn, setTitleEn] = useState("");
   const [bodyEn, setBodyEn] = useState("");
+  const [kind, setKind] = useState<"offers" | "service">("offers");
   const [confirming, setConfirming] = useState(false);
   // One key per message: pressing again after a lost answer is the same message. Another text or audience is another one.
   const [request, setRequest] = useState({ key: "", of: "" });
@@ -105,7 +106,7 @@ function SendNow() {
   const audience = target === "specific" ? person?.name : target === "self" ? "موبايلاتك انت (تجربة)" : target === "all" ? "كل الناس" : `باقة ${PLAN[target]}`;
 
   const message = {
-    targetType: target, title: title.trim(), body: body.trim(), ...(titleEn.trim() && bodyEn.trim() ? { titleEn: titleEn.trim(), bodyEn: bodyEn.trim() } : {}),
+    targetType: target, kind, title: title.trim(), body: body.trim(), ...(titleEn.trim() && bodyEn.trim() ? { titleEn: titleEn.trim(), bodyEn: bodyEn.trim() } : {}),
     ...(target === "specific" && person ? { targetUserId: person.id, targetUserType: person.type === "oauth" ? ("oauth" as const) : ("local" as const) } : {}),
   };
   const confirm = () => {
@@ -126,6 +127,19 @@ function SendNow() {
               </Button>
             ))}
           </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label>نوعها</Label>
+          <div className="flex flex-wrap gap-2">
+            {(["offers", "service"] as const).map((value) => (
+              <Button key={value} size="sm" variant={kind === value ? "default" : "outline"} onClick={() => setKind(value)}>
+                {value === "offers" ? "عروض وأخبار" : "تنبيه خدمة"}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {kind === "offers" ? "بتوصل إشعار للي فعّل «العروض والأخبار» بس." : "لعطل أو تغيير يخص الحساب. بتوصل لكل الموبايلات، فممنوع فيها أي عرض."}
+          </p>
         </div>
         {target === "specific" && (
           <div className="space-y-1.5">
@@ -148,7 +162,7 @@ function SendNow() {
             <Textarea placeholder="Body" aria-label="Body" maxLength={240} rows={2} value={bodyEn} onChange={(e) => setBodyEn(e.target.value)} />
           </div>
         </details>
-        <p className="text-xs text-muted-foreground">بيتحفظ في صفحة الإشعارات عند كل اللي اخترتهم، وبيوصل للموبايلات اللي سمحت بالإشعارات: {stats.data ? `${stats.data.android} أندرويد و${stats.data.ios} آيفون` : "…"}.</p>
+        <p className="text-xs text-muted-foreground">بيتحفظ في صفحة الإشعارات عند كل اللي اخترتهم. الموبايلات اللي سمحت بالإشعارات: {stats.data ? `${stats.data.android} أندرويد و${stats.data.ios} آيفون` : "…"}.</p>
         <Button disabled={!ready} onClick={confirm}>ابعت</Button>
       </section>
       <div className="space-y-2">
@@ -176,7 +190,7 @@ function TemplateDialog({ form, onClose }: { form: Form | null; onClose: () => v
   const set = (patch: Partial<Form>) => setDraft({ ...draft, ...patch });
   const scheduled = draft.eventType === "manual_scheduled";
   const event = EVENTS[draft.eventType];
-  const segment = scheduled ? { plan: draft.plan || "all", ...(draft.device ? { device: draft.device } : {}), ...(Number(draft.minUsage) > 0 ? { minUsage: Number(draft.minUsage) } : {}) } : undefined;
+  const segment = scheduled ? { plan: draft.plan || "all", ...(draft.device ? { device: draft.device } : {}), ...(Number(draft.minUsage) > 0 ? { minUsage: Number(draft.minUsage) } : {}), ...(draft.service ? { service: true } : {}) } : undefined;
   const ready = draft.name.trim() && draft.titleAr.trim() && draft.bodyAr.trim() && (!scheduled || draft.sendAt);
   const save = () => {
     const sendAt = scheduled && draft.sendAt ? cairoInputToIso(draft.sendAt) : undefined;
@@ -217,6 +231,12 @@ function TemplateDialog({ form, onClose }: { form: Form | null; onClose: () => v
               <div className="space-y-1.5"><Label htmlFor="t-usage">سجّل على الأقل</Label><Input id="t-usage" dir="ltr" inputMode="numeric" value={draft.minUsage} onChange={(e) => set({ minUsage: e.target.value.replace(/\D/g, "") })} /><p className="text-xs text-muted-foreground">عدد عمليات. فاضي = أي حد.</p></div>
             </div>
           )}
+          {scheduled && (
+            <label className="flex items-start gap-2 text-sm">
+              <Switch checked={draft.service} onCheckedChange={(service) => set({ service })} />
+              <span>تنبيه خدمة (عطل أو تغيير يخص الحساب): بيوصل لكل الموبايلات. من غيرها بيوصل للي فعّل «العروض والأخبار» بس.</span>
+            </label>
+          )}
           <Preview title={draft.titleAr} body={draft.bodyAr} />
         </div>
         <DialogFooter className="gap-2 sm:justify-start">
@@ -240,12 +260,12 @@ function Templates({ scheduled }: { scheduled: boolean }) {
   const rows = (list.data as Template[]).filter((row) => (row.eventType === "manual_scheduled") === scheduled);
   const formOf = (row: Template): Form => {
     const segment = segmentOf(row.targetSegment);
-    return { id: row.id, name: row.name, eventType: row.eventType, titleAr: row.titleTemplateAr ?? "", bodyAr: row.bodyTemplateAr ?? "", titleEn: row.titleTemplateEn ?? "", bodyEn: row.bodyTemplateEn ?? "", sendAt: cairoInputValue(row.sendAt), plan: segment.plan ?? "all", device: segment.device ?? "", minUsage: segment.minUsage ? String(segment.minUsage) : "" };
+    return { id: row.id, name: row.name, eventType: row.eventType, titleAr: row.titleTemplateAr ?? "", bodyAr: row.bodyTemplateAr ?? "", titleEn: row.titleTemplateEn ?? "", bodyEn: row.bodyTemplateEn ?? "", sendAt: cairoInputValue(row.sendAt), plan: segment.plan ?? "all", device: segment.device ?? "", minUsage: segment.minUsage ? String(segment.minUsage) : "", service: segment.service === true };
   };
 
   return (
     <div className="space-y-3">
-      {scheduled && <Button size="sm" onClick={() => setEditing({ name: "", eventType: "manual_scheduled", titleAr: "", bodyAr: "", titleEn: "", bodyEn: "", sendAt: "", plan: "all", device: "", minUsage: "" })}>إشعار مجدول جديد</Button>}
+      {scheduled && <Button size="sm" onClick={() => setEditing({ name: "", eventType: "manual_scheduled", titleAr: "", bodyAr: "", titleEn: "", bodyEn: "", sendAt: "", plan: "all", device: "", minUsage: "", service: false })}>إشعار مجدول جديد</Button>}
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{scheduled ? "مفيش إشعارات مجدولة." : "مفيش قوالب. السيرفر بيضيف القوالب الأساسية أول ما يشتغل."}</p>
       ) : (

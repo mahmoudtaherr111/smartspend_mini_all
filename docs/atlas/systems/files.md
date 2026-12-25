@@ -185,6 +185,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/seasons.ts` | [money](money.md) |
 | `api/lib/security-headers.ts` | [accounts](accounts.md) |
 | `api/lib/security-logger.ts` | [accounts](accounts.md) |
+| `api/lib/send-health.ts` | [platform](platform.md) |
 | `api/lib/session-validation.ts` | [accounts](accounts.md) |
 | `api/lib/settings-cache.ts` | [platform](platform.md) |
 | `api/lib/shared-generation.ts` | [platform](platform.md) |
@@ -219,6 +220,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/unified-normalizer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/voice-intake-gate.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/voice-settings.ts` | [platform](platform.md) |
+| `api/lib/whatsapp/ceiling.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/client.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/link-code.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/outbox.ts` | [notifications](notifications.md) |

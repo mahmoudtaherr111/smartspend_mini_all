@@ -11,7 +11,7 @@ const ARABIC = /[\u0600-\u06FF]/;
 
 /** Not read by the app's users: staff screens, scripts, the model's own instructions, saved test data. */
 const SKIPPED =
-  /\.test\.ts$|\/(qa|scripts|site-guide|messages|whatsapp|personas|understanding)\/|admin|ai-setup-router|seo-router|real-user-sim|simulator|post-classifier-verifier|ai-cost-policy|embedding-backfill|test-kit|catalog\/|capture\/catalog|capture\/operations|cashflow-cutover|ai-provider-registry|muscle-memory|lib\/paymob|image-magic-bytes|notification-engine|voice\/gateway\/(projects|line-watch|project-faults)\.ts|contracts\/(ai|voice)-models|contracts\/voice-faults/;
+  /\.test\.ts$|\/(qa|scripts|site-guide|messages|whatsapp(?!\/outbox)|personas|understanding)\/|admin|ai-setup-router|seo-router|real-user-sim|simulator|post-classifier-verifier|ai-cost-policy|embedding-backfill|test-kit|catalog\/|capture\/catalog|capture\/operations|cashflow-cutover|ai-provider-registry|muscle-memory|lib\/paymob|image-magic-bytes|notification-engine|voice\/gateway\/(projects|line-watch|project-faults)\.ts|contracts\/(ai|voice)-models|contracts\/voice-faults/;
 
 const READ_PROPERTIES = new Set(["message", "title", "body", "label", "coverage", "cardCoverage", "detail", "receipt", "unit"]);
 /** The plans screen's amounts («100 في اليوم») are the rows' values. */

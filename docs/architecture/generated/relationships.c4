@@ -976,6 +976,7 @@ model {
   smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.whatsapp_messages
   smartspend.api.trpc.adminAgent.stats -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.adminAgent.stats -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.adminConsole.aiCalls -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.trpc.adminConsole.aiCalls -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.adminConsole.aiCalls -[reads]-> smartspend.mysql.users

@@ -325,6 +325,28 @@ describe("the assistant on WhatsApp", () => {
     await stateDel(`wa:unlinked:EG.recycled`);
   });
 
+  itWithDatabase("cancels the waiting draft when «إلغاء» is typed, with no model, and otherwise gives the word to the assistant", async () => {
+    registerAgentApp({} as never);
+    const metadata = {
+      channel: "whatsapp",
+      agentState: {
+        drafts: { drafts: [{ id: "dr_waiting", kind: "expenses", title: "أسجل؟", lines: [], payload: {}, createdAt: Date.now(), expiresAt: Date.now() + 600_000, status: "pending" }], userWords: [] },
+      },
+    };
+    const [{ id }] = await db.insert(chatConversations).values({ userId: user.userId, userType: user.userType, title: "واتساب", metadata } as never).$returningId();
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date(), conversationId: id });
+
+    await acceptWhatsAppMessages([inbound("wamid.C1", "إلغاء")]);
+    await settle(`u:local:${user.userId}`);
+    await vi.waitFor(() => expect(sent).toMatchObject([{ kind: "text", to: number, text: "اتلغت." }]), 5_000);
+    expect(turns).toEqual([]);
+    expect((await db.select().from(whatsappContacts).where(eq(whatsappContacts.userId, user.userId)))[0].optedOutAt).toBeNull();
+
+    await acceptWhatsAppMessages([inbound("wamid.C2", "الغاء")]);
+    await settle(`u:local:${user.userId}`);
+    await vi.waitFor(() => expect(turns).toEqual([{ message: "الغاء", channel: "whatsapp" }]), 5_000);
+  });
+
   describe("when something fails on the way", () => {
     const key = `u:local:${user.userId}`;
     beforeEach(async () => {

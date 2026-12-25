@@ -109,7 +109,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `adminAgent.stats` | query | `adminProcedure` | yes | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — | `api/lib/settings-cache.ts` | — |
+| `adminAgent.stats` | query | `adminProcedure` | yes | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — | `api/lib/settings-cache.ts`, `api/lib/whatsapp/ceiling.ts` | — |
 
 ### `adminConsole` — `api/admin-console-router.ts`
 

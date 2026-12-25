@@ -1859,11 +1859,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationSettingsTitle => 'Notification Settings';
 
   @override
-  String get notificationSettingsAlerts => 'Budget alerts and reminders';
+  String get notificationSettingsBudgets => 'Budget alerts';
 
   @override
-  String get notificationSettingsAlertsHint =>
-      'When you near a budget\'s limit, and a reminder when you forget to record. When off, you only get messages from the SmartSpend team.';
+  String get notificationSettingsBudgetsHint =>
+      'When a budget nears its limit or passes it.';
+
+  @override
+  String get notificationSettingsPayments => 'Due date reminders';
+
+  @override
+  String get notificationSettingsPaymentsHint =>
+      'Your commitments and the steps of your plan.';
+
+  @override
+  String get notificationSettingsDaily => 'Recording reminder';
+
+  @override
+  String get notificationSettingsDailyHint =>
+      'When you forget to record, or have been away.';
+
+  @override
+  String get notificationSettingsOffers => 'Offers and news';
+
+  @override
+  String get notificationSettingsOffersHint =>
+      'Plan offers and SmartSpend news. Off until you turn it on.';
+
+  @override
+  String get notificationSettingsAlways =>
+      'Messages about your account always arrive: your plan ending, what was recorded from WhatsApp, bank message reading stopping, and service notices.';
 
   @override
   String get notificationPermissionOff =>

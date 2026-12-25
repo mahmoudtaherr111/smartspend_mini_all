@@ -90,7 +90,7 @@ async function queueScheduled(now: Date): Promise<void> {
         ? { person: { userId: Number(segment.userId), userType: segment.userType === "oauth" ? "oauth" : "local" }, device: segment.device }
         : { plan: segment.plan, minUsage: Number(segment.minUsage) || undefined, device: segment.device };
       await queueSend({
-        requestKey: templateKey(template), type: template.eventType, templateId: id, createdBy: template.createdBy, audience,
+        requestKey: templateKey(template), type: segment.service === true ? "service_notice" : template.eventType, templateId: id, createdBy: template.createdBy, audience,
         titleAr: template.titleTemplateAr || template.titleTemplate || "", bodyAr: template.bodyTemplateAr || template.bodyTemplate || "",
         titleEn: template.titleTemplateEn, bodyEn: template.bodyTemplateEn, actionUrl: notificationType(template.eventType).destination,
       }, tx);
@@ -138,8 +138,10 @@ async function push(send: Send, people: Person[]): Promise<number> {
   const reachable = new Map(people.map((person) => [personKey(person), (devices.get(personKey(person)) ?? []).filter((sub) => !device || device === "all" || sub.deviceType === device)]));
   const items = people.flatMap((person) => reachable.get(personKey(person))!.map((sub) => ({ ...wordsOf(person), actionUrl: send.actionUrl, type: send.type, sub })));
   const report = items.length ? await sendPushBatch(items) : emptyDeliveryReport();
-  const missed = people.filter((person) => reachable.get(personKey(person))!.length > 0 && !report.reachedUsers.has(personKey(person)));
-  const inBellOnly = people.filter((person) => reachable.get(personKey(person))!.length === 0);
+  // Someone who switched this kind off has it in the bell only, like someone with no phone.
+  const bellOnly = (person: Person) => reachable.get(personKey(person))!.length === 0 || report.muted.has(personKey(person));
+  const missed = people.filter((person) => !bellOnly(person) && !report.reachedUsers.has(personKey(person)));
+  const inBellOnly = people.filter(bellOnly);
   const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
   await db.transaction(async (tx) => {
     if (missed.length) await tx.update(notificationLogs).set({ status: "failed", errorMessage }).where(rowsOf(missed, "sending"));

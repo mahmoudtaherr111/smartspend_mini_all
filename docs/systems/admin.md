@@ -134,7 +134,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «التواصل والإعلانات» (`admin/src/pages/comms/`): push notifications — send one now to everyone, a plan, one person
   or the admin's own devices («أنا (تجربة)»), with the phone's preview and a confirmation
   (`admin.sendInstantNotification`: kept and sent in the background, one key per message so a second press is the same one;
-  an English text is optional; `admin.getNotificationSends` lists the latest with how far each got; the device counts come from `admin.getNotificationStats`, counted in SQL), the
+  a message is offers and news or a service notice
+  ([notifications](notifications.md)); an English text is optional; `admin.getNotificationSends` lists the latest with how far each got; the device counts come from `admin.getNotificationStats`, counted in SQL), the
   automatic texts per event with the values each may use and a switch, the scheduled ones (Cairo time, plan, device,
   minimum activity) and the last 100 sent; the WhatsApp number — whether it is configured, consent and today's
   delivery, the code, report and marketing switches, the templates and their review at Meta, the outbox with masked

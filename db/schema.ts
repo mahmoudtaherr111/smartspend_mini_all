@@ -1771,6 +1771,8 @@ export const whatsappMessages = mysqlTable(
     index("whatsapp_messages_due_idx").on(t.status, t.nextAttemptAt),
     index("whatsapp_messages_broadcast_idx").on(t.broadcastId),
     index("whatsapp_messages_created_idx").on(t.createdAt),
+    // The month's billed count, against its ceiling.
+    index("whatsapp_messages_billed_idx").on(t.billable, t.sentAt),
   ],
 );
 

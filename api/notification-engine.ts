@@ -10,7 +10,8 @@ import { env } from "./lib/env";
 import { businessDateKey, businessMonthRange, parseBusinessInstant } from "./lib/app-time";
 import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
-import { notificationType } from "../contracts/notification-types";
+import { notificationAllowed, notificationType } from "../contracts/notification-types";
+import { recordSends } from "./lib/send-health";
 
 const log = createLogger("notifications");
 
@@ -174,10 +175,12 @@ export interface DeliveryReport {
   errors: Record<string, number>;
   /** `type:id` of each user at least one of whose devices took the push. */
   reachedUsers: Set<string>;
+  /** `type:id` of each user who switched this kind of push off: nothing was sent to them. */
+  muted: Set<string>;
 }
 
 export function emptyDeliveryReport(): DeliveryReport {
-  return { devices: 0, sent: 0, failed: 0, removed: 0, errors: {}, reachedUsers: new Set() };
+  return { devices: 0, sent: 0, failed: 0, removed: 0, errors: {}, reachedUsers: new Set(), muted: new Set() };
 }
 
 /**
@@ -249,10 +252,35 @@ async function recordDeviceOutcomes(sentIds: number[], removeIds: number[], fail
   }
 }
 
+/** `type:id:notification type` of the pushes among these that their person switched off. */
+async function switchedOff(notifications: Array<PushContent & { sub: PushDevice }>): Promise<Set<string>> {
+  const off = new Set<string>();
+  const switched = notifications.filter((item) => notificationType(item.type).switch);
+  if (switched.length === 0) return off;
+  const preferences = new Map<string, unknown>();
+  for (const userType of ["oauth", "local"]) {
+    const ids = [...new Set(switched.filter((item) => item.sub.userType === userType).map((item) => item.sub.userId))];
+    await forIdChunks(ids, async (chunk) => {
+      const rows = await db
+        .select({ userId: userProfiles.userId, preferences: userProfiles.preferences })
+        .from(userProfiles)
+        .where(and(eq(userProfiles.userType, userType), inArray(userProfiles.userId, chunk)));
+      for (const row of rows) preferences.set(`${userType}:${row.userId}`, row.preferences);
+    });
+  }
+  for (const item of switched) {
+    const person = `${item.sub.userType}:${item.sub.userId}`;
+    if (!notificationAllowed(preferences.get(person), item.type)) off.add(`${person}:${item.type}`);
+  }
+  return off;
+}
+
 /**
  * Sends each push to its device and reads every answer: FCM in chunks of 500 with a pause between chunks, Web Push
  * a few at a time. Dead devices are removed, the others keep their last send and last error, and the report says
  * what happened. A failed write of the outcomes is logged and never fails the send.
+ *
+ * Every push leaves through here, so this is where a person's switches are honoured.
  */
 export async function sendPushBatch(notifications: Array<PushContent & { sub: PushDevice }>): Promise<DeliveryReport> {
   const report = emptyDeliveryReport();
@@ -261,7 +289,10 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
   const sentIds: number[] = [];
   const removeIds: number[] = [];
   const failedByCode = new Map<string, number[]>();
+  /** Refusals that say something about the service, not about one phone that is gone. */
+  const refused: Record<string, number> = {};
   const fail = (sub: PushDevice, code: string, kind: PushFailure) => {
+    if (kind !== "remove") refused[code] = (refused[code] ?? 0) + 1;
     report.failed += 1;
     report.errors[code] = (report.errors[code] ?? 0) + 1;
     if (kind === "remove") {
@@ -279,7 +310,13 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
 
   const fcmItems: Array<PushContent & { sub: PushDevice }> = [];
   const webItems: Array<PushContent & { sub: PushDevice }> = [];
+  const off = await switchedOff(notifications);
   for (const item of notifications) {
+    const person = `${item.sub.userType}:${item.sub.userId}`;
+    if (off.has(`${person}:${item.type}`)) {
+      report.muted.add(person);
+      continue;
+    }
     if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
     else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
   }
@@ -326,6 +363,7 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
     );
   }
 
+  await recordSends("push", report.sent, refused);
   try {
     await recordDeviceOutcomes(sentIds, removeIds, failedByCode);
   } catch (err) {
@@ -450,7 +488,7 @@ async function triggerTemplateNotificationsBatch(
     : [];
 
   const langMap = new Map<string, string>();
-  // Users who switched budget and activity alerts off in Settings > Notifications.
+  // Users who switched this kind of notification off in Settings > Notifications.
   const alertsOff = new Set<string>();
   for (const p of profiles) {
     let lang = "ar";
@@ -458,10 +496,13 @@ async function triggerTemplateNotificationsBatch(
       if (p.preferences) {
         const prefs = typeof p.preferences === "string" ? JSON.parse(p.preferences) : p.preferences;
         if (prefs && prefs.language) lang = prefs.language;
-        if (prefs?.alertsEnabled === false) alertsOff.add(`${p.userType}:${p.userId}`);
       }
     } catch(e) {}
     langMap.set(`${p.userType}:${p.userId}`, lang);
+  }
+  const stored = new Map(profiles.map((p) => [`${p.userType}:${p.userId}`, p.preferences]));
+  for (const user of targets) {
+    if (!notificationAllowed(stored.get(`${user.type}:${user.id}`), type)) alertsOff.add(`${user.type}:${user.id}`);
   }
 
   // 2. Fetch push subscriptions in bulk
@@ -591,7 +632,7 @@ if (vapidPublicKey && vapidPrivateKey) {
  * Resolves preferred language for a user based on userProfiles preferences.
  * Defaults to "ar" (Arabic).
  */
-export async function getUserNotificationPrefs(userId: number, userType: string): Promise<{ lang: string; alertsEnabled: boolean }> {
+export async function getUserNotificationPrefs(userId: number, userType: string): Promise<{ lang: string; preferences: unknown }> {
   try {
     const profile = await db.select({ preferences: userProfiles.preferences })
       .from(userProfiles)
@@ -602,12 +643,12 @@ export async function getUserNotificationPrefs(userId: number, userType: string)
       const prefs = typeof profile[0].preferences === "string" 
         ? JSON.parse(profile[0].preferences) 
         : profile[0].preferences;
-      return { lang: prefs?.language || "ar", alertsEnabled: prefs?.alertsEnabled !== false };
+      return { lang: prefs?.language || "ar", preferences: prefs };
     }
   } catch (error) {
     log.error({ err: error, event: "notifications.prefs_failed", userId, userType }, "Could not read notification preferences");
   }
-  return { lang: "ar", alertsEnabled: true };
+  return { lang: "ar", preferences: null };
 }
 
 /** Sends one push to one device, through the same delivery (and the same reading of refusals) as a batch. */
@@ -620,8 +661,8 @@ export async function triggerEventNotification(eventType: string, user: { id: nu
   const templates = await db.select().from(notificationTemplates)
     .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)));
   if (templates.length === 0) return;
-  const { lang, alertsEnabled } = await getUserNotificationPrefs(user.id, user.type);
-  if (!alertsEnabled) return;
+  const { lang, preferences } = await getUserNotificationPrefs(user.id, user.type);
+  if (!notificationAllowed(preferences, eventType)) return;
   const actionUrl = notificationType(eventType).destination;
 
   for (const template of templates) {

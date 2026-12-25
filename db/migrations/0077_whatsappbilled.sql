@@ -1,0 +1,1 @@
+CREATE INDEX `whatsapp_messages_billed_idx` ON `whatsapp_messages` (`billable`,`sent_at`);

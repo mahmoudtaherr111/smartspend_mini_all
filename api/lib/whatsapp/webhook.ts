@@ -165,10 +165,33 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
   return events;
 }
 
-/** Words that withdraw marketing consent when sent alone: Arabic and English, any case, around spaces. */
-const OPT_OUT_WORDS = new Set(["ايقاف", "إيقاف", "وقف", "الغاء", "إلغاء", "الغاء الاشتراك", "إلغاء الاشتراك", "stop", "unsubscribe"]);
+/** What a message asks of the messages we send. */
+export type ConsentAsk = "stop_offers" | "ask_stop_all" | "stop_all" | "keep";
 
-export function isOptOut(text: string | undefined): boolean {
-  if (!text) return false;
-  return OPT_OUT_WORDS.has(text.trim().toLowerCase().replace(/\s+/g, " "));
+/** The buttons under «stop everything?». */
+export const STOP_ALL_PAYLOAD = "consent:stop_all";
+export const KEEP_PAYLOAD = "consent:keep";
+
+/** Alef with a hamza typed or not, spaces and a closing full stop make no difference. */
+export function plainWords(text: string): string {
+  return text.trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/[.!]+$/, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Sentences that mean only «stop these messages», sent alone. A word of everyday speech («الغاء», «وقف») is not one of
+ * them: it is for the assistant.
+ */
+const STOP_OFFERS = new Set([
+  "stop", "unsubscribe", "الغاء الاشتراك", "ايقاف الرسايل", "ايقاف الرسائل", "وقف الرسايل", "وقف الرسائل",
+  "ايقاف العروض", "وقف العروض",
+]);
+const STOP_ALL = new Set(["stop all", "ايقاف كل الرسايل", "ايقاف كل الرسائل", "وقف كل الرسايل", "وقف كل الرسائل"]);
+
+export function consentAsk(event: { text?: string; payload?: string }): ConsentAsk | null {
+  if (event.payload === STOP_ALL_PAYLOAD) return "stop_all";
+  if (event.payload === KEEP_PAYLOAD) return "keep";
+  if (!event.text || event.payload) return null;
+  const words = plainWords(event.text);
+  if (STOP_OFFERS.has(words)) return "stop_offers";
+  return STOP_ALL.has(words) ? "ask_stop_all" : null;
 }

@@ -813,7 +813,7 @@ model {
     }
     whatsapp_messages = table 'whatsapp_messages' {
       #classE #dualOwner
-      description '21 columns, 5 indexes, storage class E.'
+      description '21 columns, 6 indexes, storage class E.'
       metadata {
         export 'whatsappMessages'
         storageClass 'E'

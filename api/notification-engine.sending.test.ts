@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // What the database was asked to do with the devices after a delivery.
 const writes: Array<{ kind: "delete" | "update"; set?: Record<string, unknown> }> = [];
+// Nobody in these deliveries has chosen a switch, so they stand at their defaults.
 const db = {
+  select: vi.fn(() => ({ from: vi.fn(() => ({ where: vi.fn(async () => []) })) })),
   delete: vi.fn(() => ({ where: vi.fn(async () => writes.push({ kind: "delete" })) })),
   update: vi.fn(() => ({
     set: vi.fn((set: Record<string, unknown>) => ({ where: vi.fn(async () => writes.push({ kind: "update", set })) })),
@@ -15,7 +17,7 @@ vi.mock("./services/firebase", () => ({ messaging: { sendEach }, isFirebaseIniti
 const { classifyFcmError, classifyWebPushStatus, sendPushBatch } = await import("./notification-engine");
 
 const device = (id: number, userId = id) => ({ id, userId, userType: "local", fcmToken: `token-${id}`, endpoint: null, p256dh: null, auth: null });
-const push = { title: "اختبار", body: "نص", actionUrl: "/notifications", type: "admin_broadcast", lang: "ar" };
+const push = { title: "اختبار", body: "نص", actionUrl: "/notifications", type: "service_notice", lang: "ar" };
 const refused = (code: string, message = "") => ({ success: false, error: { code, message } });
 
 beforeEach(() => {

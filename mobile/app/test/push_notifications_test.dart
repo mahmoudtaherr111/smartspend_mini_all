@@ -179,49 +179,43 @@ void main() {
       expect(find.text('متابعة'), findsNothing);
     });
 
-    testWidgets('the alerts switch saves the one preference the server reads', (
+    testWidgets('each switch saves the preference the server reads', (
       tester,
     ) async {
-      var alerts = true;
+      final preferences = <String, Object?>{};
+      Map<String, Object?> profile(Object? _) => {
+        'userId': 42,
+        'preferences': preferences,
+      };
       final api = _api()
-        ..answer(
-          'profile.getSmartProfile',
-          (_) => {
-            'userId': 42,
-            'preferences': {'alertsEnabled': alerts},
-          },
-        )
-        ..answer(
-          'profile.getMyProfile',
-          (_) => {
-            'userId': 42,
-            'preferences': {'alertsEnabled': alerts},
-          },
-        )
+        ..answer('profile.getSmartProfile', profile)
+        ..answer('profile.getMyProfile', profile)
         ..answer('profile.updateSmartProfile', (input) {
-          alerts =
-              ((input! as Map)['preferences'] as Map)['alertsEnabled'] as bool;
+          preferences.addAll(
+            ((input! as Map)['preferences'] as Map).cast<String, Object?>(),
+          );
           return {'success': true};
         });
       final app = TestApp(token: 'session-token', api: api);
       await app.pump(tester);
       await _openSettings(app, tester);
 
-      final tile = find.widgetWithText(
-        SwitchListTile,
-        'تنبيهات الميزانية والتذكيرات',
-      );
-      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
-      // Only switches the server acts on are offered.
-      expect(find.byType(SwitchListTile), findsOneWidget);
+      SwitchListTile tile(String name) =>
+          tester.widget<SwitchListTile>(find.byKey(ValueKey(name)));
+      // Offers are off until the person chooses them; the rest are on.
+      expect(tile('notifyBudgets').value, isTrue);
+      expect(tile('notifyPayments').value, isTrue);
+      expect(tile('notifyDaily').value, isTrue);
+      expect(tile('notifyOffers').value, isFalse);
 
-      await tester.tap(tile);
+      await tester.ensureVisible(find.byKey(const ValueKey('notifyPayments')));
+      await tester.tap(find.byKey(const ValueKey('notifyPayments')));
       await tester.pumpAndSettle();
 
       expect(api.lastInput('profile.updateSmartProfile'), {
-        'preferences': {'alertsEnabled': false},
+        'preferences': {'notifyPayments': false},
       });
-      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(tile('notifyPayments').value, isFalse);
       expect(find.text('إعدادات الإشعارات اتحفظت'), findsOneWidget);
     });
 
@@ -241,10 +235,7 @@ void main() {
       await app.pump(tester);
       await _openSettings(app, tester);
 
-      final tile = find.widgetWithText(
-        SwitchListTile,
-        'تنبيهات الميزانية والتذكيرات',
-      );
+      final tile = find.widgetWithText(SwitchListTile, 'تنبيهات الميزانية');
       await tester.tap(tile);
       await tester.pumpAndSettle();
 

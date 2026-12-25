@@ -1851,11 +1851,35 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notificationSettingsTitle => 'إعدادات الإشعارات';
 
   @override
-  String get notificationSettingsAlerts => 'تنبيهات الميزانية والتذكيرات';
+  String get notificationSettingsBudgets => 'تنبيهات الميزانية';
 
   @override
-  String get notificationSettingsAlertsHint =>
-      'لما تقرب من سقف ميزانية، وتذكير لو نسيت تسجّل. لو قفلتها مش هيوصلك غير رسايل فريق SmartSpend.';
+  String get notificationSettingsBudgetsHint =>
+      'لما ميزانية تقرب من حدها أو تعدّيه.';
+
+  @override
+  String get notificationSettingsPayments => 'تذكير المواعيد';
+
+  @override
+  String get notificationSettingsPaymentsHint =>
+      'مواعيد الالتزامات وخطوات خطتك.';
+
+  @override
+  String get notificationSettingsDaily => 'تذكير التسجيل';
+
+  @override
+  String get notificationSettingsDailyHint => 'لو نسيت تسجّل، أو بقالك فترة.';
+
+  @override
+  String get notificationSettingsOffers => 'العروض والأخبار';
+
+  @override
+  String get notificationSettingsOffersHint =>
+      'عروض الباقات وأخبار SmartSpend. مقفولة لحد ما تفعّلها.';
+
+  @override
+  String get notificationSettingsAlways =>
+      'اللي يخص حسابك بيوصلك دايمًا: قرب انتهاء الاشتراك، واللي اتسجل من الواتساب، ووقوف قراءة رسايل البنك، وتنبيهات الخدمة.';
 
   @override
   String get notificationPermissionOff =>

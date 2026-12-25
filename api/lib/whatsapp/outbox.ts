@@ -4,23 +4,31 @@
  *
  * A verification code is sent in the request that asks for it and recorded without the code; everything else is
  * queued and sent by the protected job `whatsapp-outbox`, which retries what Meta says may work later. Status
- * webhooks then move a row forward (sent, delivered, read) or end it (failed). Messages people send us only open the
- * 24-hour window in which a free reply is allowed, or withdraw marketing consent; their text is never stored.
+ * webhooks then move a row forward (sent, delivered, read) or end it (failed). Messages people send us open the
+ * 24-hour window in which a free reply is allowed, and may withdraw consent; their text is never stored.
  */
-import { and, asc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import type { AppLanguage } from "../../../contracts/app-language";
 import { localUsers, whatsappContacts, whatsappMessages } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
+import { savedAppLanguage } from "../app-language-choice";
 import { createLogger, phoneTail } from "../log";
+import { translateText } from "../messages/translate";
+import { recordSends } from "../send-health";
+import { getSystemSettings } from "../settings-cache";
+import { ceilingReached } from "./ceiling";
 import {
+  sendButtons,
   sendTemplate,
   sendText,
+  toWhatsAppNumber,
   whatsAppConfig,
   WhatsAppApiError,
   type TemplateMessage,
   type WhatsAppCloudConfig,
 } from "./client";
 import { linkRequestIn } from "./link-code";
-import { isOptOut, type DeliveryStatus, type WebhookEvent } from "./webhook";
+import { consentAsk, KEEP_PAYLOAD, STOP_ALL_PAYLOAD, type ConsentAsk, type DeliveryStatus, type WebhookEvent } from "./webhook";
 
 const log = createLogger("whatsapp");
 
@@ -75,7 +83,7 @@ export type EnqueueOutcome =
 
 /** Queues a template for the job after verifying recipient consent; returns EnqueueOutcome. */
 export async function enqueueMessage(input: EnqueueMessageInput): Promise<EnqueueOutcome> {
-  const recipient = input.to || input.recipientPhone || "";
+  let recipient = input.to || input.recipientPhone || "";
   const effectivePurpose: MessagePurpose =
     input.purpose ??
     (input.messageType === "reports"
@@ -156,7 +164,11 @@ export async function enqueueMessage(input: EnqueueMessageInput): Promise<Enqueu
     ) {
       return { enqueued: false, error: "RECIPIENT_DECLINED_REMINDERS_CONSENT" };
     }
+
+    // A caller that names only the person: their linked WhatsApp, else their proved phone number.
+    recipient ||= contact.waNumber ?? (await provedNumber({ userId: contact.userId, userType: contact.userType as MessageOwner["userType"] }));
   }
+  if (!recipient) return { enqueued: false, error: "RECIPIENT_NO_NUMBER" };
 
   const templateName = input.message?.name ?? input.templateName ?? "";
   const language = input.message?.language ?? "ar";
@@ -181,6 +193,17 @@ export async function enqueueMessage(input: EnqueueMessageInput): Promise<Enqueu
 
   const insertedId = Number((result as { insertId?: number }).insertId);
   return { enqueued: true, id: insertedId, messageId: `msg_${insertedId}` };
+}
+
+/** A phone account's number, once proved, as the international digits Meta takes; "" when there is none. */
+async function provedNumber(owner: MessageOwner): Promise<string> {
+  if (owner.userType !== "local") return "";
+  const [account] = await getDb()
+    .select({ phone: localUsers.phone })
+    .from(localUsers)
+    .where(and(eq(localUsers.id, owner.userId), isNotNull(localUsers.phoneVerifiedAt)))
+    .limit(1);
+  return account?.phone ? toWhatsAppNumber(account.phone) : "";
 }
 
 /**
@@ -237,12 +260,15 @@ export async function processOutbox(
   if (!config) return outcome;
   const now = options.now ?? new Date();
   const db = getDb();
+  // At the month's ceiling broadcasts wait; what a person asked for still goes.
+  const held = await ceilingReached(await getSystemSettings(), now);
   const due = await db
     .select()
     .from(whatsappMessages)
     .where(
       and(
         eq(whatsappMessages.status, "queued"),
+        held ? ne(whatsappMessages.purpose, "broadcast") : undefined,
         or(isNull(whatsappMessages.nextAttemptAt), lte(whatsappMessages.nextAttemptAt, now)),
       ),
     )
@@ -255,7 +281,12 @@ export async function processOutbox(
       .update(whatsappMessages)
       .set({ status: "sending", attempts: row.attempts + 1 })
       .where(and(eq(whatsappMessages.id, row.id), eq(whatsappMessages.status, "queued")));
-    if (affected(claim) === 0 || !row.recipient || !row.templateName) continue;
+    if (affected(claim) === 0) continue;
+    if (!row.recipient || !row.templateName) {
+      await db.update(whatsappMessages).set({ status: "failed", failedAt: new Date() }).where(eq(whatsappMessages.id, row.id));
+      outcome.failed += 1;
+      continue;
+    }
 
     const params = (row.params ?? {}) as StoredParams;
     try {
@@ -301,7 +332,18 @@ export async function applyStatus(event: Extract<WebhookEvent, { kind: "status" 
     .from(whatsappMessages)
     .where(eq(whatsappMessages.metaMessageId, event.messageId))
     .limit(1);
-  if (!row || !movesForward(row.status, event.status)) return false;
+  if (!row) return false;
+  const pricing = {
+    ...(event.pricingCategory ? { pricingCategory: event.pricingCategory } : {}),
+    ...(event.billable !== undefined ? { billable: event.billable } : {}),
+  };
+  if (!movesForward(row.status, event.status)) {
+    // A status that comes late or twice moves nothing, but it may be the one that says what Meta charged.
+    if (Object.keys(pricing).length) await db.update(whatsappMessages).set(pricing).where(eq(whatsappMessages.id, row.id));
+    return false;
+  }
+  // A refusal that comes after Meta took the message, a payment problem among them.
+  if (event.status === "failed") await recordSends("whatsapp", 0, { [String(event.errorCode ?? "unknown")]: 1 });
   const at = event.at;
   await db
     .update(whatsappMessages)
@@ -311,8 +353,7 @@ export async function applyStatus(event: Extract<WebhookEvent, { kind: "status" 
       ...(event.status === "delivered" ? { deliveredAt: at } : {}),
       ...(event.status === "read" ? { readAt: at } : {}),
       ...(event.status === "failed" ? { failedAt: at, errorCode: event.errorCode ?? null } : {}),
-      ...(event.pricingCategory ? { pricingCategory: event.pricingCategory } : {}),
-      ...(event.billable !== undefined ? { billable: event.billable } : {}),
+      ...pricing,
     })
     .where(eq(whatsappMessages.id, row.id));
   return true;
@@ -369,26 +410,78 @@ export async function ownerOfSender(event: Pick<Extract<WebhookEvent, { kind: "i
 }
 
 export const OPT_OUT_REPLY =
-  "تمام، مش هتوصلك رسايل عروض تاني على واتساب. التقارير والتذكيرات اللي إنت مفعّلها شغالة زي ما هي، وتقدر تغيّرها من الإعدادات في التطبيق.";
+  "تمام، مش هتوصلك رسايل عروض تاني على واتساب. التقارير والتذكيرات اللي إنت مفعّلها شغالة زي ما هي. عشان توقف كل رسايلنا ابعت «إيقاف كل الرسايل».";
+export const STOP_ALL_QUESTION = "توقف كل رسايلنا على واتساب: العروض والتقارير والتذكيرات؟";
+export const STOPPED_ALL_REPLY =
+  "تمام، وقفنا العروض والتقارير والتذكيرات على واتساب. تقدر ترجّعها من التطبيق في أي وقت.";
+export const KEPT_REPLY = "تمام، مفيش حاجة اتغيرت.";
+
+/** What a stop request changes on the person's consents. */
+function withdrawal(ask: ConsentAsk | null, now: Date) {
+  if (ask === "stop_offers") return { marketingConsent: false, marketingConsentSource: "reply" };
+  if (ask !== "stop_all") return {};
+  return { reportsConsent: false, remindersConsent: false, marketingConsent: false, optedOutAt: now, marketingConsentSource: "reply" };
+}
+
+/** Answers a consent request inside the window the person's message opened, and records what was sent. */
+async function answerConsent(
+  ask: ConsentAsk,
+  owner: MessageOwner | null,
+  phone: string,
+  config: WhatsAppCloudConfig,
+  reply: typeof sendText,
+  buttons: typeof sendButtons,
+): Promise<void> {
+  const language: AppLanguage = owner ? await savedAppLanguage(owner.userId, owner.userType).catch(() => "ar" as const) : "ar";
+  const { messageId } =
+    ask === "ask_stop_all"
+      ? await buttons(config, phone, translateText(STOP_ALL_QUESTION, language), [
+          { id: STOP_ALL_PAYLOAD, title: translateText("وقّف الكل", language) },
+          { id: KEEP_PAYLOAD, title: translateText("سيبها", language) },
+        ])
+      : await reply(
+          config,
+          phone,
+          ask === "stop_offers"
+            ? translateText(OPT_OUT_REPLY, language)
+            : ask === "stop_all"
+              ? translateText(STOPPED_ALL_REPLY, language)
+              : translateText(KEPT_REPLY, language),
+        );
+  await getDb().insert(whatsappMessages).values({
+    userId: owner?.userId ?? null,
+    userType: owner?.userType ?? null,
+    recipient: phone,
+    purpose: "reply",
+    status: "sent",
+    attempts: 1,
+    metaMessageId: messageId,
+    sentAt: new Date(),
+  });
+}
 
 /**
- * A message someone sent us: opens the 24-hour window for their account and, when it is a stop word, withdraws
- * marketing consent and confirms it (a free reply, inside the window). Returns what was done, for the log.
+ * A message someone sent us: opens the 24-hour window for their account and, when it asks to stop messages, withdraws
+ * what it asks for and says what stopped. A stop sentence stops offers only; stopping everything is asked about first,
+ * with buttons. Returns what was done, for the log.
  */
 export async function recordInbound(
   event: Extract<WebhookEvent, { kind: "inbound" }>,
   config: WhatsAppCloudConfig | null = whatsAppConfig(),
   reply: typeof sendText = sendText,
+  buttons: typeof sendButtons = sendButtons,
 ): Promise<{ known: boolean; optedOut: boolean }> {
-  const optedOut = isOptOut(event.text);
+  const ask = consentAsk(event);
+  const optedOut = ask === "stop_offers" || ask === "stop_all";
   // Explicit link commands are handled by the link flow before any account match so they never bind bsuid to an old owner.
-  if (!optedOut && (await linkRequestIn(event.text))) {
+  if (!ask && (await linkRequestIn(event.text))) {
     return { known: false, optedOut: false };
   }
   const owner = await ownerOfSender(event);
   if (owner) {
     const db = getDb();
     const now = new Date();
+    const changes = withdrawal(ask, now);
     await db
       .insert(whatsappContacts)
       .values({
@@ -396,15 +489,7 @@ export async function recordInbound(
         userType: owner.userType,
         bsuid: event.bsuid ?? null,
         lastInboundAt: event.at,
-        ...(optedOut
-          ? {
-              reportsConsent: false,
-              remindersConsent: false,
-              marketingConsent: false,
-              optedOutAt: now,
-              marketingConsentSource: "reply",
-            }
-          : {}),
+        ...changes,
       })
       .onDuplicateKeyUpdate({
         set: {
@@ -412,35 +497,17 @@ export async function recordInbound(
           updatedAt: now,
           // Never overwrite an already recorded Meta identity from a number-based match.
           ...(event.bsuid ? { bsuid: sql`COALESCE(${whatsappContacts.bsuid}, ${event.bsuid})` } : {}),
-          ...(optedOut
-            ? {
-                reportsConsent: false,
-                remindersConsent: false,
-                marketingConsent: false,
-                optedOutAt: now,
-                marketingConsentSource: "reply",
-              }
-            : {}),
+          ...changes,
         },
       });
   }
-  if (optedOut && config && event.phone) {
+  if (ask && config && event.phone) {
     try {
-      const { messageId } = await reply(config, event.phone, OPT_OUT_REPLY);
-      await getDb().insert(whatsappMessages).values({
-        userId: owner?.userId ?? null,
-        userType: owner?.userType ?? null,
-        recipient: event.phone,
-        purpose: "reply",
-        status: "sent",
-        attempts: 1,
-        metaMessageId: messageId,
-        sentAt: new Date(),
-      });
+      await answerConsent(ask, owner, event.phone, config, reply, buttons);
     } catch (error) {
       log.warn(
         { err: error, event: "whatsapp.opt_out_reply_failed", phone: phoneTail(event.phone) },
-        "Could not confirm an opt-out",
+        "Could not answer a stop request",
       );
     }
   }

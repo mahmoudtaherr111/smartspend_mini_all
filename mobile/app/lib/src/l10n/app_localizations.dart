@@ -3170,17 +3170,59 @@ abstract class AppLocalizations {
   /// **'إعدادات الإشعارات'**
   String get notificationSettingsTitle;
 
-  /// No description provided for @notificationSettingsAlerts.
+  /// No description provided for @notificationSettingsBudgets.
   ///
   /// In ar, this message translates to:
-  /// **'تنبيهات الميزانية والتذكيرات'**
-  String get notificationSettingsAlerts;
+  /// **'تنبيهات الميزانية'**
+  String get notificationSettingsBudgets;
 
-  /// No description provided for @notificationSettingsAlertsHint.
+  /// No description provided for @notificationSettingsBudgetsHint.
   ///
   /// In ar, this message translates to:
-  /// **'لما تقرب من سقف ميزانية، وتذكير لو نسيت تسجّل. لو قفلتها مش هيوصلك غير رسايل فريق SmartSpend.'**
-  String get notificationSettingsAlertsHint;
+  /// **'لما ميزانية تقرب من حدها أو تعدّيه.'**
+  String get notificationSettingsBudgetsHint;
+
+  /// No description provided for @notificationSettingsPayments.
+  ///
+  /// In ar, this message translates to:
+  /// **'تذكير المواعيد'**
+  String get notificationSettingsPayments;
+
+  /// No description provided for @notificationSettingsPaymentsHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'مواعيد الالتزامات وخطوات خطتك.'**
+  String get notificationSettingsPaymentsHint;
+
+  /// No description provided for @notificationSettingsDaily.
+  ///
+  /// In ar, this message translates to:
+  /// **'تذكير التسجيل'**
+  String get notificationSettingsDaily;
+
+  /// No description provided for @notificationSettingsDailyHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو نسيت تسجّل، أو بقالك فترة.'**
+  String get notificationSettingsDailyHint;
+
+  /// No description provided for @notificationSettingsOffers.
+  ///
+  /// In ar, this message translates to:
+  /// **'العروض والأخبار'**
+  String get notificationSettingsOffers;
+
+  /// No description provided for @notificationSettingsOffersHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'عروض الباقات وأخبار SmartSpend. مقفولة لحد ما تفعّلها.'**
+  String get notificationSettingsOffersHint;
+
+  /// No description provided for @notificationSettingsAlways.
+  ///
+  /// In ar, this message translates to:
+  /// **'اللي يخص حسابك بيوصلك دايمًا: قرب انتهاء الاشتراك، واللي اتسجل من الواتساب، ووقوف قراءة رسايل البنك، وتنبيهات الخدمة.'**
+  String get notificationSettingsAlways;
 
   /// No description provided for @notificationPermissionOff.
   ///

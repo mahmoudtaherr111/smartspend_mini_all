@@ -16,7 +16,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | API-only entry | `api/server.ts` | The same app without the admin console (`npm run backend:*`); the product runs `api/boot.ts` |
 | Request context | `api/context.ts` | Resolves `ctx.user` from the Bearer header (an invalid Bearer header does not fall back to a cookie), the `smartspend_token`/`local_session` cookie or the `google_session` cookie, and the client IP |
 | Builders | `api/middleware.ts` | The procedure builders, their rate limits and their role and plan checks; every mutation through `adminProcedure` or `moderatorProcedure` reaches the audit log (`auditStaffMutations`): a procedure that wrote its own entry marks `ctx.audit`, any other is recorded by its path and whether it succeeded, never by its input |
-| Server status | `api/services/server-status.ts`, `adminConsole.status` | The database and its pending migrations (the build's journal against `__drizzle_migrations`), Redis, whether jobs ran in the last 10 minutes, push (Firebase, and the devices seen in 30 days or failing; [notifications](notifications.md#the-devices)), WhatsApp, object storage, Sentry, Turnstile, the secrets production should have, the AI connectors and the number of admins, each `ok`, `warn` or `fail`; the console's «حالة السيرفر» words them |
+| Server status | `api/services/server-status.ts`, `adminConsole.status` | The database and its pending migrations (the build's journal against `__drizzle_migrations`), Redis, whether jobs ran in the last 10 minutes, push (Firebase, and the devices seen in 30 days or failing; [notifications](notifications.md#the-devices)), refused sends of the last hour for push and WhatsApp with the number's quality and stopped templates, object storage, Sentry, Turnstile, the secrets production should have, the AI connectors and the number of admins, each `ok`, `warn` or `fail`; the console's «حالة السيرفر» words them |
 | Admin alerts | `api/services/admin-alerts.ts` | `notifyAdmins` (an in-app notification to every admin, once per quiet period), the 15-minute `ops-watch` job and the admin's alert list |
 | Root router | `api/router.ts` | Mounts every `*-router.ts` under its name |
 | Environment | `api/lib/env.ts` | One Zod schema parsed at import (`parseServerEnv`): the server refuses to start without the required values, or in production with `JWT_SECRET`, `AI_GATEWAY_SECRET` or `RATE_LIMIT_KEY_SECRET` under 32 characters |
@@ -171,7 +171,7 @@ the host), kept 14 days; a write that fails, as before migration 0048 is applied
 `adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is
 older than twice its interval, at least an hour, counted from the first recorded run. `ops-watch` (every 15 minutes)
 tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour) and a server check that
-fails on two passes in a row (once per 6 hours), so a Redis or database a moment from connected after a restart wakes
+fails on two passes in a row (once per 6 hours; a refused credential, payment or template on the first), so a Redis or database a moment from connected after a restart wakes
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
 [docs/atlas/entrypoints.md](../atlas/entrypoints.md). In short: session, challenge and phone-code cleanup

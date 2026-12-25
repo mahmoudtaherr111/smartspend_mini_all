@@ -571,6 +571,15 @@ async function storeUserMessage(user: ChatUser, conversationId: number, message:
   });
 }
 
+/** The draft of this conversation that still waits for a yes or a no, if one does. */
+export async function waitingDraft(user: ChatUser, conversationId: number): Promise<string | null> {
+  const conversation = await ownedConversation(user, conversationId);
+  const drafts = new DraftBook(Date.now, 30 * 60_000);
+  drafts.restore(agentStateOf(conversation.metadata)?.drafts);
+  const waiting = drafts.snapshot().drafts.filter((draft) => draft.status === "pending" && draft.expiresAt > Date.now());
+  return waiting.at(-1)?.id ?? null;
+}
+
 /**
  * A tap on a draft card (confirm or cancel): the same gate as the call's (a tap is an explicit act), the write through
  * the app's procedures, the card's new state stored back in its message.

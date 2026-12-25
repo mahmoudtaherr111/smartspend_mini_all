@@ -154,6 +154,7 @@ flowchart LR
   mod_web_ai --> sys_insights
   mod_web_ai --> sys_web_app
   page_AICenter --> router_chat
+  router_adminAgent --> sys_notifications
   router_adminAgent --> sys_platform
   router_adminAgent -.-> tbl_ai_token_ledgers
   router_adminAgent -.-> tbl_chat_messages
