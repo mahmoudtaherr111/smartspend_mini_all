@@ -7,7 +7,6 @@
  */
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import {
-  captureAiDays,
   captureAiJobs,
   captureConsents,
   captureDevices,
@@ -20,12 +19,10 @@ import {
 import { getDb } from "../../queries/connection";
 import { notifyAdmins } from "../../services/admin-alerts";
 import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner } from "../../services/ledger-writer";
-import { businessDateKey, businessDayRange } from "../app-time";
 import { createLogger } from "../log";
 import { getSystemSettings, invalidateSettingsCache } from "../settings-cache";
 import { autoPolicyOf, releaseQuota } from "./intake";
 import { captureDropsSince } from "./drops";
-import { captureDailyCaps } from "./model-reader";
 
 const log = createLogger("capture-operations");
 
@@ -144,31 +141,6 @@ export const QUEUE_STALL_MS = 5 * 60 * 1000;
 
 /** Waits that are one person's own allowance or answer, not a stuck queue. */
 const OWN_WAIT = ["daily_share", "monthly_budget", "consent"];
-/** The share of the day's reading money that tells the admins while there is still time to raise it. */
-export const BUDGET_ALERT_AT = 0.7;
-
-/**
- * Tells the admins, once a day, that 70% of what reading may cost today is used (in all, or by free people), with what
- * the day would need at this pace.
- */
-export async function checkCaptureBudget(now = new Date()): Promise<boolean> {
-  const caps = captureDailyCaps(await getSystemSettings());
-  const key = businessDateKey(now);
-  const [day] = await getDb().select().from(captureAiDays).where(eq(captureAiDays.day, key));
-  if (!caps || !day) return false;
-  const all = Number(day.costUsd) / caps.all;
-  const free = Number(day.freeCostUsd) / caps.free;
-  if (Math.max(all, free) < BUDGET_ALERT_AT) return false;
-  const passed = Math.max((now.getTime() - businessDayRange(now).start.getTime()) / DAY_MS, 1 / 24);
-  await notifyAdmins(
-    "فلوس قراية رسايل البنوك قربت تخلص",
-    `استخدمنا ${Math.round(Math.max(all, free) * 100)}% من سقف النهارده${free > all ? " للباقة المجانية" : ""} (${Number(day.costUsd).toFixed(2)}$ من ${caps.all}$). بالمعدل ده اليوم محتاج حوالي ${(Number(day.costUsd) / passed).toFixed(0)}$. لو السقف خلص، الرسايل بتستنى لبكره. تقدر تزوّده من إعدادات رسايل البنوك.`,
-    `capture-budget:${key}`,
-    24 * 3600,
-  );
-  log.warn({ event: "capture.ai.budget_near", all, free }, "Capture reading is near its daily cost cap");
-  return true;
-}
 
 /** Alerts the admins when the oldest job waiting for the model is older than five minutes (once an hour). */
 export async function checkModelQueue(now = new Date()): Promise<boolean> {

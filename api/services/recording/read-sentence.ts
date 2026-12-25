@@ -38,9 +38,11 @@ import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, promptFingerpri
 import { RECORDING_POLICY_VERSION } from "../../lib/understanding/policy";
 import { assembleContext, toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
 import { businessDateKey, resolveRecordedAt } from "../../lib/app-time";
+import { pacedChain } from "../../lib/understanding/pace";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
+import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
 import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
@@ -90,6 +92,8 @@ export interface ReadSentenceInput {
    */
   skipRestatementClarification?: boolean;
   partialBooking?: boolean;
+  /** The caller asks for a yes whatever the decision (a live call): the reading is not counted as an automatic save. */
+  asksBeforeSaving?: boolean;
   /** Chat owns the transaction that publishes questions and saves their ready siblings. */
   chatRecording?: boolean;
   /** Server-issued identity of a single item waiting for the user's reply. */
@@ -404,7 +408,7 @@ async function readWithReservation(
 
   let understanding: Understanding;
   try {
-    understanding = await understandFn({ text, context, settings, routes, maxOutputTokens, spoken: input.channel === "voice" });
+    understanding = await understandFn({ text, context, settings, routes, maxOutputTokens, spoken: input.channel === "voice" }, { execute: pacedChain(settings) });
   } catch (err) {
     const failed = err instanceof UnderstandingUnavailableError ? err : null;
     const attempts = failed?.attempts ?? [];
@@ -467,6 +471,7 @@ async function readWithReservation(
             businessId,
           } } : {}),
           ...(input.skipClarification ? { clarificationSuppressed: true } : {}),
+          ...(input.asksBeforeSaving ? { asksBeforeSaving: true } : {}),
           reasons: understanding.reasons,
           flags,
           route: { servedBy: understanding.usage.servedBy, model: understanding.usage.model, degradedSchema: understanding.usage.degradedSchema, attempts: slimAttempts(understanding.usage.attempts) },
@@ -544,6 +549,8 @@ async function readWithReservation(
     log.warn({ err, event: "recording.persist_failed", userId: user.id, userType: user.type }, "The reading could not be committed");
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE, cause: err });
   }
+  // A question waits on the record screen of every phone of the person.
+  if (response.clarificationId !== undefined) await invalidateFinanceUserCache(user.id, user.type);
   log.info(
     { event: "recording.read", userId: user.id, userType: user.type, channel: input.channel, decision, itemCount: items.length,
       classificationLogId: response.classificationLogId, clarificationId: response.clarificationId },

@@ -144,6 +144,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   whatsapp_contacts: "A",
   user_analytics: "E",
   notification_logs: "E",
+  notification_sends: "E",
   commitment_reminders: "E",
   ad_clicks: "E",
   ad_impressions: "E",

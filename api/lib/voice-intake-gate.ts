@@ -1,31 +1,16 @@
 /**
- * One policy for accepting audio, applied before anything is paid for.
+ * One policy for accepting a recording, applied before anything is paid for, for the app's voice notes and WhatsApp's
+ * (api/services/recording/speech.ts).
  *
- * There were two implementations of this and they disagreed on everything that mattered.
- * `speechToText` read per-plan limits, compared the month's used seconds against them,
- * and asserted the AI budget before transcribing. `parseVoiceExpense` — the endpoint the
- * app actually calls when you hold the microphone — computed the used seconds and then
- * never compared them to anything, read `voice_limit_free` for every plan including the
- * ones that paid for more, and asserted the budget AFTER the transcription had already
- * been bought.
+ * Its length is measured from its own frames (api/lib/audio-length.ts): what the phone says about it is not asked, and
+ * a file whose length cannot be read is not accepted. That length is held to the plan's seconds, and is what the
+ * month is charged.
  *
- * The result was not a smaller check on one path. It was no check: a user who had spent
- * their monthly seconds kept transcribing, and a client sending `durationSeconds: 0`
- * kept transcribing for free forever, because the number the quota is measured in
- * arrived from the caller and was believed.
- *
- * Zero or invalid duration claims are rejected. Positive claims are still client data;
- * independently verifying compressed media duration remains separate work. Payload size
- * cannot supply that measurement without knowing the actual codec and container.
- *
- * This module is deliberately pure — it takes the settings and the usage, and returns a
- * verdict. The router does the I/O. That is what makes the policy testable without a
- * database, and what makes "both endpoints agree" checkable rather than hoped for.
+ * Pure: settings, usage and the measured length in, a verdict out.
  */
 
-/** Container formats the transcription providers actually accept. */
+/** The formats both the transcription providers and the measuring of the length read. */
 const ALLOWED_AUDIO_TYPES = new Set([
-  "audio/webm",
   "audio/ogg",
   "audio/mpeg",
   "audio/mp3",
@@ -34,14 +19,14 @@ const ALLOWED_AUDIO_TYPES = new Set([
   "audio/x-m4a",
   "audio/wav",
   "audio/x-wav",
-  "audio/flac",
   "audio/aac",
 ]);
 
 /** ~10MB of base64. Kept here so both endpoints cannot drift apart on it. */
 export const MAX_AUDIO_BASE64_LENGTH = 13_333_333;
 
-/** Payload size bounds upload cost, not duration: bitrate and container overhead vary. */
+/** The phone stops a recording at the plan's limit, or at what is left of the month, by its own clock; the file may hold a little more. */
+const RECORDER_SLACK_SECONDS = 2;
 
 export interface VoicePlanLimits {
   /** Seconds per calendar cycle. 0 means unlimited. */
@@ -55,8 +40,8 @@ export interface VoiceIntakeInput {
   mimeType: string;
   /** Base64 payload, with or without a data: prefix. */
   audioBase64: string;
-  /** What the client claims. Treated as a claim, not a measurement. */
-  claimedDurationSeconds: number;
+  /** The length counted from the file's own frames; null when it could not be. */
+  measuredSeconds: number | null;
   /** Seconds already spent in this cycle. */
   usedSeconds: number;
   limits: VoicePlanLimits;
@@ -75,9 +60,7 @@ export interface VoiceIntakeVerdict {
   reason?: VoiceRejection;
   /** Arabic, user-facing. Present only on a rejection. */
   message?: string;
-  /**
-   * Rounded client-reported duration. This is not independently measured audio time.
-   */
+  /** The measured length in whole seconds, at least one: what the month is charged. */
   billableSeconds: number;
   /** Seconds left after this request, or -1 when the plan is unlimited. */
   remainingAfter: number;
@@ -92,18 +75,6 @@ export function base64Payload(audioBase64: string): string {
 /** `audio/webm;codecs=opus` → `audio/webm`. */
 export function normalizeAudioMime(mimeType: string): string {
   return (mimeType || "").split(";")[0].trim().toLowerCase();
-}
-
-/** Round reported duration; do not fabricate seconds from an assumed codec bitrate. */
-export function billableDurationSeconds(
-  audioBase64: string,
-  claimedDurationSeconds: number,
-): number {
-  const hasPayload = base64Payload(audioBase64).length > 0;
-  const claimed = Number.isFinite(claimedDurationSeconds)
-    ? Math.max(0, Math.ceil(claimedDurationSeconds))
-    : 0;
-  return Math.max(claimed, hasPayload ? 1 : 0);
 }
 
 export function resolveVoiceLimits(
@@ -124,15 +95,13 @@ export function resolveVoiceLimits(
     pro: read("voice_per_req_pro", 180),
     ultra: read("voice_per_req_ultra", 300),
   };
-  // Reading `voice_limit_free` for every plan is what made a Pro subscription buy no
-  // extra seconds on the endpoint the app uses. The plan selects the row.
   const key = Object.prototype.hasOwnProperty.call(monthly, plan) ? plan : "free";
   return { monthly: monthly[key], perRequest: perRequest[key] };
 }
 
 export function checkVoiceIntake(input: VoiceIntakeInput): VoiceIntakeVerdict {
   const payload = base64Payload(input.audioBase64);
-  const billableSeconds = billableDurationSeconds(input.audioBase64, input.claimedDurationSeconds);
+  const billableSeconds = Math.max(1, Math.round(input.measuredSeconds ?? 0));
   const unlimited = input.limits.monthly <= 0;
   const remainingAfter = unlimited
     ? -1
@@ -157,51 +126,39 @@ export function checkVoiceIntake(input: VoiceIntakeInput): VoiceIntakeVerdict {
   if (!ALLOWED_AUDIO_TYPES.has(mime)) {
     return reject(
       "unsupported_media_type",
-      "صيغة الملف الصوتي دي مش مدعومة. سجّل من التطبيق أو ابعت ملف WebM أو MP3 أو M4A.",
+      "صيغة الملف الصوتي دي مش مدعومة. سجّل من التطبيق أو ابعت ملف M4A أو MP3.",
     );
   }
 
-  if (!Number.isFinite(input.claimedDurationSeconds) || input.claimedDurationSeconds <= 0) {
-    return reject("invalid_duration", "مدة التسجيل غير صالحة. جرّب تسجيل الصوت مرة تانية.");
+  if (input.measuredSeconds === null || !(input.measuredSeconds > 0)) {
+    return reject("invalid_duration", "مقدرناش نقرا ملف الصوت ده. سجّل تاني.");
   }
 
-  if (billableSeconds > input.limits.perRequest) {
+  if (billableSeconds > input.limits.perRequest + RECORDER_SLACK_SECONDS) {
     return reject(
       "per_request_limit",
-      `مدة التسجيل الواحد لا يمكن أن تتجاوز ${input.limits.perRequest} ثانية في خطتك الحالية.`,
+      `التسجيل الواحد في باقتك لحد ${input.limits.perRequest} ثانية. سجّل أقصر.`,
     );
   }
 
   if (!unlimited && input.usedSeconds >= input.limits.monthly) {
     return reject(
       "monthly_limit_reached",
-      `وقت التسجيل الصوتي المتاح ليك خلص (${input.limits.monthly} ثانية/شهر). تقدر تكتب، أو ترقّي لـ Pro عشان دقايق أكتر.`,
+      "وقت التسجيل بالصوت خلص الشهر ده. تقدر تكتب، والوقت بيتجدد أول الشهر الجاي.",
     );
   }
 
-  if (!unlimited && input.usedSeconds + billableSeconds > input.limits.monthly) {
+  if (!unlimited && input.usedSeconds + billableSeconds > input.limits.monthly + RECORDER_SLACK_SECONDS) {
     return reject(
       "monthly_limit_exceeded",
-      `مدة هذا التسجيل تتجاوز الرصيد المتبقي لك هذا الشهر. المتاح الآن ${Math.max(
-        0,
-        input.limits.monthly - input.usedSeconds,
-      )} ثانية فقط.`,
+      `فاضلك ${Math.max(0, input.limits.monthly - input.usedSeconds)} ثانية تسجيل بالصوت الشهر ده. سجّل أقصر أو اكتب.`,
     );
   }
 
   return { allowed: true, billableSeconds, remainingAfter };
 }
 
-/**
- * Tokens to reserve for a transcription of this length.
- *
- * Shared so the two endpoints cannot charge differently for the same audio, which they
- * did: one estimated from the claimed duration and the payload size, the other did not
- * estimate at all before spending.
- */
-export function estimateSpeechTokens(audioBase64: string, billableSeconds: number): number {
-  return Math.max(
-    80,
-    Math.ceil(billableSeconds * 14) + Math.ceil(base64Payload(audioBase64).length / 18_000),
-  );
+/** What sending this much sound to a model takes: Google counts 32 tokens a second, and the words come back on top. */
+export function speechTokens(seconds: number): { input: number; output: number } {
+  return { input: seconds * 32 + 64, output: seconds * 8 + 64 };
 }

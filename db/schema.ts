@@ -376,6 +376,14 @@ export const userWallets = mysqlTable(
      * a capture offer or answers "which account?" once. A captured payment of that source lands here (decision 0063).
      */
     captureSourceSlug: varchar("capture_source_slug", { length: 60 }),
+    /**
+     * What the entries between the time the balance was given (`settledFrom`, equal to `balanceObservedAt` or this is
+     * not its balance's) and `settledTo` moved it by, so a balance given years ago is not added up from years of entries.
+     * Written and dropped by `services/wallet-balance-now.ts` alone.
+     */
+    settledFrom: datetime("settled_from"),
+    settledTo: datetime("settled_to"),
+    settledMoved: decimal("settled_moved", { precision: 14, scale: 2 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("wallets_user_idx").on(t.userId, t.userType)],
@@ -1051,8 +1059,15 @@ export const scheduledCashflows = mysqlTable(
     /** Hour of the day, Cairo time; null: the admin's default. */
     remindHour: int("remind_hour"),
     remindersEnabled: boolean("reminders_enabled").notNull().default(true),
+    /**
+     * When the reminder job looks at this commitment next: the coming stage of one of its dates, or a month ahead when
+     * none falls before that. Null: at its next run, so whatever changes the dates or the reminder settings writes null.
+     */
+    nextReminderAt: datetime("next_reminder_at"),
     /** active | paused | ended */
     status: varchar("status", { length: 20 }).notNull().default("active"),
+    /** The Cairo day it was paused or ended; null while active. The dates since then are not owed when it comes back. */
+    stoppedOn: date("stopped_on", { mode: "string" }),
     /**
      * The key the app sends with a new commitment, the same on every retry of one save, so a save whose answer was
      * lost makes one row and not two. Null on rows made before it and by callers that send none.
@@ -1063,6 +1078,7 @@ export const scheduledCashflows = mysqlTable(
   },
   (t) => [
     index("scheduled_cashflows_user_idx").on(t.userId, t.userType, t.status),
+    index("scheduled_cashflows_reminder_idx").on(t.status, t.remindersEnabled, t.nextReminderAt),
     uniqueIndex("scheduled_cashflows_plan_unique").on(t.userId, t.userType, t.installmentPlanId),
     uniqueIndex("scheduled_cashflows_client_request_unique").on(t.userId, t.userType, t.clientRequestId),
   ],
@@ -1148,9 +1164,14 @@ export const commitmentReminders = mysqlTable(
     stage: varchar("stage", { length: 10 }).notNull(),
     /** push | whatsapp */
     channel: varchar("channel", { length: 10 }).notNull(),
+    /** The bell item this reminder is part of: its words are what the channel sends. */
+    notificationId: int("notification_id"),
+    /** queued: the channel has not been given it yet; sending: it is being given it; null: nothing left to do. */
+    delivery: varchar("delivery", { length: 10 }),
     sentAt: datetime("sent_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
+    index("commitment_reminders_delivery_idx").on(t.delivery, t.channel),
     index("commitment_reminders_user_idx").on(t.userId, t.userType, t.sentAt),
     uniqueIndex("commitment_reminders_once").on(t.cashflowId, t.dueDay, t.stage, t.channel),
   ],
@@ -1218,6 +1239,7 @@ export const cashflowSettlements = mysqlTable(
   },
   (t) => [
     index("cashflow_settlements_user_idx").on(t.userId, t.userType, t.cashflowId, t.dueDay),
+    index("cashflow_settlements_user_due_idx").on(t.userId, t.userType, t.dueDay),
     index("cashflow_settlements_expense_idx").on(t.expenseId),
     uniqueIndex("cashflow_settlements_once").on(t.cashflowId, t.dueDay, t.expenseId),
     uniqueIndex("cashflow_settlements_request_unique").on(t.userId, t.userType, t.clientRequestId),
@@ -1524,6 +1546,7 @@ export const captureEvents = mysqlTable(
     resolvedAt: datetime("resolved_at"),
   },
   (t) => [
+    index("capture_events_user_idx").on(t.userId, t.userType, t.id),
     index("capture_events_user_status_idx").on(t.userId, t.userType, t.status, t.createdAt),
     index("capture_events_user_received_idx").on(t.userId, t.userType, t.firstReceivedAt),
     index("capture_events_user_reference_idx").on(t.userId, t.userType, t.referenceHmac),
@@ -1656,6 +1679,7 @@ export const captureAiJobs = mysqlTable(
   (t) => [
     uniqueIndex("capture_ai_jobs_signal_idx").on(t.signalId),
     index("capture_ai_jobs_due_idx").on(t.status, t.nextAt),
+    index("capture_ai_jobs_user_outcome_idx").on(t.userId, t.userType, t.status, t.outcome),
     index("capture_ai_jobs_user_device_idx").on(t.userId, t.userType, t.deviceId, t.noticeDeliveredAt),
     index("capture_ai_jobs_created_idx").on(t.createdAt),
   ],
@@ -1791,6 +1815,8 @@ export const whatsappMessages = mysqlTable(
     index("whatsapp_messages_due_idx").on(t.status, t.nextAttemptAt),
     index("whatsapp_messages_broadcast_idx").on(t.broadcastId),
     index("whatsapp_messages_created_idx").on(t.createdAt),
+    // The month's billed count, against its ceiling.
+    index("whatsapp_messages_billed_idx").on(t.billable, t.sentAt),
   ],
 );
 
@@ -2011,6 +2037,50 @@ export const notificationTemplates = mysqlTable("notification_templates", {
 ]);
 
 // ─── In-App Notifications (The Bell) ───
+/**
+ * One message an admin sends to many people, now or at a time they set (`api/services/notification-sends.ts`). It holds
+ * how far the sending got, so a server that stops in the middle goes on from there; the row of each person is in
+ * `notification_logs`.
+ */
+export const notificationSends = mysqlTable(
+  "notification_sends",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    /** One per message: `console:<the console's key>` or `template:<id>:<its send time>`. */
+    requestKey: varchar("request_key", { length: 100 }).notNull(),
+    templateId: int("template_id"),
+    /** A type of `contracts/notification-types.ts`, or admin_broadcast. */
+    type: varchar("type", { length: 50 }).notNull(),
+    titleAr: varchar("title_ar", { length: 255 }).notNull(),
+    bodyAr: text("body_ar").notNull(),
+    /** Null: people whose app is in English get the Arabic. */
+    titleEn: varchar("title_en", { length: 255 }),
+    bodyEn: text("body_en"),
+    actionUrl: varchar("action_url", { length: 500 }).notNull(),
+    /** Who gets it: `SendAudience`. */
+    audience: json("audience").notNull(),
+    /** queued | sending | done */
+    status: varchar("status", { length: 10 }).notNull().default("queued"),
+    /** The last account reached, of the kind being walked: Google accounts first, then phone accounts. */
+    cursorType: varchar("cursor_type", { length: 10 }).notNull().default("oauth"),
+    cursorId: int("cursor_id").notNull().default(0),
+    /** Until when the process sending it holds it; another one takes it over after that. */
+    leaseUntil: datetime("lease_until"),
+    people: int("people").notNull().default(0),
+    devices: int("devices").notNull().default(0),
+    sent: int("sent").notNull().default(0),
+    failed: int("failed").notNull().default(0),
+    removed: int("removed").notNull().default(0),
+    createdBy: int("created_by"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    finishedAt: datetime("finished_at"),
+  },
+  (t) => [
+    uniqueIndex("notification_sends_request_unique").on(t.requestKey),
+    index("notification_sends_status_idx").on(t.status, t.id),
+  ],
+);
+
 export const inAppNotifications = mysqlTable(
   "in_app_notifications",
   {
@@ -2024,7 +2094,7 @@ export const inAppNotifications = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("in_app_notif_user_idx").on(t.userId, t.userType),
+    index("in_app_notif_user_created_idx").on(t.userId, t.userType, t.createdAt),
     index("in_app_notif_read_idx").on(t.isRead),
   ]
 );
@@ -2035,16 +2105,19 @@ export const notificationLogs = mysqlTable(
   {
     id: int("id").primaryKey().autoincrement(),
     templateId: int("template_id"),
+    /** The admin message this row is one person's part of (`notification_sends`). */
+    sendId: int("send_id"),
     userId: int("user_id"),
     userType: varchar("user_type", { length: 50 }),
     sentVia: varchar("sent_via", { length: 50 }), // push | in_app | whatsapp
-    status: varchar("status", { length: 50 }).default("sent"), // sent | failed
+    status: varchar("status", { length: 50 }).default("sent"), // queued | sending | sent | failed
     errorMessage: text("error_message"),
     sentAt: datetime("sent_at").default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("notif_logs_user_idx").on(t.userId, t.userType),
     index("notif_logs_template_idx").on(t.templateId),
+    uniqueIndex("notif_logs_send_person_unique").on(t.sendId, t.userType, t.userId),
   ]
 );
 
@@ -2063,7 +2136,7 @@ export const chatConversations = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("chat_conv_user_idx").on(t.userId, t.userType),
+    index("chat_conv_user_last_idx").on(t.userId, t.userType, t.lastMessageAt),
     index("chat_conv_last_msg_idx").on(t.lastMessageAt),
   ]
 );

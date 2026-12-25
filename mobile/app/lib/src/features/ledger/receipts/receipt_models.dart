@@ -227,6 +227,58 @@ final class ReceiptV2 {
     );
   }
 
+  /// The same receipt with the line for what was not read (`rest`, `RECEIPT_REST_ID` on the server) named [name].
+  ReceiptV2 withRestNamed(String name) {
+    final shop = merchant?.trim() ?? '';
+    return ReceiptV2(
+      receiptGroupId: receiptGroupId,
+      docType: docType,
+      description: description,
+      totals: totals,
+      mathStatus: mathStatus,
+      recommendedMode: recommendedMode,
+      availableModes: availableModes,
+      merchant: merchant,
+      receiptDate: receiptDate,
+      dateSuggested: dateSuggested,
+      dateOld: dateOld,
+      paymentMethod: paymentMethod,
+      warnings: warnings,
+      items: [
+        for (final item in items)
+          item.id != 'rest'
+              ? item
+              : ReceiptLineItem(
+                  id: item.id,
+                  name: name,
+                  rawAmount: item.rawAmount,
+                  allocatedAmount: item.allocatedAmount,
+                  category: item.category,
+                  subCategory: item.subCategory,
+                  purpose: item.purpose,
+                  purposeLabels: item.purposeLabels,
+                ),
+      ],
+      categoryGroups: [
+        for (final group in categoryGroups)
+          group.id != 'grp:rest'
+              ? group
+              : ReceiptCategoryGroup(
+                  id: group.id,
+                  category: group.category,
+                  subCategory: group.subCategory,
+                  description: shop.isEmpty ? name : '$name — $shop',
+                  rawAmount: group.rawAmount,
+                  allocatedAmount: group.allocatedAmount,
+                  itemCount: group.itemCount,
+                  purpose: group.purpose,
+                  purposeLabels: group.purposeLabels,
+                  itemIds: group.itemIds,
+                ),
+      ],
+    );
+  }
+
   /// Builds the compact `receiptMeta` object stored in `expenses.parsed_metadata.receipt`.
   Map<String, Object?> toReceiptMeta({
     required ReceiptMode mode,

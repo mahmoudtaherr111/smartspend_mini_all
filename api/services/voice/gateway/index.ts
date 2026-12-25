@@ -22,6 +22,7 @@ import { mysqlCallPersistence } from "./persistence";
 import {
   admitToProject,
   InputCounter,
+  isVoiceStaff,
   keysForCall,
   projectOfCall,
   projectRefused,
@@ -92,7 +93,7 @@ export function createVoiceGateway(
           );
           if (entitlement.killSwitch) return "stopped";
           if (!entitlement.enabled) return "not_allowed";
-          const access = { plan: entitlement.plan };
+          const access = { plan: entitlement.plan, staff: isVoiceStaff(currentUser.role) };
           return (await admitToProject(callSeat(model), { live: !joining, access })).ok;
         },
         release: (model, keepUser) => releaseProjectSeat(callSeat(model), { keepUser }),

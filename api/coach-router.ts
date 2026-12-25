@@ -10,6 +10,7 @@ import { ExpenseInputLimits } from "../contracts/constants";
 import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
 import {
   CASHFLOW_KINDS,
+  POSITION_LOOKBACK_DAYS,
   createCashflow,
   listCashflows,
   listSettlements,
@@ -20,7 +21,7 @@ import {
   updateCashflow,
   upcoming,
 } from "./services/coach/cashflows";
-import { addDays, isCalendarDay } from "./services/coach/schedule";
+import { addDays, isCalendarDay, occurrences } from "./services/coach/schedule";
 import { activePlan, cancelReminder, endPlan, setReminder, setStepStatus } from "./services/coach/plans";
 
 const day = z.string().refine(isCalendarDay, "اختار يوم موجود بالشكل 2026-09-30");
@@ -46,14 +47,15 @@ export const coachRouter = router({
   overview: authedProcedure.query(async ({ ctx }) => {
     const user = me(ctx);
     const today = businessDateKey();
-    const [plan, due, cash, schedules, settlements] = await Promise.all([
-      activePlan(user),
-      upcoming(user, addDays(today, -45), addDays(today, 45), today),
-      position(user),
-      listCashflows(user),
-      listSettlements(user, addDays(today, -45), addDays(today, 45)),
-    ]);
-    return { today, plan, due, position: cash, schedules, settlements };
+    const [from, to] = [addDays(today, -45), addDays(today, 45)];
+    // The schedules and what paid them are read once: the position looks the furthest back.
+    const [plan, schedules, settled] = await Promise.all([activePlan(user), listCashflows(user), listSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS))]);
+    return {
+      today, plan, schedules,
+      due: occurrences(schedules, settled, from, to, today),
+      position: await position(user, new Date(), { rows: schedules, settlements: settled }),
+      settlements: settled.filter((item) => item.dueDay >= from && item.dueDay <= to),
+    };
   }),
 
   addCashflow: commitmentsProcedure

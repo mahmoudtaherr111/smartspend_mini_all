@@ -6,18 +6,23 @@
  * down). Nothing here holds a secret: a key is reported as set or not set.
  */
 import os from "node:os";
-import { count, eq, gte, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
 import journal from "../../db/migrations/meta/_journal.json";
-import { aiProviders, localUsers, pushSubscriptions, scheduledJobRuns, users } from "../../db/schema";
+import { aiProviders, localUsers, pushSubscriptions, scheduledJobRuns, users, whatsappMessages } from "../../db/schema";
 import { env } from "../lib/env";
 import { openProviderKey } from "../lib/provider-key-crypto";
-import { getCacheRuntimeStatus } from "../lib/redis-client";
+import { createLogger } from "../lib/log";
+import { getCacheRuntimeStatus, stateClaim, stateDel, stateGet, stateSet } from "../lib/redis-client";
+import { recordSends, sendHealth } from "../lib/send-health";
 import { getSystemSettings } from "../lib/settings-cache";
-import { whatsAppConfig } from "../lib/whatsapp/client";
+import { businessNumber, listTemplates, whatsAppConfig, WhatsAppApiError } from "../lib/whatsapp/client";
+import { PRODUCT_TEMPLATES } from "../lib/whatsapp/templates";
 import { db, mysqlPool } from "../queries/connection";
 import { isFirebaseInitialized } from "./firebase";
 import { getStorageDriver } from "./storage";
 import { S3StorageDriver } from "./storage/s3-driver";
+
+const log = createLogger("server-status");
 
 export type CheckState = "ok" | "warn" | "fail";
 
@@ -39,6 +44,55 @@ async function pendingMigrations(): Promise<string[] | null> {
   } catch {
     // No journal table: the database was made by `db:push` or by hand (docs/guides/deploy.md, db:doctor).
     return null;
+  }
+}
+
+const ACCOUNT_KEY = "ops:whatsapp:account";
+
+/** What Meta says about our business number and templates, as of the last daily look. */
+export interface WhatsAppAccount {
+  quality: string;
+  tier: string | null;
+  /** Names of templates we send that Meta paused or disabled. */
+  paused: string[];
+}
+
+async function whatsAppAccount(): Promise<WhatsAppAccount | null> {
+  const stored = await stateGet(ACCOUNT_KEY);
+  return stored ? (JSON.parse(stored) as WhatsAppAccount) : null;
+}
+
+/** Of the templates Meta stopped, the ones we send: the product's own, the commitments one, and any sent lately. */
+async function ofOurs(stopped: string[]): Promise<string[]> {
+  if (!stopped.length) return [];
+  const settings = await getSystemSettings();
+  const lately = await db
+    .selectDistinct({ name: whatsappMessages.templateName })
+    .from(whatsappMessages)
+    .where(and(gte(whatsappMessages.createdAt, new Date(Date.now() - 30 * 24 * 3600_000)), inArray(whatsappMessages.templateName, stopped)));
+  const ours = new Set([...PRODUCT_TEMPLATES.map((template) => template.name), settings.commitments_whatsapp_template, ...lately.map((row) => row.name)]);
+  return stopped.filter((name) => ours.has(name));
+}
+
+/**
+ * Asks Meta, once a day, for the number's quality and limit and for templates it stopped. A refused question is counted
+ * like a refused send, so a token that expired is noticed though nobody is being written to.
+ */
+export async function refreshWhatsAppAccount(): Promise<void> {
+  const config = whatsAppConfig();
+  if (!config || !(await stateClaim(`${ACCOUNT_KEY}:asked`, 24 * 3600))) return;
+  try {
+    const number = await businessNumber(config);
+    const templates = config.wabaId ? await listTemplates(config) : [];
+    const paused = await ofOurs(templates.filter((template) => template.status === "PAUSED" || template.status === "DISABLED").map((template) => template.name));
+    const account: WhatsAppAccount = { quality: number.qualityRating, tier: number.messagingLimitTier ?? null, paused };
+    await stateSet(ACCOUNT_KEY, 3 * 24 * 3600, JSON.stringify(account));
+    // While something is wrong, look again within the hour, so a repair is not reported as broken until tomorrow.
+    if (paused.length || account.quality === "RED") await stateSet(`${ACCOUNT_KEY}:asked`, 3600, "1");
+  } catch (err) {
+    await stateDel(`${ACCOUNT_KEY}:asked`);
+    if (err instanceof WhatsAppApiError) await recordSends("whatsapp", 0, { [String(err.code ?? `http_${err.httpStatus}`)]: 1 });
+    log.warn({ err, event: "whatsapp.account_check_failed" }, "Meta did not say how the business number is");
   }
 }
 
@@ -105,12 +159,27 @@ export async function loadServerStatus(now = new Date()): Promise<{ checks: Stat
     devices = null;
   }
   const mostFailing = devices !== null && devices.total >= 10 && devices.failing * 2 > devices.total;
+  const pushed = await sendHealth("push", now.getTime());
   checks.push({
     id: "push",
-    state: !isFirebaseInitialized ? "fail" : mostFailing || devices?.seenLastMonth === 0 ? "warn" : "ok",
-    facts: { firebase: isFirebaseInitialized, devices: devices?.total ?? null, seenLastMonth: devices?.seenLastMonth ?? null, failing: devices?.failing ?? null },
+    state: !isFirebaseInitialized || pushed.failing ? "fail" : mostFailing || devices?.seenLastMonth === 0 ? "warn" : "ok",
+    facts: {
+      firebase: isFirebaseInitialized, devices: devices?.total ?? null, seenLastMonth: devices?.seenLastMonth ?? null, failing: devices?.failing ?? null,
+      refused: pushed.refused, taken: pushed.taken, code: pushed.code, urgent: pushed.urgent, refusing: pushed.failing,
+    },
   });
-  checks.push({ id: "whatsapp", state: whatsAppConfig() ? "ok" : "warn", facts: { configured: Boolean(whatsAppConfig()) } });
+  const configured = Boolean(whatsAppConfig());
+  const whatsapp = await sendHealth("whatsapp", now.getTime());
+  const account = await whatsAppAccount();
+  const stopped = whatsapp.failing || account?.quality === "RED" || Boolean(account?.paused.length);
+  checks.push({
+    id: "whatsapp",
+    state: !configured ? "warn" : stopped ? "fail" : account?.quality === "YELLOW" ? "warn" : "ok",
+    facts: {
+      configured, refused: whatsapp.refused, taken: whatsapp.taken, code: whatsapp.code, refusing: whatsapp.failing,
+      urgent: whatsapp.urgent || Boolean(account?.paused.length), quality: account?.quality ?? null, tier: account?.tier ?? null, paused: account?.paused ?? [],
+    },
+  });
 
   const objectStorage = getStorageDriver() instanceof S3StorageDriver;
   checks.push({ id: "storage", state: objectStorage ? "ok" : production() ? "fail" : "ok", facts: { objectStorage } });

@@ -38,6 +38,7 @@ import { sameDigits } from "../lib/capture/wallet-choice";
 import { getCaptureCatalog } from "../lib/capture/catalog";
 import { isModelPromptVersion } from "../lib/capture/model-contract";
 import { getSystemSettings } from "../lib/settings-cache";
+import { dropSettled, forgetSettledBalances } from "./wallet-balance-now";
 import { rememberIdentityContact } from "../lib/capture/identity-links";
 import { closeSamePaymentOf, proposeSamePayments } from "../lib/capture/same-payment-question";
 import { CATEGORIES } from "../../contracts/categories";
@@ -278,6 +279,7 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   });
 
   const [result] = await tx.insert(expenses).values(values);
+  await forgetSettledBalances(tx, owner, values);
   // One INSERT of several rows takes consecutive ids from the first.
   const raw = result as { insertId?: number } | Array<{ insertId?: number }> | undefined;
   const firstId = Number((Array.isArray(raw) ? raw[0]?.insertId : raw?.insertId) ?? 0);
@@ -611,6 +613,7 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     if (!change.purpose) Object.assign(set, purposeColumnsFor({ ...row, ...set }));
   }
   await tx.update(expenses).set(set).where(ledgerRowKey(row));
+  await forgetSettledBalances(tx, owner, [row, { ...row, ...set } as LedgerRow]);
   if (change.contactId !== undefined && change.contactId !== row.contactId) {
     if (row.contactId) await tx.update(userContacts).set({ transactionCount: sql`GREATEST(COALESCE(${userContacts.transactionCount}, 1) - 1, 0)` }).where(and(eq(userContacts.id, row.contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
     if (change.contactId) await tx.update(userContacts).set({ transactionCount: sql`COALESCE(${userContacts.transactionCount}, 0) + 1` }).where(and(eq(userContacts.id, change.contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
@@ -664,6 +667,7 @@ export type LedgerRowPatch = Partial<Pick<typeof expenses.$inferInsert,
 export async function patchLedgerRowInTx(tx: LedgerTx, row: LedgerRow, patch: LedgerRowPatch): Promise<LedgerRow> {
   const after: LedgerRow = { ...row, ...patch };
   await tx.update(expenses).set(patch).where(ledgerRowKey(row));
+  await forgetSettledBalances(tx, row, [row, after]);
   if (after.type !== row.type || Number(after.amount) !== Number(row.amount) || after.movementKind !== row.movementKind) {
     await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
     await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
@@ -682,6 +686,7 @@ export async function moveWalletEntriesInTx(tx: LedgerTx, owner: LedgerOwner, fr
   if (intoId !== null) await tx.update(expenses).set({ counterWalletId: null }).where(and(otherSide(intoId), eq(expenses.walletId, fromId)));
   await tx.update(expenses).set({ counterWalletId: intoId === null ? null : sql`IF(${expenses.walletId} <=> ${intoId}, NULL, ${intoId})` }).where(otherSide(fromId));
   await tx.update(expenses).set({ walletId: intoId }).where(and(mine, eq(expenses.walletId, fromId)));
+  await dropSettled(tx, owner, intoId === null ? [fromId] : [fromId, intoId]);
 }
 
 /** Names another person, or nobody, on one person's entries; with `except`, the entries it matches keep theirs. */
@@ -747,6 +752,7 @@ async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: Ledger
       const after = { ...child, amount: change.linkedFeeAmount === undefined ? child.amount : String(change.linkedFeeAmount),
         date: change.date ?? child.date, walletId: change.walletId === undefined ? child.walletId : change.walletId };
       await tx.update(expenses).set({ amount: after.amount, date: after.date, walletId: after.walletId }).where(ledgerRowKey(child));
+      await forgetSettledBalances(tx, owner, [child, after]);
       await reconcileSettlementsOf(tx, owner, child.id);
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
     }
@@ -797,6 +803,7 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "المصروف غير موجود" });
 
   await tx.delete(expenses).where(ledgerRowKey(row));
+  await forgetSettledBalances(tx, owner, [row]);
   await closeSamePaymentOf(tx, owner, row);
   // A row recorded from a bank message leaves its event as a tombstone, so a late signal of the same payment does
   // not bring it back (decision 0029).

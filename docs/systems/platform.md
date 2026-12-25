@@ -16,7 +16,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | API-only entry | `api/server.ts` | The same app without the admin console (`npm run backend:*`); the product runs `api/boot.ts` |
 | Request context | `api/context.ts` | Resolves `ctx.user` from the Bearer header (an invalid Bearer header does not fall back to a cookie), the `smartspend_token`/`local_session` cookie or the `google_session` cookie, and the client IP |
 | Builders | `api/middleware.ts` | The procedure builders, their rate limits and their role and plan checks; every mutation through `adminProcedure` or `moderatorProcedure` reaches the audit log (`auditStaffMutations`): a procedure that wrote its own entry marks `ctx.audit`, any other is recorded by its path and whether it succeeded, never by its input |
-| Server status | `api/services/server-status.ts`, `adminConsole.status` | The database and its pending migrations (the build's journal against `__drizzle_migrations`), Redis, whether jobs ran in the last 10 minutes, push (Firebase, and the devices seen in 30 days or failing; [notifications](notifications.md#the-devices)), WhatsApp, object storage, Sentry, Turnstile, the secrets production should have, the AI connectors and the number of admins, each `ok`, `warn` or `fail`; the console's «حالة السيرفر» words them |
+| Server status | `api/services/server-status.ts`, `adminConsole.status` | The database and its pending migrations (the build's journal against `__drizzle_migrations`), Redis, whether jobs ran in the last 10 minutes, push (Firebase, and the devices seen in 30 days or failing; [notifications](notifications.md#the-devices)), refused sends of the last hour for push and WhatsApp with the number's quality and the stopped templates among those we send, object storage, Sentry, Turnstile, the secrets production should have, the AI connectors and the number of admins, each `ok`, `warn` or `fail`; the console's «حالة السيرفر» words them |
 | Admin alerts | `api/services/admin-alerts.ts` | `notifyAdmins` (an in-app notification to every admin, once per quiet period), the 15-minute `ops-watch` job and the admin's alert list |
 | Root router | `api/router.ts` | Mounts every `*-router.ts` under its name |
 | Environment | `api/lib/env.ts` | One Zod schema parsed at import (`parseServerEnv`): the server refuses to start without the required values, or in production with `JWT_SECRET`, `AI_GATEWAY_SECRET` or `RATE_LIMIT_KEY_SECRET` under 32 characters |
@@ -78,6 +78,11 @@ storage, the contracts shared with the web app, and the retention job that prune
   503 with "try again" for a read, and for a change asks the person to check whether it was saved first. The call's and
   the assistant's writes say the same.
   `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write.
+- **The wait for a connection is shared** (`fairTurns` in the same file, decision 0098). When all are taken, finding out
+  whose request it is (`askingFirst`, in `api/context.ts`) goes first; then the accounts are served in a circle, whatever
+  each has waiting, and the reads of one account hold at most a quarter of the pool. `askingFor` in `api/middleware.ts`
+  says whose a procedure's statements are; those of somebody not signed in, a job or another route stand in the circle by
+  themselves.
 - A failed query carries every value it was writing: Drizzle puts them in its message, and the mysql2 error
   inside keeps the statement with the values filled in. `api/queries/connection.ts` installs
   `hideQueryValuesFromConsole()`, so `console.*` prints such an error without them, as the logger does. The
@@ -122,7 +127,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
   trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
-  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
+  (`ad_impressions`, of which only today's are counted) and 400 for messages admins sent to many people (`notification_sends`), sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
   stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
   days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
   in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
@@ -149,6 +154,9 @@ storage, the contracts shared with the web app, and the retention job that prune
   and subscriptions (`capturecataloggen`, [bank messages](bank-messages.md)), checked at most every ten seconds.
 - `appConfig.get` (`api/app-config-router.ts`, public) tells a client the oldest mobile build the server works with,
   where to update, which AI features an admin stopped, where someone who cannot sign in writes to, and the Cairo date, so the app never works out a ledger month from the phone's clock.
+  To the person signed in it also gives the version of their records (`ledgerVersion` in `api/lib/ledger-version.ts`, the
+  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved. Whatever
+  changes an entry, an account, a person or a waiting question moves it (`invalidateFinanceUserCache`).
 - `system_settings` is read through `getSystemSettings()`, cached in the process for five minutes and cleared
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other
   process compares it at most every ten seconds and reloads. Every cache in the system, with its key, lifetime and
@@ -171,11 +179,11 @@ the host), kept 14 days; a write that fails, as before migration 0048 is applied
 `adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is
 older than twice its interval, at least an hour, counted from the first recorded run. `ops-watch` (every 15 minutes)
 tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour) and a server check that
-fails on two passes in a row (once per 6 hours), so a Redis or database a moment from connected after a restart wakes
+fails on two passes in a row (once per 6 hours; a refused credential, payment or template on the first), so a Redis or database a moment from connected after a restart wakes
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
 [docs/atlas/entrypoints.md](../atlas/entrypoints.md). In short: session, challenge and phone-code cleanup
-(daily), scheduled notifications (every minute) and the smart activity check
+(daily), admin messages, now or scheduled (every minute; see [notifications](notifications.md#messages-to-many-people)) and the smart activity check
 (20:00), coaching reminders (every five minutes), commitment reminders (every five) and the matching of payments
 from bank messages to commitments (every ten; see [money](money.md#commitments-hub-التزاماتي)), the known services' logos (04:23), the captured messages left for the model (every minute), the
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
@@ -237,7 +245,7 @@ Checked against the code; each one names where it lives.
    `api/services/storage/s3-driver.ts`); moving a file to `createLogger()` removes the difference.
 
 ## Voice capacity settings
-Live calls run on the Google projects in `voice_projects` (decisions 0086, 0087 and 0089): each with its sealed key, its cap of calls at once and its input tokens a minute, managed under «مشاريع جوجل» in the admin call page. Capacity is the sum of the projects; `voice_max_concurrent_calls` caps the settings key only. `voice_reserved_paid_seats` keeps the last seats for paid plans, and `voice_free_project_cost_caps` holds calls on free projects to the dollar caps too. `voice_line_stats` (counts, kept 60 days) and `voice_line_waiters` (cleared after two hours) belong to the `voice-line-watch` job. With no active project, the settings key is one project whose seats come from `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats) with 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
+Live calls run on the Google projects in `voice_projects` (decisions 0086, 0087 and 0089): each with its sealed key, its cap of calls at once and its input tokens a minute, managed under «مشاريع جوجل» in the admin call page. Capacity is the sum of the projects; `voice_max_concurrent_calls` caps the settings key only. `voice_reserved_paid_seats` keeps the last seats for paid plans, `voice_free_project_cost_caps` holds calls on free projects to the dollar caps too, and `voice_free_projects_for` (`everyone` or `staff`) with `voice_settings_keys_paid` says whose calls may run where Google is not paid. `voice_line_stats` (counts, kept 60 days) and `voice_line_waiters` (cleared after two hours) belong to the `voice-line-watch` job. With no active project, the settings key is one project whose seats come from `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats) with 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
 
 ## Market data settings
 The registry defines the `market_*` settings of the market data service (`api/services/market`, decision 0072): a
@@ -305,7 +313,11 @@ Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archi
 `whatsapp_contacts.bsuid` rows. Migration 0073 adds `store_accounts`, the values an account buys with in the stores.
 Migration 0074 gives `expenses` the columns that say what an entry is and adds `ledger_day_checks` (decision 0095). Migration 0075 adds
 `ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096). Migration 0077 adds
-`local_users.google_union_id`, the Google account that opens a phone account, and `goal_contributions`, what was put aside for a goal.
+`local_users.google_union_id`, the Google account that opens a phone account, and `goal_contributions`, what was put aside for a goal. Migration 0078 adds
+`scheduled_cashflows.stopped_on`, the day a commitment was paused or ended. Migration 0079 adds the
+indexes the app's bounded reads use and `user_wallets.settled_from`, `settled_to` and `settled_moved`, the older part of a balance (decision 0098). Migration 0080
+adds `notification_sends`, a message to many people and how far it got, `scheduled_cashflows.next_reminder_at`, what became of each reminder and
+notification, and an index on the WhatsApp messages Meta bills.
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

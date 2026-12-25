@@ -148,7 +148,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); a message that asks to link is read before
   any existing account match, and it reaches receipts and speech through
   the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`), summarizing
-  Receipt Engine v2 category groups when a receipt needs confirmation instead of auto-saving. A turn whose words came
+  Receipt Engine v2 category groups when a receipt needs confirmation instead of auto-saving. Lines that do not make up the
+  total are not passed as a split: the assistant gets the total and is told that the lines do not match it. A turn whose words came
   from a voice note is marked `spoken` (`ChatTurnRequest.spoken`, carried to the tools' `ToolContext.spoken`), so the
   recording reader treats them as speech and shows a loan to a person it may have misheard first.
 - **The console.** «الباقات والحدود» › «المساعد والواتساب» (`admin/src/pages/plans/AgentChat.tsx`) toggles

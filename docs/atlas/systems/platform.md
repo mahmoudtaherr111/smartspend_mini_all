@@ -79,6 +79,7 @@ flowchart LR
     tbl_monthly_reports[("monthly_reports")]
     tbl_more[("9 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
+    tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
@@ -114,7 +115,6 @@ flowchart LR
   end
   ext_gemini{{"Google Gemini API"}}
   ext_google_oauth{{"Google OAuth 2.0"}}
-  ext_groq{{"Groq"}}
   ext_mysql{{"MySQL"}}
   ext_object_storage{{"S3-compatible object storage (R2/S3)"}}
   ext_redis{{"Redis"}}
@@ -149,6 +149,7 @@ flowchart LR
   mod_api_core --> sys_ai_platform
   mod_api_core --> sys_bank_messages
   mod_api_core --> sys_billing
+  mod_api_core --> sys_expense_capture
   mod_api_core --> sys_money
   mod_api_core --> sys_notifications
   mod_api_core --> sys_voice_calls
@@ -157,7 +158,6 @@ flowchart LR
   mod_api_core ==> tbl_auth_challenges
   mod_api_routers --> ext_gemini
   mod_api_routers --> ext_google_oauth
-  mod_api_routers --> ext_groq
   mod_api_routers --> mod_contracts
   mod_api_routers --> mod_platform
   mod_api_routers --> sys_accounts
@@ -174,6 +174,7 @@ flowchart LR
   mod_api_routers -.-> tbl_api_key_errors
   mod_api_routers -.-> tbl_capture_signals
   mod_api_routers -.-> tbl_more
+  mod_api_routers -.-> tbl_notification_logs
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -201,7 +202,6 @@ flowchart LR
   mod_api_routers ==> tbl_installment_plans
   mod_api_routers ==> tbl_local_users
   mod_api_routers ==> tbl_monthly_behavior_snapshots
-  mod_api_routers ==> tbl_notification_logs
   mod_api_routers ==> tbl_notification_templates
   mod_api_routers ==> tbl_pending_clarifications
   mod_api_routers ==> tbl_pro_subscriptions
@@ -222,7 +222,6 @@ flowchart LR
   mod_api_routers ==> tbl_user_wallets
   mod_api_routers ==> tbl_users
   mod_api_routers ==> tbl_voice_projects
-  mod_api_routers ==> tbl_voice_usage
   mod_api_routers ==> tbl_voice_user_overrides
   mod_api_routers ==> tbl_whatsapp_contacts
   mod_api_routers ==> tbl_whatsapp_messages
@@ -270,6 +269,7 @@ flowchart LR
   mod_jobs ==> tbl_ledger_day_checks
   mod_jobs ==> tbl_monthly_reports
   mod_jobs ==> tbl_notification_logs
+  mod_jobs ==> tbl_notification_sends
   mod_jobs ==> tbl_pending_clarifications
   mod_jobs ==> tbl_pro_subscriptions
   mod_jobs ==> tbl_profile_learning_events
@@ -300,6 +300,7 @@ flowchart LR
   mod_platform -.-> tbl_push_subscriptions
   mod_platform -.-> tbl_system_settings
   mod_platform -.-> tbl_users
+  mod_platform -.-> tbl_whatsapp_messages
   mod_platform ==> tbl_api_key_errors
   mod_platform ==> tbl_in_app_notifications
   mod_platform ==> tbl_scheduled_job_runs
@@ -320,7 +321,7 @@ flowchart LR
 | `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 25 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
-| `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 20 |
+| `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 22 |
 | `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 5 |
 
 ## API procedures
@@ -397,7 +398,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `monthly_behavior_snapshots` | C | `api-routers` | — |
 | `monthly_reports` | C | `jobs` | `jobs` |
-| `notification_logs` | E | `api-routers`, `jobs` | `api-routers` |
+| `notification_logs` | E | `jobs` | `api-routers` |
+| `notification_sends` | E | `jobs` | — |
 | `notification_templates` | A | `api-routers` | `api-routers` |
 | `onboarding_questions` | A | — | `api-routers` |
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |
@@ -429,11 +431,11 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_calls` | E | `jobs` | `api-routers` |
 | `voice_line_stats` | E | `jobs` | — |
 | `voice_projects` | A | `api-routers` | `api-routers` |
-| `voice_usage` | E | `api-routers`, `jobs` | — |
+| `voice_usage` | E | `jobs` | — |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
 | `whatsapp_inbound` | E | `jobs` | `api-routers` |
-| `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers`, `jobs`, `platform` |
 
 ## Outside systems
 
@@ -441,7 +443,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- |
 | Google Gemini API | ai-provider | `api-routers` |
 | Google OAuth 2.0 | identity | `api-routers` |
-| Groq | ai-provider | `api-routers` |
 | MySQL | datastore | `database` |
 | S3-compatible object storage (R2/S3) | datastore | `storage` |
 | Redis | datastore | `platform` |
@@ -512,7 +513,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>76 files and declarations</summary>
+<details><summary>78 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -536,11 +537,13 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/error-logger.ts`
 - `api/lib/error-reporting.ts`
 - `api/lib/http-server.ts`
+- `api/lib/ledger-version.ts`
 - `api/lib/log.ts`
 - `api/lib/messages/english.ts`
 - `api/lib/messages/translate.ts`
 - `api/lib/redis-client.ts`
 - `api/lib/request-errors.ts`
+- `api/lib/send-health.ts`
 - `api/lib/settings-cache.ts`
 - `api/lib/shared-generation.ts`
 - `api/lib/system-settings-registry.ts`

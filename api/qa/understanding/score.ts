@@ -68,6 +68,8 @@ export interface CaseResult {
   engineLatencyMs: number;
   problems: string[];
   versions: Record<string, string>;
+  /** What the model wrote, for `replay.ts`. Older rows omit it. */
+  reply?: string;
   /** Effective prompt profile requested for this case. Older result rows omit it. */
   promptDetail?: PromptDetail;
   /** Rate-limit retries this case needed before it finished. */

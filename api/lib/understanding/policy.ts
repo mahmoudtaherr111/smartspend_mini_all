@@ -14,8 +14,9 @@
  */
 import type { AskAbout, IgnoredReason } from "./contract";
 import type { EventFlag, GuardedEvent, GuardedReading, ReplyFlag } from "./guard";
+import { trapsOf } from "./traps";
 
-export const RECORDING_POLICY_VERSION = "3";
+export const RECORDING_POLICY_VERSION = "4";
 
 export type Outcome = "save" | "show" | "ask";
 
@@ -50,6 +51,8 @@ export interface PolicyFacts {
 export interface SentenceFacts {
   /** Transcribed speech: a name in it may have been misheard. */
   spoken?: boolean;
+  /** The sentence itself, for wording that stands outside the words an event quotes. */
+  text?: string;
 }
 
 export interface EventVerdict {
@@ -81,8 +84,8 @@ const NOTHING_TO_RECORD: Record<IgnoredReason | "empty", string> = {
   empty: "مش لاقيين عملية في الكلام ده. اكتب دفعت إيه وبكام.",
 };
 
-function eventReasons(event: GuardedEvent, facts: PolicyFacts, settings: PolicySettings, sentence: SentenceFacts): string[] {
-  const reasons: string[] = [...event.flags];
+function eventReasons(event: GuardedEvent, facts: PolicyFacts, settings: PolicySettings, sentence: SentenceFacts, alone: boolean): string[] {
+  const reasons: string[] = [...event.flags, ...trapsOf(event, (alone && sentence.text) || event.quote)];
   if (event.amount >= settings.reviewAmount && !facts.isFamiliar(event.category, event.sub)) {
     reasons.push("large_first_time");
   }
@@ -163,7 +166,7 @@ export function decide(
   sentence: SentenceFacts = {},
 ): Verdict {
   const saveable = reading.events.filter((event) => event.amount > 0);
-  const events = reading.events.map((event) => ({ reasons: eventReasons(event, facts, settings, sentence) }));
+  const events = reading.events.map((event) => ({ reasons: eventReasons(event, facts, settings, sentence, reading.events.length === 1) }));
   const restatement = requiredRestatement(reading);
   if (restatement) {
     return {

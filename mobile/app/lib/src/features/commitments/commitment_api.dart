@@ -127,12 +127,19 @@ final class CommitmentApi {
     );
   }
 
-  /// 'active' | 'paused' | 'ended'.
-  Future<void> setStatus(int id, String status) async {
-    await _client.mutate(
-      Procedures.commitments.setStatus,
-      input: {'id': id, 'status': status},
+  /// 'active' | 'paused' | 'ended'. Resuming an installment plan, a debt or a gam3eya returns the unpaid dates behind,
+  /// for the person to say which of them were paid ([settlePast]).
+  Future<List<DueDate>> setStatus(int id, String status) async {
+    final data = _object(
+      await _client.mutate(
+        Procedures.commitments.setStatus,
+        input: {'id': id, 'status': status},
+      ),
     );
+    return [
+      for (final raw in data['past'] as List<Object?>? ?? const [])
+        if (raw is Map<String, Object?>) DueDate.fromJson(raw),
+    ];
   }
 
   /// One date: 'skip', 'move' to [newDay], 'amount' this time; null [action] clears the change.
@@ -226,7 +233,7 @@ final class CommitmentApi {
     _object(await _client.query(Procedures.commitments.questions)),
   );
 
-  /// Answers a question: a due check ('paid_off_records', 'not_yet'; "I paid it" goes through [pay] or [link]) or a link
+  /// Answers a question: a due check ('paid_off_records', 'not_yet', 'skip'; "I paid it" goes through [pay] or [link]) or a link
   /// (a candidate, or 'none').
   Future<void> answer(String key, String answer) async {
     await _client.mutate(

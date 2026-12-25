@@ -123,6 +123,87 @@ void main() {
     expect(find.text('تراجع'), findsOneWidget);
   });
 
+  testWidgets('entries waiting for a yes are saved with one tap', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    answerSampleMonth(api);
+    api.answer(
+      'expense.getPendingClarifications',
+      (_) => [
+        {
+          ..._sampleClarification(
+            text: 'اشتريت تلاجة 6000',
+            question: 'خارج 6000 جنيه، سكن/أجهزة منزلية',
+          ),
+          'contextData': {
+            'awaitingReadingReview': true,
+            'items': [
+              {
+                'amount': 6000,
+                'type': 'expense',
+                'category': 'سكن',
+                'subCategory': 'أجهزة منزلية',
+                'description': 'تلاجة',
+              },
+            ],
+          },
+        },
+      ],
+    );
+    final answers = <String>[];
+    api.answer('expense.answerClarification', (input) {
+      final answer = (input! as Map)['answer'] as String;
+      answers.add(answer);
+      if (answer != 'save') {
+        return {
+          'success': false,
+          'needsClarification': true,
+          'noEntryInAnswer': true,
+          if (answer.contains('دولار')) 'answerQuestion': 'كام بالجنيه؟',
+          'clarificationId': 101,
+          'clarificationQuestion': 'خارج 6000 جنيه، سكن/أجهزة منزلية',
+          'reviewItems': [
+            {
+              'amount': 6000,
+              'type': 'expense',
+              'category': 'سكن',
+              'description': 'تلاجة',
+            },
+          ],
+        };
+      }
+      return {
+        'success': true,
+        'saved': [
+          {'id': 7, 'amount': 6000, 'type': 'expense', 'category': 'سكن'},
+        ],
+      };
+    });
+
+    await _openApp(tester, api);
+    await tester.tap(find.byKey(const ValueKey('pending-clarification-101')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('تلاجة'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'مش عارف');
+    await tester.tap(find.text('ابعت الرد'));
+    await tester.pumpAndSettle();
+    expect(find.text('الرد ده مفيهوش عملية كاملة بمبلغها.'), findsOneWidget);
+    expect(find.text('تلاجة'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'دفعت 100 دولار');
+    await tester.tap(find.text('ابعت الرد'));
+    await tester.pumpAndSettle();
+    expect(find.text('كام بالجنيه؟'), findsOneWidget);
+    expect(find.text('الرد ده مفيهوش عملية كاملة بمبلغها.'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('clarify-agree')));
+    await tester.pumpAndSettle();
+    expect(answers, ['مش عارف', 'دفعت 100 دولار', 'save']);
+    expect(find.text('تراجع'), findsOneWidget);
+  });
+
   testWidgets('one-tap dismiss hides question with undo, restoring on undo', (
     tester,
   ) async {

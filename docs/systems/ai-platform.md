@@ -92,8 +92,8 @@ Qwen's instruction). A provider that is out of quota, failing or slow rests for 
 refused key, and the next answers. The chat also takes its model from the admin's "chat" routes first, a Claude
 connector included ([AI Center](ai-center.md)), and the monthly report from the admin's "report" routes before its
 own settings ([insights](insights.md)); the WhatsApp monthly report calls no model (decision 0079). Speech-to-text does not read connectors: it uses the server's keys and the
-models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for both the
-voice note and `ai.speechToText`: the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
+models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for the
+app's voice notes and WhatsApp's (`api/services/recording/speech.ts`): the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
 `stt_fallback_model`, then that fallback on the second Gemini key, without repeats or routes that have no key.
 Goal analysis and business suggestions ask the console's models for `goal` and `business`
 (`api/lib/feature-routes.ts#resolveFeatureRoutes`), then Gemini on the server's key with the feature's default model.
@@ -175,7 +175,11 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince` (excluding bank messages and live calls, which have their
   own daily caps: `capture_ai_daily_cost_cap_usd`, with the same Free share, for bank messages and
   `voice_daily_global_cost_cap_usd` via `assertDailyVoiceCost` for paid live voice calls). Admins are alerted
-  (`notifyAdmins`) at both 50% and 100% of each ceiling and of the Free share. All of these are edited on the
+  once a day (`warnOfDailyCost`) at 50%, at 80% and at the end of each ceiling, bank messages' included, and of the Free share of the AI ceiling and of the bank messages' one.
+  A voice note first takes the most it may cost out of the day (`reserveDailyAiCost`, in this process until the ledger
+  has its row), so notes sent together stop at the ceiling together. The Operations page also shows what the ceilings
+  would need for the active accounts (`api/services/ai-ceiling.ts`): what a person who used AI cost on a day of the last
+  week, times everybody who recorded in the last 30 days (kept an hour; a finished day's cost is read once). All of these are edited on the
   console's Operations page.
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is
@@ -307,8 +311,7 @@ Checked against the code; each one names where it lives.
    resolution is used, for example by `api/lib/understanding/routes.ts`.
 2. **Gap.** Two accountings remain: the `ai_cost_*` events of `recordAICostMetric` estimate tokens on their own and
    the screen that would show them is not mounted ([admin](admin.md)); the ledger is the priced one.
-3. **Gap.** Speech-to-text reports one token count, so its row is priced at the model's text input rate although the
-   input is audio, and models the admin adds without a price are recorded as unpriced until a price is entered.
+3. **Gap.** Speech-to-text is priced at the model's text input rate although its input is audio, and models the admin adds without a price are recorded as unpriced until a price is entered.
 4. **Debt.** `api/lib/ai-provider-registry.ts` carries a model catalogue with tiers, purposes and prices, "last verified"
    in a comment, and nothing reads it: `isKnownModel`, `getModelEntry`, `listModels`, `resolveApiKey` and the
    per-plan defaults have no caller, and only `DEPRECATED_MODEL_MAP` is used. Model defaults live a second

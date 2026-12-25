@@ -154,6 +154,15 @@ export function balanceFromMessage(kind: string, links: WalletLinks | undefined,
 
 type Tx = Reader & Writer & Pick<ReturnType<typeof getDb>, "update">;
 
+/** The `balance_source` of an account the app opened at zero by itself; it goes when anyone gives a balance. */
+export const OPENED_AT_ZERO = "opened";
+
+/** Whether somebody gave an account's balance: the person, the assistant or a bank message. */
+export function balanceGiven(wallet: { balance: string | null; balanceObservedAt: Date | null; balanceSource: string | null }): boolean {
+  if (wallet.balance === null || wallet.balanceSource === OPENED_AT_ZERO) return false;
+  return wallet.balanceObservedAt !== null || Number(wallet.balance) !== 0;
+}
+
 /**
  * The person's cash kept by hand: the oldest account of the cash kind tied to no sender, no digits and no word.
  * With `make`, one named «كاش» is added when there is none: zero from just before `since`, so every withdrawal from
@@ -173,7 +182,7 @@ export async function cashAccountOf(tx: Tx, owner: CaptureOwner, make: boolean, 
   if (!make) return null;
   const [inserted] = await tx.insert(userWallets).values({
     userId: owner.userId, userType: owner.userType, name: "كاش", provider: "Cash",
-    balance: "0.00", balanceObservedAt: new Date(since.getTime() - 1000), balanceSource: "user",
+    balance: "0.00", balanceObservedAt: new Date(since.getTime() - 1000), balanceSource: OPENED_AT_ZERO,
   });
   const id = Number((inserted as { insertId?: number }).insertId);
   await tx.insert(captureMarkers).values({ userId: owner.userId, userType: owner.userType, kind: "wallet_kind", value: `${id}:cash` });

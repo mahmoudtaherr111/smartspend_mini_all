@@ -29,8 +29,11 @@ import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
-import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
+import { executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
+import { samePaymentsOf } from "./lib/capture/same-payment";
+import { ledgerVersion } from "./lib/ledger-version";
+import { invalidateFinanceUserCache } from "./services/finance-semantic-layer/cache";
 import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
@@ -54,6 +57,8 @@ import {
   type LedgerRow,
   type LedgerTx,
 } from "./services/ledger-writer";
+import { changesReading, noteAutoSavedChange } from "./services/recording/auto-save-watch";
+import { isPlainAgreement } from "./services/recording/agreement";
 import { loadReadingLogItems } from "./services/recording/reading-log";
 import { readSentence } from "./services/recording/read-sentence";
 import { recordingKey, recordingPayloadDigest } from "./services/recording/admission";
@@ -61,6 +66,7 @@ import { needsRecordingRestatement } from "./lib/understanding/policy";
 import { labelsFromColumns, matchLogItem, movementKindFor, readingItemFor, storedReadingItemId, readingOf, savedAsRead, savedPurposeLabels, withReadingMetadata } from "./services/recording/saved-reading";
 import type { PurposeLabels } from "./services/recording/types";
 
+const saveLog = createLogger("expense-save");
 const reviewLog = createLogger("expense-review");
 const readingLog = createLogger("expense-reading");
 
@@ -855,6 +861,21 @@ function ledgerCacheTtl(period: { month?: string; year?: string }): number {
   return open ? 5 * 60 : 60 * 60 * 24;
 }
 
+/**
+ * What the saving screen says about rows just saved, sent with the save so nothing is asked after it: the commitment each
+ * paid or may pay, and the ones a bank's message had recorded already (decision 0064). The rows are saved whatever happens
+ * here: without this answer the app asks for both itself, as it does for a save found again after its answer was lost.
+ */
+async function toldAfterSave(owner: { userId: number; userType: string }, ids: Array<number | undefined>) {
+  const saved = ids.filter((id): id is number => typeof id === "number" && id > 0);
+  try {
+    return { commitmentLinks: await commitmentLinksFor(owner, saved), samePayments: await samePaymentsOf(owner, saved) };
+  } catch (err) {
+    saveLog.warn({ err, event: "expense.told_after_save.failed", userId: owner.userId }, "A save was answered without its news");
+    return {};
+  }
+}
+
 /** Links what was just saved to the commitment it pays, when certain (docs/decisions/0051-commitments-ecosystem.md). */
 export async function commitmentLinksFor(owner: { userId: number; userType: string }, ids: Array<number | undefined>) {
   const { matchSavedExpenses } = await import("./services/coach/commitments");
@@ -926,6 +947,12 @@ type ReadingAnswer = {
   needsClarification: boolean;
   clarificationQuestion?: string;
   clarificationId?: number;
+  /** The entries the question asks to confirm: agreement saves exactly these. */
+  reviewItems?: ClarifiedItem[];
+  /** The reply held no entry, so nothing changed and the same question stands. */
+  noEntryInAnswer?: true;
+  /** What the reader asked about that reply, when something other than a missing amount kept it from being an entry. */
+  answerQuestion?: string;
   enrichedText?: string;
   newlyAddedContact: null;
 };
@@ -934,7 +961,7 @@ type ReadingAnswer = {
  * The answer completes one pending recording. The answer is added to the sentence and
  * the sentence is read again through the recording service, which writes its own log row and opens no second
  * question. A clean reading can be saved. A reading that needs review becomes an explicit confirmation of the
- * displayed entries, which uses the stored proposal without a second model call.
+ * displayed entries: any plain agreement saves the stored proposal without a second model call.
  */
 export async function prepareReadingAnswer(
   user: { id: number; type: "oauth" | "local"; plan?: string },
@@ -965,7 +992,7 @@ export async function prepareReadingAnswer(
   const partialBusinessId = typeof ctxData.partialBusinessId === "number" ? ctxData.partialBusinessId : undefined;
   if (partialBusinessId) await assertEntityOwnership({ ...owner, businessId: partialBusinessId });
   const awaitingReview = ctxData.awaitingReadingReview === true;
-  const confirmed = awaitingReview && answer === "احفظ";
+  const confirmed = awaitingReview && isPlainAgreement(answer);
   const storedRelations = ctxData.resolvedAnswers;
   const originalText = storedRelations && typeof storedRelations === "object" && !Array.isArray(storedRelations)
     ? Object.entries(storedRelations).reduce((text, [name, relation]) =>
@@ -991,12 +1018,35 @@ export async function prepareReadingAnswer(
     chatRecording: Boolean(ctxData.chatConversationId),
     businessIdForContinuation: partialBusinessId,
     continuationItemId: typeof ctxData.continuationItemId === "string" ? ctxData.continuationItemId : undefined,
+    asksBeforeSaving: options.requireReview,
   });
   const classificationLogId = confirmed
     ? (typeof ctxData.classificationLogId === "number" ? ctxData.classificationLogId : undefined)
     : read?.classificationLogId;
   const items: ClarifiedItem[] = read?.items ?? (confirmed && Array.isArray(ctxData.items) ? ctxData.items : []);
   const savable = items.filter(item => item.amount > 0);
+
+  // A reply that holds no entry replaces nothing: the sentence, its entries and its question stay as they were.
+  if (read && read.decision !== "auto_save" && savable.length === 0 && (awaitingReview || (freshSentence && read.noticeOnly))) {
+    const answerQuestion = read.noticeOnly || (read.askAbout === "amount" && !read.restateSentence) ? undefined : read.clarificationQuestion;
+    const apply = async (): Promise<ReadingAnswer> => ({
+      success: false,
+      savedCount: 0,
+      saved: [],
+      needsClarification: true,
+      // The app says it from `noEntryInAnswer` and `answerQuestion`; a chat has only the text.
+      clarificationQuestion: ctxData.chatConversationId
+        ? `${answerQuestion ?? "الرد ده مفيهوش عملية كاملة بمبلغها."}\n${clarification.question}`
+        : clarification.question,
+      clarificationId: input.clarificationId,
+      noEntryInAnswer: true,
+      ...(answerQuestion ? { answerQuestion } : {}),
+      ...(awaitingReview && Array.isArray(ctxData.items) ? { reviewItems: ctxData.items as ClarifiedItem[] } : {}),
+      enrichedText: clarification.originalText,
+      newlyAddedContact: null,
+    });
+    return { savable, apply };
+  }
 
   if (read && (read.decision !== "auto_save" || options.requireReview)) {
     const review = read.decision !== "clarify" && savable.length > 0;
@@ -1006,7 +1056,7 @@ export async function prepareReadingAnswer(
         const purpose = [item.category, item.subCategory].filter(Boolean).join("/");
         const day = item.date ? `، ${businessDateKey(new Date(item.date))}` : "";
         return `${incoming ? "داخل" : "خارج"} ${item.amount} جنيه، ${purpose}${day}`;
-      }).join("\n")}\nلو التفاصيل صح اكتب «احفظ»، أو اكتب العملية كاملة بعد التعديل.`
+      }).join("\n")}\nلو التفاصيل صح ابعت «احفظ»، أو اكتب العملية كاملة بعد التعديل.`
       : read.clarificationQuestion || "ممكن تكتب العملية تاني بالغرض والمبلغ؟";
     const apply = async (tx: LedgerTx): Promise<ReadingAnswer> => {
       const [updated] = await tx
@@ -1045,6 +1095,7 @@ export async function prepareReadingAnswer(
         needsClarification: true,
         clarificationQuestion: question,
         clarificationId: input.clarificationId,
+        ...(review ? { reviewItems: savable } : {}),
         enrichedText: text,
         newlyAddedContact: null,
       };
@@ -1133,7 +1184,7 @@ async function answerByReading(
   if (replayed || !result.saved.length) return result;
   const newlyAddedContact = await addMentionedContacts(savable, user.id, user.type);
   await afterLedgerWrite(owner, { spending: savable.some(item => item.type === "expense") });
-  return { ...result, newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, result.saved.map(entry => entry.id)) };
+  return { ...result, newlyAddedContact, ...(await toldAfterSave(owner, result.saved.map(entry => entry.id))) };
 }
 
 /** The category installment payments are filed under, read from the registry. */
@@ -1295,13 +1346,13 @@ export const expenseRouter = router({
       const result = await getDb().transaction(tx => commitPartialReadingInTx(tx, owner, input.classificationLogId));
       if (!result.replay) {
         await afterLedgerWrite(owner, { spending: true });
-        await commitmentLinksFor(owner, result.ids);
       }
+      const told = result.replay ? {} : await toldAfterSave(owner, result.ids);
       const pending = await getDb().select({ id: pendingClarifications.id, question: pendingClarifications.question })
         .from(pendingClarifications).where(and(eq(pendingClarifications.userId, owner.userId),
           eq(pendingClarifications.userType, owner.userType), eq(pendingClarifications.status, "pending"),
           inArray(pendingClarifications.id, result.questionIds))).orderBy(pendingClarifications.id);
-      return { savedIds: result.ids, questions: pending };
+      return { savedIds: result.ids, questions: pending, ...told };
     }),
 
   create: authedProcedure
@@ -1423,7 +1474,7 @@ export const expenseRouter = router({
         };
       }
 
-      return { success: true, id, newlyAddedContact: references.newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, [id]) };
+      return { success: true, id, newlyAddedContact: references.newlyAddedContact, ...(await toldAfterSave(owner, [id])) };
     }),
 
   batchCreate: authedProcedure
@@ -1576,14 +1627,14 @@ export const expenseRouter = router({
         await learnFromReview(userId, requestUserType, item.classificationLogId, item);
       }
       if (inserted.length) await afterLedgerWrite(owner, { spending: inserted.some(i => itemsToInsert[i].type === "expense") });
-      const insertedIds = inserted.map(i => ids[input.indexOf(itemsToInsert[i])]);
       return {
         success: true,
         count: ids.length,
         ids,
         ...(inserted.length ? {} : { duplicate: true }),
         newlyAddedContact: references.find((reference) => reference.newlyAddedContact)?.newlyAddedContact || null,
-        commitmentLinks: await commitmentLinksFor(owner, insertedIds),
+        // Rows an earlier request saved may still be on their way to their commitment: the app asks about all of them.
+        ...(inserted.length === input.length ? await toldAfterSave(owner, ids) : {}),
       };
     }),
 
@@ -1870,6 +1921,9 @@ export const expenseRouter = router({
         businessId: input.businessId,
         contactId,
       });
+      if (changesReading(originalExpense, { ...input, category, subCategory, date: input.date !== undefined ? new Date(input.date) : undefined })) {
+        await noteAutoSavedChange({ userId, userType }, originalExpense.classificationLogId, "edited");
+      }
 
       let newlyAddedContact: { isNew: boolean; name: string; totalContacts: number } | null = null;
       // Phase 2.5: Auto-learn dynamic contacts from manually edited expenses
@@ -1982,7 +2036,9 @@ export const expenseRouter = router({
       // Locks the row, deletes it, releases what it paid toward, backs out its rollup and lowers its contact's
       // count; then muscle memory and the caches forget it, so a removed row stops teaching
       // (api/services/ledger-writer.ts).
-      await deleteLedgerEntry({ userId: ctx.user!.id, userType: ctx.user!.type }, input.id);
+      const owner = { userId: ctx.user!.id, userType: ctx.user!.type };
+      const removed = await deleteLedgerEntry(owner, input.id);
+      await noteAutoSavedChange(owner, removed.classificationLogId, "deleted");
       return { success: true };
     }),
 
@@ -2181,11 +2237,10 @@ export const expenseRouter = router({
       // Rollups are read for this user only, so another user's business id finds nothing.
       const rollupBusiness = input.businessId ?? 0;
 
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = `v2:summary:g${gen}:${userId}:${userType}:${input.month}:${input.salaryDay || 0}:b${rollupBusiness}`;
 
-      return withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
+      const totals = await withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
         const { getFinancialMonthDayRange } =
           await import("./services/financial-month");
         const period = getFinancialMonthDayRange(
@@ -2224,6 +2279,8 @@ export const expenseRouter = router({
           count: Number(summary?.count || 0),
         };
       });
+      // Read before the totals, so a change made meanwhile shows as a newer version (`appConfig.get`).
+      return { ...totals, ledgerVersion: gen };
     }),
 
   getMonthlyStats: authedProcedure
@@ -2240,8 +2297,7 @@ export const expenseRouter = router({
       const userType = ctx.user!.type;
       
       const bizFilter = input.businessId !== undefined ? input.businessId : null;
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = CacheKeys.expenseStats(
         gen,
         userType,
@@ -2798,8 +2854,7 @@ export const expenseRouter = router({
       const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
       const rollupBusiness = input.businessId ?? 0;
 
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
@@ -2905,6 +2960,7 @@ export const expenseRouter = router({
             sql`JSON_EXTRACT(${pendingClarifications.contextData}, '$.chatConversationId') IS NULL`,
           ),
         );
+      await invalidateFinanceUserCache(ctx.user!.id, ctx.user!.type);
       return { success: Number((result as { affectedRows?: number })?.affectedRows ?? 0) === 1 };
     }),
 

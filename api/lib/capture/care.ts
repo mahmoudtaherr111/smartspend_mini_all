@@ -28,7 +28,7 @@ import { optionalCaptureTables } from "./schema-state";
 import { sameDigits } from "./wallet-choice";
 import { captureIgnoreRulesOf, ignoredAtIntake, ignoredCardOf } from "./markers";
 import { WALLET_FACT_KINDS } from "./wallet-links";
-import { lockLedgerOwner } from "../../services/ledger-writer";
+import { afterLedgerWrite, lockLedgerOwner } from "../../services/ledger-writer";
 
 const log = createLogger("capture-care");
 const DAY_MS = 24 * 3600 * 1000;
@@ -198,6 +198,7 @@ export async function acceptWalletOffer(owner: CaptureOwner, sourceSlug: string,
       lastFourDigits: suffix || null,
       captureSourceSlug: sourceSlug,
     });
+  await afterLedgerWrite(owner);
   return { walletId: Number((inserted as { insertId?: number }).insertId) };
 }
 

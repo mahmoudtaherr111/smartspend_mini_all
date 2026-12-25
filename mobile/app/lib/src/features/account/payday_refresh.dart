@@ -2,13 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../ledger/ledger_providers.dart';
 import 'account_providers.dart';
+import 'smart_profile.dart';
 
 /// Reloads what follows the payday and the income after the person changes them: the profile, the month itself and
 /// everything counted over it (Home, the statistics, the budgets, the commitments' month and the yearly analysis).
 void refreshAfterPaydayChange(WidgetRef ref) {
   ref
-    ..invalidate(userProfileProvider)
-    ..invalidate(salaryDayProvider)
+    ..invalidate(smartProfileProvider)
     ..invalidate(currentMonthProvider)
     ..invalidate(nextPersonalQuestionProvider);
   refreshLedger(ref);

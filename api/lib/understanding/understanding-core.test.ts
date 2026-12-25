@@ -42,6 +42,33 @@ const facts: PolicyFacts = { isFamiliar: () => true, isKnownPerson: () => true }
 const flagsOf = (sentence: string, events: ReadEvent[], over: Partial<Reading> = {}) =>
   guardReading(reading(events, over), sentence, ctx);
 
+describe("wording whose meaning is often read wrong", () => {
+  const outcomeOf = (text: string, over: Partial<ReadEvent>, numbers: Reading["numbers"] = []) => {
+    const verdict = decide(flagsOf(text, [event({ quote: text, ...over })], { numbers }), facts, DEFAULT_POLICY, { text });
+    return [verdict.outcome, verdict.events[0].reasons];
+  };
+  it.each<[string, Partial<ReadEvent>, string]>([
+    ["اشتريت جزمة ب 900 بس بالتقسيط على 3 شهور", { amount: 900, category: "shopping", sub: "shoes_bags" }, "bought_on_instalments"],
+    ["دفعت 900 جزمة تقسيط", { amount: 900, category: "shopping", sub: "shoes_bags" }, "bought_on_instalments"],
+    ["شحنت المحفظة ب 1000", { amount: 1000, kind: "own_transfer", flow: "in", category: "own_money", sub: "between_accounts" }, "own_money_direction"],
+    ["حولت 500 فودافون كاش لاخويا", { amount: 500, kind: "personal_transfer", category: "people_transfer", person: "اخويا" }, "relative_transfer"],
+  ])("shows «%s» before saving", (text, over, reason) => {
+    const numbers: Reading["numbers"] = text.includes("3 شهور") ? [{ text: "3", role: "count" }] : [];
+    expect(outcomeOf(text, over, numbers)).toEqual(["show", [reason]]);
+  });
+  it.each<[string, Partial<ReadEvent>]>([
+    ["دفعت قسط الموبايل 750", { amount: 750, category: "shopping", sub: "electronics" }],
+    ["دفعت تقسيط الموبايل 750", { amount: 750, category: "shopping", sub: "electronics" }],
+    ["دفعت 750 تقسيط الموبايل", { amount: 750, category: "shopping", sub: "electronics" }],
+    ["دفعت 750 جنيه تقسيط الموبايل", { amount: 750, category: "shopping", sub: "electronics" }],
+    ["شحنت المحفظة ب 1000", { amount: 1000, kind: "own_transfer", flow: "out", category: "own_money", sub: "between_accounts" }],
+    ["حولت 500 لاخويا", { amount: 500, category: "family_support", sub: "relatives", person: "اخويا" }],
+    ["حولت 500 لسامح", { amount: 500, kind: "personal_transfer", category: "people_transfer", person: "سامح" }],
+  ])("saves «%s»", (text, over) => {
+    expect(outcomeOf(text, over)).toEqual(["save", []]);
+  });
+});
+
 describe("taxonomy v2", () => {
   it("gives every category an other subcategory and unique ids", () => {
     const ids = new Set<string>();

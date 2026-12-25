@@ -14,6 +14,7 @@ Browser routes come from `src/App.tsx`. For each page, the generator follows imp
 | `/admin/*` | public | — | — | — |
 | `/ai` | signed-in | `AICenter` | `src/pages/AICenter.tsx` | — |
 | `/auth/callback` | public | `AuthCallback` | `src/pages/AuthCallback.tsx` | — |
+| `/calendar` | public | — | — | `/plan` |
 | `/dashboard` | signed-in | `Home` | `src/pages/Home.tsx` | — |
 | `/login` | signed-out only | `Login` | `src/pages/Login.tsx` | — |
 | `/more` | signed-in | `More` | `src/pages/More.tsx` | — |

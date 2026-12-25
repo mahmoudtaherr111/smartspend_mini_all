@@ -37,12 +37,21 @@ const WORDS: Record<string, { title: string; say: (state: Check["state"], facts:
     title: "إشعارات الموبايل (Firebase)",
     say: (state, f) =>
       !f.firebase ? "Firebase مش متحدد: مفيش ولا إشعار بيوصل لأي موبايل. حط FIREBASE_PROJECT_ID، FIREBASE_CLIENT_EMAIL، FIREBASE_PRIVATE_KEY."
+        : f.refusing ? `آخر ساعة اترفض ${f.refused} إشعار من ${Number(f.refused) + Number(f.taken)} (الكود ${f.code}).`
         : f.devices === null ? "Firebase شغال، بس ماقدرناش نعد الأجهزة."
         : Number(f.seenLastMonth) === 0 ? `Firebase شغال، بس مفيش ولا جهاز فتح التطبيق وسمح بالإشعارات آخر 30 يوم (${f.devices} جهاز متسجّل): الإشعارات مش بتوصل لحد.`
         : state === "warn" ? `أغلب الأجهزة فشل آخر إشعار ليها (${f.failing} من ${f.devices}). شوف «اللي اتبعت» في التواصل.`
         : `شغالة: ${f.devices} جهاز، ${f.seenLastMonth} منهم فتحوا التطبيق آخر 30 يوم${Number(f.failing) ? `، و${f.failing} فشل آخر إشعار ليهم` : ""}.`,
   },
-  whatsapp: { title: "واتساب", say: (state) => (state === "ok" ? "متوصّل." : "مش متوصّل: كود التحقق والتقرير الشهري على واتساب مش بيتبعتوا.") },
+  whatsapp: {
+    title: "واتساب",
+    say: (_state, f) =>
+      !f.configured ? "مش متوصّل: كود التحقق والتقرير الشهري على واتساب مش بيتبعتوا."
+        : f.refusing ? `آخر ساعة Meta رفضت ${f.refused} رسالة من ${Number(f.refused) + Number(f.taken)} (الكود ${f.code}). راجع التوكن ووسيلة الدفع في WhatsApp Manager.`
+        : (f.paused as string[]).length ? `Meta وقفت قوالب: ${list(f.paused)}. راجعها في WhatsApp Manager.`
+        : f.quality === "RED" || f.quality === "YELLOW" ? `متوصّل، بس تقييم الرقم عند Meta ${f.quality === "RED" ? "ضعيف (أحمر)" : "متوسط (أصفر)"}.`
+        : "متوصّل.",
+  },
   storage: {
     title: "تخزين الملفات",
     say: (state, f) => (f.objectStorage ? "الملفات في تخزين خارجي (S3 أو R2)." : state === "fail" ? "صور الفواتير بتتحفظ على ديسك السيرفر وبتضيع مع أي نشر جديد. حط R2_BUCKET_NAME، R2_ENDPOINT." : "على ديسك الجهاز (تشغيل محلي)."),

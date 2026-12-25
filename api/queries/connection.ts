@@ -31,7 +31,9 @@ if (env.DB_READ_TIMEOUT_MS > 0) {
   });
 }
 
-limitPool(mysqlPool as unknown as Parameters<typeof limitPool>[0], {
+const line = limitPool(mysqlPool as unknown as Parameters<typeof limitPool>[0], {
+  connections: CONNECTIONS,
+  readsPerAccount: Math.ceil(CONNECTIONS / 4),
   writers: Math.ceil((CONNECTIONS * 2) / 3),
   waitMs: env.DB_POOL_WAIT_MS,
   statementMs: env.DB_STATEMENT_TIMEOUT_MS,
@@ -161,7 +163,7 @@ export function getPoolMetrics() {
     connectionLimit: CONNECTIONS,
     allConnections: p?._allConnections?.length ?? 0,
     freeConnections: p?._freeConnections?.length ?? 0,
-    queuedRequests: p?._connectionQueue?.length ?? 0,
+    queuedRequests: line.waiting() + (p?._connectionQueue?.length ?? 0),
   };
 }
 

@@ -1,20 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
-import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
-
-Map<String, Object?> _object(Object? value) =>
-    value is Map<String, Object?> ? value : const {};
+import '../account/smart_profile.dart';
 
 final streakProvider = FutureProvider<int>((ref) async {
-  final client = ref.watch(trpcClientProvider);
   try {
-    final response = _object(
-      await client.query(Procedures.profile.getSmartProfile),
-    );
+    final response = await ref.watch(smartProfileProvider.future);
     // Profile structure: identity.currentStreak or currentStreak
     final identity = response['identity'] as Map<String, Object?>?;
     final streak = identity?['currentStreak'] ?? response['currentStreak'];

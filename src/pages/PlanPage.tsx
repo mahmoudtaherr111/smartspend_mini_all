@@ -72,8 +72,8 @@ function PositionCard({ position }: { position: NonNullable<ReturnType<typeof us
           </div>
           <div className="col-span-2 rounded-xl bg-emerald-500/5 p-3">
             <div className="text-xs text-muted-foreground">الفاضل بعد الالتزامات (من غير أي دخل جاي)</div>
-            <div className={`text-lg font-bold ${position.freeBeforeIncome < 0 ? "text-red-600" : "text-emerald-700 dark:text-emerald-400"}`}>
-              {egp(position.freeBeforeIncome)}
+            <div className={`text-lg font-bold ${(position.freeBeforeIncome ?? 0) < 0 ? "text-red-600" : "text-emerald-700 dark:text-emerald-400"}`}>
+              {position.freeBeforeIncome === null ? "سجّل رصيدك الأول" : egp(position.freeBeforeIncome)}
             </div>
           </div>
           {position.incomeConfirmed > 0 && (

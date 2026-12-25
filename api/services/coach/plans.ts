@@ -12,9 +12,12 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, lte } from "drizzle-orm";
 import { coachingPlans, coachingSteps, inAppNotifications } from "../../../db/schema";
 import { businessDateKey } from "../../lib/app-time";
+import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
 import type { CoachUser } from "./cashflows";
 import { notificationType } from "../../../contracts/notification-types";
+
+const log = createLogger("coach-plans");
 
 export const STEP_KINDS = ["spending_limit", "save", "pay", "record", "review", "other"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -190,6 +193,10 @@ export async function deliverDueReminders(now = new Date(), limit = 200): Promis
     id: coachingSteps.id, userId: coachingSteps.userId, userType: coachingSteps.userType, revision: coachingSteps.reminderRevision,
   }).from(coachingSteps).where(and(eq(coachingSteps.reminderStatus, "scheduled"), lte(coachingSteps.remindAt, now))).limit(limit);
   let sent = 0;
+  // No amount and no detail in the notification itself: the step is read in the app.
+  const words = { title: "تذكير بخطتك", body: "عندك خطوة في خطتك النهارده. افتحها تشوف التفاصيل." };
+  const actionUrl = notificationType("coach_reminder").destination;
+  const told: Array<{ userId: number; userType: string }> = [];
   for (const step of due) {
     const delivered = await db.transaction(async (tx) => {
       const [claim] = await tx.update(coachingSteps).set({ reminderStatus: "sent" }).where(and(
@@ -199,14 +206,21 @@ export async function deliverDueReminders(now = new Date(), limit = 200): Promis
       await tx.insert(inAppNotifications).values({
         userId: step.userId,
         userType: step.userType,
-        // No amount and no detail in the notification itself: the step is read in the app.
-        title: "تذكير بخطتك",
-        body: "عندك خطوة في خطتك النهارده. افتحها تشوف التفاصيل.",
-        actionUrl: notificationType("coach_reminder").destination,
+        ...words,
+        actionUrl,
       });
       return true;
     });
-    if (delivered) sent += 1;
+    if (delivered) {
+      sent += 1;
+      told.push({ userId: step.userId, userType: step.userType });
+    }
+  }
+  if (told.length) {
+    const { sendPushToPeople } = await import("../../notification-engine");
+    // The bell has it already, so a push that fails is not tried again.
+    await sendPushToPeople(told.map((person) => ({ ...person, ...words, actionUrl, type: "coach_reminder" })))
+      .catch((err: unknown) => log.warn({ err, event: "coach_reminders.push_failed", people: told.length }, "Plan reminders could not be pushed"));
   }
   return { sent };
 }

@@ -1,17 +1,20 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/receipts/receipt_image_service.dart';
+import 'package:smartspend_app/src/features/ledger/receipts/receipt_models.dart';
 import 'package:smartspend_app/src/features/ledger/receipts/receipt_review_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/record_composer.dart';
 import 'package:smartspend_app/src/features/ledger/record_flow.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
 import 'package:smartspend_app/src/features/privacy/ai_consent.dart';
+import 'package:smartspend_app/src/l10n/app_localizations.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/device_fakes.dart';
@@ -62,8 +65,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(UpgradePromptSheet), findsOneWidget);
-      expect(find.text('تصوير الفواتير بالذكاء الاصطناعي'), findsOneWidget);
-      expect(find.text('اشترك الآن في برو'), findsOneWidget);
+      expect(find.text('صوّر فواتيرك مع برو'), findsOneWidget);
+      expect(find.text('اشترك في برو'), findsOneWidget);
     },
   );
 
@@ -372,6 +375,53 @@ void main() {
       expect((batch[0] as Map)['receiptMeta'], isA<Map<Object?, Object?>>());
     },
   );
+
+  testWidgets('a receipt with missing lines says so and names the rest', (
+    tester,
+  ) async {
+    Map<String, Object?> line(String id, String name, num amount) => {
+      'id': id,
+      'name': name,
+      'rawAmount': amount,
+      'allocatedAmount': amount,
+      'category': 'أكل وشرب',
+      'subCategory': 'بقالة',
+    };
+    final receipt = ReceiptData.fromJson({
+      'amount': 1240,
+      'category': 'أكل وشرب',
+      'subCategory': 'بقالة',
+      'type': 'expense',
+      'receiptV2': {
+        'version': 2,
+        'receiptGroupId': 'g',
+        'docType': 'retail',
+        'description': 'Shopping',
+        'totals': {'adjustment': 0, 'finalTotal': 1240},
+        'mathStatus': 'mismatch',
+        'warnings': ['items_truncated'],
+        'recommendedMode': 'single',
+        'availableModes': ['single', 'itemized'],
+        'items': [line('i1', 'لبن', 40), line('rest', 'باقي الفاتورة', 1200)],
+      },
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: SmartSpendTheme.light(),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: ReceiptReviewSheet(receipt: receipt)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining("weren't read"), findsOneWidget);
+    await tester.tap(find.text('Each item'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rest of the receipt'), findsOneWidget);
+  });
 
   testWidgets('the same photo is read after a yes the server asked for again', (
     tester,

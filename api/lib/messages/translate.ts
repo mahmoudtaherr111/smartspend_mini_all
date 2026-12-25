@@ -29,6 +29,8 @@ const COUNTED: Array<{ one: string[]; two: string; many: string[]; english: [str
   { one: ["عملية واحدة", "عملية"], two: "عمليتين", many: ["عمليات", "عملية"], english: ["transaction", "transactions"] },
   { one: ["يوم واحد"], two: "يومين", many: ["أيام", "ايام", "يوم"], english: ["day", "days"] },
   { one: ["شهر واحد"], two: "شهرين", many: ["شهور", "شهر"], english: ["month", "months"] },
+  { one: ["دقيقة واحدة"], two: "دقيقتين", many: ["دقايق", "دقيقة"], english: ["minute", "minutes"] },
+  { one: ["رسالة واحدة"], two: "رسالتين", many: ["رسايل", "رسالة"], english: ["message", "messages"] },
 ];
 
 interface Template {

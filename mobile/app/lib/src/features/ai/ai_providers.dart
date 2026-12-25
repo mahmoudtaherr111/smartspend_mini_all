@@ -5,6 +5,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/preferences.dart';
 import '../../core/providers.dart';
+import '../account/smart_profile.dart';
 import '../auth/session_controller.dart';
 import '../ledger/ledger_providers.dart';
 import 'agent_blocks.dart';
@@ -412,7 +413,14 @@ final pastVoiceCallsProvider = FutureProvider<List<VoiceCallItem>>((ref) async {
 /// Refreshes every ledger screen after the assistant changed the ledger (AI-02), through the ledger's own list so
 /// the statistics of each month, budgets, debts, calendar and wallets all follow. A shorter copy of that list left
 /// `monthStatsByMonthProvider` cached, so the stats tab kept showing the month as it was before the change.
-void refreshLedgerViews(Ref ref) => invalidateLedgerContainer(ref.container);
+/// The profile is asked for too: the assistant can change the income and the payday the month runs from.
+void refreshLedgerViews(Ref ref) => _refreshLedgerViews(ref.container);
 
 /// The same as [refreshLedgerViews] from a widget.
-void refreshLedgerViewsFromWidget(WidgetRef ref) => refreshLedger(ref);
+void refreshLedgerViewsFromWidget(WidgetRef ref) =>
+    _refreshLedgerViews(ref.container);
+
+void _refreshLedgerViews(ProviderContainer container) {
+  invalidateLedgerContainer(container);
+  container.read(smartProfileProvider.notifier).ask().ignore();
+}

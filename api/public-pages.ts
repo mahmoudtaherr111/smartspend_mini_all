@@ -75,7 +75,7 @@ function privacySections(ar: boolean, companies: string[]): Section[] {
           `الجمل اللي بتكتبها، وتسجيلات صوتك، وصور الفواتير، وأسئلتك، والأرقام اللي محتاجها عشان يرد، بتتبعت لشركات ذكاء اصطناعي بره مصر عشان تقراها. الشركات دي دلوقتي: ${names}.`,
           "ده بيحصل بس بعد ما توافق في التطبيق، وتقدر توقفه في أي وقت من «البيانات والخصوصية». من غيره تقدر تسجّل بإيدك.",
           "مابنحفظش تسجيلات الصوت ولا صور الفواتير على السيرفر بعد ما تتقري. المكالمات مابنحفظش كلامها.",
-          "كل شركة ليها قواعدها في اللي بيوصلها، وممكن بعضها يستخدمه في تحسين خدماته. ماتكتبش باسورد أو رقم كارت كامل.",
+          "كل شركة ليها قواعدها في اللي بيوصلها، وممكن بعضها يستخدمه في تحسين خدماته أو حد من فريقها يراجع جزء منه. ماتكتبش باسورد أو رقم كارت كامل.",
         ] },
         { heading: "رسايل البنوك", points: [
           "مقفولة لحد ما تشغّلها وتوافق عليها لوحدها.",
@@ -114,7 +114,7 @@ function privacySections(ar: boolean, companies: string[]): Section[] {
           `The sentences you write, your voice recordings, receipt photos, your questions, and the figures needed to answer them are sent to AI companies outside Egypt, which read them. These companies now: ${names}.`,
           "This happens only after you agree in the app, and you can stop it at any time from “Data & Privacy”. Without it you can record by hand.",
           "We do not keep voice recordings or receipt photos on the server once they are read. The words of calls are not stored.",
-          "Each company has its own rules for what it receives, and some may use it to improve their services. Do not write a password or a full card number.",
+          "Each company has its own rules for what it receives, and some may use it to improve their services or have their staff review part of it. Do not write a password or a full card number.",
         ] },
         { heading: "Bank messages", points: [
           "Off until you turn them on and agree to them separately.",

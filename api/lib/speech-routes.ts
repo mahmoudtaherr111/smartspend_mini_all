@@ -1,7 +1,7 @@
 /**
  * Which models turn a voice note into text, and with which key, as the admin set them in the console's «تحويل الصوت
  * لكلام» tab: per plan (Ultra uses Pro's), the service, the model and the key slot, then the one fallback model.
- * Both speech endpoints read this, so a voice note and `ai.speechToText` can never disagree.
+ * The app's voice notes and WhatsApp's both read this.
  */
 import { env } from "./env";
 import { isGroqModel, mapModelName } from "./model-mapper";

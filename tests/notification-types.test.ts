@@ -13,7 +13,7 @@ describe("where a notification takes the user", () => {
     expect(notificationType("budget_category_exceeded").destination).toBe("/dashboard?tab=stats#budget");
     expect(notificationType("subscription_ending").destination).toBe("/pro");
     expect(notificationType("biometric_suggestion").destination).toBe("/settings/security?highlight=biometric");
-    expect(notificationType("coach_reminder").destination).toBe("/plan");
+    expect(notificationType("coach_reminder").destination).toBe("/calendar");
   });
 
   it("sends an unknown type to the notification center", () => {
@@ -35,14 +35,14 @@ describe("where a notification takes the user", () => {
     expect(resolveNotificationTarget(null)).toBe(NOTIFICATION_CENTER_PATH);
     expect(resolveNotificationTarget("https://example.com")).toBe(NOTIFICATION_CENTER_PATH);
     expect(resolveNotificationTarget("//example.com")).toBe(NOTIFICATION_CENTER_PATH);
-    expect(resolveNotificationTarget("/plan")).toBe("/plan");
+    expect(resolveNotificationTarget("/calendar")).toBe("/calendar");
   });
 
   it("reads the kind of a stored item from its destination", () => {
     expect(notificationKindOf("/#budget")).toBe("budget");
     expect(notificationKindOf("/dashboard?tab=record")).toBe("reminder");
     expect(notificationKindOf("/pro")).toBe("subscription");
-    expect(notificationKindOf("/plan")).toBe("plan");
+    expect(notificationKindOf("/calendar")).toBe("plan");
     expect(notificationKindOf("/settings/security?highlight=1")).toBe("security");
     expect(notificationKindOf("/")).toBe("general");
   });

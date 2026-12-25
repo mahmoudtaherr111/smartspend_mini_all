@@ -58,7 +58,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   log, so it is not listed; its calls are in «النداءات». The other tabs (`admin/src/pages/ClassificationTools.tsx`):
   «الجودة», the quality of the
   period beside the one before (`admin.getClassificationQuality`: saved on its own, the silent mistakes — saved on its
-  own and changed later —, review, questions, the share sent to a model, the time), and «جرّب جملة», which sends a
+  own and changed later —, review, questions, the share sent to a model, the time; for the live reader also the entries
+  saved without asking that were edited or deleted within a day, `adminConsole.understandingQuality`), and «جرّب جملة», which sends a
   sentence through `ai.parseExpense` as the admin with `skipClarification`, so nothing is saved and no question is left. An admin who has not said yes to AI reading is asked
   there first ([accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)).
 - «الموصلات» (`admin/src/pages/Connectors.tsx`) adds a provider from a short list of known services (Claude first,
@@ -90,7 +91,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   message and any reply, and the reply box; `support.listAll` and `support.respond` take `moderatorProcedure`, so
   support moderators answer tickets and land on this page, while every other page stays with admins. An admin also
   closes a ticket (`support.close`, which refuses anyone but the ticket's owner or an admin).
-- «التشغيل» (`admin/src/pages/Operations.tsx`): the AI switches, the daily cost cap and the mobile versions and store
+- «التشغيل» (`admin/src/pages/Operations.tsx`): the AI switches, the daily cost cap with what the active accounts would need of it (`adminConsole.aiCeilings`, kept ten minutes), and the mobile versions and store
   links, saved through `admin.updateSettings` from a bar that appears with the count of unsaved changes (and a
   warning before leaving the page with them); the background jobs (`adminConsole.jobs`, `admin/src/pages/Jobs.tsx`):
   each job in words with how often it runs, its last run and how long it took or the error's class, its last success,
@@ -115,7 +116,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   before the plan's monthly recording limit and how many tokens would cover it: a reading starts only when what is left
   covers one reading's reservation (`api/services/recording/read-sentence.ts#ordinaryReadingReserve`, with the saved
   prompt detail and the plan's reply cap) and is then charged what it used, the average of the last 30 days' finished
-  recordings (`api/services/recording/admission.ts#averageRecordingTokens`) once there are 20 of them, else the
+  recordings (`api/services/usual-costs.ts#averageRecordingTokens`) once there are 20 of them, else the
   reservation itself. «المكالمة
   الصوتية»: the kill switch, per plan whether calls are on, minutes a month, the longest call, the daily cost cap, «تفكير
   أعمق» and the model; the call, coach, thinking-tool, price-tool and memory models; the coach's rollout and test
@@ -133,8 +134,9 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   (`admin.resolveClarification`).
 - «التواصل والإعلانات» (`admin/src/pages/comms/`): push notifications — send one now to everyone, a plan, one person
   or the admin's own devices («أنا (تجربة)»), with the phone's preview and a confirmation
-  (`admin.sendInstantNotification`: devices chosen in SQL, the answer says how many devices it reached, failed or
-  removed, one log row per person; the device counts come from `admin.getNotificationStats`, counted in SQL), the
+  (`admin.sendInstantNotification`: kept and sent in the background, one key per message so a second press is the same one;
+  a message is offers and news or a service notice
+  ([notifications](notifications.md)); an English text is optional; `admin.getNotificationSends` lists the latest with how far each got; the device counts come from `admin.getNotificationStats`, counted in SQL), the
   automatic texts per event with the values each may use and a switch, the scheduled ones (Cairo time, plan, device,
   minimum activity) and the last 100 sent; the WhatsApp number — whether it is configured, consent and today's
   delivery, the code, report and marketing switches, the templates and their review at Meta, the outbox with masked
@@ -161,7 +163,9 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   account type, refusing anyone without a staff role; the ticket keeps its status), and «اللي معايا» shows one's own
   (`adminConsole.supportTeam`). Assignments live in `support_assignments` (migration 0049) apart from the ticket, so
   tickets read and write as before until it is applied; the page then hides the assignment controls.
-- «الجمل» › «الإعدادات» carries «إعدادات الفهم»: the auto-save, review and model thresholds and the three local steps of the
+- «الجمل» › «الإعدادات» carries «إعدادات الفهم»: the auto-save, review and model thresholds, the shares of changed automatic
+  saves that alert the admins or turn it off, each provider's tokens a minute beside the last minute's use
+  (`adminConsole.readingPace`), and the three local steps of the
   parser, the length of the reader's instructions (`understanding_prompt_detail`, full or compact), and their prompt
   cache: the switch (`understanding_prompt_cache`), the recordings an hour from which a cache that costs to keep or
   write is used (`understanding_prompt_cache_min_per_hour`, 0 from the first), how much a cached token counts against a person's

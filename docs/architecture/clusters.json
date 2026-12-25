@@ -70,6 +70,7 @@
       "paths": [
         "api/lib/env.ts",
         "api/lib/log.ts",
+        "api/lib/send-health.ts",
         "api/lib/request-errors.ts",
         "api/lib/app-language-choice.ts",
         "api/lib/messages/**",
@@ -77,6 +78,7 @@
         "api/lib/redis-client.ts",
         "api/lib/shared-generation.ts",
         "api/lib/cache-keys.ts",
+        "api/lib/ledger-version.ts",
         "api/lib/settings-cache.ts",
         "api/lib/voice-settings.ts",
         "api/lib/client-platform.ts",
@@ -109,13 +111,16 @@
     {
       "id": "billing",
       "title": "Billing",
-      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.",
+      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.",
       "paths": [
         "api/lib/paymob.ts",
         "api/lib/subscription-service.ts",
         "api/lib/plan-catalog.ts",
         "api/lib/store-billing/**",
-        "api/services/plan-allowances.ts"
+        "api/services/plan-allowances.ts",
+        "api/services/plan-costs.ts",
+        "api/services/usual-costs.ts",
+        "api/lib/recordings-for.ts"
       ]
     },
     {
@@ -173,6 +178,7 @@
       "description": "Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates.",
       "paths": [
         "api/notification-engine.ts",
+        "api/services/notification-sends.ts",
         "api/services/firebase.ts"
       ]
     },
@@ -238,10 +244,11 @@
     {
       "id": "ai-governance",
       "title": "AI usage and cost governance",
-      "description": "Per-plan token limits and per-request caps, burst counting, AI cost metrics, and the check of model-written numbers against facts.",
+      "description": "Per-plan token limits and per-request caps, burst counting, the day's cost ceilings with their alerts and what the active accounts would need of them, AI cost metrics, and the check of model-written numbers against facts.",
       "paths": [
         "api/lib/ai-usage-policy.ts",
         "api/lib/feature-switches.ts",
+        "api/services/ai-ceiling.ts",
         "api/services/ai-cost-policy.ts"
       ]
     },
@@ -387,6 +394,7 @@
         "api/lib/amount-linker.ts",
         "api/lib/financial-event-plan.ts",
         "api/lib/voice-intake-gate.ts",
+        "api/lib/audio-length.ts",
         "api/services/parser-trace.ts"
       ]
     },

@@ -8,11 +8,9 @@ import '../../l10n/app_localizations.dart';
 import '../account/account_providers.dart';
 import 'push_notification_service.dart';
 
-/// Notification settings (NOT-03): whether this phone may show them, and the one choice the server keeps.
-///
-/// The server reads a single preference, `preferences.alertsEnabled` (`api/notification-engine.ts`): off, the
-/// account gets only messages the SmartSpend team sends. The web's settings offer the same switch. Switches the
-/// server never reads would promise what nothing does, so there are none.
+/// Notification settings (NOT-03): whether this phone may show them, and the switches the server reads before every
+/// push (`preferences.notifyBudgets` and the others, `contracts/notification-types.ts`). A switch nobody chose stands at the
+/// server's default: offers and news are off.
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -25,8 +23,16 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
-  /// The switch while a change is on its way; null shows what the server holds.
-  bool? _alertsPending;
+  /// Each switch and whether it is on before the person chooses, as the server has it.
+  static const _defaults = {
+    'notifyBudgets': true,
+    'notifyPayments': true,
+    'notifyDaily': true,
+    'notifyOffers': false,
+  };
+
+  /// The switch a change is on its way for, and the value chosen.
+  ({String name, bool value})? _pending;
 
   /// What the phone allows; it can be off while the account's alerts are on.
   PushPermission? _permission;
@@ -73,16 +79,16 @@ class _NotificationSettingsScreenState
     }
   }
 
-  Future<void> _setAlerts(bool value) async {
+  Future<void> _set(String name, bool value) async {
     final l10n = AppLocalizations.of(context);
-    setState(() => _alertsPending = value);
+    setState(() => _pending = (name: name, value: value));
     try {
       await ref
           .read(trpcClientProvider)
           .mutate(
             Procedures.profile.updateSmartProfile,
             input: {
-              'preferences': {'alertsEnabled': value},
+              'preferences': {name: value},
             },
           );
       ref.invalidate(userProfileProvider);
@@ -95,7 +101,7 @@ class _NotificationSettingsScreenState
     } on Object {
       if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
     } finally {
-      if (mounted) setState(() => _alertsPending = null);
+      if (mounted) setState(() => _pending = null);
     }
   }
 
@@ -103,8 +109,38 @@ class _NotificationSettingsScreenState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final profile = ref.watch(userProfileProvider);
-    final stored = profile.value?.rawPreferences['alertsEnabled'] != false;
-    final saving = _alertsPending != null;
+    final saving = _pending != null;
+    final switches = [
+      (
+        name: 'notifyBudgets',
+        icon: Icons.savings_outlined,
+        title: l10n.notificationSettingsBudgets,
+        hint: l10n.notificationSettingsBudgetsHint,
+      ),
+      (
+        name: 'notifyPayments',
+        icon: Icons.event_outlined,
+        title: l10n.notificationSettingsPayments,
+        hint: l10n.notificationSettingsPaymentsHint,
+      ),
+      (
+        name: 'notifyDaily',
+        icon: Icons.edit_note_outlined,
+        title: l10n.notificationSettingsDaily,
+        hint: l10n.notificationSettingsDailyHint,
+      ),
+      (
+        name: 'notifyOffers',
+        icon: Icons.campaign_outlined,
+        title: l10n.notificationSettingsOffers,
+        hint: l10n.notificationSettingsOffersHint,
+      ),
+    ];
+    bool shown(String name) {
+      if (_pending?.name == name) return _pending!.value;
+      final stored = profile.value?.rawPreferences[name];
+      return stored is bool ? stored : _defaults[name]!;
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.notificationSettingsTitle)),
@@ -128,15 +164,24 @@ class _NotificationSettingsScreenState
             ],
             GroupedSection(
               children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.savings_outlined),
-                  title: Text(l10n.notificationSettingsAlerts),
-                  subtitle: Text(l10n.notificationSettingsAlertsHint),
-                  value: _alertsPending ?? stored,
-                  // Read from the server first, so the switch never shows a default as a choice.
-                  onChanged: profile.hasValue && !saving ? _setAlerts : null,
-                ),
+                for (final item in switches)
+                  SwitchListTile(
+                    key: ValueKey(item.name),
+                    secondary: Icon(item.icon),
+                    title: Text(item.title),
+                    subtitle: Text(item.hint),
+                    value: shown(item.name),
+                    // Read from the server first, so a switch never shows a default as a choice.
+                    onChanged: profile.hasValue && !saving
+                        ? (value) => _set(item.name, value)
+                        : null,
+                  ),
               ],
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            Text(
+              l10n.notificationSettingsAlways,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

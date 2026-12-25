@@ -224,7 +224,8 @@ class _MoneyPreferencesScreenState
               SmartSpendButton(
                 label: l10n.profileSave,
                 busy: _saving,
-                onPressed: _save,
+                // A save sends every field, so it waits for what they are now.
+                onPressed: _initialized ? _save : null,
               ),
             ],
           ),

@@ -54,6 +54,8 @@ export function createVoiceAppCalls(router: {
         // A voice note's words are speech even in a text channel: the reader asks about a name it may have misheard.
         inputChannel: isText && !scope?.spoken ? "text" : "voice",
         skipRestatementClarification: true,
+        // The call reads every draft back and waits for a yes; chat and WhatsApp save a clear one at once.
+        ...(isText ? {} : { asksBeforeSaving: true }),
         ...(scope?.businessId ? { businessMode: true } : {}),
       });
       const trace = result.trace;
@@ -382,6 +384,7 @@ export function createVoiceAppCalls(router: {
         eq(pendingClarifications.userType, identity.userType),
         eq(pendingClarifications.status, "pending"),
       ));
+      await invalidateLedgerCaches(identity.userId, identity.userType);
     },
 
     async waitingEntry(identity, clarificationId) {

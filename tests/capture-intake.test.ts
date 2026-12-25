@@ -7,7 +7,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiDays, captureAiJobs, captureAiReservations, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
+import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureAiReservations, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { commitmentsRouter } from "../api/commitments-router";
 import { businessDateKey } from "../api/lib/app-time";
@@ -24,7 +24,7 @@ import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from "../api/
 import { bringWithinDay, drainCaptureModel, nudgeCaptureJobs, readGivenUpAgain, readSignalNow } from "../api/lib/capture/ai-queue";
 import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
-import { applyBulkUndo, captureFunnel, captureTimeline, checkCaptureBudget, checkModelQueue, notifyAdmins, previewBulkUndo, resumeSource, runCaptureBreaker } from "../api/lib/capture/operations";
+import { applyBulkUndo, captureFunnel, captureTimeline, checkModelQueue, notifyAdmins, previewBulkUndo, resumeSource, runCaptureBreaker } from "../api/lib/capture/operations";
 import { ledgerEntryWithPurpose } from "../api/services/ledger-bundles";
 import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
@@ -1170,24 +1170,6 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       const [job] = await db.select().from(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
       expect(job.nextAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
       await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
-    });
-
-    it("tells the admins once a day when 70% of the day's reading money is used", async () => {
-      const at = new Date("2044-05-03T09:00:00Z");
-      const key = "capture:alert:capture-budget:2044-05-03";
-      await stateDel(key);
-      await db.insert(captureAiDays).values({ day: "2044-05-03", costUsd: "34.00000000", freeCostUsd: "20.00000000" });
-      try {
-        expect(await checkCaptureBudget(at)).toBe(false);
-        // 28 of the free plan's 40 dollars.
-        await db.update(captureAiDays).set({ freeCostUsd: "28.00000000" }).where(eq(captureAiDays.day, "2044-05-03"));
-        expect(await checkCaptureBudget(at)).toBe(true);
-        await checkCaptureBudget(at);
-        expect(await adminNotices()).toHaveLength(1);
-      } finally {
-        await stateDel(key);
-        await db.delete(captureAiDays).where(eq(captureAiDays.day, "2044-05-03"));
-      }
     });
 
     it("tells the admins when the breaker stops a bank", async () => {

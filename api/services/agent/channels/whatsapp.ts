@@ -12,9 +12,9 @@
  * minute, which also picks up what a restart left; when all fail the person is told their message did not get through.
  *
  * What a batch does, cheapest first: a link code links the WhatsApp to the account that showed it; a button runs what
- * it says (confirm, cancel, undo) with no model, or sends the question it suggests; a voice note becomes words through
- * the app's speech procedure; a
- * receipt photo goes through the app's receipt reader; words go to the agent on the account's WhatsApp conversation.
+ * it says (confirm, cancel, undo) with no model, or sends the question it suggests; a voice note becomes words the way
+ * the app's do (api/services/recording/speech.ts); a receipt photo goes through the app's receipt reader; words go to
+ * the agent on the account's WhatsApp conversation.
  * A recording is acknowledged with ✅ on the person's message and the details in a push notification
  * (`whatsapp_ack_mode`); anything else is one reply, with up to three next questions as buttons. Our own words are in
  * the language of the person's app. Every message we send is recorded with what Meta billed for it.
@@ -43,10 +43,12 @@ import {
 } from "../../../lib/whatsapp/client";
 import { issueLinkCode, linkCodeOfStranger, linkRequestIn, takeLinkCode } from "../../../lib/whatsapp/link-code";
 import { ownerOfSender } from "../../../lib/whatsapp/outbox";
-import { isOptOut, type WebhookEvent } from "../../../lib/whatsapp/webhook";
+import { ceilingReached } from "../../../lib/whatsapp/ceiling";
+import { consentAsk, plainWords, type WebhookEvent } from "../../../lib/whatsapp/webhook";
 import { sendPushToUser } from "../../../notification-engine";
 import { db } from "../../../queries/connection";
 import { ledgerEntriesByRequestId } from "../../ledger-writer";
+import { hearVoiceNote } from "../../recording/speech";
 import { unifiedUser } from "../../voice/app-calls";
 import { distressIn } from "../../voice/brain/distress";
 import { agentCaller } from "../app";
@@ -55,7 +57,7 @@ import type { AppLanguage } from "../../../../contracts/app-language";
 import { loadStarterContext } from "../starters/context";
 import { pickStarters } from "../starters/pick";
 import { questionButtons, suggestedIn, wordsOfButton, type ReplyButton } from "./whatsapp-buttons";
-import { actOnDraft, openConversation, runChatTurn, undoReceipt, type ChatTurnResponse, type ChatUser } from "./chat";
+import { actOnDraft, openConversation, runChatTurn, undoReceipt, waitingDraft, type ChatTurnResponse, type ChatUser } from "./chat";
 
 const log = createLogger("agent-whatsapp");
 
@@ -65,6 +67,8 @@ type Owner = { userId: number; userType: "oauth" | "local" };
 /** A person's lock while their messages are handled: renewed while the work runs, free this long after a stop. */
 const DRAIN_LOCK_SECONDS = 30;
 const UNLINK_WORDS = new Set(["الغاء الربط", "إلغاء الربط", "فك الربط", "unlink"]);
+/** Typed instead of tapping «الغي» while a draft waits. */
+const CANCEL_WORDS = new Set(["الغاء", "الغي", "الغيها", "cancel"]);
 
 function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: string | null }): string {
   return owner ? `u:${owner.userType}:${owner.userId}` : `s:${row.bsuid ?? row.sender ?? "unknown"}`;
@@ -73,7 +77,7 @@ function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: str
 // ─── Accepting messages ────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Keeps the messages of one signed webhook and starts handling them; a stop word alone is the outbox's to answer.
+ * Keeps the messages of one signed webhook and starts handling them; a stop request is the outbox's to answer.
  * Throws when one could not be kept, after keeping the others: the webhook is then refused and Meta sends it again,
  * and the ones already kept are the same rows.
  */
@@ -84,7 +88,7 @@ export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<vo
   let lost: unknown = null;
   for (const event of events) {
     if (event.kind !== "inbound") continue;
-    if (event.messageType === "text" && isOptOut(event.text)) continue;
+    if (consentAsk(event)) continue;
     try {
       // Explicit link commands are resolved before any existing account match so a link code never lands in another account.
       const asksToLink = event.messageType === "text" && (await linkRequestIn(event.text)) !== null;
@@ -475,18 +479,6 @@ async function messagesToday(owner: Owner): Promise<number> {
   return Number(row?.count ?? 0);
 }
 
-/** The bytes of an OGG voice note give its length: the last page's granule position over Opus's 48 kHz. */
-export function oggDurationSeconds(bytes: Uint8Array): number {
-  for (let i = bytes.length - 27; i >= 0; i -= 1) {
-    if (bytes[i] === 0x4f && bytes[i + 1] === 0x67 && bytes[i + 2] === 0x67 && bytes[i + 3] === 0x53) {
-      let granule = 0;
-      for (let b = 7; b >= 0; b -= 1) granule = granule * 256 + bytes[i + 6 + b];
-      return granule > 0 ? Math.ceil(granule / 48_000) : 0;
-    }
-  }
-  return 0;
-}
-
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
 function base64Data(mimeType: string, bytes: Uint8Array): string {
@@ -536,14 +528,9 @@ async function wordsOf(
       }
       try {
         const media = await downloadMedia(config, row.mediaId);
-        const caller = await agentCaller(identity);
-        const heard = (await caller.ai.speechToText({
-          audioBase64: base64Data(media.mimeType, media.bytes),
-          mimeType: media.mimeType,
-          durationSeconds: Math.max(1, oggDurationSeconds(media.bytes)),
-        })) as { text?: string };
-        if (heard.text?.trim()) {
-          words.push(heard.text.trim());
+        const heard = await hearVoiceNote({ id: owner.userId, type: owner.userType, plan }, media);
+        if (heard) {
+          words.push(heard);
           spoken = true;
         }
         else refusals.push("مسمعتش كلام واضح في الفويس. ابعته تاني أو اكتبه.");
@@ -577,10 +564,13 @@ async function wordsOf(
         } else {
           // Mixed or flagged receipts go to the assistant as a structured summary so it drafts and asks.
           const v2 = read.receiptV2;
+          // Only a split the receipt supports: lines that miss the total leave the total alone, and the person hears why.
           const groupSummary =
-            v2 && v2.categoryGroups.length >= 2
+            v2?.recommendedMode === "by_category"
               ? ` (مقسمة: ${v2.categoryGroups.map((g) => `${g.purposeLabels.categoryAr} ${g.allocatedAmount}`).join(" + ")})`
-              : "";
+              : v2?.mathStatus === "mismatch"
+                ? " (البنود اللي اتقرت مش مطابقة للإجمالي، فالمبلغ ده هو إجمالي الفاتورة كلها)"
+                : "";
           words.push(
             `صورة إيصال: ${read.merchant ? `${read.merchant}، ` : ""}${read.description ?? ""} بـ ${read.amount} جنيه${groupSummary}${row.body ? ` (${row.body})` : ""}`,
           );
@@ -726,6 +716,13 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
       tell(to, worded("تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت."));
       return { outcome: "done", owner: null, sends };
     }
+    if (row.kind === "text" && row.body && CANCEL_WORDS.has(plainWords(row.body))) {
+      const draftId = await waitingDraft(user, conversationId);
+      if (draftId) {
+        tell(to, await pressButton(user, conversationId, `draft:cancel:${conversationId}:${draftId}`, worded, lastTry));
+        continue;
+      }
+    }
     content.push(row);
   }
   if (!content.length) return { outcome: "done", owner, sends };
@@ -742,10 +739,22 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   }
 
   const todayKey = businessDateKey(new Date());
+  // The platform's ceilings stop the assistant for everyone, for hours or weeks: each person who writes is told their
+  // message was not recorded, once a day, so the messages billed past a ceiling stay at one a person a day.
+  const stopped = async (): Promise<Handled> => {
+    if (await stateClaim(`wa:stopped:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
+      tell(to, worded("رسالتك دي ماتسجلتش. المساعد على الواتساب واقف مؤقتًا، فسجّل مصاريفك من تطبيق SmartSpend لحد ما يرجع."));
+    }
+    return { outcome: "ignored", owner, sends };
+  };
   const globalCap = urgent ? 0 : Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
     log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
-    return { outcome: "done", owner, sends };
+    return stopped();
+  }
+  if (!urgent && (await ceilingReached(settings))) {
+    log.warn({ event: "whatsapp.month_ceiling_reached" }, "WhatsApp's monthly ceiling of billed messages is reached");
+    return stopped();
   }
 
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");

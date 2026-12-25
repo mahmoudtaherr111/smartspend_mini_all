@@ -93,6 +93,7 @@ flowchart LR
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
     tbl_notification_logs[("notification_logs")]
+    tbl_notification_sends[("notification_sends")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
     tbl_profile_learning_events[("profile_learning_events")]
@@ -191,6 +192,7 @@ flowchart LR
   mod_accounts ==> tbl_monthly_behavior_snapshots
   mod_accounts ==> tbl_monthly_reports
   mod_accounts ==> tbl_notification_logs
+  mod_accounts ==> tbl_notification_sends
   mod_accounts ==> tbl_pending_clarifications
   mod_accounts ==> tbl_pro_subscriptions
   mod_accounts ==> tbl_profile_learning_events
@@ -428,6 +430,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
+| `notification_sends` | E | `accounts` | — |
 | `pending_clarifications` | D | `accounts` | — |
 | `pro_subscriptions` | A | `accounts` | — |
 | `profile_learning_events` | E | `accounts` | — |

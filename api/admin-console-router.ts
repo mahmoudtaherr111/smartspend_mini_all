@@ -22,17 +22,22 @@ import {
 import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
 import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import { changedAfterAutoSave } from "./services/recording/auto-save-watch";
+import { paceOf } from "./lib/understanding/pace";
+import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
 import { businessDateKey, businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
-import { getCacheRuntimeStatus } from "./lib/redis-client";
+import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
-import { averageRecordingTokens, getRecordingUsage, recordingLimits } from "./services/recording/admission";
+import { getRecordingUsage, recordingLimits } from "./services/recording/admission";
+import { averageRecordingTokens } from "./services/usual-costs";
 import { isAppStoreConfigured, isGooglePlayConfigured } from "./lib/store-billing";
 import { SETTINGS } from "./lib/system-settings-registry";
 import { adminProcedure, moderatorProcedure, router } from "./middleware";
 import { listAdminAlerts, markAdminAlertsRead } from "./services/admin-alerts";
+import { loadAiCeilingNeeds } from "./services/ai-ceiling";
 import { loadJobOverview } from "./services/job-runs";
 import { loadServerStatus } from "./services/server-status";
 import { db } from "./queries/connection";
@@ -521,6 +526,7 @@ export const adminConsoleRouter = router({
         linked: sql<number>`SUM(CASE WHEN EXISTS (SELECT 1 FROM ${expenses} WHERE ${ledgerLink}) THEN 1 ELSE 0 END)`,
         corrected: sql<number>`SUM(CASE WHEN ${classificationLogs.wasCorrected} = true
           AND EXISTS (SELECT 1 FROM ${expenses} WHERE ${correctedLink}) THEN 1 ELSE 0 END)`,
+        changed: sql<number>`COALESCE(SUM(${changedAfterAutoSave}), 0)`,
       }).from(classificationLogs)
         .where(and(
           classificationWindow(input.days),
@@ -539,6 +545,7 @@ export const adminConsoleRouter = router({
         clarify: Number(row.clarify),
         linked: Number(row.linked),
         corrected: Number(row.corrected),
+        changed: Number(row.changed),
       }));
       return {
         groups,
@@ -549,7 +556,8 @@ export const adminConsoleRouter = router({
           clarify: totals.clarify + row.clarify,
           linked: totals.linked + row.linked,
           corrected: totals.corrected + row.corrected,
-        }), { total: 0, autoSave: 0, review: 0, clarify: 0, linked: 0, corrected: 0 }),
+          changed: totals.changed + row.changed,
+        }), { total: 0, autoSave: 0, review: 0, clarify: 0, linked: 0, corrected: 0, changed: 0 }),
       };
     }),
 
@@ -802,6 +810,12 @@ export const adminConsoleRouter = router({
   /** The background jobs: what should run, when each last ran, and what failed in the last day. */
   jobs: adminProcedure.query(() => loadJobOverview()),
 
+  /** The day's AI ceilings beside what the active accounts would need of them. Kept ten minutes: it reads a week of calls. */
+  aiCeilings: adminProcedure.query(async () => {
+    const settings = await getSystemSettings();
+    return withCache(`admin:ai-ceilings:${settings.ai_daily_cost_cap_usd}:${settings.capture_ai_daily_cost_cap_usd}`, 600, () => loadAiCeilingNeeds(settings));
+  }),
+
   /**
    * Every setting the server knows (the registry), with its default, so the console can edit any of them. A secret's
    * default is never sent, only whether there is one.
@@ -834,6 +848,12 @@ export const adminConsoleRouter = router({
   promptCache: adminProcedure.query(async () => {
     const models = await cachedInputShareSince("parse", new Date(Date.now() - 86_400_000));
     return models.slice(0, 5).map((row) => ({ ...row, breakEvenPerHour: promptCacheBreakEvenPerHour(row.model) }));
+  }),
+
+  /** The providers a recording may go to, what each takes a minute as the admin wrote it, and the last minute's use. */
+  readingPace: adminProcedure.query(async () => {
+    const settings = await getSystemSettings();
+    return paceOf(await resolveUnderstandingRoutes("free", settings), settings);
   }),
 
   settingsCatalog: adminProcedure.query(() =>

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../routing/app_router.dart';
 import '../ledger/category_names.dart';
 import 'agent_blocks.dart';
 import 'ai_chat_view.dart';
@@ -45,7 +46,7 @@ class AgentBlocksView extends ConsumerWidget {
             onCancel: (draftId) =>
                 _handleDraft(context, ref, draftId, confirm: false, l10n: l10n),
             routeExists: (route) => routerHasRoute(context, route),
-            onOpenRoute: (route) => context.push(route),
+            onOpenRoute: (route) => openAppRoute(GoRouter.of(context), route),
           ),
         ],
         for (final receipt in payload.receipts) ...[

@@ -1,4 +1,4 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { optionalCaptureTables } from "../lib/capture/schema-state";
 import {
   adClicks,
@@ -34,6 +34,7 @@ import {
   monthlyBehaviorSnapshots,
   monthlyReports,
   notificationLogs,
+  notificationSends,
   pendingClarifications,
   profileLearningEvents,
   proSubscriptions,
@@ -230,6 +231,11 @@ export async function purgeUserData(
   await tx.delete(adImpressions).where(userScope(adImpressions, userId, userType));
   await tx.delete(inAppNotifications).where(userScope(inAppNotifications, userId, userType));
   await tx.delete(notificationLogs).where(userScope(notificationLogs, userId, userType));
+  // A message an admin wrote to this person alone.
+  await tx.delete(notificationSends).where(and(
+    sql`JSON_EXTRACT(${notificationSends.audience}, '$.person.userId') = ${userId}`,
+    sql`JSON_UNQUOTE(JSON_EXTRACT(${notificationSends.audience}, '$.person.userType')) = ${userType}`,
+  ));
   await tx.delete(referrals).where(
     or(
       and(eq(referrals.referrerId, userId), eq(referrals.referrerType, userType)),

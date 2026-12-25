@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CommitmentRow } from "./commitments";
-import { reminderText, remindersDue, stageDays } from "./reminders";
+import { parseBusinessInstant } from "../../lib/app-time";
+import { translateNotice } from "../../lib/messages/translate";
+import { nextReminderMoment, reminderText, remindersDue, stageDays } from "./reminders";
 import type { Occurrence } from "./schedule";
 
 const row = (over: Partial<CommitmentRow> = {}): CommitmentRow => ({
@@ -43,11 +45,40 @@ describe("reminder stages", () => {
   it("writes one notification for several dates at once, and names one date with its amount", () => {
     const fridge = { row: row(), occurrence: due(), stage: "due" as const };
     const netflix = { row: row({ id: 2, title: "نتفليكس" }), occurrence: due({ cashflowId: 2, title: "نتفليكس", remaining: 240 }), stage: "due" as const };
-    expect(reminderText([fridge, netflix])).toEqual({ title: "عليك 2 حاجات النهارده", body: "قسط التلاجة، نتفليكس · 1,740 ج.م" });
+    expect(reminderText([fridge, netflix])).toEqual({ title: "عليك 2 حاجات النهارده", body: "عليك: قسط التلاجة، نتفليكس · 1,740 ج.م." });
     expect(reminderText([fridge])).toEqual({ title: "ميعاد قسط التلاجة النهارده", body: "1,500 ج.م · لو دفعته دوس «دفعته»." });
     // Taken from the card on its own: the person only needs money there, or to cancel in time.
     const auto = { row: row({ id: 2, title: "نتفليكس", paymentMethod: "card" }), occurrence: due({ cashflowId: 2, title: "نتفليكس", remaining: 240 }), stage: "before" as const };
     expect(reminderText([auto]).title).toBe("نتفليكس هيتخصم قريب");
     expect(reminderText([auto]).body).toContain("اتأكد إن في رصيد كفاية");
+  });
+
+  it("never adds money to receive to money to pay", () => {
+    const rent = { row: row({ title: "الإيجار" }), occurrence: due({ remaining: 4000 }), stage: "due" as const };
+    const salary = { row: row({ id: 2, title: "المرتب", direction: "in" }), occurrence: due({ cashflowId: 2, direction: "in", remaining: 15000 }), stage: "due" as const };
+    const bonus = { ...salary, row: row({ id: 3, title: "المكافأة", direction: "in" }) };
+    expect(reminderText([rent, salary])).toEqual({ title: "مواعيدك النهارده", body: "عليك: الإيجار · 4,000 ج.م. ليك: المرتب · 15,000 ج.م." });
+    expect(reminderText([salary, bonus])).toEqual({ title: "ليك 2 مبالغ النهارده", body: "ليك: المرتب، المكافأة · 30,000 ج.م." });
+    expect(reminderText([{ ...rent, stage: "before" }, { ...salary, stage: "before" }]).title).toBe("عندك 2 مواعيد");
+    expect(translateNotice(reminderText([rent, salary]), "en")).toEqual({ title: "Due today", body: expect.stringMatching(/^To pay: .* · EGP 4,000\. Coming in: .* · EGP 15,000\.$/) });
+  });
+
+  it("reaches an app in English whole, whatever the dates are", () => {
+    const item = (title: string, direction: "in" | "out", remaining: number | null, stage: "before" | "due" = "due") =>
+      ({ row: row({ title, direction }), occurrence: due({ title, direction, remaining }), stage });
+    const english = (...items: ReturnType<typeof item>[]) => translateNotice(reminderText(items), "en");
+    expect(english(item("Netflix", "out", 240), item("Gym", "out", 500))).toEqual({ title: "You have 2 things due today", body: "To pay: Netflix, Gym · EGP 740." });
+    expect(english(item("Salary", "in", 100), item("Bonus", "in", 50))).toEqual({ title: "You have 2 payments coming in today", body: "Coming in: Salary, Bonus · EGP 150." });
+    // Amounts that vary: the names alone.
+    expect(english(item("Water", "out", null, "before"), item("Power", "out", null))).toEqual({ title: "You have 2 payments coming up", body: "To pay: Water, Power." });
+    expect(english(item("Salary", "in", null, "before"), item("Bonus", "in", null))).toEqual({ title: "You have 2 payments that haven't come in yet", body: "Coming in: Salary, Bonus." });
+    expect(english(item("Netflix", "out", 240), item("Gym", "out", 500), item("Salary", "in", 100))).toEqual({ title: "Due today", body: "To pay: Netflix, Gym · EGP 740. Coming in: Salary · EGP 100." });
+  });
+
+  it("looks at a commitment again at its next stage, whatever was paid, and within a month when none is near", () => {
+    const now = { day: "2026-11-12", hour: 10 };
+    expect(nextReminderMoment(row(), ["2026-11-12", "2026-12-12"], now, defaults)).toEqual(parseBusinessInstant("2026-11-13T10:00"));
+    expect(nextReminderMoment(row({ remindHour: 18 }), ["2026-11-12"], now, defaults)).toEqual(parseBusinessInstant("2026-11-12T18:00"));
+    expect(nextReminderMoment(row(), [], now, defaults)).toEqual(parseBusinessInstant("2026-12-12T10:00"));
   });
 });

@@ -65,6 +65,7 @@ flowchart LR
   sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
+  sys_billing[["Plans and payments (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
@@ -104,6 +105,7 @@ flowchart LR
   mod_ai_agent --> mod_site_guide
   mod_ai_agent --> sys_accounts
   mod_ai_agent --> sys_ai_platform
+  mod_ai_agent --> sys_billing
   mod_ai_agent --> sys_expense_capture
   mod_ai_agent --> sys_money
   mod_ai_agent --> sys_notifications
@@ -152,6 +154,7 @@ flowchart LR
   mod_web_ai --> sys_insights
   mod_web_ai --> sys_web_app
   page_AICenter --> router_chat
+  router_adminAgent --> sys_notifications
   router_adminAgent --> sys_platform
   router_adminAgent -.-> tbl_ai_token_ledgers
   router_adminAgent -.-> tbl_chat_messages
@@ -284,9 +287,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 

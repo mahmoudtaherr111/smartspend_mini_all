@@ -29,6 +29,7 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_ai_token_ledgers[("ai_token_ledgers")]
     tbl_classification_logs[("classification_logs")]
+    tbl_expense_daily_rollups[("expense_daily_rollups")]
     tbl_local_users[("local_users")]
     tbl_user_analytics[("user_analytics")]
     tbl_users[("users")]
@@ -41,11 +42,14 @@ flowchart LR
   ext_nvidia{{"NVIDIA NIM"}}
   ext_openrouter{{"OpenRouter"}}
   sys_expense_capture[["Recording spending (system)"]]
+  sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
   mod_ai_governance --> mod_ai_providers
+  mod_ai_governance --> sys_money
   mod_ai_governance --> sys_platform
   mod_ai_governance -.-> tbl_ai_token_ledgers
   mod_ai_governance -.-> tbl_classification_logs
+  mod_ai_governance -.-> tbl_expense_daily_rollups
   mod_ai_governance ==> tbl_local_users
   mod_ai_governance ==> tbl_user_analytics
   mod_ai_governance ==> tbl_users
@@ -74,7 +78,7 @@ flowchart LR
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `ai-governance` — AI usage and cost governance | Per-plan token limits and per-request caps, burst counting, AI cost metrics, and the check of model-written numbers against facts. | 3 |
+| `ai-governance` — AI usage and cost governance | Per-plan token limits and per-request caps, burst counting, the day's cost ceilings with their alerts and what the active accounts would need of them, AI cost metrics, and the check of model-written numbers against facts. | 4 |
 | `ai-providers` — AI provider access | Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, prompt caching at each provider (a Gemini context cache, Claude and GPT-5.6 cache marks, an OpenAI cache key) once a prompt is busy enough to pay for it, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own. | 17 |
 
 ## API procedures
@@ -97,6 +101,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_providers` | A | `ai-providers` | `ai-providers` |
 | `ai_token_ledgers` | E | `ai-providers` | `ai-governance`, `ai-providers` |
 | `classification_logs` | E | — | `ai-governance` |
+| `expense_daily_rollups` | C | — | `ai-governance` |
 | `local_users` | A | `ai-governance`, `ai-providers` | `ai-governance`, `ai-providers` |
 | `user_analytics` | E | `ai-governance` | `ai-governance` |
 | `users` | A | `ai-governance`, `ai-providers` | `ai-governance`, `ai-providers` |
@@ -115,7 +120,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Recording spending](expense-capture.md), [Server platform and data](platform.md).
+Depends on: [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
 
 Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
@@ -134,7 +139,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>22 files and declarations</summary>
+<details><summary>23 files and declarations</summary>
 
 - `api/ai-router.ts#ai.getUserLimits`
 - `api/ai-router.ts#rest-of-file`
@@ -157,6 +162,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/provider-health.ts`
 - `api/lib/provider-key-crypto.ts`
 - `api/lib/speech-routes.ts`
+- `api/services/ai-ceiling.ts`
 - `api/services/ai-cost-policy.ts`
 
 </details>

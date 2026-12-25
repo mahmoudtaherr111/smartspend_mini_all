@@ -79,6 +79,41 @@ describe("the daily AI cost ceiling", () => {
     await vi.waitFor(() => expect(state.alerts.some((a) => a.key.startsWith("ai-daily-half:free"))).toBe(true));
   });
 
+  it("tells the admins again at 80%, once each", async () => {
+    for (const all of [26, 27, 41, 42]) {
+      state.planUsd = { free: 0, all };
+      featureSwitches.forgetDailyCostReading();
+      await featureSwitches.assertDailyAiCost(settings, "pro");
+    }
+    await vi.waitFor(() => expect(new Set(state.alerts.map((a) => a.key.split(":")[0]))).toEqual(new Set(["ai-daily-half", "ai-daily-high"])));
+    expect(state.alerts.find((a) => a.key.startsWith("ai-daily-high"))?.title).toContain("80%");
+  });
+
+  it("says what the day needs at this pace", async () => {
+    featureSwitches.forgetDailyCostReading();
+    // Noon in Cairo: 6 dollars of 10 in half a day.
+    featureSwitches.warnOfDailyCost("capture", 10, 6, new Date("2026-12-25T10:00:00Z"));
+    await vi.waitFor(() => expect(state.alerts.find((a) => a.key.startsWith("ai-daily-half:capture"))?.body).toContain("محتاج حوالي 12 دولار"));
+  });
+
+  it("lets calls sent together take no more than what is left of the day", async () => {
+    state.planUsd = { free: 0, all: 49 };
+    const results = await Promise.allSettled(Array.from({ length: 30 }, () => featureSwitches.reserveDailyAiCost(settings, "pro", 0.3)));
+    const taken = results.filter((r) => r.status === "fulfilled");
+    expect(taken).toHaveLength(3);
+    // One came back cheaper: there is room for another.
+    (taken[0] as PromiseFulfilledResult<(usd: number) => void>).value(0.01);
+    await expect(featureSwitches.reserveDailyAiCost(settings, "pro", 0.3)).resolves.toBeTypeOf("function");
+    await expect(featureSwitches.reserveDailyAiCost(settings, "pro", 0.3)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("holds free calls sent together to the free plan's share", async () => {
+    state.planUsd = { free: 9.5, all: 9.5 };
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () => featureSwitches.reserveDailyAiCost(settings, "free", 0.3)));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    await expect(featureSwitches.reserveDailyAiCost(settings, "pro", 0.3)).resolves.toBeTypeOf("function");
+  });
+
   it("reads a missing or unreadable share as the default, never as nothing", () => {
     expect(featureSwitches.freePlanShare({})).toBe(0.8);
     expect(featureSwitches.freePlanShare({ ai_daily_free_share_percent: "x" })).toBe(0.8);

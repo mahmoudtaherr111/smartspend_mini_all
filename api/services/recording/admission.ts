@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, eq, gt, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { classificationLogs, localUsers, recordingRequests, recordingUsageMonthly, users } from "../../../db/schema";
 import { asPlan, parseSafeInt, resolvePlanTokenLimit } from "../../lib/ai-usage-policy";
 import { businessDateKey, businessDayRange, shiftMonthKey } from "../../lib/app-time";
+import { recordingsFor } from "../../lib/recordings-for";
 import { getDb } from "../../queries/connection";
+import { everyoneRecordingTokens } from "../usual-costs";
 import type { ParseResponse } from "./types";
 
 type Owner = { id: number; type: "oauth" | "local"; plan?: string };
@@ -122,22 +124,6 @@ async function adjustMonthlyCounters(
     );
 }
 
-/**
- * What a finished recording really cost, across every user since `since`: the tokens charged per completed request,
- * the speech of a voice note included. The console turns a plan's monthly tokens into a number of recordings with it.
- */
-export async function averageRecordingTokens(since: Date): Promise<{ tokens: number; requests: number }> {
-  const [row] = await getDb().select({
-    tokens: sql<number>`COALESCE(AVG(${recordingRequests.chargedTokens}), 0)`,
-    requests: sql<number>`COUNT(*)`,
-  }).from(recordingRequests).where(and(
-    eq(recordingRequests.status, "done"),
-    gt(recordingRequests.chargedTokens, 0),
-    gte(recordingRequests.createdAt, since),
-  ));
-  return { tokens: Math.round(Number(row?.tokens ?? 0)), requests: Number(row?.requests ?? 0) };
-}
-
 export async function getRecordingUsage(owner: Owner, now = new Date()) {
   const day = businessDateKey(now);
   return monthUsage(getDb(), owner, day.slice(0, 7), day);
@@ -155,32 +141,13 @@ async function requestsWithoutReservation(tx: Tx | ReturnType<typeof getDb>, own
   return Number(row?.count ?? 0);
 }
 
-/** An everyday recording with the reader's instructions served from the provider's cache: the guess until one is measured. */
-const EVERYDAY_RECORDING_TOKENS = 1_600;
-const HOUR = 3_600_000;
-let everyone: { at: number; tokens: Promise<number> } | undefined;
-
-/** What everyone's recordings of the last day cost on average, asked of the database once an hour in each process. */
-function everyoneRecordingTokens(now: Date): Promise<number> {
-  if (everyone && Math.abs(now.getTime() - everyone.at) < HOUR) return everyone.tokens;
-  const tokens = averageRecordingTokens(new Date(now.getTime() - 24 * HOUR)).then(
-    (measured) => measured.tokens,
-    (error: unknown) => {
-      everyone = undefined;
-      throw error;
-    },
-  );
-  everyone = { at: now.getTime(), tokens };
-  return tokens;
-}
-
 /** What a recording usually costs this person: this month's own average, last month's, or everyone's. */
 async function usualRecordingTokens(owner: Owner, usage: { requests: number; chargedTokens: number }, now: Date): Promise<number> {
   if (usage.requests > 0 && usage.chargedTokens > 0) return usage.chargedTokens / usage.requests;
   const day = businessDateKey(now);
   const last = await monthUsage(getDb(), owner, shiftMonthKey(day.slice(0, 7), -1), day);
   if (last.requests > 0 && last.chargedTokens > 0) return last.chargedTokens / last.requests;
-  return (await everyoneRecordingTokens(now)) || EVERYDAY_RECORDING_TOKENS;
+  return everyoneRecordingTokens(now);
 }
 
 /**
@@ -192,7 +159,7 @@ export async function recordingRoom(owner: Owner, settings: Record<string, strin
   const [usage, unreserved] = await Promise.all([getRecordingUsage(owner, now), requestsWithoutReservation(getDb(), owner, now)]);
   const tokensLeft = limits.tokens - usage.chargedTokens - usage.reservedTokens;
   const usual = await usualRecordingTokens(owner, usage, now);
-  const byTokens = limits.tokens <= 0 || tokensLeft < readingReserve ? 0 : 1 + Math.floor((tokensLeft - readingReserve) / Math.max(1, usual));
+  const byTokens = limits.tokens <= 0 ? 0 : recordingsFor(tokensLeft, readingReserve, usual);
   const byCount = limits.monthly > 0 ? Math.max(0, limits.monthly - usage.requests) : Number.POSITIVE_INFINITY;
   const monthLeft = Math.min(byTokens, byCount);
   return {

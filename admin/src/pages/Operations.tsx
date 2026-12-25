@@ -6,6 +6,7 @@ import { Label } from "@admin/kit/label";
 import { Switch } from "@admin/kit/switch";
 import { trpc } from "@admin/lib/trpc";
 import { SaveBar } from "../ui/SaveBar";
+import { CeilingNeeds } from "./CeilingNeeds";
 import { Jobs } from "./Jobs";
 import { LoadError, Loading, PageHeader } from "../ui/states";
 import { auditAction, dayTime } from "../ui/words";
@@ -104,6 +105,7 @@ export function Operations() {
             {Number(cap) > 0 ? `لما تكلفة كل الناس توصل $${cap} في اليوم، الذكاء بيقف عند الكل لحد نص الليل بتوقيت القاهرة، والتسجيل اليدوي بيفضل شغال. رسايل البنوك والمكالمة مش محسوبين هنا: ليهم سقفهم.` : "صفر يعني من غير سقف، وده خطر لو حصل استخدام غلط."}
           </span>
         </div>
+        <CeilingNeeds />
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {LIMITS.map(({ key, label, unit, fallback, hint }) => (
             <div key={key} className="space-y-1.5">

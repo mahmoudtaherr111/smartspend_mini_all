@@ -12,7 +12,6 @@ import {
   classificationLogs,
   proSubscriptions,
   userDictionaries,
-  pushSubscriptions,
   pendingClarifications,
   notificationTemplates,
   notificationLogs,
@@ -36,8 +35,6 @@ import {
   gte,
   lte,
   inArray,
-  or,
-  like,
 } from "drizzle-orm";
 import {
   getApiKeyErrors as fetchApiKeyErrors,
@@ -266,6 +263,7 @@ export const adminRouter = router({
       // chatbot_*) were absent from the hand-written set this
       // replaces: the admin saw "saved" and the value was dropped on the floor.
       const allowedKeys = SETTING_KEYS;
+      const before = await getSystemSettings();
 
       for (const [key, value] of Object.entries(input)) {
         if (!allowedKeys.has(key)) {
@@ -287,6 +285,11 @@ export const adminRouter = router({
         }
       }
       invalidateSettingsCache();
+      const reminderDefaults = ["commitments_remind_days_default", "commitments_remind_hour_default", "commitments_overdue_followups"];
+      if (reminderDefaults.some((key) => input[key] !== undefined && input[key] !== before[key])) {
+        const { remindAllAgain } = await import("./services/coach/reminders");
+        await remindAllAgain();
+      }
       await logAdminAction(ctx, {
         action: "UPDATE_SYSTEM_SETTINGS",
         targetType: "system_settings",
@@ -1044,6 +1047,12 @@ export const adminRouter = router({
   toggleNotificationTemplate: adminProcedure
     .input(z.object({ id: z.number(), isActive: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
+      if (input.isActive) {
+        const { wasSentAtItsTime } = await import("./services/notification-sends");
+        if (await wasSentAtItsTime(input.id)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "الإشعار ده اتبعت في معاده. عشان يتبعت تاني، حدّد له معاد جديد الأول." });
+        }
+      }
       await db.update(notificationTemplates).set({ isActive: input.isActive }).where(eq(notificationTemplates.id, input.id));
       await logAdminAction(ctx, {
         action: "TOGGLE_NOTIFICATION_TEMPLATE",
@@ -1071,79 +1080,58 @@ export const adminRouter = router({
     return await db.select().from(notificationLogs).orderBy(desc(notificationLogs.sentAt)).limit(100);
   }),
 
-    sendInstantNotification: adminProcedure
+  /**
+   * Keeps a message for the job to send, and answers at once: many people take minutes. One person's, or the admin's own
+   * trial, is sent before the answer. The same key again is the same message, never a second one.
+   */
+  sendInstantNotification: adminProcedure
     .input(z.object({
+      requestKey: z.string().min(8).max(64),
       // `self`: the admin's own devices, to check delivery end to end.
       targetType: z.enum(["all", "free", "pro", "ultra", "specific", "self"]),
-      targetUserId: z.union([z.string(), z.number()]).optional(),
-      targetUserType: z.string().optional(),
-      title: z.string().min(1).max(120),
-      body: z.string().min(1).max(500),
-      actionUrl: z.string().optional(),
+      targetUserId: z.number().int().positive().optional(),
+      targetUserType: z.enum(["oauth", "local"]).optional(),
+      title: z.string().trim().min(1).max(120),
+      body: z.string().trim().min(1).max(500),
+      titleEn: z.string().trim().max(120).optional(),
+      bodyEn: z.string().trim().max(500).optional(),
+      actionUrl: z.string().max(500).optional(),
+      // `offers` reaches only the phones of people who chose offers and news; `service` is about the service itself.
+      kind: z.enum(["offers", "service"]).default("offers"),
     }))
     .mutation(async ({ input, ctx }) => {
-      // The devices are chosen in SQL: never every subscription loaded to be filtered here.
-      const planIn = (plan: string) => or(
-        and(eq(pushSubscriptions.userType, "oauth"), inArray(pushSubscriptions.userId, db.select({ id: users.id }).from(users).where(eq(users.plan, plan)))),
-        and(eq(pushSubscriptions.userType, "local"), inArray(pushSubscriptions.userId, db.select({ id: localUsers.id }).from(localUsers).where(eq(localUsers.plan, plan)))),
-      );
-      const specificId = Number(input.targetUserId);
-      if (input.targetType === "specific" && !(Number.isInteger(specificId) && specificId > 0)) {
+      if (input.targetType === "specific" && !(input.targetUserId && input.targetUserType)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "اختار الشخص الأول." });
       }
-      const where =
-        input.targetType === "self"
-          ? and(eq(pushSubscriptions.userId, ctx.user.id as number), eq(pushSubscriptions.userType, ctx.user.type))
-          : input.targetType === "specific"
-            ? and(eq(pushSubscriptions.userId, specificId), input.targetUserType ? eq(pushSubscriptions.userType, input.targetUserType) : undefined)
-            : input.targetType === "all"
-              ? undefined
-              : planIn(input.targetType);
-      const targetSubs = await db.select().from(pushSubscriptions).where(where);
-
-      const { sendPushBatch } = await import("./notification-engine");
-      const report = await sendPushBatch(targetSubs.map((sub) => ({
-        sub,
-        title: input.title,
-        body: input.body,
-        actionUrl: input.actionUrl || "/notifications",
-        type: "admin_broadcast",
-        lang: "ar",
-      })));
-
-      // One log row per person, saying whether any of their devices took it.
-      const people = new Map<string, { userId: number; userType: string }>();
-      for (const sub of targetSubs) people.set(`${sub.userType}:${sub.userId}`, { userId: sub.userId, userType: sub.userType });
-      const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
-      const rows = [...people.entries()].map(([key, person]) => {
-        const reached = report.reachedUsers.has(key);
-        return { templateId: null, ...person, sentVia: "push", status: reached ? "sent" : "failed", errorMessage: reached ? null : errorMessage, sentAt: new Date() };
+      if (Boolean(input.titleEn) !== Boolean(input.bodyEn)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "اكتب العنوان والنص بالإنجليزي، أو سيبهم الاتنين فاضيين." });
+      }
+      const person = input.targetType === "self"
+        ? { userId: ctx.user.id as number, userType: ctx.user.type }
+        : input.targetType === "specific" ? { userId: input.targetUserId!, userType: input.targetUserType! } : null;
+      const { queueSend, runSend, sendProgress } = await import("./services/notification-sends");
+      const id = await queueSend({
+        requestKey: `console:${input.requestKey}`,
+        // The admin's own trial checks delivery, whatever their switches say.
+        type: input.kind === "service" || input.targetType === "self" ? "service_notice" : "admin_broadcast", titleAr: input.title, bodyAr: input.body, titleEn: input.titleEn, bodyEn: input.bodyEn,
+        actionUrl: input.actionUrl || "/notifications", createdBy: ctx.user.id as number,
+        audience: person ? { person } : { plan: input.targetType as "all" | "free" | "pro" | "ultra" },
       });
-      for (let i = 0; i < rows.length; i += 500) await db.insert(notificationLogs).values(rows.slice(i, i + 500));
-
       await logAdminAction(ctx, {
         action: "SEND_INSTANT_NOTIFICATION",
         targetType: "instant_notification",
         targetId: input.targetType,
-        details: { targetType: input.targetType, devices: report.devices, sent: report.sent, failed: report.failed, removed: report.removed },
+        details: { targetType: input.targetType, sendId: id, kind: input.kind },
       });
-
-      return {
-        success: report.sent > 0,
-        people: people.size,
-        devices: report.devices,
-        sent: report.sent,
-        failed: report.failed,
-        removed: report.removed,
-        errors: report.errors,
-        // Kept for the console builds that read it.
-        sentCount: report.sent,
-        message:
-          report.devices === 0
-            ? "مفيش ولا جهاز متسجّل للإشعارات عند اللي اخترتهم."
-            : `وصل لـ ${report.sent} من ${report.devices} جهاز` + (report.removed ? `، واتشال ${report.removed} جهاز التطبيق اتمسح منه` : "") + ".",
-      };
+      if (person) await runSend(id);
+      return (await sendProgress(id))!;
     }),
+
+  /** The latest messages sent to many people, with how far each one got. */
+  getNotificationSends: adminProcedure.query(async () => {
+    const { recentSends } = await import("./services/notification-sends");
+    return recentSends();
+  }),
 
     getNotificationStats: adminProcedure.query(async () => {
     // Counted in SQL: the tokens never leave the database for a number.

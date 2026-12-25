@@ -12,11 +12,12 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Engine | `api/notification-engine.ts` | Templates, scheduled and event notifications, the activity checks, the budget alert, push delivery |
+| Messages to many people | `api/services/notification-sends.ts` | What an admin sends now or at a set time: kept, sent by the job from a stored position, once per person ([below](#messages-to-many-people)) |
 | Firebase | `api/services/firebase.ts` | Firebase Cloud Messaging for tokens from Android, iOS and browsers |
 | Push devices | `profile.savePushSubscription` in `api/profile-router.ts`, `src/hooks/usePushNotifications.ts`, `src/components/notifications/PushNotificationPrompt.tsx`, `mobile/app/lib/src/features/notifications/` | Asking for permission and saving the device's token or Web Push subscription, one row per device |
 | Destinations | `contracts/notification-types.ts#NOTIFICATION_TYPES`, `resolveNotificationTarget` | Each type and the page it opens; old stored destinations repaired |
 | Notification center | `src/components/NotificationBell.tsx`, `src/components/notifications/NotificationList.tsx`, `src/pages/Notifications.tsx`, `profile.getInAppNotifications`, `profile.markInAppNotificationRead`, `profile.markAllInAppNotificationsRead` | The bell with the unread count, the list in a sheet and on `/notifications`, marking one or all read |
-| Settings | `src/components/notifications/NotificationSettings.tsx` | This device's push state and the budget-alerts switch |
+| Settings | `mobile/app/lib/src/features/notifications/notification_settings_screen.dart`, `src/components/notifications/NotificationSettings.tsx` | The phone app: this phone's permission and the four push switches; the website: this device's push state and one switch |
 | WhatsApp Cloud API | `api/lib/whatsapp/` | Meta's official API: the client, the templates we submit, the signed webhook, and the outbox for verification and queued messages ([decision 0038](../decisions/0038-whatsapp-cloud-api.md)) |
 | WhatsApp admin | `api/admin-whatsapp-router.ts`, `admin/src/pages/comms/` | Delivery counts and consent, templates, direct messages, template broadcasts to people who agreed, the verification, report and marketing switches |
 | Templates admin | the notification procedures of `api/admin-router.ts`, `admin/src/pages/comms/` | Creating, scheduling and switching templates, running the activity check at once, logs and device statistics; see [admin](admin.md) |
@@ -42,17 +43,43 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   it a tap opens the app's launch activity, where the app reads the destination from the data.
 - The destination always comes from `contracts/notification-types.ts`: budgets open the statistics at the budgets
   (`/dashboard?tab=stats#budget`), a plan ending and the streak open `/pro`, the activity reminders the record tab,
-  coach reminders `/plan`, the passkey suggestion Settings › Security, and anything else the notification center.
-- The budget and activity alerts are skipped for a user who switched them off (`preferences.alertsEnabled === false`,
-  Settings › Notifications), read in the query that already reads the language; scheduled admin messages still arrive.
+  coach reminders the calendar (`/calendar`), the passkey suggestion Settings › Security, and anything else the notification center.
+- A person has four switches for pushes, each its own profile preference (`notificationPreference` in
+  `contracts/notification-types.ts`): budgets, due-date reminders (commitments and plan steps), the recording reminder,
+  and offers and news (the Pro offer and admin messages), which is off until chosen. `sendPushBatch`, which every push
+  goes through, reads them and reports the people it left out as `muted`. A type without a switch always arrives: the
+  plan ending, a WhatsApp recording's receipt, bank capture stopping, a free voice line and `service_notice`. A
+  templated notice that is switched off is not written to the bell either; an admin message and a reminder are, without
+  the push.
 - A template has an Arabic and an English title and body with `{{variables}}`; the text follows `preferences.language`
   in the user's profile, which the app keeps up to date (`api/lib/app-language-choice.ts`), and falls back to Arabic.
 - `sendPushToUser` given no language uses the saved one and translates a notice written in Arabic. A row of the bell is
   stored as it was written and `profile.getInAppNotifications` translates it for an app in English (decision 0088).
 - A templated notification is also stored in `in_app_notifications` for the bell (kept 180 days) and logged in `notification_logs`,
   one row per person: `push` when they have a device, `in_app` when they have none, and `failed` with the refusal codes
-  when no device of theirs took it. A scheduled or activity run writes its log before sending, so a run that stops
-  halfway never sends twice.
+  when no device of theirs took it. An admin's message also passes through `queued` and `sending`.
+- `sendPushToPeople` sends many people their own push (the commitment reminders, [Money](money.md)), reading their devices
+  and languages together.
+
+## Messages to many people
+- A message an admin sends is one row of `notification_sends`: its texts (Arabic, and English when both its title and body
+  were written), its audience (one person, or a plan, a least number of entries and a kind of phone) and how far it got.
+  `request_key` is unique: the console sends one key per message, so pressing «ابعت» again is the same message, and a
+  scheduled template is keyed by its id and time. `queueSend` keeps it and the request answers; one person's message, and
+  the admin's own trial, is sent before the answer.
+- The job `scheduled-notifications` (`processNotificationSends`, every minute) first turns the templates whose time has come
+  into sends, each switched off in the same transaction, then runs what is not finished. `runSend` takes 500 accounts at a
+  time by id, Google accounts first. One transaction moves the position, writes a `notification_logs` row per person
+  (unique per send and person) and their bell item; the push follows, with a pause between batches.
+- A server that stops in the middle is followed by the next run from the stored position. A lease of three minutes keeps two
+  processes off one send, and one told to stop ends after its batch and gives the lease back. A person whose push was being
+  handed over when a server died is logged as interrupted and not tried again: the bell has the message.
+- A scheduled message that went out is not switched on again until it has another time (`wasSentAtItsTime`).
+- «آخر الرسايل» in the console follows each one: queued, being sent or finished, with the people and devices reached
+  (`admin.getNotificationSends`). Rows stay 400 days.
+
+- A message is offers and news (`admin_broadcast`, or a scheduled template) unless the admin marks it a service notice
+  (`kind`, or `service` in a scheduled template's segment), which is sent as `service_notice`.
 
 ## The devices
 - `push_subscriptions` holds one row per device, found by `token_hash` (SHA-256 of the FCM token, or of the Web Push
@@ -66,6 +93,8 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   SQL; the console's numbers and the server status read it.
 - The server status (`api/services/server-status.ts`) fails the push check without Firebase and warns when no device
   was seen in 30 days or when most devices failed their last send; Firebase starting is not push working.
+  Every delivery is also counted by outcome for the last hour (`api/lib/send-health.ts`, in Redis), and the check fails
+  on a refused credential or a high share of refusals; dead tokens do not count.
 
 ## What sends notifications
 | Trigger | When | Who gets it |
@@ -73,13 +102,14 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | `budget_near_limit`, `budget_category_exceeded`, from `checkUserBudgetExceeded` | after an item is saved | a user with budgets: once per budget cycle when a budget reaches its alert threshold, and once when it passes its limit ([Money](money.md#budgets)) |
 | `subscription_ending`, from `runRenewalReminders` in the job `renewal-reminders` | daily at 06:00 | a subscriber whose plan ends in three days, and again on its last day, unless a paid renewal runs past it ([Plans and payments](billing.md)) |
 | `budget_exceeded`, from `checkUserBudgetExceeded` | after an item is saved ([Recording spending](expense-capture.md)) | a user without budgets whose personal spending in their own month (payday to payday) passed its income: the one stated in the profile, or what was recorded so far when that is more; once a month |
-| `manual_scheduled` templates, from `processScheduledNotifications` in the job `scheduled-notifications` | every minute, for active templates whose send time has passed | one user, or every user filtered by plan and a minimum number of transactions; the template is then switched off |
-| `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily at 20:00 Cairo time | users whose streak meets the template threshold (default 1) and last recorded 12 to 36 hours ago; once a day |
-| `pro_conversion_streak` | the same run | Free users with a streak of at least 4 who recorded in the last 36 hours; once a week |
-| `dormant_reactivation` | the same run | users whose last recorded day was 7 to 8 days ago; once a week |
-| Admin pushes from «التواصل والإعلانات», `admin.sendInstantNotification` | on demand | everyone, Free, Pro or Ultra users, one user, or the admin's own devices («أنا (تجربة)»); push only, chosen in SQL, answered with what Firebase did (reached, failed, removed) and logged per person |
+| `manual_scheduled` templates, from `processNotificationSends` in the job `scheduled-notifications` | every minute, for active templates whose send time has passed | one user, or every user filtered by plan and a minimum number of transactions; the template is then switched off |
+| `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily at 20:00 Cairo time | users whose streak meets the template threshold (default 1) and whose last recorded Cairo day is yesterday; once a day |
+| `pro_conversion_streak` | the same run | Free users with a streak of at least 4 who recorded today; once a week |
+| `dormant_reactivation` | the same run | users whose last recorded Cairo day was 7 days ago (`inactivityDays`, two at least); once a week |
+| Admin messages from «التواصل والإعلانات», `admin.sendInstantNotification` | on demand | everyone, Free, Pro or Ultra users, one user, or the admin's own devices («أنا (تجربة)»), in the bell; the push goes by the message's kind: offers and news to those who chose them, a service notice to every phone ([above](#messages-to-many-people)); the admin's own trial is sent as a service notice |
 
-The thresholds of the activity checks can be changed in a template's segment (`minStreak`, `inactivityDays`). The default
+The three activity notices are for separate groups by Cairo days (recorded today, last recorded yesterday, stopped days
+ago), so nobody gets two of them in one evening. Their thresholds can be changed in a template's segment (`minStreak`, `inactivityDays`). The default
 templates (`DEFAULT_TEMPLATES`, short, in the house voice, no emoji) are created when their event type has none, by the
 job `seed-default-templates` at boot on replicas with `ENABLE_CRONS=true`, and again before the scheduled and activity
 runs; a stored template still holding the previous default title and body is updated, an edited one is left alone.
@@ -107,7 +137,8 @@ runs; a stored template still holding the previous default title and body is upd
   the table has no type), relative time and an unread dot. Opening one marks it read and goes to its destination;
   "تعليم الكل كمقروء" marks all.
 - Settings › Notifications shows whether this device gets them (on, off, blocked by the browser, or iPhone where
-  only the Home-Screen app can) and the budget-alerts switch.
+  only the Home-Screen app can) and one switch for the budget, due-date and recording notices
+  together.
 
 ## Push in the Flutter app
 - Android 13 and newer install apps with notifications off, and iOS asks only once, so the app asks in context:
@@ -129,7 +160,15 @@ runs; a stored template still holding the previous default title and body is upd
   out, or the server ending the session, for example from another device) `forget` deletes the FCM token: no
   procedure removes a subscription, so the server's next push finds the token unregistered and drops the row, and the
   phone stops showing that account's notifications. The next sign-in asks FCM for a new token.
-- A tap opens the destination of the data (`url`, the `route` of older pushes, else the type) as an app route
+- A tap on a push or a bell item opens its page with `openAppRoute` (`mobile/app/lib/src/routing/app_router.dart`): a page
+  of its own is pushed above everything; a tab, or a page inside one, first uncovers the tabs. What covers them is left as
+  the back button leaves it: a form with something typed asks, and the person who keeps it stays there; a voice call goes on
+  behind the tabs; a sheet closes. Then it goes to the tab, or pushes the page inside it. A conversation opened again from
+  its notification is selected again, and read again when it is already the open one (`AiCenterScreen.opening`). The
+  assistant's cards, the capture notice, the upgrade prompt and an entry's wallet open theirs the same way
+  (`mobile/app/test/notification_navigation_test.dart` opens every destination of the contract from every tab,
+  `mobile/app/test/open_app_route_test.dart` opens them over a form, a call and a sheet).
+- A push's page is the destination of the data (`url`, the `route` of older pushes, else the type) as an app route
   (`resolveTargetRoute`). The server sends no `route` key: Android turns every data key into an extra of the tap's
   intent, and `MainActivity` opens a `route` extra as it is (bank capture's own notifications use it), so a web
   destination landed on a missing page. `MainActivity` also leaves a tap on a Firebase push (`google.message_id`) to
@@ -137,8 +176,8 @@ runs; a stored template still holding the previous default title and body is upd
 - In the foreground neither Android nor iOS shows the notification (the app sets no iOS presentation options), so
   `PushNoticeListener` in `mobile/app/lib/src/app.dart` shows its title and body as a notice and refreshes the bell:
   only the title while amounts are hidden, nothing while the app lock covers the screen.
-- Settings › Notifications in the app holds what the web's does: one switch, «تنبيهات الميزانية والتذكيرات», saved as
-  `preferences.alertsEnabled` (the one preference the engine reads), and, when the phone has not allowed
+- Settings › Notifications in the app holds four switches (budget alerts, due-date reminders, the recording reminder,
+  offers and news), a line saying which messages about the account always arrive, and, when the phone has not allowed
   notifications (iOS, and Android 13 and newer), an explanation and «متابعة», then how to turn them on in the phone's
   settings if it still says no. It reads the permission again when the app comes back to the foreground.
 - iOS clears the icon's badge whenever the app becomes active (`AppDelegate.swift`).
@@ -179,15 +218,30 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   number, or a phone account whose number was proved (`phone_verified_at`), never an unproved phone account; explicit
   link commands are left to the link flow so they never bind a sender's identity to a prior account, and a different
   Meta identity (`bsuid`) writing from a known number is refused rather than overwriting the saved identity. The time
-  opens the 24-hour window, and a stop word alone («إيقاف», «STOP», «إلغاء الاشتراك» …) withdraws marketing consent and
-  is answered once inside the window. The text is never stored. The same row holds the report, reminder and marketing
+  opens the 24-hour window. A sentence that means only stop (`consentAsk`: «STOP», «إلغاء الاشتراك», «إيقاف الرسايل» …)
+  withdraws marketing consent alone; «إيقاف كل الرسايل» is answered with buttons and stops reports, reminders and offers
+  once confirmed. Each is answered inside the window, and an everyday word such as «الغاء» goes to the assistant; while
+  a draft waits, typing it cancels the draft, as the button does.
+  The text is never stored. The same row holds the report, reminder and marketing
   consents with when and where they were given (Law 151 of 2020).
+
+- **Delivery counts and the month's ceiling.** Every send to Meta is counted by its refusal code for the last hour, a
+  failure that arrives by webhook among them; `ops-watch` alerts on a refused token, payment or template at once, and
+  asks Meta once a day (every hour while something is wrong) for the number's quality, limit and the stopped templates
+  among those we send. `whatsapp_monthly_billed_ceiling` (0 for none) caps the messages Meta billed in a Cairo month
+  (`api/lib/whatsapp/ceiling.ts`): at it, as at the daily cap, the assistant stops and tells whoever writes, once a
+  day, that the message was not recorded; admin broadcasts wait, and one held more than two days is cancelled; codes,
+  reports and reminders still go; admins are told at 80% and at the ceiling.
+- **Consent at the moment of sending.** A queued message is checked against the person's consents again before it
+  leaves, and is cancelled when they withdrew meanwhile. A button's words count as a stop sentence like typed ones.
+- **A queued message with no number** takes the person's linked WhatsApp or proved phone number, and one that cannot be
+  sent is marked failed.
 
 ## The assistant on WhatsApp (decision 0078)
 - **Kept, then handled.** `POST /api/webhooks/whatsapp` hands the events to the outbox (statuses, opt-outs) and then
   to `api/services/agent/channels/whatsapp.ts#acceptWhatsAppMessages`, which writes each message to `whatsapp_inbound`
-  (one row per Meta id; a stop word alone stays the outbox's) and drains the sender's messages after
-  `whatsapp_debounce_ms`. When a message or a stop word cannot be kept the webhook answers 500, Meta delivers it again,
+  (one row per Meta id; a stop request stays the outbox's) and drains the sender's messages after
+  `whatsapp_debounce_ms`. When a message or a stop request cannot be kept the webhook answers 500, Meta delivers it again,
   and what was kept already is the same row. Retention removes rows after 30 days.
 - **Handled once, sent until it arrives.** `drain` holds the sender's lease in Redis and ties a batch's rows together
   (`batch_id`) before anything runs, so a batch tried again is exactly the same messages under the same keys and never
@@ -211,8 +265,8 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 - **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
   `undo:<conversation>:<ids>` for a recording, `restore:<conversation>:<ids>` for a deletion) through `actOnDraft` and `undoReceipt` with no model, while a question button
   (`say:<question>`, `api/services/agent/channels/whatsapp-buttons.ts`) goes on as the person's own words; the day's
-  `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `ai.speechToText` (the plan's
-  `whatsapp_voice_notes` and voice seconds; length from the OGG pages), receipt photos through `image.parseReceipt`
+  `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `api/services/recording/speech.ts#hearVoiceNote` (the plan's
+  `whatsapp_voice_notes` and voice seconds, by the length of the file's own frames), receipt photos through `image.parseReceipt`
   (the plan's `receipts`; a clear one is saved by the reader under a key made from Meta's message id, `photoKey`, and is
   not read again once saved; an unsure one goes to the agent as words). The words go to `runChatTurn` with channel
   `whatsapp` on the account's conversation (`whatsapp_contacts.conversation_id`), under the batch's own key. A download
@@ -237,6 +291,7 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 | --- | --- | --- |
 | Default templates and their texts | `seedDefaultTemplates` in `api/notification-engine.ts`, or the templates tab of the admin console | |
 | Who the activity notifications reach | `checkAndTriggerSmartActivityNotifications` and the template's segment | |
+| What an admin sends to many people | `api/services/notification-sends.ts` | `tests/notification-sends.test.ts` |
 | Delivery | `sendPush` and `sendPushBatch` in `api/notification-engine.ts`, `api/services/firebase.ts` | |
 | Asking for push permission | `src/components/notifications/PushNotificationPrompt.tsx`, `src/hooks/usePushNotifications.ts` | |
 | The bell | `src/components/NotificationBell.tsx` | |
@@ -253,32 +308,32 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 ## Tests
 `api/lib/whatsapp/client.test.ts` (requests, numbers, which refusals are retried),
 `api/lib/whatsapp/webhook.test.ts` (subscription, signature, statuses, messages with and without a visible number,
-stop words), `api/lib/whatsapp/outbox.test.ts` (retry delays, status order) and `tests/security/whatsapp-webhook.test.ts` (the route refuses anything unsigned, and asks again for what it could not keep) cover the Cloud API.
+stop requests), `tests/messaging-consent.test.ts` (switches, stop requests, alerts and the ceiling), `api/lib/whatsapp/outbox.test.ts` (retry delays, status order) and `tests/security/whatsapp-webhook.test.ts` (the route refuses anything unsigned, and asks again for what it could not keep) cover the Cloud API.
 `tests/whatsapp-agent.test.ts` (`npm run test:db`) covers the assistant: linking, one answer per batch, and a send, a
 download, a turn or a server that fails on the way.
 
+`tests/notification-sends.test.ts` (`npm run test:db`) covers a message to 3,000 people (asked for twice, a server that dies
+or is told to stop while sending, a scheduled one switched on again) and who gets each activity notice;
+`api/notification-engine.delivery.test.ts`, `api/notification-engine.payload.test.ts` and
+`api/notification-engine.sending.test.ts` cover the payloads and the reading of refusals.
+
 ## Known issues
 Checked against the code; each one names where it lives.
-1. **Gap.** No outbox for pushes: an event push is sent by the code that caused it, a scheduled run sends in its job,
-   and an admin broadcast sends inside the request (`admin.sendInstantNotification`), so a broadcast to many
-   thousands of devices holds the request for a minute or more. A refused send is not retried (a busy Firebase loses
-   it), and two sends of one event for one person are not stopped by a key. Planned: one notification outbox with a
-   dedupe key and a dispatcher job, like the WhatsApp outbox.
+1. **Gap.** No outbox for event pushes: each is sent by the code that caused it. A refused send is not retried (a busy
+   Firebase loses it), and two sends of one event for one person are not stopped by a key. Planned: one notification
+   outbox with a dedupe key and a dispatcher job, like the WhatsApp outbox.
 2. **Gap.** No limit per person per day and no quiet hours; reminders and admin messages are not held at night.
 3. **Gap.** Devices not seen for a long time are never pruned (Firebase suggests a month for staleness; Android
    expires a token after 270 days); a dead token is removed only when a send finds it dead.
 4. **Gap.** Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
-5. **Debt.** The activity checks and scheduled templates have no test against a real database;
-   `api/notification-engine.delivery.test.ts`, `api/notification-engine.payload.test.ts` and
-   `api/notification-engine.sending.test.ts` cover the payloads and the reading of refusals.
-6. **Gap.** The logging reminder reaches whoever last recorded 12 to 36 hours ago, so someone who signed up and never
+5. **Gap.** The logging reminder reaches whoever last recorded yesterday, so someone who signed up and never
    recorded gets none.
-7. **Gap.** A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount
+6. **Gap.** A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount
    that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-8. **Gap.** A device cannot be removed from the web. Bell items keep no
+7. **Gap.** A device cannot be removed from the web. Bell items keep no
    type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts
    (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
-9. **Gap.** iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push
+8. **Gap.** iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push
    entitlement. It needs the paid developer program, an APNs key in Firebase and a signed build (TestFlight).
 
 ## Related systems

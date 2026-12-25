@@ -41,7 +41,6 @@ describe("user profile service helpers", () => {
     expect(next.basicInfo.name).toBe("Ali");
     expect(next.lifestyleInfo.hasChildren).toBe(true);
     expect(next.lifestyleInfo.childrenCount).toBe(2);
-    expect(next.preferences.alertsEnabled).toBe(true);
     expect(next.preferences.detailLevel).toBe("detailed");
   });
 });

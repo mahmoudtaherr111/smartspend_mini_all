@@ -5,7 +5,7 @@ import { router, authedProcedure, aiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "./queries/connection";
-import { aiSummaries, userDictionaries, voiceUsage } from "../db/schema";
+import { aiSummaries, userDictionaries } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
 import { eq, and, ne, or } from "drizzle-orm";
@@ -15,23 +15,14 @@ import { businessDateKey, businessMonthRange } from "./lib/app-time";
 import { reportPeriod } from "./services/financial-month";
 import { learnFromClosedMonth, loadMonthlyReportFigures, presentReport, readStoredReport, writeMonthlyReport } from "./services/monthly-report";
 import { yearMonths } from "./services/expense-rollups";
-import { voiceMonth } from "./services/entitlements/voice";
 import { planAllowances } from "./services/plan-allowances";
 import { getVoiceSecondsThisMonth } from "./services/recording/voice-seconds";
 import { getSmartProfile } from "./services/user-profile-service";
 import { coerceModelForProvider, defaultGeminiModelForPlan, isGroqModel, type AiPlanName, type AiProviderName } from "./lib/model-mapper";
-import { resolveSpeechRoutes, type SpeechRoute } from "./lib/speech-routes";
+import { resolveSpeechRoutes } from "./lib/speech-routes";
 import { createLogger } from "./lib/log";
-
-const speechLog = createLogger("speech");
-const reportLog = createLogger("monthly-report");
 import { resolveAdminRoutes } from "./lib/ai-gateway";
 import { assertAiBudget, asPlan, estimateTokensFromText, trackAiTokens, type AiUsageChannel } from "./lib/ai-usage-policy";
-import {
-  checkVoiceIntake,
-  estimateSpeechTokens,
-  resolveVoiceLimits,
-} from "./lib/voice-intake-gate";
 import {
   getFinanceBreakdown,
   getFinanceSummary,
@@ -40,95 +31,10 @@ import {
 import { recordAICostMetric, validateNumbersAgainstFacts } from "./services/ai-cost-policy";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
 import { chargedOnce, getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
+import { admitVoiceNote, chargeVoiceSeconds, transcribeVoiceNote, voiceNoteTokens, type HeardVoiceNote } from "./services/recording/speech";
 import { planNumber } from "../contracts/plan-features";
 
-// ────────────────────────────────────────────────────────
-// STT Helper (Speech-to-Text)
-// ────────────────────────────────────────────────────────
-export async function runSTTPipeline(
-  base64Audio: string,
-  mimeType: string,
-  apiKey: string,
-  modelName: string,
-  mode: string = "standard"
-) {
-  // ── Gemini STT prompt: optimized for downstream pipeline ──
-  // Key requirements for the pipeline:
-  //   1. Numbers as DIGITS (50 not خمسين) — extractAmounts() needs /\d+/
-  //   2. Egyptian colloquial verbs (اديت not أعطيت) — rule engine patterns
-  //   3. Egyptian relationship words (صاحبي not صديقي) — person-resolver aliases
-  //   4. Preserve names exactly as spoken — extractPeople() fuzzy match
-  const geminiPrompt = "حوّل الصوت لنص مصري عامي. أرقام بأرقام (50 مش خمسين). لا تضف شرح.";
-
-  // ── Groq Whisper prompt: domain-hint keywords (not instructions) ──
-  // Whisper's `prompt` param works as context/vocabulary hint, not instruction.
-  // We feed it the exact vocabulary our pipeline expects to condition the output.
-  const whisperPrompt = "مصاريف مصرية: اوبر كريم بنزين كهربا فودافون فاليو انستاباي. اديت صرفت دفعت ركبت فطرت اكلت اشتريت جبت حولت قبضت سلفت. صاحبي اخويا مراتي بابا ماما. ميه ميتين الف خمسين.";
-
-  const prompt = isGroqModel(modelName) ? whisperPrompt : geminiPrompt;
-
-  if (isGroqModel(modelName)) {
-    // ─── Groq Audio API (Whisper) ───
-    const audioBuffer = Buffer.from(base64Audio, "base64");
-    const blob = new Blob([audioBuffer], { type: mimeType || "audio/webm" });
-    const formData = new FormData();
-    formData.append("file", blob, "audio.webm");
-    formData.append("model", modelName);
-    formData.append("prompt", prompt);
-    formData.append("language", "ar");
-    
-    const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-      },
-      body: formData as any
-    });
-    
-    if (!res.ok) {
-       const errBody = await res.text().catch(() => "");
-       console.error(`[Groq STT API Error] HTTP ${res.status}:`, errBody);
-       throw Object.assign(new Error(`Groq STT API Error: ${res.status} ${errBody}`), { status: res.status });
-    }
-    
-    const data = (await res.json()) as any;
-    return {
-       text: data.text || "",
-       tokensUsed: 0,
-       inputTokens: 0,
-       outputTokens: 0,
-       cachedTokens: 0,
-       modelUsed: modelName,
-    };
-  }
-
-  // ─── Gemini Audio STT ───
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: modelName });
-  
-  const result = await model.generateContent([
-    prompt,
-    {
-      inlineData: {
-        data: base64Audio,
-        mimeType: mimeType || "audio/webm",
-      },
-    },
-  ]);
-
-  const response = result.response;
-  const text = response.text();
-  const tokensUsed = response.usageMetadata?.totalTokenCount || 0;
-
-  return {
-    text,
-    tokensUsed,
-    inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
-    outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0,
-    cachedTokens: response.usageMetadata?.cachedContentTokenCount ?? 0,
-    modelUsed: modelName,
-  };
-}
+const reportLog = createLogger("monthly-report");
 
 // ────────────────────────────────────────────────────────
 // Dynamic Routing Config Resolver
@@ -218,6 +124,7 @@ export const aiRouter = router({
         sttTokensUsed: z.number().optional(),
         partialBooking: z.boolean().optional(),
         skipRestatementClarification: z.boolean().optional(),
+        asksBeforeSaving: z.boolean().optional(),
         clientRequestId: z.string().min(1).max(64).optional(),
         businessMode: z.boolean().optional(),
         recordedAt: z.string().max(40).optional(),
@@ -231,6 +138,7 @@ export const aiRouter = router({
         channel: input.inputChannel,
         partialBooking: input.partialBooking,
         skipRestatementClarification: input.skipRestatementClarification,
+        asksBeforeSaving: input.asksBeforeSaving,
         requestKey: input.clientRequestId ? recordingKey(`parse:${input.inputChannel}`, input.clientRequestId) : undefined,
         businessMode: input.businessMode,
         skipClarification: input.skipClarification,
@@ -294,145 +202,6 @@ export const aiRouter = router({
   /** What is left of everything the plan limits, in numbers a person can count (the usage card). */
   getAllowances: authedProcedure.query(({ ctx }) => planAllowances(ctx.user)),
 
-  // ─── Speech-to-Text via Gemini ───
-  speechToText: aiProcedure
-    .input(
-      z.object({
-        audioBase64: z.string(),
-        mimeType: z.string().default("audio/webm"),
-        durationSeconds: z.number().default(0),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      // Size, media type and duration are settled by the shared gate below, which runs
-      // once the cycle's usage is known. Everything this endpoint used to do inline is
-      // still done — the point of moving it is that `parseVoiceExpense` now does the
-      // same things, in the same order, from the same source.
-
-      // Voice usage is counted per Cairo calendar month, the same month parseVoiceExpense and
-      // getUserLimits count (voiceMonth).
-      const usedSeconds = await getVoiceSecondsThisMonth(ctx.user.id, ctx.user.type);
-
-      // Get voice limits from settings
-      const cfg = await getSystemSettings();
-      const voiceLimits = resolveVoiceLimits(cfg, ctx.user.plan || "free");
-      const limit = voiceLimits.monthly;
-
-      const voiceVerdict = checkVoiceIntake({
-        plan: ctx.user.plan || "free",
-        mimeType: input.mimeType,
-        audioBase64: input.audioBase64,
-        claimedDurationSeconds: input.durationSeconds,
-        usedSeconds,
-        limits: voiceLimits,
-      });
-
-      if (!voiceVerdict.allowed) {
-        const limitKind =
-          voiceVerdict.reason === "monthly_limit_reached" || voiceVerdict.reason === "monthly_limit_exceeded"
-            ? "voice_seconds"
-            : voiceVerdict.reason === "per_request_limit"
-              ? "voice_duration"
-              : undefined;
-        throw new TRPCError({
-          code:
-            voiceVerdict.reason === "payload_too_large" ||
-            voiceVerdict.reason === "unsupported_media_type"
-              ? "BAD_REQUEST"
-              : "FORBIDDEN",
-          message: voiceVerdict.message || "لا يمكن معالجة هذا التسجيل الآن.",
-          ...(limitKind ? { cause: { limitKind } } : {}),
-        });
-      }
-
-      // Reserved before the network call. The estimate is shared, so the two endpoints
-      // cannot charge different amounts for the same recording.
-      await assertAiBudget(
-        ctx.user,
-        "speech",
-        estimateSpeechTokens(input.audioBase64, voiceVerdict.billableSeconds),
-      );
-
-      // The console's speech settings for this plan, then its fallback model (api/lib/speech-routes.ts).
-      const speechRoutes = resolveSpeechRoutes(cfg, ctx.user.plan);
-
-      const cleanMimeType = input.mimeType.split(";")[0];
-      const sttMode = cfg.stt_processing_mode || "standard";
-
-      // Remove base64 data URI prefix if present (Gemini expects raw base64 string)
-      const pureBase64 = input.audioBase64.includes(",")
-        ? input.audioBase64.split(",")[1]
-        : input.audioBase64;
-
-      let result = null;
-      let lastError = "Unknown error";
-
-      for (const route of speechRoutes) {
-        try {
-          result = await runSTTPipeline(pureBase64, cleanMimeType, route.apiKey, route.model, sttMode);
-          break;
-        } catch (e: any) {
-          lastError = e.message;
-          speechLog.warn({ event: "speech.route_failed", provider: route.provider, model: route.model }, "Speech route failed");
-        }
-      }
-
-      if (!result) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "فشل تحويل الصوت: " + lastError,
-        });
-      }
-
-      const currentMonthStr = voiceMonth();
-      // Track voice usage
-      try {
-        await db.insert(voiceUsage).values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          // Charged on what the gate measured, not on the client's claim, so the quota
-          // is consumed in the same units it is enforced in.
-          durationSeconds: voiceVerdict.billableSeconds,
-          month: currentMonthStr,
-          source: "gemini_stt",
-        });
-      } catch (insertErr) {
-        console.error("Failed to insert voice usage:", insertErr);
-      }
-
-      // Track tokens
-      if (result.tokensUsed > 0) {
-        await trackTokens(
-          ctx.user.id,
-          ctx.user.type,
-          result.tokensUsed,
-          "speech",
-        );
-      }
-      // Speech is billed on the audio sent; the provider reports it as one count.
-      recordModelCalls(ctx.user, "speech", undefined, {
-        model: result.modelUsed,
-        tokens: result.tokensUsed,
-        providerSlug: isGroqModel(result.modelUsed) ? "groq" : "gemini",
-      });
-
-      const remaining =
-        limit > 0
-          ? Math.max(0, limit - usedSeconds - input.durationSeconds)
-          : -1;
-
-      return {
-        text: result.text,
-        tokensUsed: result.tokensUsed,
-        modelUsed: result.modelUsed,
-        remainingSeconds: remaining,
-        remainingFormatted:
-          remaining >= 0
-            ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
-            : "غير محدود",
-      };
-    }),
-
   // ─── STT + Parse Combined (Best Performance) ───
   parseVoiceExpense: aiProcedure
     .input(
@@ -452,16 +221,7 @@ export const aiRouter = router({
     .mutation(async ({ ctx, input }) => {
       const startTime = Date.now();
       
-      // Everything that can refuse this request runs BEFORE anything is bought.
-      //
-      // What stood here checked the payload size, computed `usedSeconds`, and then never
-      // compared it to anything; read `voice_limit_free` for every plan, so a Pro
-      // subscription bought no extra seconds on the endpoint the app actually calls;
-      // trusted `durationSeconds` from the client, so sending 0 made the quota free; and
-      // asserted the AI budget only after the transcription had already been paid for.
-      //
-      // `speechToText` did all four correctly. There is now one policy instead of two
-      // — see api/lib/voice-intake-gate.ts.
+      // Everything that can refuse this request runs before anything is paid for.
       const key = recordingKey("voice-note", input.clientRequestId);
       const cleanMimeType = input.mimeType.split(";")[0];
       const pureBase64 = input.audioBase64.includes(",") ? input.audioBase64.split(",")[1] : input.audioBase64;
@@ -475,121 +235,60 @@ export const aiRouter = router({
         if (reply) return reply;
       }
       const cfg = await getSystemSettings();
-      const usedSeconds = await getVoiceSecondsThisMonth(ctx.user.id, ctx.user.type);
-      const voiceVerdict = checkVoiceIntake({
-        plan: ctx.user.plan || "free",
-        mimeType: input.mimeType,
-        audioBase64: input.audioBase64,
-        claimedDurationSeconds: input.durationSeconds,
-        usedSeconds,
-        limits: resolveVoiceLimits(cfg, ctx.user.plan || "free"),
-      });
-
-      if (!voiceVerdict.allowed) {
-        const limitKind =
-          voiceVerdict.reason === "monthly_limit_reached" || voiceVerdict.reason === "monthly_limit_exceeded"
-            ? "voice_seconds"
-            : voiceVerdict.reason === "per_request_limit"
-              ? "voice_duration"
-              : undefined;
-        throw new TRPCError({
-          code:
-            voiceVerdict.reason === "payload_too_large" ||
-            voiceVerdict.reason === "unsupported_media_type"
-              ? "BAD_REQUEST"
-              : "FORBIDDEN",
-          message: voiceVerdict.message || "لا يمكن معالجة هذا التسجيل الآن.",
-          ...(limitKind ? { cause: { limitKind } } : {}),
-        });
-      }
+      const voiceNote = await admitVoiceNote(ctx.user, cfg, { audioBase64: pureBase64, mimeType: cleanMimeType });
 
       // The recording must be permitted before paying for transcription.
       assertSentenceAllowed(ctx.user, cfg);
 
-      const estimated = estimateSpeechTokens(input.audioBase64, voiceVerdict.billableSeconds);
-      const speechAttemptBudget = Math.max(estimated, Math.ceil(voiceVerdict.billableSeconds * 32) + 256);
+      const speechAttemptBudget = voiceNoteTokens(voiceNote);
       await assertAiBudget(
         ctx.user,
         "speech",
-        estimated,
+        speechAttemptBudget,
         cfg,
         { recordingBudget: { limit: recordingLimits(cfg, ctx.user).tokens, used: 0 } },
       );
 
-      // The same speech settings as `ai.speechToText`: this plan's service, model and key, then the fallback model.
       const speechRoutes = resolveSpeechRoutes(cfg, ctx.user.plan);
       const speechAdmission = await reserveRecording(
         ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * Math.max(1, speechRoutes.length), plan: null }), new Date(startTime), payload,
       );
       if (speechAdmission.reply) return speechAdmission.reply;
       const speechLease = speechAdmission.lease;
-      let speechTokens = 0;
-      let speechAttempts = 0;
-
-      const transcribe = async (route: SpeechRoute) => {
-        const { model, apiKey, provider: providerSlug } = route;
-        const started = Date.now();
-        if (!apiKey) throw new Error("STT provider unavailable");
-        const attempt = ++speechAttempts;
-        const usage = { userId: ctx.user.id, userType: ctx.user.type, channel: "speech", providerSlug, modelId: model };
-        try {
-          const result = await runSTTPipeline(pureBase64, cleanMimeType, apiKey, model, "standard");
-          speechTokens += result.tokensUsed || estimated;
-          const inputTokens = result.inputTokens || (result.tokensUsed ? 0 : estimated);
-          void recordAiLedger({ ...usage, promptTokens: inputTokens,
-            completionTokens: Math.max(result.outputTokens, result.tokensUsed - inputTokens), cachedTokens: result.cachedTokens,
-            latencyMs: Date.now() - started, metadata: { attempt, estimated: result.tokensUsed === 0 } });
-          return result;
-        } catch (error) {
-          // An HTTP error is an answer nobody is billed for; anything else (a timeout, a dropped connection) may have been
-          // paid, so it keeps the reserved estimate.
-          const status = (error as { status?: unknown }).status;
-          const refused = typeof status === "number" && status >= 400;
-          const promptTokens = refused ? 0 : speechAttemptBudget;
-          speechTokens += promptTokens;
-          void recordAiLedger({ ...usage, promptTokens, completionTokens: 0, httpStatus: refused ? status : 0,
-            latencyMs: Date.now() - started, finishReason: "failed", metadata: { attempt, estimated: !refused } });
-          throw error;
-        }
-      };
-
-      let sttResult: Awaited<ReturnType<typeof transcribe>> | null = null;
-      for (const route of speechRoutes) {
-        try {
-          sttResult = await transcribe(route);
-          break;
-        } catch {
-          // The next route; every paid attempt is already on the ledger.
-        }
+      let heard: HeardVoiceNote;
+      try {
+        heard = await transcribeVoiceNote(ctx.user, cfg, voiceNote, speechRoutes);
+      } catch (error) {
+        // The day's ceiling refused it: nothing was sent.
+        await settleRecording(speechLease, 0);
+        throw error;
       }
-      if (!sttResult) {
+      const speechTokens = heard.tokens;
+      if (heard.text === null) {
         await settleRecording(speechLease, chargedOnce(speechLease, speechTokens));
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
       }
-
-      const transcribedText = sttResult.text;
-
-      if (!transcribedText || transcribedText.trim() === "") {
+      const transcribedText = heard.text;
+      if (!transcribedText.trim()) {
         await settleRecording(speechLease, chargedOnce(speechLease, speechTokens));
-        throw new TRPCError({ code: "BAD_REQUEST", message: "لم نتمكن من سماع شيء. حاول مرة أخرى." });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "مسمعناش كلام في التسجيل. سجّل تاني." });
       }
 
-      const sttProvider = isGroqModel(sttResult.modelUsed) ? "groq" : "gemini";
       void recordAICostMetric({
         userId: ctx.user.id,
         userType: ctx.user.type,
         channel: "speech",
         plan: ctx.user.plan || "free",
         intentKind: "stt",
-        model: sttResult.modelUsed,
-        inputTokens: sttResult.inputTokens,
-        outputTokens: sttResult.outputTokens,
+        model: heard.model,
+        inputTokens: heard.inputTokens,
+        outputTokens: heard.outputTokens,
         totalTokens: speechTokens,
         embeddingCalls: 0,
-        llmCalls: speechAttempts,
+        llmCalls: heard.attempts,
         toolCalls: 0,
         latencyMs: Date.now() - startTime,
-        metadata: { durationSeconds: voiceVerdict.billableSeconds, claimedDurationSeconds: input.durationSeconds, mimeType: cleanMimeType, provider: sttProvider },
+        metadata: { durationSeconds: voiceNote.seconds, claimedDurationSeconds: input.durationSeconds, mimeType: cleanMimeType, provider: isGroqModel(heard.model) ? "groq" : "gemini" },
       });
       // The same logical request now reserves the reading stage.
       const parsed = await readSentence({
@@ -600,7 +299,7 @@ export const aiRouter = router({
         skipRestatementClarification: input.skipRestatementClarification,
         businessMode: input.businessMode,
         skipClarification: false,
-        stt: { model: sttResult.modelUsed, tokensUsed: speechTokens, seconds: voiceVerdict.billableSeconds },
+        stt: { model: heard.model, tokensUsed: speechTokens, seconds: voiceNote.seconds },
         startedAt: startTime,
         recordedAt: input.recordedAt,
         gateChecked: true,
@@ -608,18 +307,7 @@ export const aiRouter = router({
       });
 
       // Charge monthly voice seconds only once the reading succeeded (retries of the completed key replay above).
-      try {
-        await db.insert(voiceUsage).values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          // The duration the gate CHARGED, not the one the client claimed — enforcing
-          // the quota on one number and consuming it with another is how a client
-          // sending 0 transcribed for free indefinitely.
-          durationSeconds: voiceVerdict.billableSeconds,
-          month: voiceMonth(),
-          source: "gemini_stt",
-        });
-      } catch (e) {}
+      await chargeVoiceSeconds(ctx.user, voiceNote.seconds);
 
       return parsed;
     }),

@@ -32,10 +32,10 @@ model {
       }
     }
     ai-governance = module 'AI usage and cost governance' {
-      description 'Per-plan token limits and per-request caps, burst counting, AI cost metrics, and the check of model-written numbers against facts.'
+      description 'Per-plan token limits and per-request caps, burst counting, the day’s cost ceilings with their alerts and what the active accounts would need of them, AI cost metrics, and the check of model-written numbers against facts.'
       metadata {
-        files '3'
-        paths 'api/lib/ai-usage-policy.ts, api/lib/feature-switches.ts, api/services/ai-cost-policy.ts'
+        files '4'
+        paths 'api/lib/ai-usage-policy.ts, api/lib/feature-switches.ts, api/services/ai-ceiling.ts, api/services/ai-cost-policy.ts'
       }
     }
     ai-insights = module 'AI insights and reports' {
@@ -95,10 +95,10 @@ model {
       }
     }
     billing = module 'Billing' {
-      description 'Paymob checkout requests, webhook verification settings, the subscription grant that sets a user’s plan, and the per-plan catalog of limits and features read from the admin’s settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.'
+      description 'Paymob checkout requests, webhook verification settings, the subscription grant that sets a user’s plan, and the per-plan catalog of limits and features read from the admin’s settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.'
       metadata {
-        files '10'
-        paths 'api/lib/paymob.ts, api/lib/subscription-service.ts, api/lib/plan-catalog.ts, api/lib/store-billing/**, api/services/plan-allowances.ts'
+        files '13'
+        paths 'api/lib/paymob.ts, api/lib/subscription-service.ts, api/lib/plan-catalog.ts, api/lib/store-billing/**, api/services/plan-allowances.ts, api/services/plan-costs.ts, api/services/usual-costs.ts, api/lib/recordings-for.ts'
       }
     }
     capture-ai-reader = module 'Message model reading' {
@@ -125,8 +125,8 @@ model {
     classification = module 'Expense classification pipeline' {
       description 'smart-pipeline.ts and the modules it composes: financial events, the role of each number and of each word in a clause, admissibility, rules, muscle memory, taxonomy, confidence calibration, decomposition, verification and the final per-item acceptance.'
       metadata {
-        files '40'
-        paths 'api/lib/smart-pipeline.ts, api/lib/rule-engine.ts, api/lib/classify-text.ts, api/lib/lexicon/**, api/lib/evidence-weighing.ts, api/lib/clause-roles.ts, api/lib/amount-roles.ts, api/lib/pipeline-person.ts, api/lib/classification-cache.ts, api/lib/muscle-memory.ts, api/lib/post-classifier-verifier.ts, api/lib/admissibility-gate.ts, api/lib/final-acceptance.ts, api/lib/classification-*.ts, api/lib/classifier-contract.ts, api/lib/confidence-*.ts, api/lib/correction-rules.ts, api/lib/category-registry.ts, api/lib/taxonomy-*.ts, api/lib/direction-governed-taxonomy.ts, api/lib/entity-extractor.ts, api/lib/narrative-decomposer.ts, api/lib/intent-detector.ts, api/lib/person-resolver.ts, api/lib/relationship-normalizer.ts, api/lib/amount-ledger.ts, api/lib/amount-linker.ts, api/lib/financial-event-plan.ts, api/lib/voice-intake-gate.ts, api/services/parser-trace.ts'
+        files '41'
+        paths 'api/lib/smart-pipeline.ts, api/lib/rule-engine.ts, api/lib/classify-text.ts, api/lib/lexicon/**, api/lib/evidence-weighing.ts, api/lib/clause-roles.ts, api/lib/amount-roles.ts, api/lib/pipeline-person.ts, api/lib/classification-cache.ts, api/lib/muscle-memory.ts, api/lib/post-classifier-verifier.ts, api/lib/admissibility-gate.ts, api/lib/final-acceptance.ts, api/lib/classification-*.ts, api/lib/classifier-contract.ts, api/lib/confidence-*.ts, api/lib/correction-rules.ts, api/lib/category-registry.ts, api/lib/taxonomy-*.ts, api/lib/direction-governed-taxonomy.ts, api/lib/entity-extractor.ts, api/lib/narrative-decomposer.ts, api/lib/intent-detector.ts, api/lib/person-resolver.ts, api/lib/relationship-normalizer.ts, api/lib/amount-ledger.ts, api/lib/amount-linker.ts, api/lib/financial-event-plan.ts, api/lib/voice-intake-gate.ts, api/lib/audio-length.ts, api/services/parser-trace.ts'
       }
     }
     classification-qa = module 'Classification benchmark helpers' {
@@ -181,8 +181,8 @@ model {
     notifications = module 'Notifications' {
       description 'Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates.'
       metadata {
-        files '2'
-        paths 'api/notification-engine.ts, api/services/firebase.ts'
+        files '3'
+        paths 'api/notification-engine.ts, api/services/notification-sends.ts, api/services/firebase.ts'
       }
     }
     personas = module 'Assistants' {
@@ -195,8 +195,8 @@ model {
     platform = module 'Platform services' {
       description 'Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server’s own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person’s app was last in.'
       metadata {
-        files '20'
-        paths 'api/lib/env.ts, api/lib/log.ts, api/lib/request-errors.ts, api/lib/app-language-choice.ts, api/lib/messages/**, api/lib/error-reporting.ts, api/lib/redis-client.ts, api/lib/shared-generation.ts, api/lib/cache-keys.ts, api/lib/settings-cache.ts, api/lib/voice-settings.ts, api/lib/client-platform.ts, api/lib/system-settings-registry.ts, api/lib/app-time.ts, api/lib/error-logger.ts, api/services/scheduler-lock.ts, api/services/job-runs.ts, api/services/server-status.ts, api/services/admin-alerts.ts'
+        files '22'
+        paths 'api/lib/env.ts, api/lib/log.ts, api/lib/send-health.ts, api/lib/request-errors.ts, api/lib/app-language-choice.ts, api/lib/messages/**, api/lib/error-reporting.ts, api/lib/redis-client.ts, api/lib/shared-generation.ts, api/lib/cache-keys.ts, api/lib/ledger-version.ts, api/lib/settings-cache.ts, api/lib/voice-settings.ts, api/lib/client-platform.ts, api/lib/system-settings-registry.ts, api/lib/app-time.ts, api/lib/error-logger.ts, api/services/scheduler-lock.ts, api/services/job-runs.ts, api/services/server-status.ts, api/services/admin-alerts.ts'
       }
     }
     receipt-parsing = module 'Receipt parsing' {
@@ -230,7 +230,7 @@ model {
     understanding = module 'Sentence understanding engine' {
       description 'Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard’s exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user’s context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points.'
       metadata {
-        files '19'
+        files '24'
         paths 'api/lib/understanding/**, api/services/recording/**'
       }
     }
@@ -244,7 +244,7 @@ model {
     whatsapp = module 'WhatsApp' {
       description 'WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`).'
       metadata {
-        files '5'
+        files '6'
         paths 'api/lib/whatsapp/**'
       }
     }

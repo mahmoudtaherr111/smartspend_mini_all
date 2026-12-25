@@ -7,6 +7,7 @@ import 'package:smartspend_call_audio/smartspend_call_audio.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../routing/app_router.dart';
 import '../assistant/assistant_providers.dart';
 import 'voice_call_cards.dart';
 import 'voice_call_controller.dart';
@@ -262,7 +263,7 @@ class _VoiceCallScreenState extends ConsumerState<VoiceCallScreen> {
     if (router == null) return;
     _controller.setMinimized(true);
     _leave();
-    unawaited(router.push(route));
+    openAppRoute(router, route);
   }
 
   @override

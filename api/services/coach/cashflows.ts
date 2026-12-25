@@ -9,6 +9,7 @@ import Decimal from "decimal.js";
 import { and, desc, eq, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
+import { balanceGiven } from "../../lib/capture/wallet-links";
 import { normalizeArabic } from "../../lib/unified-normalizer";
 import { db } from "../../queries/connection";
 import { getSystemSettings } from "../../lib/settings-cache";
@@ -19,7 +20,7 @@ import { LOAN_CATEGORY, LOAN_SUBCATEGORY, getDebtAndGam3eyaStanding, isLoanRow, 
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { foldName } from "../../lib/names/name-key";
-import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
+import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, owedFromStart, passedWhileStopped, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type Shape, type SettlementRow } from "./schedule";
 
 export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type SettlementWriter = Pick<typeof db, "delete" | "select" | "update">;
@@ -75,6 +76,12 @@ export interface CashflowInput {
 
 const scope = (user: CoachUser) => and(eq(scheduledCashflows.userId, user.userId), eq(scheduledCashflows.userType, user.userType));
 
+/**
+ * Written with every change to a commitment's dates, price or reminder settings: the reminder job works out again when
+ * to look at it (`scheduled_cashflows.next_reminder_at`).
+ */
+export const REMIND_AGAIN = { nextReminderAt: null } as const;
+
 export function toScheduleRow(row: typeof scheduledCashflows.$inferSelect, contactName: string | null = null): ScheduleRow {
   return {
     id: row.id,
@@ -87,6 +94,7 @@ export function toScheduleRow(row: typeof scheduledCashflows.$inferSelect, conta
     endDay: row.endDay,
     certainty: row.certainty === "estimated" ? "estimated" : "confirmed",
     status: row.status,
+    stoppedOn: row.stoppedOn,
     trackedFrom: businessDateKey(row.createdAt),
     contactId: row.contactId,
     contactName,
@@ -114,6 +122,18 @@ export async function withScheduleDetails(user: CoachUser, rows: ScheduleRow[], 
         .from(cashflowSettlements).where(owner(cashflowSettlements)).orderBy(desc(cashflowSettlements.dueDay)).limit(500)
       : Promise.resolve([]),
   ]);
+  return attachScheduleDetails(rows, { items, overrides, paid });
+}
+
+type DetailRows = {
+  items: Array<Pick<typeof commitmentScheduleItems.$inferSelect, "cashflowId" | "dueDay" | "amount" | "label">>;
+  overrides: Array<Pick<typeof commitmentOverrides.$inferSelect, "cashflowId" | "dueDay" | "action" | "newDay" | "amount">>;
+  /** Latest due day first. */
+  paid: Array<Pick<typeof cashflowSettlements.$inferSelect, "cashflowId" | "dueDay" | "amount">>;
+};
+
+/** The same from rows already read: the reminder job reads those of many people at once. */
+export function attachScheduleDetails(rows: ScheduleRow[], { items, overrides, paid }: DetailRows): ScheduleRow[] {
   return rows.map((row) => {
     const own = paid.filter((settlement) => settlement.cashflowId === row.id);
     const byDay = new Map<string, Decimal>();
@@ -160,10 +180,11 @@ type Payable = Pick<ScheduleRow, "kind" | "direction" | "contactId">;
 
 /**
  * Used by suggestions, confirmation and edits: a transfer's direction is never inferred from its positive size.
- * `byHand`: the person chose this payment for this commitment.
+ * `byHand`: the person chose this payment for this commitment. An entry of the person's business pays a commitment like
+ * any other (the shop's rent); a debt is kept with people's balances, which hold personal entries only.
  */
 export function canPayCashflow(schedule: Payable, payment: Payment, byHand = false): boolean {
-  if (payment.status !== "confirmed" || payment.businessId !== null || new Decimal(payment.amount).lte(0)) return false;
+  if (payment.status !== "confirmed" || new Decimal(payment.amount).lte(0)) return false;
   const rightWay = payment.type === "transfer"
     ? payment.movement === (schedule.direction === "in" ? "in" : "out")
     : payment.type === (schedule.direction === "in" ? "income" : "expense");
@@ -178,7 +199,7 @@ export function canPayCashflow(schedule: Payable, payment: Payment, byHand = fal
     return schedule.kind === "card" && financial?.kind === "card_payment";
   }
   if (financial?.excluded) return false;
-  return schedule.kind !== "debt" || (financial ? financial.kind === "loan" : payment.category === LOAN_CATEGORY && payment.subCategory === LOAN_SUBCATEGORY);
+  return schedule.kind !== "debt" || (payment.businessId === null && (financial ? financial.kind === "loan" : payment.category === LOAN_CATEGORY && payment.subCategory === LOAN_SUBCATEGORY));
 }
 
 async function assertOwned(user: CoachUser, input: Pick<CashflowInput, "installmentPlanId" | "contactId">): Promise<void> {
@@ -389,6 +410,9 @@ export async function updateCashflow(
     const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, id))).limit(1).for("update");
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
     if (!Object.keys(set).length) return;
+    // An ended commitment was stopped the day it was paused, if it was.
+    if (set.status === "active") set.stoppedOn = null;
+    else if (set.status && row.status === "active") set.stoppedOn = businessDateKey();
     const [changed] = await withScheduleDetails(user, [toScheduleRow({ ...row, ...set } as typeof row)], tx);
     assertDates(changed);
     assertDebtInstallments(changed);
@@ -452,13 +476,30 @@ export async function updateCashflow(
     const lowered = set.amount != null && (row.amount === null || new Decimal(set.amount).lt(row.amount));
     // A debt's installments share its total: a repayment above one of them belongs to the next ones.
     if (lowered && !repeatingPrice && changed.shape !== "balance" && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
-    await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
+    await tx.update(scheduledCashflows).set({ ...set, ...REMIND_AGAIN }).where(and(scope(user), eq(scheduledCashflows.id, id)));
     if (row.shape === "gam3eya") await alignPayouts(tx, user, toScheduleRow(row), changed);
+    if (set.status === "active" && row.stoppedOn) await skipStoppedDates(tx, user, row, allocations);
     if (set.status === "ended" && row.status !== "ended") await claimRepayments(tx, user, { ...row, ...set } as typeof row);
     // A gam3eya's payouts stop, pause and come back with it.
-    if (set.status) await tx.update(scheduledCashflows).set({ status: set.status }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
+    if (set.status) await tx.update(scheduledCashflows).set({ status: set.status, ...REMIND_AGAIN, ...(set.stoppedOn !== undefined ? { stoppedOn: set.stoppedOn } : {}) }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
   });
   await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+}
+
+/**
+ * A rent or a bill coming back is not owed for the time it was stopped: its dates since then that nobody paid are
+ * skipped. A plan, a debt or a gam3eya owes its dates all the same, and the app asks which of them were paid
+ * (`setCommitmentStatus` in ./commitments.ts).
+ */
+async function skipStoppedDates(tx: CashflowTx, user: CoachUser, row: typeof scheduledCashflows.$inferSelect, settled: Array<typeof cashflowSettlements.$inferSelect>): Promise<void> {
+  const [before] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
+  if (owedFromStart(before)) return;
+  const today = businessDateKey();
+  const passed = passedWhileStopped(before, wholeSchedule({ ...before, status: "active" }, settled, today), today);
+  if (!passed.length) return;
+  const skip = { action: "skip", newDay: null, amount: null };
+  await tx.insert(commitmentOverrides).values(passed.map((item) => ({ userId: user.userId, userType: user.userType, cashflowId: row.id, dueDay: item.dueDay, ...skip })))
+    .onDuplicateKeyUpdate({ set: skip });
 }
 
 /** The installments of a debt must reach its total and not run past it: the last one is what is left. */
@@ -489,7 +530,7 @@ async function alignPayouts(tx: CashflowTx, user: CoachUser, before: ScheduleRow
     const turn = payout.startDay ? old.indexOf(payout.startDay) : -1;
     if (turn >= 0 && !next[turn]) throw new TRPCError({ code: "BAD_REQUEST", message: `دورك في القبض رقم ${turn + 1}. عدد الشهور لازم يوصله.` });
     await tx.update(scheduledCashflows).set({
-      amount: share.times(after.occurrenceCount).toFixed(2), ...(turn >= 0 ? { startDay: next[turn] } : {}),
+      amount: share.times(after.occurrenceCount).toFixed(2), ...(turn >= 0 ? { startDay: next[turn] } : {}), ...REMIND_AGAIN,
     }).where(and(scope(user), eq(scheduledCashflows.id, payout.id)));
   }
 }
@@ -660,19 +701,32 @@ export async function upcoming(user: CoachUser, from: string, to: string, today 
   return occurrences(rows, settlements, from, to, today);
 }
 
-/** What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). */
-async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null }>) {
+async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null; source: string | null }>) {
   const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt })));
-  return wallets.map((wallet) => ({ ...wallet, balance: now.get(wallet.id)?.now ?? wallet.balance }));
+  return wallets.map((wallet) => ({
+    balance: now.get(wallet.id)?.now ?? wallet.balance, observedAt: wallet.observedAt,
+    given: balanceGiven({ balance: wallet.balance, balanceObservedAt: wallet.observedAt, balanceSource: wallet.source }),
+  }));
 }
 
-export async function position(user: CoachUser, now = new Date()): Promise<CashPosition> {
+/** How far back a payment is read for [position]: past the year an unpaid date stays owed. */
+export const POSITION_LOOKBACK_DAYS = 410;
+
+/**
+ * What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). `read`: the schedules
+ * and what paid them since `POSITION_LOOKBACK_DAYS` ago, when the caller has them already.
+ */
+export async function position(user: CoachUser, now = new Date(), read?: { rows: ScheduleRow[]; settlements: SettlementRow[] }): Promise<CashPosition> {
   const today = businessDateKey(now);
   const policy = (await getSystemSettings()).capture_financial_version === "cashflow-v1" ? await walletBalancePolicies(user) : null;
-  const [rows, settlements, wallets, profile] = await Promise.all([
-    listCashflows(user),
-    listSettlements(user, addDays(today, -410)),
-    db.select({ id: userWallets.id, balance: userWallets.balance, observedAt: userWallets.balanceObservedAt }).from(userWallets)
+  const [rows, settlements, unpaid, wallets, profile] = await Promise.all([
+    read?.rows ?? listCashflows(user),
+    read?.settlements ?? listSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS)),
+    db.select({ cashflowId: commitmentQuestions.cashflowId, dueDay: commitmentQuestions.dueDay }).from(commitmentQuestions).where(and(
+      eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.status, "skipped"),
+      eq(commitmentQuestions.answer, "not_yet"), gte(commitmentQuestions.dueDay, addDays(today, -POSITION_LOOKBACK_DAYS)),
+    )),
+    db.select({ id: userWallets.id, balance: userWallets.balance, observedAt: userWallets.balanceObservedAt, source: userWallets.balanceSource }).from(userWallets)
       .where(and(eq(userWallets.userId, user.userId), eq(userWallets.userType, user.userType))),
     getProfileSnapshot({ userId: user.userId, userType: user.userType }).catch(() => null),
   ]);
@@ -682,6 +736,7 @@ export async function position(user: CoachUser, now = new Date()): Promise<CashP
     wallets: await balancesNow(user, wallets.filter((wallet) => !policy?.creditWalletIds.has(wallet.id))),
     // An unpaid date stays owed for a year (docs/decisions/0051-commitments-ecosystem.md).
     overdueLookbackDays: 400,
+    saidUnpaid: new Set(unpaid.map((item) => `${item.cashflowId}:${item.dueDay}`)),
   });
 }
 
@@ -709,7 +764,7 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
   const to = startOfBusinessDay(new Date(`${addDays(last, 1)}T12:00:00Z`));
   const rows = await db.select().from(expenses).where(and(
     eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), gte(expenses.date, from), lt(expenses.date, to),
-    isNull(expenses.businessId), eq(expenses.status, "confirmed"),
+    eq(expenses.status, "confirmed"),
   )).orderBy(desc(expenses.date)).limit(PAYMENT_ROWS);
   const words = plainWords(occurrence.title).filter((word) => word.length >= 3 && !TITLE_NOISE.has(word));
   const fitting = rows.filter((row) => canPayCashflow(occurrence, row, true));
@@ -748,7 +803,7 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
 }
 
 /**
- * An edited ledger row releases incompatible allocations (direction, contact, kind, personal scope or status).
+ * An edited ledger row releases incompatible allocations (direction, contact, kind or status, or a business entry on a debt).
  * If the remaining valid allocations exceed its new size, it releases those too, for the user to link anew.
  * Called inside the edit's transaction.
  */

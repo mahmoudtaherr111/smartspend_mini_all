@@ -8,6 +8,7 @@ import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/auth/auth_api.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
+import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
 import 'package:smartspend_app/src/features/plans/plan_screen.dart';
 import 'package:smartspend_app/src/features/plans/store_purchases.dart';
@@ -17,6 +18,29 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import 'support/test_app.dart';
 
 void main() {
+  test('the upgrade sheet lists Pro as the server words it', () {
+    final catalog = {
+      'pro': [
+        for (final (key, value) in [
+          ('daily_entries', '100 a day, about 304 a month'),
+          ('voice', '30 minutes a month'),
+          ('chat', false),
+          ('receipts', true),
+          ('goals', 'No limit'),
+          ('no_ads', true),
+        ])
+          PlanCatalogItem(key: key, label: key, value: value),
+      ],
+    };
+    expect(proHighlights(catalog, UpgradeLimitReason.voiceSeconds), [
+      'voice: 30 minutes a month',
+      'daily_entries: 100 a day, about 304 a month',
+      'receipts',
+      'no_ads',
+    ]);
+    expect(proHighlights(const {}, UpgradeLimitReason.general), isEmpty);
+  });
+
   testWidgets('reads user plan and resolves isPro correctly', (tester) async {
     final api = FakeApi();
     api.answer(

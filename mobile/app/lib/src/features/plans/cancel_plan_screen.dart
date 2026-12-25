@@ -4,6 +4,38 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'plan_providers.dart';
+
+/// A store subscription renews at the store until it is cancelled there: nothing the server does stops the charge, so
+/// the app opens the person's subscriptions page at [store] (`google_play` or `app_store`), or at this phone's own store
+/// when it is not known which one they paid.
+Future<void> openStoreSubscriptions(
+  BuildContext context, {
+  String? store,
+}) async {
+  final apple = store == null
+      ? Theme.of(context).platform == TargetPlatform.iOS
+      : store == 'app_store';
+  var opened = false;
+  try {
+    opened = await launchUrl(
+      Uri.parse(
+        apple
+            ? 'https://apps.apple.com/account/subscriptions'
+            : 'https://play.google.com/store/account/subscriptions',
+      ),
+      mode: LaunchMode.externalApplication,
+    );
+  } on Object {
+    // Said below, as when the phone has nothing to open it with.
+  }
+  if (!opened && context.mounted) {
+    showSmartSpendNotice(
+      context,
+      AppLocalizations.of(context).appWeCanTCancelRight,
+    );
+  }
+}
 
 /// Screen guiding users to manage or cancel their subscription through Google Play or App Store (PLN-03).
 class CancelPlanScreen extends ConsumerStatefulWidget {
@@ -18,34 +50,13 @@ class CancelPlanScreen extends ConsumerStatefulWidget {
 class _CancelPlanScreenState extends ConsumerState<CancelPlanScreen> {
   bool _opening = false;
 
-  /// A store subscription renews at the store until it is cancelled there: nothing the server does stops the charge,
-  /// so the app opens the person's native subscriptions page (Google Play on Android, App Store on iOS).
   Future<void> _openStore() async {
     setState(() => _opening = true);
-    final page = Theme.of(context).platform == TargetPlatform.iOS
-        ? 'https://apps.apple.com/account/subscriptions'
-        : 'https://play.google.com/store/account/subscriptions';
-    try {
-      final opened = await launchUrl(
-        Uri.parse(page),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!opened && mounted) {
-        showSmartSpendNotice(
-          context,
-          AppLocalizations.of(context).appWeCanTCancelRight,
-        );
-      }
-    } on Object {
-      if (mounted) {
-        showSmartSpendNotice(
-          context,
-          AppLocalizations.of(context).appWeCanTCancelRight,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _opening = false);
-    }
+    await openStoreSubscriptions(
+      context,
+      store: ref.read(userPlanProvider).value?.chargingStore,
+    );
+    if (mounted) setState(() => _opening = false);
   }
 
   @override

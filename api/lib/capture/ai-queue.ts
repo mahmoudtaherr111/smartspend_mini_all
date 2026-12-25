@@ -331,6 +331,7 @@ async function readJob(job: Job): Promise<void> {
         .where(eq(captureAiJobs.id, job.id));
       await keepCaptureSample(tx, owner, sample(null, result.proposal));
     });
+    if (run.wrote) await afterLedgerWrite(owner);
     return;
   }
 
@@ -369,7 +370,7 @@ async function readJob(job: Job): Promise<void> {
     await keepCaptureSample(tx, owner, sample(placed.eventId ?? null, result.proposal));
     if (placed.result === "recorded" && placed.eventId) recordedEventId = placed.eventId;
   });
-  if (run.recordedAny) await afterLedgerWrite(owner, { spending: run.spentAny });
+  if (run.wrote) await afterLedgerWrite(owner, { spending: run.spentAny });
   if (recordedEventId) await linkCommitmentNow(job, owner, user.plan, recordedEventId);
   log.info({ event: "capture.ai.placed", userId: owner.userId, jobId: job.id, posting: result.proposal.status, provider: result.provider }, "Capture model job placed");
 }

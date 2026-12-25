@@ -70,6 +70,7 @@ function AgentStats() {
           );
         })}
         <Stat label="حسابات ربطت الواتساب" value={count(data.linkedAccounts)} hint={`${count(data.reportsConsent)} وافقوا على التقارير`} />
+        <Stat label="رسايل واتساب بفلوس الشهر ده" value={count(data.whatsappMonth.billed)} hint={data.whatsappMonth.ceiling ? `السقف ${count(data.whatsappMonth.ceiling)}` : "من غير سقف"} />
         <Stat label="رسايل وصلتنا" value={count(received)} hint={failed ? `${count(failed)} ماتعالجتش` : "كلها اتعالجت"} />
       </dl>
       <h3 className="mb-1 mt-4 text-sm font-semibold">جودة الردود</h3>
@@ -170,6 +171,9 @@ export function AgentChat({ formData, updateField }: Props) {
           </Field>
           <Field label="الرد على رقم مش مربوط" hint="رسالة واحدة توجّهه للتطبيق، مرة كل كام يوم.">
             <NumberInput value={value("whatsapp_unlinked_reply_days", "7")} onChange={(next) => updateField("whatsapp_unlinked_reply_days", next)} unit="يوم" />
+          </Field>
+          <Field label="سقف رسايل الواتساب اللي بفلوس في الشهر" hint="عند السقف المساعد بيقف (وكل واحد بيبعت بيتقال له مرة في اليوم) والحملات بتستنى يومين بالكتير، والأكواد والتقارير والتذكيرات مكملة. تنبيه عند 80% وعند السقف. 0 = من غير سقف.">
+            <NumberInput value={value("whatsapp_monthly_billed_ceiling", "0")} onChange={(next) => updateField("whatsapp_monthly_billed_ceiling", next)} unit="رسالة" />
           </Field>
           <Field label="سقف رسايل الواتساب اليومي للمنصة" hint="إجمالي الرسايل الصادرة في اليوم كله لحماية الفاتورة. 0 = من غير سقف.">
             <NumberInput value={value("whatsapp_global_daily_cap", "5000")} onChange={(next) => updateField("whatsapp_global_daily_cap", next)} unit="رسالة" />

@@ -8,8 +8,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { db, mysqlPool } from "../api/queries/connection";
-import { entriesSinceBalance, walletBalancesNow } from "../api/services/wallet-balance-now";
-import { createLedgerEntry } from "../api/services/ledger-writer";
+import { SETTLED_AFTER_DAYS, entriesSinceBalance, settleBalances, walletBalancesNow } from "../api/services/wallet-balance-now";
+import { createLedgerEntry, deleteLedgerEntry, moveWalletEntriesInTx, updateLedgerEntry } from "../api/services/ledger-writer";
 import type { Context } from "../api/context";
 import { expenseRouter } from "../api/expense-router";
 import { businessDateKey } from "../api/lib/app-time";
@@ -19,8 +19,8 @@ import { captureMarkers, cashflowSettlements, expenseDailyRollups, expenses, loc
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 
-const owner = { userId: 88_971, userType: "local" as const };
-const stranger = { userId: 88_972, userType: "local" as const };
+const owner = { userId: 88_968, userType: "local" as const };
+const stranger = { userId: 88_969, userType: "local" as const };
 const CARD = 7_801;
 const WALLET = 7_802;
 const OBSERVED = new Date("2026-12-06T16:47:51Z");
@@ -57,15 +57,16 @@ async function row(
   });
 }
 
+afterAll(async () => {
+  if (process.env.RUN_DB_INTEGRATION !== "1") return;
+  await clean();
+  await mysqlPool.end();
+});
+
 describe("a card's balance now", () => {
   beforeEach(async () => {
     if (process.env.RUN_DB_INTEGRATION !== "1") return;
     await clean();
-  });
-  afterAll(async () => {
-    if (process.env.RUN_DB_INTEGRATION !== "1") return;
-    await clean();
-    await mysqlPool.end();
   });
 
   itWithDatabase("moves the last known balance by the confirmed transactions after it", async () => {
@@ -423,5 +424,110 @@ describe("a card's balance now", () => {
     expect(sql).not.toContain("TIME(");
     expect(sql).not.toContain("12:00:00");
     expect(params).toContain("2026-12-24 12:00:00.000");
+  });
+});
+
+describe("a balance given long ago", () => {
+  const DAY = 86_400_000;
+  const [CASH, BANK] = [7_811, 7_812];
+  const now = new Date();
+  /** Noon UTC some days ago, or that day at another hour. */
+  const ago = (days: number, hour = 12) => new Date(Math.floor(now.getTime() / DAY) * DAY - days * DAY + hour * 3_600_000);
+  const given = ago(700, 15);
+
+  /** The balance by the rule itself, worked out here from every entry. */
+  async function byHand(id: number) {
+    const rows = await db.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+    const day = businessDateKey(given);
+    const after = rows.filter((e) => (e.date.getTime() === new Date(`${day}T12:00:00Z`).getTime() ? e.createdAt > given : e.date > given));
+    const sum = (list: typeof rows) => list.reduce((total, e) => total + (e.movement === "in" ? 1 : -1) * Math.abs(Number(e.amount)), 0);
+    return 1000 + sum(after.filter((e) => e.walletId === id)) - sum(after.filter((e) => e.counterWalletId === id && e.walletId !== id));
+  }
+  const both = async (at = given) => {
+    const wallets = await walletBalancesNow(owner, [CASH, BANK].map((id) => ({ id, balance: "1000.00", balanceObservedAt: at })));
+    return [CASH, BANK].map((id) => wallets.get(id)!.now);
+  };
+  const kept = async (id = CASH) => (await db.select().from(userWallets).where(eq(userWallets.id, id)))[0];
+  const settle = () => settleBalances(owner, [CASH, BANK]);
+
+  async function person() {
+    await db.insert(localUsers).values({ id: owner.userId, phone: "01099887755", password: "hash", name: "Old Balance", role: "user", plan: "free" });
+    await db.insert(userWallets).values([CASH, BANK].map((id) => ({ id, userId: owner.userId, userType: owner.userType, name: `w${id}`, provider: "Bank", balance: "1000.00", balanceObservedAt: given })));
+    await db.insert(expenses).values(Array.from({ length: 710 }, (_, i) => {
+      const move = i % 9 === 0;
+      const bank = i % 3 === 0;
+      return { ...owner, type: move ? "transfer" : "expense", amount: (1 + (i % 13)).toFixed(2), category: "test", source: "manual", date: ago(i, i % 5 === 0 ? 12 : 9),
+        walletId: bank ? BANK : CASH, movementKind: move ? "own_transfer" as const : "spending" as const, movement: i % 7 === 0 ? "in" as const : "out" as const,
+        counterWalletId: move ? (bank ? CASH : BANK) : null };
+    }));
+  }
+  beforeEach(async () => {
+    if (!process.env.RUN_DB_INTEGRATION) return;
+    await clean();
+    await person();
+  });
+
+  itWithDatabase("says the same with its older part kept, and keeps it once", async () => {
+    const truth = [await byHand(CASH), await byHand(BANK)];
+    expect(await both()).toEqual(truth);
+    await settle();
+    const wallet = await kept();
+    expect(wallet.settledFrom).toEqual(given);
+    expect(now.getTime() - wallet.settledTo!.getTime()).toBeGreaterThanOrEqual(SETTLED_AFTER_DAYS * DAY);
+    expect(await both()).toEqual(truth);
+    await settle();
+    expect(await kept()).toEqual(wallet);
+  });
+
+  itWithDatabase("goes on from the part kept earlier", async () => {
+    await settleBalances(owner, [CASH, BANK], ago(300));
+    expect(now.getTime() - (await kept()).settledTo!.getTime()).toBeGreaterThan(330 * DAY);
+    await settle();
+    expect(await both()).toEqual([await byHand(CASH), await byHand(BANK)]);
+  });
+
+  itWithDatabase("does not hold for a balance given since", async () => {
+    await settle();
+    const later = ago(100, 15);
+    await db.update(userWallets).set({ balanceObservedAt: later }).where(eq(userWallets.id, CASH));
+    const rows = await db.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.walletId, CASH)));
+    expect(rows.length).toBeGreaterThan(0);
+    const fresh = await walletBalancesNow(owner, [{ id: CASH, balance: "1000.00", balanceObservedAt: later }]);
+    await db.update(userWallets).set({ settledFrom: null, settledTo: null, settledMoved: null }).where(eq(userWallets.id, CASH));
+    expect(fresh).toEqual(await walletBalancesNow(owner, [{ id: CASH, balance: "1000.00", balanceObservedAt: later }]));
+  });
+
+  itWithDatabase("stays right through every change of an old entry", async () => {
+    const same = async () => expect(await both()).toEqual([await byHand(CASH), await byHand(BANK)]);
+    const old = async (walletId: number) => (await db.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.walletId, walletId), eq(expenses.date, ago(walletId === CASH ? 500 : 501)))))[0]
+      ?? (await db.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.walletId, walletId)))).find((e) => e.date < ago(200))!;
+    await settle();
+    await createLedgerEntry(owner, { type: "expense", amount: 77, category: "test", description: "", source: "manual", date: ago(400), walletId: CASH });
+    expect((await kept()).settledTo).toBeNull();
+    // The other account's part did not change.
+    expect((await kept(BANK)).settledTo).not.toBeNull();
+    await same();
+    await settle();
+    await updateLedgerEntry(owner, (await old(CASH)).id, { amount: 500 });
+    await same();
+    await settle();
+    await updateLedgerEntry(owner, (await old(CASH)).id, { walletId: BANK });
+    await same();
+    await settle();
+    await updateLedgerEntry(owner, (await old(BANK)).id, { date: new Date() });
+    await same();
+    await settle();
+    await deleteLedgerEntry(owner, (await old(BANK)).id);
+    await same();
+    await settle();
+    await db.transaction((tx) => moveWalletEntriesInTx(tx, owner, BANK, CASH));
+    await same();
+  });
+
+  itWithDatabase("asks nothing of the accounts for an entry of today", async () => {
+    await settle();
+    await createLedgerEntry(owner, { type: "expense", amount: 5, category: "test", description: "", source: "manual", date: new Date(), walletId: CASH });
+    expect((await kept()).settledTo).not.toBeNull();
+    expect(await both()).toEqual([await byHand(CASH), await byHand(BANK)]);
   });
 });

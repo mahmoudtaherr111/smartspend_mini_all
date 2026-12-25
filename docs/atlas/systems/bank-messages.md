@@ -104,7 +104,6 @@ flowchart LR
   mod_capture_intake --> sys_money
   mod_capture_intake --> sys_notifications
   mod_capture_intake --> sys_platform
-  mod_capture_intake -.-> tbl_capture_ai_days
   mod_capture_intake -.-> tbl_expenses
   mod_capture_intake -.-> tbl_local_users
   mod_capture_intake -.-> tbl_user_contacts
@@ -220,7 +219,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `capture_ai_accounts` | D | `capture-ai-reader` | `capture-ai-reader` |
-| `capture_ai_days` | D | `capture-ai-reader` | `capture-ai-reader`, `capture-intake` |
+| `capture_ai_days` | D | `capture-ai-reader` | `capture-ai-reader` |
 | `capture_ai_jobs` | D | `capture-intake` | `capture-intake` |
 | `capture_ai_reservations` | D | `capture-ai-reader` | `capture-ai-reader` |
 | `capture_consents` | A | `capture-intake` | `capture-intake` |
@@ -255,7 +254,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Plans and payments](billing.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 

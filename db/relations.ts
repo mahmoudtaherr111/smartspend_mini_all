@@ -71,6 +71,7 @@ import {
   notificationTemplates,
   inAppNotifications,
   notificationLogs,
+  notificationSends,
   chatConversations,
   chatMessages,
   aiConversationSummaries,
@@ -442,7 +443,7 @@ export const scheduledCashflowsRelations = relations(scheduledCashflows, ({ one,
   reminders: many(commitmentReminders),
 }));
 
-const commitmentChild = <T extends typeof commitmentScheduleItems | typeof commitmentOverrides | typeof commitmentHints | typeof commitmentReminders>(table: T) =>
+const commitmentChild = <T extends typeof commitmentScheduleItems | typeof commitmentOverrides | typeof commitmentHints>(table: T) =>
   relations(table, ({ one }) => ({
     localUser: one(localUsers, { fields: [table.userId], references: [localUsers.id] }),
     oauthUser: one(users, { fields: [table.userId], references: [users.id] }),
@@ -452,7 +453,12 @@ const commitmentChild = <T extends typeof commitmentScheduleItems | typeof commi
 export const commitmentScheduleItemsRelations = commitmentChild(commitmentScheduleItems);
 export const commitmentOverridesRelations = commitmentChild(commitmentOverrides);
 export const commitmentHintsRelations = commitmentChild(commitmentHints);
-export const commitmentRemindersRelations = commitmentChild(commitmentReminders);
+export const commitmentRemindersRelations = relations(commitmentReminders, ({ one }) => ({
+  localUser: one(localUsers, { fields: [commitmentReminders.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [commitmentReminders.userId], references: [users.id] }),
+  cashflow: one(scheduledCashflows, { fields: [commitmentReminders.cashflowId], references: [scheduledCashflows.id] }),
+  notification: one(inAppNotifications, { fields: [commitmentReminders.notificationId], references: [inAppNotifications.id] }),
+}));
 
 export const commitmentQuestionsRelations = relations(commitmentQuestions, ({ one }) => ({
   localUser: one(localUsers, { fields: [commitmentQuestions.userId], references: [localUsers.id] }),
@@ -499,6 +505,11 @@ export const notificationTemplatesRelations = relations(notificationTemplates, (
   logs: many(notificationLogs),
 }));
 
+export const notificationSendsRelations = relations(notificationSends, ({ one, many }) => ({
+  template: one(notificationTemplates, { fields: [notificationSends.templateId], references: [notificationTemplates.id] }),
+  logs: many(notificationLogs),
+}));
+
 export const inAppNotificationsRelations = relations(inAppNotifications, ({ one }) => ({
   localUser: one(localUsers, { fields: [inAppNotifications.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [inAppNotifications.userId], references: [users.id] }),
@@ -508,6 +519,7 @@ export const notificationLogsRelations = relations(notificationLogs, ({ one }) =
   localUser: one(localUsers, { fields: [notificationLogs.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [notificationLogs.userId], references: [users.id] }),
   template: one(notificationTemplates, { fields: [notificationLogs.templateId], references: [notificationTemplates.id] }),
+  send: one(notificationSends, { fields: [notificationLogs.sendId], references: [notificationSends.id] }),
 }));
 
 export const chatConversationsRelations = relations(chatConversations, ({ one, many }) => ({

@@ -4,7 +4,7 @@
 model {
   extend smartspend.api.trpc {
     admin = router 'admin' {
-      description 'api/admin-router.ts — 32 procedures.'
+      description 'api/admin-router.ts — 33 procedures.'
       metadata {
         file 'api/admin-router.ts'
       }
@@ -149,6 +149,16 @@ model {
         }
       }
       getNotificationLogs = procedure 'admin.getNotificationLogs' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      getNotificationSends = procedure 'admin.getNotificationSends' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -346,11 +356,21 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 18 procedures.'
+      description 'api/admin-console-router.ts — 20 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
       aiCalls = procedure 'adminConsole.aiCalls' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      aiCeilings = procedure 'adminConsole.aiCeilings' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -441,6 +461,16 @@ model {
         }
       }
       promptCache = procedure 'adminConsole.promptCache' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      readingPace = procedure 'adminConsole.readingPace' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -764,7 +794,7 @@ model {
       }
     }
     ai = router 'ai' {
-      description 'api/ai-router.ts — 10 procedures.'
+      description 'api/ai-router.ts — 9 procedures.'
       metadata {
         file 'api/ai-router.ts'
       }
@@ -852,16 +882,6 @@ model {
         #mutation #ai
         technology 'aiProcedure'
         description 'mutation · aiProcedure'
-        metadata {
-          file 'api/ai-router.ts'
-          builder 'aiProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      speechToText = procedure 'ai.speechToText' {
-        #mutation #ai #uncalled
-        technology 'aiProcedure'
-        description 'mutation · aiProcedure · no caller in src/'
         metadata {
           file 'api/ai-router.ts'
           builder 'aiProcedure'
@@ -3813,6 +3833,14 @@ model {
   }
 
   extend smartspend.api.scheduler {
+    auto-save-watch = job 'auto-save-watch' {
+      technology 'cron 17 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '17 * * * *'
+        file 'api/boot.ts'
+      }
+    }
     brand-logos = job 'brand-logos' {
       technology 'cron 23 4 * * *'
       description 'Scheduled in api/boot.ts.'

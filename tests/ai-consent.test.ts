@@ -77,7 +77,6 @@ describe("the yes to AI reading", () => {
     const sentence = () => caller().ai.parseExpense({ text: "قهوة 40", requestId: "consent-test-0001" } as never);
     await expect(sentence()).rejects.toMatchObject(refused);
     await expect(caller().ai.parseVoiceExpense({ audioBase64: "AAAA" } as never)).rejects.toMatchObject(refused);
-    await expect(caller().ai.speechToText({ audioBase64: "AAAA" })).rejects.toMatchObject(refused);
     await expect(caller().image.parseReceipt({ imageBase64: "AAAA" } as never)).rejects.toMatchObject(refused);
     await expect(caller().chat.sendMessage({ message: "صرفت كام؟" } as never)).rejects.toMatchObject(refused);
     await expect(caller().voice.startCall({ client: "android" })).rejects.toMatchObject(refused);

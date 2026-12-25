@@ -21,8 +21,8 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    router_adminConsole["adminConsole API · 18 procedures"]
-    router_admin["admin API · 32 procedures"]
+    router_adminConsole["adminConsole API · 20 procedures"]
+    router_admin["admin API · 33 procedures"]
     router_ads["ads API · 8 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
     router_analytics["analytics API · 4 procedures"]
@@ -39,7 +39,6 @@ flowchart LR
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
     tbl_more[("11 tables it only reads, listed under Data")]
-    tbl_notification_logs[("notification_logs")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
@@ -63,13 +62,13 @@ flowchart LR
   page_Support --> router_support
   router_admin --> sys_accounts
   router_admin --> sys_ai_platform
+  router_admin --> sys_money
   router_admin --> sys_notifications
   router_admin --> sys_platform
   router_admin -.-> tbl_more
   router_admin ==> tbl_ai_models
   router_admin ==> tbl_ai_providers
   router_admin ==> tbl_local_users
-  router_admin ==> tbl_notification_logs
   router_admin ==> tbl_notification_templates
   router_admin ==> tbl_pending_clarifications
   router_admin ==> tbl_pro_subscriptions
@@ -149,6 +148,7 @@ _None._
 | `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | — |
 | `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_dictionaries`, `users` | — | — |
 | `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | — |
+| `admin.getNotificationSends` | query | `adminProcedure` | — | — | — |
 | `admin.getNotificationStats` | query | `adminProcedure` | — | — | — |
 | `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | — |
 | `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | — |
@@ -157,7 +157,7 @@ _None._
 | `admin.resolveApiKeyError` | mutation | `adminProcedure` | — | — | — |
 | `admin.resolveClarification` | mutation | `adminProcedure` | — | `pending_clarifications` | — |
 | `admin.revokeSession` | mutation | `adminProcedure` | — | — | — |
-| `admin.sendInstantNotification` | mutation | `adminProcedure` | `local_users`, `push_subscriptions`, `users` | `notification_logs` | — |
+| `admin.sendInstantNotification` | mutation | `adminProcedure` | — | — | — |
 | `admin.setUserTokenLimit` | mutation | `adminProcedure` | `system_settings` | `system_settings` | — |
 | `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
 | `admin.updateAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
@@ -167,6 +167,7 @@ _None._
 | `admin.updateUserRole` | mutation | `adminProcedure` | — | — | — |
 | `admin.validateApiKey` | mutation | `adminProcedure` | — | — | — |
 | `adminConsole.aiCalls` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | — |
+| `adminConsole.aiCeilings` | query | `adminProcedure` | — | — | — |
 | `adminConsole.alerts` | query | `adminProcedure` | — | — | — |
 | `adminConsole.classifications` | query | `adminProcedure` | `classification_logs`, `local_users`, `users` | — | — |
 | `adminConsole.growth` | query | `adminProcedure` | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | — |
@@ -176,6 +177,7 @@ _None._
 | `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | — |
 | `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
 | `adminConsole.promptCache` | query | `adminProcedure` | — | — | — |
+| `adminConsole.readingPace` | query | `adminProcedure` | — | — | — |
 | `adminConsole.recordingReach` | query | `adminProcedure` | — | — | — |
 | `adminConsole.searchPeople` | query | `adminProcedure` | `local_users`, `users` | — | — |
 | `adminConsole.session` | query | `moderatorProcedure` | — | — | — |
@@ -240,12 +242,11 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.today`, `analytics.getDashboardStats` |
 | `expenses` | B | — | `adminConsole.growth`, `adminConsole.person`, `analytics.getAllUserStats` |
 | `in_app_notifications` | D | `support.respond` | — |
-| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `admin.sendInstantNotification`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
-| `notification_logs` | E | `admin.sendInstantNotification` | `admin.getNotificationLogs` |
+| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `notification_logs` | E | — | `admin.getNotificationLogs` |
 | `notification_templates` | A | `admin.createNotificationTemplate`, `admin.deleteNotificationTemplate`, `admin.toggleNotificationTemplate`, `admin.updateNotificationTemplate` | `admin.getNotificationTemplates` |
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
 | `pro_subscriptions` | A | `admin.updateUserPlanV2` | `adminConsole.money`, `adminConsole.person` |
-| `push_subscriptions` | A | — | `admin.sendInstantNotification` |
 | `seo_pages` | A | `seo.delete`, `seo.upsert` | `seo.getPage`, `seo.list`, `seo.upsert` |
 | `sessions` | D | — | `adminConsole.person` |
 | `store_events` | E | — | `adminConsole.money` |
@@ -255,7 +256,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings` | `admin.setUserTokenLimit` |
 | `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth`, `analytics.getMyAnalytics` |
 | `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.getLearnedRules` |
-| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `admin.sendInstantNotification`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
 
 ## Outside systems
 

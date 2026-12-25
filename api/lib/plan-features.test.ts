@@ -7,7 +7,7 @@ import {
   planSettingDefinitions,
 } from "../../contracts/plan-features";
 import { SETTING_KEYS, settingDefaults } from "./system-settings-registry";
-import { buildPlanCatalog } from "./plan-catalog";
+import { buildPlanCatalog, type PlanCosts } from "./plan-catalog";
 
 describe("plan features as admin settings", () => {
   it("keeps the behaviour that was hard-coded before, until an admin changes it", () => {
@@ -54,24 +54,31 @@ describe("plan features as admin settings", () => {
   });
 });
 
+const COSTS: PlanCosts = {
+  readingReserve: { free: 13_911, pro: 13_911, ultra: 14_423 },
+  recordingTokens: 1_600,
+  callMinuteUsd: 0.074,
+  chatMessageEgp: 0.2,
+};
+
 describe("the plans screen", () => {
   it("shows the limits the server enforces, not fixed text", () => {
-    const catalog = buildPlanCatalog({});
+    const catalog = buildPlanCatalog({}, COSTS);
     const value = (plan: "free" | "pro" | "ultra", key: string) =>
       catalog[plan].find((row) => row.key === key)?.value;
-    expect(value("free", "daily_entries")).toBe(`${settingDefaults().free_daily_limit} في اليوم`);
-    expect(value("pro", "daily_entries")).toBe("100 في اليوم");
+    expect(value("free", "daily_entries")).toContain(`${settingDefaults().free_daily_limit} في اليوم`);
+    expect(value("pro", "daily_entries")).toContain("100 في اليوم");
     expect(value("free", "receipts")).toBe(false);
     expect(value("pro", "receipts")).toBe(true);
     expect(value("free", "no_ads")).toBe(false);
     expect(value("pro", "no_ads")).toBe(true);
     expect(value("free", "bank_messages")).toBe("50 عملية في الشهر");
-    expect(buildPlanCatalog({ capture_enabled: "false" }).free.find((row) => row.key === "bank_messages")).toBeUndefined();
+    expect(buildPlanCatalog({ capture_enabled: "false" }, COSTS).free.find((row) => row.key === "bank_messages")).toBeUndefined();
   });
 
   it("follows an admin change", () => {
-    const catalog = buildPlanCatalog({ free_daily_limit: "25", feature_business_free: "true" });
-    expect(catalog.free.find((row) => row.key === "daily_entries")?.value).toBe("25 في اليوم");
+    const catalog = buildPlanCatalog({ free_daily_limit: "25", feature_business_free: "true" }, COSTS);
+    expect(catalog.free.find((row) => row.key === "daily_entries")?.value).toContain("25 في اليوم");
     expect(catalog.free.find((row) => row.key === "business")?.value).toBe(true);
   });
 });

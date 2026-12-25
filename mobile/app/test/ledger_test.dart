@@ -220,13 +220,13 @@ void main() {
         TrpcClient(baseUri: Uri.parse('http://test'), httpClient: api.client),
       );
 
-      final ids = await ledger.save(
+      final saved = await ledger.save(
         [ParsedItem.fromJson(_item(185, 'أكل وشرب'))],
         rawText: 'طلبات 185',
         classificationLogId: 901,
       );
 
-      expect(ids, [77]);
+      expect(saved.ids, [77]);
       final input = api.lastInput('expense.create')! as Map<String, Object?>;
       expect(input['source'], 'ai_parsed');
       expect(input['rawText'], 'طلبات 185');
@@ -248,12 +248,12 @@ void main() {
           TrpcClient(baseUri: Uri.parse('http://test'), httpClient: api.client),
         );
 
-        final ids = await ledger.save([
+        final saved = await ledger.save([
           ParsedItem.fromJson(_item(50, 'أكل وشرب')),
           ParsedItem.fromJson(_item(120, 'مواصلات')),
         ], rawText: 'قهوة 50 وأوبر 120');
 
-        expect(ids, [5, 6]);
+        expect(saved.ids, [5, 6]);
         final input = api.lastInput('expense.batchCreate')! as List<Object?>;
         final first = (input[0]! as Map)['clientRequestId'] as String;
         final second = (input[1]! as Map)['clientRequestId'] as String;

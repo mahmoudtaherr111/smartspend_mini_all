@@ -2,7 +2,7 @@
  * The usage card against a real database: for each thing that can refuse a person there is a row, it stands at zero
  * exactly when the refusal comes, and none of them is written in tokens.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { aiRouter } from "../api/ai-router";
 import { getSystemSettings } from "../api/lib/settings-cache";
@@ -92,9 +92,10 @@ withDatabase("what is left of the plan", () => {
       chargedTokens: 3_000, leaseUntil: busy, createdAt: new Date(busy.getTime() - 3_600_000),
     });
     try {
-      for (const plan of ["free", "pro", "ultra"]) {
-        expect(await monthLeft(plan, quiet), plan).toBe(expected(plan, 1_600));
-        expect(await monthLeft(plan, busy), plan).toBe(expected(plan, 3_000));
+      for (const [now, tokens] of [[quiet, 1_600], [busy, 3_000]] as const) {
+        // Everyone's average is measured behind the request that asks for it.
+        await vi.waitFor(async () => expect(await monthLeft("free", now)).toBe(expected("free", tokens)));
+        for (const plan of ["pro", "ultra"]) expect(await monthLeft(plan, now), plan).toBe(expected(plan, tokens));
       }
     } finally {
       await db.delete(recordingRequests).where(eq(recordingRequests.requestKey, "allowance-everyone"));
@@ -130,6 +131,17 @@ withDatabase("what is left of the plan", () => {
     await db.insert(captureUsage).values({ userId: id, userType: "local", period: month, reserved: bank });
     expect(await left("voice_month")).toMatchObject({ unit: "seconds", remaining: 0 });
     expect(await left("bank_month")).toMatchObject({ remaining: 0 });
+  });
+
+  it("counts call minutes by what the dollar caps still pay for", async () => {
+    // 0.10 USD a day and 0.50 a month at 7.4 cents a minute.
+    expect(await left("call_month")).toEqual({ key: "call_month", unit: "seconds", limit: 405, remaining: 405 });
+    expect(await left("calls_day")).toEqual({ key: "calls_day", unit: "seconds", limit: 81, remaining: 81 });
+    await db.insert(voiceCalls).values({ id: `vc_allow_${id}`, userId: id, userType: "local", status: "ended", engine: "test", model: "m", month, billedSeconds: 60, costUsd: "0.074" });
+    expect(await left("call_month")).toMatchObject({ limit: 405, remaining: 345 });
+    expect(await left("calls_day")).toMatchObject({ limit: 81, remaining: 21 });
+    await db.update(voiceCalls).set({ costUsd: "0.10" }).where(eq(voiceCalls.id, `vc_allow_${id}`));
+    expect(await left("calls_day")).toMatchObject({ remaining: 0 });
   });
 
   it("answers the app", async () => {

@@ -10,50 +10,90 @@ const log = createLogger("feature-switches");
 /** What an admin can stop for everyone without a deployment, each named as the app knows it. */
 export const AI_SWITCHES = ["parse", "chat", "speech", "image", "report", "goal", "business"] as const;
 export type AiSwitch = (typeof AI_SWITCHES)[number];
-/** What a day's ceiling covers: all AI work, the free plan's share of it, or the live calls. */
-type CostScope = "all" | "free" | "voice";
+/** What a day's ceiling covers: all AI work, the free plan's share of it, the live calls, or reading bank messages and the
+ * free plan's share of that. */
+type CostScope = "all" | "free" | "voice" | "capture" | "capture_free";
+type Level = "half" | "high" | "cap";
 
 /** How long one process trusts its reading of the day's cost: fresh enough to hold ceilings tightly without a query per request. */
 const COST_READING_MS = 10_000;
+/** A finished call's ledger row is written by then, so a later reading of the day's cost has it. */
+const LEDGER_WRITE_MS = 2_000;
 
-const costReadings = new Map<CostScope, { usd: number; at: number; day: number }>();
-const halfWarnedDays = new Map<CostScope, number>();
-const cappedDays = new Map<CostScope, number>();
+interface CostReading { usd: number; at: number; day: number }
+const costReadings = new Map<CostScope, CostReading>();
+const toldLevels = new Map<string, number>();
 
-const CEILINGS: Record<CostScope, { read: (since: Date) => Promise<number>; half: string; full: string; setting: string; message: string }> = {
+/** Paid calls this process has under way, or just finished: money the last reading of the ledger does not hold yet. */
+interface CostHold { usd: number; free: boolean; day: number; endedAt: number | null }
+const costHolds = new Set<CostHold>();
+
+const CEILINGS: Record<CostScope, { read?: (since: Date) => Promise<number>; what: string; full: string; setting: string; page: string; message: string }> = {
   all: {
     read: (since) => generalCostUsdSince(since),
-    half: "تكلفة الذكاء الاصطناعي وصلت نص السقف",
+    what: "تكلفة الذكاء الاصطناعي",
     full: "الذكاء الاصطناعي وقف النهارده",
     setting: "سقف تكلفة الذكاء في اليوم",
+    page: "التشغيل",
     message: "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.",
   },
   free: {
     read: (since) => generalCostUsdSince(since, "free"),
-    half: "الباقة المجانية وصلت نص نصيبها من تكلفة الذكاء",
+    what: "تكلفة ذكاء الباقة المجانية",
     full: "الذكاء الاصطناعي وقف النهارده للباقة المجانية",
-    setting: "نصيب الباقة المجانية من سقف الذكاء",
+    setting: "نصيب الباقة المجانية من السقف",
+    page: "التشغيل",
     message: "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.",
   },
   voice: {
     read: (since) => voiceCostUsdSince(since),
-    half: "مكالمات الصوت وصلت نص السقف اليومي",
+    what: "تكلفة مكالمات الصوت",
     full: "مكالمات الصوت وقفت النهارده",
     setting: "سقف تكلفة المكالمات في اليوم",
+    page: "التشغيل",
     message: "وصلت لحد المكالمات النهارده. تقدر تكمل بالكتابة في الشات، أو تكلمني بكرة.",
+  },
+  // Its cost is counted by its own reservations (api/lib/capture/admission.ts), which tell `warnOfDailyCost` the day's sum.
+  capture: {
+    what: "تكلفة قراية رسايل البنك",
+    full: "قراية رسايل البنك وقفت النهارده",
+    setting: "سقف تكلفة القراية في اليوم",
+    page: "رسايل البنك",
+    message: "",
+  },
+  capture_free: {
+    what: "تكلفة قراية رسايل البنك للباقة المجانية",
+    full: "قراية رسايل البنك وقفت النهارده للباقة المجانية",
+    setting: "نصيب الباقة المجانية من السقف",
+    page: "التشغيل",
+    message: "",
   },
 };
 
-/** Alerts admins when a daily ceiling is half or fully used, once per scope per Cairo day. */
-async function tellAdminsOfCap(scope: CostScope, level: "half" | "cap", day: number, capUsd: number, usd: number): Promise<void> {
-  const { notifyAdmins } = await import("../services/admin-alerts");
+const LEVEL_WORDS: Record<Exclude<Level, "cap">, string> = { half: "وصلت نص السقف", high: "وصلت 80% من السقف" };
+
+/** Tells the admins once a Cairo day that a ceiling is half used, 80% used or reached, and what the day needs at this pace. */
+export function warnOfDailyCost(scope: CostScope, capUsd: number, usd: number, now = new Date()): void {
+  if (capUsd <= 0 || usd < capUsd * 0.5) return;
+  const level: Level = usd >= capUsd ? "cap" : usd >= capUsd * 0.8 ? "high" : "half";
+  const day = startOfBusinessDay(now).getTime();
+  const told = `${scope}:${level}`;
+  if (toldLevels.get(told) === day) return;
+  toldLevels.set(told, day);
+  if (level === "cap") log.error({ event: "ai.daily_cost_cap_reached", scope, capUsd, usd }, "Daily AI cost cap reached");
+  else log.warn({ event: `ai.daily_cost_cap_${level}`, scope, capUsd, usd }, "The daily AI cost is near its cap");
   const ceiling = CEILINGS[scope];
-  await notifyAdmins(
-    level === "half" ? ceiling.half : ceiling.full,
-    `تكلفة اليوم وصلت ${usd.toFixed(2)} دولار من ${capUsd.toFixed(2)}. تقدر تغيّرها من «${ceiling.setting}» في صفحة التشغيل.`,
-    `ai-daily-${level}:${scope}:${day}`,
-    24 * 3600,
-  );
+  const passed = Math.max((now.getTime() - day) / 86_400_000, 1 / 24);
+  void import("../services/admin-alerts")
+    .then(({ notifyAdmins }) =>
+      notifyAdmins(
+        level === "cap" ? ceiling.full : `${ceiling.what} ${LEVEL_WORDS[level]}`,
+        `تكلفة اليوم وصلت ${usd.toFixed(2)} دولار من ${capUsd.toFixed(2)}. بالمعدل ده اليوم محتاج حوالي ${Math.ceil(usd / passed)} دولار. تقدر تغيّرها من «${ceiling.setting}» في صفحة «${ceiling.page}».`,
+        `ai-daily-${level}:${scope}:${day}`,
+        24 * 3600,
+      ),
+    )
+    .catch((err) => log.warn({ err, event: "ai.daily_cost_cap_untold", scope }, "The admins were not told"));
 }
 
 export function aiSwitchKey(name: AiSwitch): string {
@@ -75,39 +115,56 @@ export async function assertAiSwitchOn(name: AiSwitch, settings?: Record<string,
   }
 }
 
-/**
- * Refuses once the Cairo day's cost of `scope` reached `capUsd` (0 means no ceiling), and tells the admins at half and at
- * the end. A failed reading lets the call through: the per-user budgets still hold.
- */
-async function assertCeiling(scope: CostScope, capUsd: number): Promise<void> {
-  if (capUsd <= 0) return;
+/** The day's cost of `scope` as the ledger had it a moment ago; null when it cannot be read. */
+async function costReading(scope: CostScope): Promise<CostReading | null> {
   const now = Date.now();
   const dayStart = startOfBusinessDay(new Date(now));
-  const dayMs = dayStart.getTime();
-  let reading = costReadings.get(scope);
+  const day = dayStart.getTime();
+  const kept = costReadings.get(scope);
+  if (kept && kept.day === day && now - kept.at <= COST_READING_MS) return kept;
   try {
-    if (!reading || reading.day !== dayMs || now - reading.at > COST_READING_MS) {
-      reading = { usd: await CEILINGS[scope].read(dayStart), at: now, day: dayMs };
-      costReadings.set(scope, reading);
-    }
+    const reading = { usd: await CEILINGS[scope].read!(dayStart), at: now, day };
+    costReadings.set(scope, reading);
+    return reading;
   } catch (error) {
     log.warn({ err: error, event: "ai.daily_cost_unread", scope }, "Could not read the day's AI cost");
-    return;
+    return null;
   }
+}
 
-  const { usd } = reading;
-  if (usd < capUsd * 0.5) return;
-  const level = usd >= capUsd ? "cap" : "half";
-  const told = level === "cap" ? cappedDays : halfWarnedDays;
-  if (told.get(scope) !== dayMs) {
-    told.set(scope, dayMs);
-    if (level === "cap") log.error({ event: "ai.daily_cost_cap_reached", scope, capUsd, usd }, "Daily AI cost cap reached");
-    else log.warn({ event: "ai.daily_cost_cap_half", scope, capUsd, usd }, "Daily AI cost reached half of cap");
-    void tellAdminsOfCap(scope, level, dayMs, capUsd, usd).catch((err) =>
-      log.warn({ err, event: "ai.daily_cost_cap_untold", scope }, "The admins were not told"),
-    );
+/** What the calls under way will add to a reading of `scope`. */
+function heldUsd(scope: CostScope, reading: CostReading): number {
+  if (scope !== "all" && scope !== "free") return 0;
+  let usd = 0;
+  for (const hold of costHolds) {
+    if (hold.day !== reading.day || (hold.endedAt !== null && reading.at > hold.endedAt + LEDGER_WRITE_MS)) {
+      if (hold.endedAt !== null) costHolds.delete(hold);
+      continue;
+    }
+    if (scope === "all" || hold.free) usd += hold.usd;
   }
-  if (level === "cap") throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: CEILINGS[scope].message });
+  return usd;
+}
+
+/**
+ * Refuses once the Cairo day's cost of `scope` reached `capUsd` (0 means no ceiling), or would pass it by `nextUsd`. A
+ * failed reading lets the call through: the per-user budgets still hold.
+ */
+function holdToCeiling(scope: CostScope, capUsd: number, reading: CostReading | null, nextUsd = 0): void {
+  if (capUsd <= 0 || !reading) return;
+  const usd = reading.usd + heldUsd(scope, reading);
+  warnOfDailyCost(scope, capUsd, usd);
+  if (usd >= capUsd || usd + nextUsd > capUsd) {
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: CEILINGS[scope].message });
+  }
+}
+
+/** The ceilings a person's call is held to: everybody's, and on the free plan its share of it. */
+function ceilingsFor(config: Record<string, string>, plan?: string): Array<[CostScope, number]> {
+  const capUsd = dailyAiCapUsd(config);
+  const share = freePlanShare(config);
+  if (capUsd <= 0) return [];
+  return plan === "free" && share < 1 ? [["all", capUsd], ["free", capUsd * share]] : [["all", capUsd]];
 }
 
 /**
@@ -116,14 +173,31 @@ async function assertCeiling(scope: CostScope, capUsd: number): Promise<void> {
  */
 export async function assertDailyAiCost(settings?: Record<string, string>, plan?: string): Promise<void> {
   const config = settings ?? (await getSystemSettings());
-  const capUsd = dailyAiCapUsd(config);
-  await assertCeiling("all", capUsd);
-  if (plan === "free" && freePlanShare(config) < 1) await assertCeiling("free", capUsd * freePlanShare(config));
+  for (const [scope, capUsd] of ceilingsFor(config, plan)) holdToCeiling(scope, capUsd, await costReading(scope));
+}
+
+/**
+ * Takes what a paid call may cost out of the day's ceilings before it is made, so calls sent together cannot pass them
+ * together; refuses when there is no room. The returned function gives back what was not spent, once.
+ */
+export async function reserveDailyAiCost(settings: Record<string, string>, plan: string, usd: number): Promise<(spentUsd: number) => void> {
+  const ceilings = ceilingsFor(settings, plan);
+  const readings = await Promise.all(ceilings.map(([scope]) => costReading(scope)));
+  // Nothing is awaited from here to the hold: the next call sees it.
+  ceilings.forEach(([scope, capUsd], i) => holdToCeiling(scope, capUsd, readings[i], usd));
+  const hold: CostHold = { usd, free: plan === "free", day: startOfBusinessDay(new Date()).getTime(), endedAt: null };
+  costHolds.add(hold);
+  return (spentUsd) => {
+    if (hold.endedAt !== null) return;
+    hold.usd = spentUsd;
+    hold.endedAt = Date.now();
+  };
 }
 
 /** Daily USD ceiling across everybody's live voice calls (`voice_daily_global_cost_cap_usd`). 0 means no cap. */
 export async function assertDailyVoiceCost(settings?: Record<string, string>): Promise<void> {
-  await assertCeiling("voice", dailyVoiceCapUsd(settings ?? (await getSystemSettings())));
+  const capUsd = dailyVoiceCapUsd(settings ?? (await getSystemSettings()));
+  if (capUsd > 0) holdToCeiling("voice", capUsd, await costReading("voice"));
 }
 
 /** The day's AI ceiling in USD for everybody together. 0 means none. */
@@ -146,6 +220,6 @@ export function dailyVoiceCapUsd(settings: Record<string, string>): number {
 /** For tests. */
 export function forgetDailyCostReading(): void {
   costReadings.clear();
-  halfWarnedDays.clear();
-  cappedDays.clear();
+  toldLevels.clear();
+  costHolds.clear();
 }

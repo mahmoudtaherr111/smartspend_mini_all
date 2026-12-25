@@ -7,6 +7,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
+import '../account/smart_profile.dart';
 import '../ai/ai_providers.dart'
     show
         monthComparisonFamily,
@@ -101,7 +102,7 @@ final salaryDayProvider = FutureProvider<int?>((ref) async {
   final scope = ref.watch(_ledgerSessionScopeProvider);
   if (!scope.signedIn) return null;
   try {
-    return await ref.watch(ledgerApiProvider).salaryDay();
+    return paydayOf(await ref.watch(smartProfileProvider.future));
   } on Object {
     return null;
   }
@@ -541,23 +542,27 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   }
 }
 
-/// Reloads everything that shows the ledger after a save, an edit, a deletion or an undo.
-void refreshLedger(WidgetRef ref) => invalidateLedgerContainer(
-  ProviderScope.containerOf(ref.context, listen: false),
-);
+/// Reloads what shows the ledger after a save, an edit, a deletion or an undo: what is on the screen now, and the rest
+/// when it is next looked at.
+void refreshLedger(WidgetRef ref) => invalidateLedgerContainer(ref.container);
 
 /// Same as [refreshLedger] for callbacks that outlive the screen that started them (such as an undo snackbar after
 /// popping a detail route). After a deletion the lists that load page by page keep their pages and the person's place
-/// ([deletedEntryIdsProvider]): [pagedLists] is then false.
+/// ([deletedEntryIdsProvider]): [pagedLists] is then false. A new entry that pays no commitment leaves the
+/// [commitments] as they are, and one that answers no question the [questions].
 void invalidateLedgerContainer(
   ProviderContainer container, {
   bool pagedLists = true,
+  bool commitments = true,
+  bool questions = true,
 }) {
   if (pagedLists) {
     container
       ..invalidate(allEntriesForMonthProvider)
       ..invalidate(categoryTransactionsProvider);
   }
+  if (commitments) container.invalidate(commitmentsOverviewProvider);
+  if (questions) container.invalidate(pendingClarificationsProvider);
   container
     ..invalidate(quickQuestionsProvider)
     ..invalidate(coachOverviewProvider)
@@ -568,7 +573,6 @@ void invalidateLedgerContainer(
     ..invalidate(budgetComparisonProvider)
     ..invalidate(budgetsProvider)
     ..invalidate(goalsProvider)
-    ..invalidate(commitmentsOverviewProvider)
     ..invalidate(seasonSpendingFamily)
     ..invalidate(yearlyStatsProvider)
     ..invalidate(monthlyReportFamily)
@@ -579,7 +583,6 @@ void invalidateLedgerContainer(
     ..invalidate(transactionDetailProvider)
     ..invalidate(personTransactionsProvider)
     ..invalidate(contactsProvider)
-    ..invalidate(pendingClarificationsProvider)
     ..invalidate(monthStatsByMonthProvider)
     ..invalidate(monthStatsProvider)
     ..invalidate(walletsProvider)

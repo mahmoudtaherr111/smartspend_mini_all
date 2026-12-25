@@ -1,22 +1,13 @@
 /**
- * A2 acceptance for H12: the voice quota is enforced before the transcription is bought.
- *
- * The audit's finding was not that one check was weaker on `parseVoiceExpense`. It was
- * that the endpoint the app actually calls when you hold the microphone computed the
- * month's used seconds and then never compared them to anything, read the free-plan
- * limit for every plan, believed the client's duration, and asserted the AI budget only
- * after the STT provider had already been paid.
- *
- * These test the policy directly, because the policy is now one function rather than two
- * inline copies — which is the property that made the drift possible in the first place.
+ * What a recording is held to before it is paid for: the plan's seconds, by the length measured from the file, and the
+ * kinds and size of file that are read. api/services/recording/speech.ts applies it for the app and for WhatsApp.
  */
 import { describe, it, expect } from "vitest";
 import {
-  billableDurationSeconds,
   checkVoiceIntake,
-  estimateSpeechTokens,
   normalizeAudioMime,
   resolveVoiceLimits,
+  speechTokens,
   MAX_AUDIO_BASE64_LENGTH,
 } from "./voice-intake-gate";
 
@@ -28,7 +19,7 @@ function audioOf(seconds: number, bytesPerSecond = 4_096): string {
 
 const FREE = { monthly: 300, perRequest: 60 };
 
-describe("H12 — per-plan limits are read per plan", () => {
+describe("per-plan limits are read per plan", () => {
   const settings = {
     voice_limit_free: "300",
     voice_limit_pro: "1800",
@@ -43,8 +34,6 @@ describe("H12 — per-plan limits are read per plan", () => {
     ["pro", 1800, 180],
     ["ultra", 0, 300],
   ])("gives %s its own numbers", (plan, monthly, perRequest) => {
-    // `parseVoiceExpense` read `voice_limit_free` unconditionally, so a Pro subscription
-    // bought no extra seconds on the endpoint that consumes them.
     expect(resolveVoiceLimits(settings, plan)).toEqual({ monthly, perRequest });
   });
 
@@ -57,35 +46,30 @@ describe("H12 — per-plan limits are read per plan", () => {
   });
 });
 
-describe("H12 — duration input is validated without a guessed bitrate", () => {
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])("rejects an invalid duration %s before transcription", (duration) => {
-    const verdict = checkVoiceIntake({ plan: "free", mimeType: "audio/webm",
-      audioBase64: audioOf(30), claimedDurationSeconds: duration, usedSeconds: 0, limits: FREE });
-    expect(verdict.allowed).toBe(false);
-    expect(verdict.reason).toBe("invalid_duration");
+describe("the measured length", () => {
+  const at = (measuredSeconds: number | null) =>
+    checkVoiceIntake({ plan: "free", mimeType: "audio/mp4", audioBase64: audioOf(5), measuredSeconds, usedSeconds: 0, limits: FREE });
+
+  it.each([0, -1, Number.NaN, null])("refuses a file with no length to read (%s)", (seconds) => {
+    expect(at(seconds)).toMatchObject({ allowed: false, reason: "invalid_duration" });
   });
-  it("does not charge a high-bitrate or PCM clip extra seconds because of its size", () => {
-    const verdict = checkVoiceIntake({ plan: "free", mimeType: "audio/wav",
-      audioBase64: audioOf(10, 192_000), claimedDurationSeconds: 10, usedSeconds: 0, limits: FREE });
-    expect(verdict.allowed).toBe(true);
-    expect(verdict.billableSeconds).toBe(10);
+  it("is charged in whole seconds, at least one", () => {
+    expect(at(5.8).billableSeconds).toBe(6);
+    expect(at(0.3)).toMatchObject({ allowed: true, billableSeconds: 1 });
   });
-  it("rounds partial seconds up instead of dropping them", () => {
-    expect(billableDurationSeconds(audioOf(5), 5.8)).toBe(6);
-  });
-  it("rejects an honestly reported recording above its per-request limit", () => {
-    expect(checkVoiceIntake({ plan: "free", mimeType: "audio/webm", audioBase64: audioOf(61),
-      claimedDurationSeconds: 61, usedSeconds: 0, limits: FREE }).reason).toBe("per_request_limit");
+  it("is held to the plan's seconds a recording, with room for the recorder's own stop", () => {
+    expect(at(61.4).allowed).toBe(true);
+    expect(at(63)).toMatchObject({ allowed: false, reason: "per_request_limit" });
   });
 });
 
-describe("H12 — the monthly balance is actually compared", () => {
+describe("the monthly balance is actually compared", () => {
   it("refuses a user who has already spent the month", () => {
     const verdict = checkVoiceIntake({
       plan: "free",
-      mimeType: "audio/webm",
+      mimeType: "audio/mp4",
       audioBase64: audioOf(10),
-      claimedDurationSeconds: 10,
+      measuredSeconds: 10,
       usedSeconds: 300,
       limits: FREE,
     });
@@ -96,9 +80,9 @@ describe("H12 — the monthly balance is actually compared", () => {
   it("refuses a recording that would overrun what is left", () => {
     const verdict = checkVoiceIntake({
       plan: "free",
-      mimeType: "audio/webm",
+      mimeType: "audio/mp4",
       audioBase64: audioOf(40),
-      claimedDurationSeconds: 40,
+      measuredSeconds: 40,
       usedSeconds: 280,
       limits: FREE,
     });
@@ -107,12 +91,20 @@ describe("H12 — the monthly balance is actually compared", () => {
     expect(verdict.message).toContain("20");
   });
 
+  it("takes a recording the phone stopped at what was left, with room for its own stop", () => {
+    const at = (measuredSeconds: number, usedSeconds: number) =>
+      checkVoiceIntake({ plan: "free", mimeType: "audio/mp4", audioBase64: audioOf(20), measuredSeconds, usedSeconds, limits: FREE });
+    expect(at(20.6, 280)).toMatchObject({ allowed: true, billableSeconds: 21, remainingAfter: 0 });
+    expect(at(23, 280)).toMatchObject({ allowed: false, reason: "monthly_limit_exceeded" });
+    expect(at(1, 300)).toMatchObject({ allowed: false, reason: "monthly_limit_reached" });
+  });
+
   it("lets an unlimited plan through and reports no remaining figure", () => {
     const verdict = checkVoiceIntake({
       plan: "ultra",
-      mimeType: "audio/webm",
+      mimeType: "audio/mp4",
       audioBase64: audioOf(120),
-      claimedDurationSeconds: 120,
+      measuredSeconds: 120,
       usedSeconds: 100_000,
       limits: { monthly: 0, perRequest: 300 },
     });
@@ -123,9 +115,9 @@ describe("H12 — the monthly balance is actually compared", () => {
   it("accepts an ordinary recording well inside the budget (positive control)", () => {
     const verdict = checkVoiceIntake({
       plan: "free",
-      mimeType: "audio/webm",
+      mimeType: "audio/mp4",
       audioBase64: audioOf(8),
-      claimedDurationSeconds: 8,
+      measuredSeconds: 8,
       usedSeconds: 30,
       limits: FREE,
     });
@@ -135,10 +127,10 @@ describe("H12 — the monthly balance is actually compared", () => {
   });
 });
 
-describe("H12 — content type and size are policy, not decoration", () => {
+describe("content type and size are policy, not decoration", () => {
   it.each([
-    "audio/webm",
-    "audio/webm;codecs=opus",
+    "audio/mp4",
+    "audio/mp4;codecs=opus",
     "audio/mp4",
     "audio/mpeg",
     "audio/wav",
@@ -146,7 +138,7 @@ describe("H12 — content type and size are policy, not decoration", () => {
   ])("accepts %s", (mimeType) => {
     const verdict = checkVoiceIntake({
       plan: "free", mimeType, audioBase64: audioOf(5),
-      claimedDurationSeconds: 5, usedSeconds: 0, limits: FREE,
+      measuredSeconds: 5, usedSeconds: 0, limits: FREE,
     });
     expect(verdict.allowed).toBe(true);
   });
@@ -156,7 +148,7 @@ describe("H12 — content type and size are policy, not decoration", () => {
     (mimeType) => {
       const verdict = checkVoiceIntake({
         plan: "free", mimeType, audioBase64: audioOf(5),
-        claimedDurationSeconds: 5, usedSeconds: 0, limits: FREE,
+        measuredSeconds: 5, usedSeconds: 0, limits: FREE,
       });
       expect(verdict.allowed).toBe(false);
       expect(verdict.reason).toBe("unsupported_media_type");
@@ -164,16 +156,16 @@ describe("H12 — content type and size are policy, not decoration", () => {
   );
 
   it("normalises a codec parameter rather than rejecting on it", () => {
-    expect(normalizeAudioMime("audio/webm;codecs=opus")).toBe("audio/webm");
+    expect(normalizeAudioMime("audio/mp4;codecs=opus")).toBe("audio/mp4");
   });
 
   it("measures size on the payload, not on the data: header", () => {
     const payload = "A".repeat(MAX_AUDIO_BASE64_LENGTH + 10);
     const verdict = checkVoiceIntake({
       plan: "ultra",
-      mimeType: "audio/webm",
-      audioBase64: `data:audio/webm;base64,${payload}`,
-      claimedDurationSeconds: 10,
+      mimeType: "audio/mp4",
+      audioBase64: `data:audio/mp4;base64,${payload}`,
+      measuredSeconds: 10,
       usedSeconds: 0,
       limits: { monthly: 0, perRequest: 100_000 },
     });
@@ -182,31 +174,8 @@ describe("H12 — content type and size are policy, not decoration", () => {
   });
 });
 
-describe("H12 — both endpoints price the same audio identically", () => {
-  it("reserves more than the empty minimum for a valid thirty-second recording", () => {
-    const audio = audioOf(30);
-    const reserved = estimateSpeechTokens(audio, billableDurationSeconds(audio, 30));
-    const emptyClip = estimateSpeechTokens("", 0);
-    expect(reserved).toBeGreaterThan(emptyClip);
-    expect(billableDurationSeconds(audio, 30)).toBe(30);
-  });
-
-  it("gives the same answer to both endpoints for the same recording", () => {
-    // The property that was missing: two inline copies of this arithmetic charged
-    // differently for identical audio. One function cannot.
-    const audio = audioOf(25);
-    const a = estimateSpeechTokens(audio, billableDurationSeconds(audio, 25));
-    const b = estimateSpeechTokens(audio, billableDurationSeconds(audio, 25));
-    expect(a).toBe(b);
-  });
-
-  it("never reserves less than the floor", () => {
-    expect(estimateSpeechTokens("", 0)).toBeGreaterThanOrEqual(80);
-  });
-
-  it("grows with the recording", () => {
-    const short = estimateSpeechTokens(audioOf(5), 5);
-    const long = estimateSpeechTokens(audioOf(50), 50);
-    expect(long).toBeGreaterThan(short);
+describe("what a recording may cost", () => {
+  it("is worked out from its length", () => {
+    expect(speechTokens(60)).toEqual({ input: 60 * 32 + 64, output: 60 * 8 + 64 });
   });
 });

@@ -25,6 +25,10 @@ removed on 2026-12-10; the Flutter app is the only client.
 ## The call
 
 ### Who may call
+The plans page and the usage card say the minutes these limits really allow: where a dollar cap ends calls first, the
+minutes it pays for at what a minute has cost (`api/services/usual-costs.ts#callMinuteUsd`), unless a free Google project
+can take the calls (`dollarCapsHold` in `api/services/voice/gateway/start-call.ts`).
+
 `api/services/entitlements/voice.ts#getVoiceEntitlements` returns one typed object, every limit the admin's per plan
 (`free`, `pro`, `ultra`): whether the plan may call (`voice_call_enabled_<plan>`, only an explicit `true`), minutes a
 month (`voice_call_limit_<plan>`), seconds a call (`voice_call_duration_<plan>`), calls a day
@@ -46,7 +50,7 @@ amount left under the day's and the month's caps.
 ### One call, step by step
 1. `voice.startCall` (`api/voice-router.ts`, `api/services/voice/gateway/start-call.ts#startVoiceCall`) checks the
    entitlements, the global daily USD ceiling across all paid live calls (`voice_daily_global_cost_cap_usd` via
-   `assertDailyVoiceCost`, alerting admins at half and full capacity), twelve starts per ten minutes per user, and that Redis (or the development memory fallback) can hold
+   `assertDailyVoiceCost`, alerting admins at half, at 80% and at the end), twelve starts per ten minutes per user, and that Redis (or the development memory fallback) can hold
    call state; closes the user's calls a crashed server left open (`closeAbandonedCalls`); takes a seat for the call on one of the
    admin's Google projects (`api/services/voice/gateway/projects.ts#admitToProject`, decision 0086); writes the
    `voice_calls` row; and returns a ticket that opens one call within 60 seconds. Google's Live limits are per project:
@@ -522,12 +526,21 @@ The Flutter app is the only client (the parked website's call was removed with v
 - **The screen.** From `smartspend_ui` components: what the call is doing (with the wait detail, including a deep
   analysis and a market lookup), captions (shown, never stored), the cards (a figure, a draft with confirm and cancel,
   guide steps, a price with its source and time), typing instead of speaking, mute, speaker, hang up; Back shrinks the
-  call to a bar; signing out ends it; a refused microphone keeps the call going by text.
+  call to a bar; when a draft is carried out and when the call ends, the ledger's screens read their figures again, and at
+  the end so do the past calls and the allowance (`_refreshMoney` in `voice_call_controller.dart`); signing out ends it; a refused microphone keeps the call going by text.
 
 ### Free projects and busy lines
 Decision 0087. On its free tier Google may use what is sent; the person is told by the privacy policy, not by a screen
-before the call. The app's terms do not say it yet (known issue 9). The dollar caps do not hold calls on a free project,
-unless `voice_free_project_cost_caps` is on.
+before the call. The policy (`api/public-pages.ts`) says that an AI company may use what it receives and have its staff
+review part of it, and no call starts before the person's yes, which names Google (decision 0096). The dollar caps do not
+hold calls on a free project, unless `voice_free_project_cost_caps` is on.
+
+`voice_free_projects_for` says whose calls may run where Google is not paid: `everyone`, or `staff` (admins and
+moderators). With `staff`, anyone else's call takes a paid project only, at the start and when a call moves, and is
+refused when there is none (`allowedProjects` in `api/services/voice/gateway/projects.ts`). The seats kept for paid plans,
+the lines the admin sees, their alerts and the notification to people who wait count the public's projects only;
+`poolHealth` says how many are the staff's (`staffOnly`). The AI setup's own keys count as
+unpaid until the admin sets `voice_settings_keys_paid`.
 
 When every line is busy the answer says about how long (`expectedWaitSeconds`), and the app offers the chat or one
 notification: `voice.notifyWhenFree` puts the person in `voice_line_waiters`, and the `voice-line-watch` job (every
@@ -731,9 +744,7 @@ Checked against the code; each one names where it lives.
 8. **Gap.** The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text
    routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's)
    and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
-9. **Gap.** The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is
-   said on a free project, and sign-up does not ask for agreement to them (decision 0087).
-10. **Gap.** How many live calls one server carries has not been measured, and nothing caps the pool but its projects
+9. **Gap.** How many live calls one server carries has not been measured, and nothing caps the pool but its projects
    (`api/services/voice/gateway/projects.ts`, decision 0089).
 
 ## Production boundaries

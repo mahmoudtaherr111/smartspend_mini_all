@@ -39,7 +39,6 @@ import { initErrorReporting } from "./lib/error-reporting";
 import { reportRequestError } from "./lib/request-errors";
 import { startHttpServer } from "./lib/http-server";
 import {
-  processScheduledNotifications,
   seedDefaultTemplates,
   checkAndTriggerSmartActivityNotifications,
 } from "./notification-engine";
@@ -144,7 +143,10 @@ scheduleProtectedJob("0 0 * * *", "daily-auth-cleanup", async () => {
 scheduleProtectedJob(
   "* * * * *",
   "scheduled-notifications",
-  processScheduledNotifications,
+  async () => {
+    const { processNotificationSends } = await import("./services/notification-sends");
+    await processNotificationSends();
+  },
 );
 
 // Coaching reminders the user asked for: each delivered once as an in-app notification, in the transaction that marks
@@ -191,9 +193,8 @@ scheduleProtectedJob("*/10 * * * *", "cashflow-cutover", async () => {
 scheduleProtectedJob("* * * * *", "capture-ai-sweep", async () => {
   const { drainCaptureModel } = await import("./lib/capture/ai-queue");
   await drainCaptureModel(100);
-  const { checkCaptureBudget, checkModelQueue } = await import("./lib/capture/operations");
+  const { checkModelQueue } = await import("./lib/capture/operations");
   await checkModelQueue();
-  await checkCaptureBudget();
 });
 
 // A phone that stopped reporting for two days: its user is told once, in the app (decision 0034).
@@ -238,6 +239,12 @@ scheduleProtectedJob("*/10 * * * *", "voice-call-memory", async () => {
 scheduleProtectedJob("*/5 * * * *", "voice-abandoned-calls", async () => {
   const { closeAbandonedCalls } = await import("./services/voice/gateway/persistence");
   await closeAbandonedCalls(null);
+});
+
+// Entries saved without asking that people then changed: the admins hear of it when it happens too often.
+scheduleProtectedJob("17 * * * *", "auto-save-watch", async () => {
+  const { watchAutoSave } = await import("./services/recording/auto-save-watch");
+  await watchAutoSave();
 });
 
 // The call lines, every minute (decision 0087): peaks for the admin, a free line for who waits, alerts when lines are short.

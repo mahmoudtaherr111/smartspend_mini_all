@@ -207,6 +207,32 @@ describe("receipts/verifier", () => {
     expect(verified.requiresReview).toBe(true);
   });
 
+  it("keeps printed prices and one line for the rest when lines are missing", () => {
+    const lines = [
+      { n: "لبن", t: 40, c: "groceries", s: "dairy_eggs" },
+      { n: "شامبو", t: 60, c: "personal_care", s: "cosmetics" },
+    ];
+    const read = (total: number, tax = 0) => {
+      const verified = verifyReceiptReply(parseReceiptReply({
+        st: "ok", dt: "retail", m: "كارفور", cur: "EGP", cur_s: "explicit", k: "spending", tot: total, tax,
+        c: "groceries", s: "supermarket", desc: "مشتريات", it: lines, more: true, db: "none",
+      })!, { today: "2026-12-22" });
+      if (!verified.ok) throw new Error(verified.code);
+      return verified;
+    };
+    const { receiptV2, requiresReview } = read(1240);
+    expect(receiptV2).toMatchObject({ mathStatus: "mismatch", recommendedMode: "single", availableModes: ["single", "by_category", "itemized"] });
+    expect(receiptV2.items.map((item) => [item.id, item.allocatedAmount])).toEqual([["i1", 40], ["i2", 60], ["rest", 1140]]);
+    expect(receiptV2.categoryGroups.map((group) => group.allocatedAmount)).toEqual([40, 60, 1140]);
+    expect(receiptV2.totals.adjustment).toBe(0);
+    expect(requiresReview).toBe(true);
+
+    // Lines above the total were misread: no split can be right.
+    expect(read(70).receiptV2).toMatchObject({ recommendedMode: "single", availableModes: ["single"] });
+    // Tax explains the difference: it is spread, and nothing is left over.
+    expect(read(114, 14).receiptV2.items.map((item) => item.allocatedAmount)).toEqual([45.6, 68.4]);
+  });
+
   it("rejects foreign-currency receipts with a clear Arabic message naming the currency", () => {
     const reply = parseReceiptReply({
       st: "ok",

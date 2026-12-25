@@ -1671,7 +1671,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.';
+      'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع. النسخ الاحتياطية اللي بنعملها للطوارئ بتفضل فيها بياناتك لحد 30 يوم، وبعدها بتتمسح هي كمان.';
+
+  @override
+  String deleteAccountStoreCharges(String store) {
+    return 'اشتراكك من $store لسه شغال، ومسح الحساب مش بيوقفه: هيفضل ياخد منك الفلوس لحد ما تلغيه من هناك. الغيه الأول، وبعدين امسح حسابك.';
+  }
+
+  @override
+  String get deleteAccountStoreUnknown =>
+      'لو مشترك من Google Play أو App Store، الغي الاشتراك من هناك الأول. مسح الحساب مش بيوقفه.';
+
+  @override
+  String deleteAccountStoreOpen(String store) {
+    return 'افتح اشتراكاتك في $store';
+  }
 
   @override
   String get deleteAccountPhrase => 'احذف حسابي';
@@ -1812,11 +1826,35 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notificationSettingsTitle => 'إعدادات الإشعارات';
 
   @override
-  String get notificationSettingsAlerts => 'تنبيهات الميزانية والتذكيرات';
+  String get notificationSettingsBudgets => 'تنبيهات الميزانية';
 
   @override
-  String get notificationSettingsAlertsHint =>
-      'لما تقرب من سقف ميزانية، وتذكير لو نسيت تسجّل. لو قفلتها مش هيوصلك غير رسايل فريق SmartSpend.';
+  String get notificationSettingsBudgetsHint =>
+      'لما ميزانية تقرب من حدها أو تعدّيه.';
+
+  @override
+  String get notificationSettingsPayments => 'تذكير المواعيد';
+
+  @override
+  String get notificationSettingsPaymentsHint =>
+      'مواعيد الالتزامات وخطوات خطتك.';
+
+  @override
+  String get notificationSettingsDaily => 'تذكير التسجيل';
+
+  @override
+  String get notificationSettingsDailyHint => 'لو نسيت تسجّل، أو بقالك فترة.';
+
+  @override
+  String get notificationSettingsOffers => 'العروض والأخبار';
+
+  @override
+  String get notificationSettingsOffersHint =>
+      'عروض الباقات وأخبار SmartSpend. مقفولة لحد ما تفعّلها.';
+
+  @override
+  String get notificationSettingsAlways =>
+      'اللي يخص حسابك بيوصلك دايمًا: قرب انتهاء الاشتراك، واللي اتسجل من الواتساب، ووقوف قراءة رسايل البنك، وتنبيهات الخدمة.';
 
   @override
   String get notificationPermissionOff =>
@@ -1972,10 +2010,61 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get calLeftUntilPayday => 'المتاح لحد القبض';
+  String get calDueUntilPayday => 'اللي عليك لحد القبض';
 
   @override
-  String get calNoWalletsYetSoThe => 'مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.';
+  String calDaysToPaydayDues(String p0, String p1) {
+    return 'الأيام الباقية على القبض (يوم $p1): $p0. اللي عليك لحد ساعتها:';
+  }
+
+  @override
+  String calDaysToMonthEndDues(String p0) {
+    return 'الأيام الباقية في شهرك المالي: $p0. اللي عليك لحد ساعتها:';
+  }
+
+  @override
+  String get calNoBalanceYet =>
+      'سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.';
+
+  @override
+  String get calAddBalance => 'سجّل رصيدك';
+
+  @override
+  String calUnmarkedDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'فيه $count ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.',
+      few: 'فيه $count مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.',
+      two: 'فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.',
+      one: 'فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get calUnmarkedOpen => 'راجعهم';
+
+  @override
+  String get calLastPlanSeen => 'دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.';
+
+  @override
+  String get calMonthNotLoaded =>
+      'مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.';
+
+  @override
+  String get cfItemPaidLocked => 'عليها سداد. فكّ ربطه لو عايز تغيّرها.';
+
+  @override
+  String get cfPersonStays =>
+      'الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.';
+
+  @override
+  String get cfTurnStays =>
+      'دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.';
+
+  @override
+  String get calLeftUntilPayday => 'المتاح لحد القبض';
 
   @override
   String get calOneBalanceHasNoKnown =>
@@ -3450,7 +3539,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aiYouReInTheWork =>
-      'إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.';
+      'إنت دلوقتي في حساب الشغل. المصاريف والدخل اللي بتسجّلهم هيروحوا له، والسلف والتحويلات والعمليات اللي بتيجي من رسايل البنك بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.';
 
   @override
   String get aiYouReInPersonalMode =>
@@ -4547,7 +4636,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmPastBody =>
-      'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.';
+      'المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.';
 
   @override
   String get cmPastAll => 'اتدفعوا كلهم';
@@ -4974,7 +5063,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmDueChecksBody =>
-      'لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.';
+      'لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.';
 
   @override
   String get cmSkip => 'تخطي';
@@ -6529,6 +6618,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get clarifyAmountHint => 'اكتب المبلغ';
 
   @override
+  String get clarifyCorrectLabel => 'فيه غلط؟ اكتب العملية كاملة';
+
+  @override
+  String get clarifyAnswerNoEntry => 'الرد ده مفيهوش عملية كاملة بمبلغها.';
+
+  @override
   String get outboxEditSentence => 'عدّل الجملة';
 
   @override
@@ -7197,6 +7292,13 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get receiptWarnWordsMismatch =>
       'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.';
+
+  @override
+  String get receiptWarnLinesMissing =>
+      'فيه بنود في الفاتورة ماقريناهاش. راجع الإجمالي قبل الحفظ.';
+
+  @override
+  String get receiptRest => 'باقي الفاتورة';
 
   @override
   String receiptExtrasIncluded(String p0) {

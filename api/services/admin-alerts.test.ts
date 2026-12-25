@@ -11,7 +11,8 @@ vi.mock("../queries/connection", () => ({ getDb: () => ({}), db: {}, mysqlPool: 
 const jobs = { recorded: true, jobs: [] as Array<Record<string, unknown>> };
 const checks = { checks: [] as Array<{ id: string; state: string; facts: object }>, process: {} };
 vi.mock("./job-runs", () => ({ loadJobOverview: async () => jobs }));
-vi.mock("./server-status", () => ({ loadServerStatus: async () => checks }));
+vi.mock("./server-status", () => ({ loadServerStatus: async () => checks, refreshWhatsAppAccount: async () => undefined }));
+vi.mock("../lib/settings-cache", () => ({ getSystemSettings: async () => ({}) }));
 
 const alerts = await import("./admin-alerts");
 

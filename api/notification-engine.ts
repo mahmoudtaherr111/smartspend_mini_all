@@ -1,15 +1,17 @@
 import { db } from "./queries/connection";
 import { appLanguageOf } from "../contracts/app-language";
-import { savedAppLanguage } from "./lib/app-language-choice";
+import { savedAppLanguage, savedAppLanguages } from "./lib/app-language-choice";
 import { translateNotice } from "./lib/messages/translate";
-import { notificationTemplates, inAppNotifications, notificationLogs, pushSubscriptions, users, localUsers, userProfiles, expenseDailyRollups } from "../db/schema";
-import { eq, and, or, lte, gte, gt, asc, sql, isNull, inArray } from "drizzle-orm";
+import { notificationTemplates, inAppNotifications, notificationLogs, pushSubscriptions, users, localUsers, userProfiles } from "../db/schema";
+import { eq, and, or, gte, lte, lt, gt, asc, sql, isNull, inArray, type SQL } from "drizzle-orm";
 import webpush from "web-push";
 import { messaging, isFirebaseInitialized } from "./services/firebase";
 import { env } from "./lib/env";
-import { businessDateKey, businessDayRange } from "./lib/app-time";
+import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
+import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
-import { notificationType } from "../contracts/notification-types";
+import { notificationAllowed, notificationType } from "../contracts/notification-types";
+import { recordSends } from "./lib/send-health";
 
 const log = createLogger("notifications");
 
@@ -144,7 +146,7 @@ export function legacyPayload(item: PushContent): string {
   return JSON.stringify({ title: item.title, body: item.body, url: item.actionUrl, type: item.type, ...webPushOptions(item) });
 }
 
-function parseSegment(segment: any): any {
+export function parseSegment(segment: any): any {
   if (!segment) return {};
   let result = segment;
   while (typeof result === "string") {
@@ -173,10 +175,12 @@ export interface DeliveryReport {
   errors: Record<string, number>;
   /** `type:id` of each user at least one of whose devices took the push. */
   reachedUsers: Set<string>;
+  /** `type:id` of each user who switched this kind of push off: nothing was sent to them. */
+  muted: Set<string>;
 }
 
 export function emptyDeliveryReport(): DeliveryReport {
-  return { devices: 0, sent: 0, failed: 0, removed: 0, errors: {}, reachedUsers: new Set() };
+  return { devices: 0, sent: 0, failed: 0, removed: 0, errors: {}, reachedUsers: new Set(), muted: new Set() };
 }
 
 /**
@@ -248,10 +252,35 @@ async function recordDeviceOutcomes(sentIds: number[], removeIds: number[], fail
   }
 }
 
+/** `type:id:notification type` of the pushes among these that their person switched off. */
+async function switchedOff(notifications: Array<PushContent & { sub: PushDevice }>): Promise<Set<string>> {
+  const off = new Set<string>();
+  const switched = notifications.filter((item) => notificationType(item.type).switch);
+  if (switched.length === 0) return off;
+  const preferences = new Map<string, unknown>();
+  for (const userType of ["oauth", "local"]) {
+    const ids = [...new Set(switched.filter((item) => item.sub.userType === userType).map((item) => item.sub.userId))];
+    await forIdChunks(ids, async (chunk) => {
+      const rows = await db
+        .select({ userId: userProfiles.userId, preferences: userProfiles.preferences })
+        .from(userProfiles)
+        .where(and(eq(userProfiles.userType, userType), inArray(userProfiles.userId, chunk)));
+      for (const row of rows) preferences.set(`${userType}:${row.userId}`, row.preferences);
+    });
+  }
+  for (const item of switched) {
+    const person = `${item.sub.userType}:${item.sub.userId}`;
+    if (!notificationAllowed(preferences.get(person), item.type)) off.add(`${person}:${item.type}`);
+  }
+  return off;
+}
+
 /**
  * Sends each push to its device and reads every answer: FCM in chunks of 500 with a pause between chunks, Web Push
  * a few at a time. Dead devices are removed, the others keep their last send and last error, and the report says
  * what happened. A failed write of the outcomes is logged and never fails the send.
+ *
+ * Every push leaves through here, so this is where a person's switches are honoured.
  */
 export async function sendPushBatch(notifications: Array<PushContent & { sub: PushDevice }>): Promise<DeliveryReport> {
   const report = emptyDeliveryReport();
@@ -260,7 +289,10 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
   const sentIds: number[] = [];
   const removeIds: number[] = [];
   const failedByCode = new Map<string, number[]>();
+  /** Refusals that say something about the service, not about one phone that is gone. */
+  const refused: Record<string, number> = {};
   const fail = (sub: PushDevice, code: string, kind: PushFailure) => {
+    if (kind !== "remove") refused[code] = (refused[code] ?? 0) + 1;
     report.failed += 1;
     report.errors[code] = (report.errors[code] ?? 0) + 1;
     if (kind === "remove") {
@@ -278,7 +310,13 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
 
   const fcmItems: Array<PushContent & { sub: PushDevice }> = [];
   const webItems: Array<PushContent & { sub: PushDevice }> = [];
+  const off = await switchedOff(notifications);
   for (const item of notifications) {
+    const person = `${item.sub.userType}:${item.sub.userId}`;
+    if (off.has(`${person}:${item.type}`)) {
+      report.muted.add(person);
+      continue;
+    }
     if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
     else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
   }
@@ -325,6 +363,7 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
     );
   }
 
+  await recordSends("push", report.sent, refused);
   try {
     await recordDeviceOutcomes(sentIds, removeIds, failedByCode);
   } catch (err) {
@@ -388,13 +427,44 @@ export async function sendPushToUser(
   return sendPushBatch(subs.map((sub) => ({ ...words, lang, sub })));
 }
 
+/** The devices of many people, by `type:id`. */
+export async function devicesOf(people: Array<{ userId: number; userType: string }>): Promise<Map<string, Array<typeof pushSubscriptions.$inferSelect>>> {
+  const byUser = new Map<string, Array<typeof pushSubscriptions.$inferSelect>>();
+  for (const userType of ["oauth", "local"]) {
+    const ids = people.filter((person) => person.userType === userType).map((person) => person.userId);
+    await forIdChunks(ids, async (chunk) => {
+      const rows = await db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.userType, userType), inArray(pushSubscriptions.userId, chunk)));
+      for (const row of rows) {
+        const key = `${userType}:${row.userId}`;
+        const list = byUser.get(key);
+        if (list) list.push(row);
+        else byUser.set(key, [row]);
+      }
+    });
+  }
+  return byUser;
+}
+
+/** Sends each person their own push, written in Arabic, in the language of their app. */
+export async function sendPushToPeople(items: Array<Omit<PushContent, "lang"> & { userId: number; userType: string }>): Promise<DeliveryReport> {
+  const devices = await devicesOf(items);
+  const reachable = items.filter((item) => devices.has(`${item.userType}:${item.userId}`));
+  if (!reachable.length) return emptyDeliveryReport();
+  const languages = await savedAppLanguages(reachable);
+  return sendPushBatch(reachable.flatMap(({ userId, userType, ...item }) => {
+    const lang = languages.get(`${userType}:${userId}`) ?? "ar";
+    const words = translateNotice(item, lang);
+    return devices.get(`${userType}:${userId}`)!.map((sub) => ({ ...words, lang, sub }));
+  }));
+}
+
 async function triggerTemplateNotificationsBatch(
   template: any,
-  targets: Array<{ id: number; type: string; name?: string; currentStreak?: number | null }>,
+  targets: Array<{ id: number; type: string; name?: string | null; currentStreak?: number | null }>,
   variablesBuilder: (user: any) => Record<string, string>,
 ) {
   if (targets.length === 0) return;
-  const type = String(template.eventType || "manual_scheduled");
+  const type = String(template.eventType);
   const actionUrl = notificationType(type).destination;
 
   const targetIds = targets.map(u => u.id);
@@ -418,7 +488,7 @@ async function triggerTemplateNotificationsBatch(
     : [];
 
   const langMap = new Map<string, string>();
-  // Users who switched budget and activity alerts off in Settings > Notifications. Messages an admin schedules still arrive.
+  // Users who switched this kind of notification off in Settings > Notifications.
   const alertsOff = new Set<string>();
   for (const p of profiles) {
     let lang = "ar";
@@ -426,30 +496,17 @@ async function triggerTemplateNotificationsBatch(
       if (p.preferences) {
         const prefs = typeof p.preferences === "string" ? JSON.parse(p.preferences) : p.preferences;
         if (prefs && prefs.language) lang = prefs.language;
-        if (prefs?.alertsEnabled === false) alertsOff.add(`${p.userType}:${p.userId}`);
       }
     } catch(e) {}
     langMap.set(`${p.userType}:${p.userId}`, lang);
   }
+  const stored = new Map(profiles.map((p) => [`${p.userType}:${p.userId}`, p.preferences]));
+  for (const user of targets) {
+    if (!notificationAllowed(stored.get(`${user.type}:${user.id}`), type)) alertsOff.add(`${user.type}:${user.id}`);
+  }
 
   // 2. Fetch push subscriptions in bulk
-  const subsList = targetIds.length > 0
-    ? await db.select()
-        .from(pushSubscriptions)
-        .where(
-          or(
-            oauthIds.length > 0 ? and(inArray(pushSubscriptions.userId, oauthIds), eq(pushSubscriptions.userType, "oauth")) : sql`false`,
-            localIds.length > 0 ? and(inArray(pushSubscriptions.userId, localIds), eq(pushSubscriptions.userType, "local")) : sql`false`
-          )
-        )
-    : [];
-
-  const subsByUser = new Map<string, any[]>();
-  for (const sub of subsList) {
-    const key = `${sub.userType}:${sub.userId}`;
-    if (!subsByUser.has(key)) subsByUser.set(key, []);
-    subsByUser.get(key)!.push(sub);
-  }
+  const subsByUser = await devicesOf(targets.map((user) => ({ userId: user.id, userType: user.type })));
 
   const inAppInserts: any[] = [];
   const logsInserts: any[] = [];
@@ -458,7 +515,7 @@ async function triggerTemplateNotificationsBatch(
   const pushBatchList: any[] = [];
 
   for (const user of targets) {
-    if (type !== "manual_scheduled" && alertsOff.has(`${user.type}:${user.id}`)) continue;
+    if (alertsOff.has(`${user.type}:${user.id}`)) continue;
     const lang = langMap.get(`${user.type}:${user.id}`) || "ar";
     let title = lang === "en" 
       ? (template.titleTemplateEn || template.titleTemplate || "") 
@@ -484,12 +541,6 @@ async function triggerTemplateNotificationsBatch(
     const subs = subsByUser.get(`${user.type}:${user.id}`) || [];
     let hasDevice = false;
     for (const sub of subs) {
-      // Device segment filter (web | ios | android) from target segment if present
-      const targetDevice = parseSegment(template.targetSegment).device;
-      if (targetDevice && targetDevice !== "all" && sub.deviceType !== targetDevice) {
-        continue;
-      }
-
       hasDevice = true;
       pushBatchList.push({ sub, title, body, actionUrl, type, lang });
     }
@@ -581,7 +632,7 @@ if (vapidPublicKey && vapidPrivateKey) {
  * Resolves preferred language for a user based on userProfiles preferences.
  * Defaults to "ar" (Arabic).
  */
-export async function getUserNotificationPrefs(userId: number, userType: string): Promise<{ lang: string; alertsEnabled: boolean }> {
+export async function getUserNotificationPrefs(userId: number, userType: string): Promise<{ lang: string; preferences: unknown }> {
   try {
     const profile = await db.select({ preferences: userProfiles.preferences })
       .from(userProfiles)
@@ -592,12 +643,12 @@ export async function getUserNotificationPrefs(userId: number, userType: string)
       const prefs = typeof profile[0].preferences === "string" 
         ? JSON.parse(profile[0].preferences) 
         : profile[0].preferences;
-      return { lang: prefs?.language || "ar", alertsEnabled: prefs?.alertsEnabled !== false };
+      return { lang: prefs?.language || "ar", preferences: prefs };
     }
   } catch (error) {
     log.error({ err: error, event: "notifications.prefs_failed", userId, userType }, "Could not read notification preferences");
   }
-  return { lang: "ar", alertsEnabled: true };
+  return { lang: "ar", preferences: null };
 }
 
 /** Sends one push to one device, through the same delivery (and the same reading of refusals) as a batch. */
@@ -606,84 +657,12 @@ export async function sendPush(sub: PushDevice, item: PushContent): Promise<bool
   return report.sent > 0;
 }
 
-let isSeeded = false;
-
-export async function processScheduledNotifications() {
-  if (!isSeeded) {
-    await seedDefaultTemplates().catch((err) => log.error({ err, event: "notifications.seed_failed" }, "Could not seed default templates"));
-    isSeeded = true;
-  }
-  const now = new Date();
-  
-  const templates = await db.select().from(notificationTemplates)
-    .where(and(eq(notificationTemplates.isActive, true), eq(notificationTemplates.eventType, 'manual_scheduled'), lte(notificationTemplates.sendAt, now)));
-
-  if (templates.length === 0) return;
-
-  for (const template of templates) {
-    const segment = parseSegment(template.targetSegment);
-
-    if (segment.userId && segment.userType) {
-      await triggerTemplateNotificationsBatch(
-        template,
-        [{ id: Number(segment.userId), type: segment.userType }],
-        () => ({})
-      );
-    } else {
-      let offset = 0;
-      const limit = 1000;
-
-      while (true) {
-        let oauthQuery = db.select({ id: users.id, plan: users.plan }).from(users);
-        let localQuery = db.select({ id: localUsers.id, plan: localUsers.plan }).from(localUsers);
-
-        const applyFilters = (query: any, table: any, isOauth: boolean) => {
-          const conds = [];
-          if (segment.plan && segment.plan !== "all") {
-             if (segment.plan === "free") conds.push(eq(table.plan, "free"));
-             if (segment.plan === "pro") conds.push(or(eq(table.plan, "pro"), sql`${table.plan} LIKE 'pro%'`));
-             if (segment.plan === "ultra") conds.push(eq(table.plan, "ultra"));
-          }
-          if (segment.minUsage !== undefined && segment.minUsage > 0) {
-             conds.push(sql`(SELECT COALESCE(SUM(${expenseDailyRollups.txnCount}), 0) FROM ${expenseDailyRollups} WHERE ${expenseDailyRollups.userId} = ${table.id} AND ${expenseDailyRollups.userType} = ${isOauth ? 'oauth' : 'local'}) >= ${segment.minUsage}`);
-          }
-          if (conds.length > 0) return query.where(and(...conds));
-          return query;
-        };
-
-        const oauthRes = await applyFilters(oauthQuery, users, true).orderBy(asc(users.id)).limit(limit).offset(offset);
-        const localRes = await applyFilters(localQuery, localUsers, false).orderBy(asc(localUsers.id)).limit(limit).offset(offset);
-
-        if (oauthRes.length === 0 && localRes.length === 0) break;
-
-        const batchUsers = [
-           ...oauthRes.map((u: any) => ({ ...u, type: "oauth" })),
-           ...localRes.map((u: any) => ({ ...u, type: "local" }))
-        ];
-
-        if (batchUsers.length > 0) {
-           await triggerTemplateNotificationsBatch(
-             template,
-             batchUsers.map(u => ({ id: u.id, type: u.type })),
-             () => ({})
-           );
-        }
-
-        if (oauthRes.length < limit && localRes.length < limit) break;
-        offset += limit;
-      }
-    }
-
-    await db.update(notificationTemplates).set({ isActive: false }).where(eq(notificationTemplates.id, template.id));
-  }
-}
-
 export async function triggerEventNotification(eventType: string, user: { id: number, type: string }, variables: Record<string, string>) {
   const templates = await db.select().from(notificationTemplates)
     .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)));
   if (templates.length === 0) return;
-  const { lang, alertsEnabled } = await getUserNotificationPrefs(user.id, user.type);
-  if (!alertsEnabled) return;
+  const { lang, preferences } = await getUserNotificationPrefs(user.id, user.type);
+  if (!notificationAllowed(preferences, eventType)) return;
   const actionUrl = notificationType(eventType).destination;
 
   for (const template of templates) {
@@ -900,258 +879,82 @@ export async function seedDefaultTemplates() {
   }
 }
 
-async function fetchAllTargets<T extends { id: number }>(
-  fetchChunk: (lastId: number, chunkSize: number) => Promise<T[]>,
+type ActivityTarget = { id: number; type: "oauth" | "local"; name: string | null; plan: string; currentStreak: number | null };
+
+/** Everybody an activity notice is for, of both kinds of account, except those who had this one since `notSince`. */
+async function activityTargets(
+  templateId: number,
+  notSince: Date,
+  who: (table: typeof users | typeof localUsers) => SQL | undefined,
   chunkSize = 500,
-): Promise<T[]> {
-  const all: T[] = [];
-  let lastId = 0;
-  while (true) {
-    const chunk = await fetchChunk(lastId, chunkSize);
-    if (chunk.length === 0) break;
-    all.push(...chunk);
-    lastId = chunk[chunk.length - 1].id;
-    if (chunk.length < chunkSize) break;
+): Promise<ActivityTarget[]> {
+  const found: ActivityTarget[] = [];
+  for (const [type, table] of [["oauth", users], ["local", localUsers]] as const) {
+    for (let lastId = 0; ;) {
+      const chunk = await db
+        .select({ id: table.id, name: table.name, plan: table.plan, currentStreak: table.currentStreak })
+        .from(table)
+        .leftJoin(notificationLogs, and(
+          eq(notificationLogs.userId, table.id),
+          eq(notificationLogs.userType, type),
+          eq(notificationLogs.templateId, templateId),
+          gte(notificationLogs.sentAt, notSince),
+        ))
+        .where(and(gt(table.id, lastId), who(table), isNull(notificationLogs.id)))
+        .orderBy(asc(table.id))
+        .limit(chunkSize);
+      for (const user of chunk) found.push({ ...user, type });
+      if (chunk.length < chunkSize) break;
+      lastId = chunk[chunk.length - 1].id;
+    }
   }
-  return all;
+  return found;
 }
 
-export async function checkAndTriggerSmartActivityNotifications() {
+/**
+ * The evening's activity notices. They go by Cairo days, never by hours: `last_streak_at` is the first save of a
+ * person's last recorded day. Whoever recorded today, whoever last recorded yesterday and whoever stopped days ago are
+ * three separate groups, so nobody gets two of them in one evening.
+ */
+export async function checkAndTriggerSmartActivityNotifications(now = new Date()) {
   try {
     await seedDefaultTemplates();
-    const now = new Date();
+    const activeTemplate = async (eventType: string) => {
+      const [template] = await db.select().from(notificationTemplates)
+        .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)))
+        .limit(1);
+      return template ? { template, segment: parseSegment(template.targetSegment) } : null;
+    };
+    const today = businessDateKey(now);
+    const startOf = (daysAgo: number) => parseBusinessInstant(addDays(today, -daysAgo));
+    const lastRecorded = (table: typeof users | typeof localUsers, daysAgo: number) =>
+      and(gte(table.lastStreakAt, startOf(daysAgo)), daysAgo > 0 ? lt(table.lastStreakAt, startOf(daysAgo - 1)) : undefined);
 
     // 1. inactivity_reminder: whoever recorded yesterday and not today, from the first day on, which is when the habit
     // is still forming.
-    const inactivityTemplate = await db.select().from(notificationTemplates)
-      .where(and(eq(notificationTemplates.eventType, "inactivity_reminder"), eq(notificationTemplates.isActive, true)))
-      .limit(1);
-
-    if (inactivityTemplate.length > 0) {
-      const template = inactivityTemplate[0];
-      const segment = parseSegment(template.targetSegment);
-      const minStreak = segment.minStreak !== undefined ? Number(segment.minStreak) : 1;
-
-      const startOfToday = businessDayRange().start;
-
-      const twelveHoursAgo = new Date(now.getTime() - 12 * 60 * 60 * 1000);
-      const thirtySixHoursAgo = new Date(now.getTime() - 36 * 60 * 60 * 1000);
-
-      const matchingOauth = await fetchAllTargets((lastId, chunkSize) =>
-        db.select({
-          id: users.id,
-          name: users.name,
-          plan: users.plan,
-          currentStreak: users.currentStreak
-        })
-        .from(users)
-        .leftJoin(notificationLogs, and(
-          eq(notificationLogs.userId, users.id),
-          eq(notificationLogs.userType, "oauth"),
-          eq(notificationLogs.templateId, template.id),
-          gte(notificationLogs.sentAt, startOfToday)
-        ))
-        .where(and(
-          gt(users.id, lastId),
-          gte(users.currentStreak, minStreak),
-          gte(users.lastStreakAt, thirtySixHoursAgo),
-          lte(users.lastStreakAt, twelveHoursAgo),
-          isNull(notificationLogs.id)
-        ))
-        .orderBy(asc(users.id))
-        .limit(chunkSize)
-      );
-
-      const matchingLocal = await fetchAllTargets((lastId, chunkSize) =>
-        db.select({
-          id: localUsers.id,
-          name: localUsers.name,
-          plan: localUsers.plan,
-          currentStreak: localUsers.currentStreak
-        })
-        .from(localUsers)
-        .leftJoin(notificationLogs, and(
-          eq(notificationLogs.userId, localUsers.id),
-          eq(notificationLogs.userType, "local"),
-          eq(notificationLogs.templateId, template.id),
-          gte(notificationLogs.sentAt, startOfToday)
-        ))
-        .where(and(
-          gt(localUsers.id, lastId),
-          gte(localUsers.currentStreak, minStreak),
-          gte(localUsers.lastStreakAt, thirtySixHoursAgo),
-          lte(localUsers.lastStreakAt, twelveHoursAgo),
-          isNull(notificationLogs.id)
-        ))
-        .orderBy(asc(localUsers.id))
-        .limit(chunkSize)
-      );
-
-      const targets = [
-        ...matchingOauth.map(u => ({ ...u, type: "oauth" })),
-        ...matchingLocal.map(u => ({ ...u, type: "local" }))
-      ];
-
-      await triggerTemplateNotificationsBatch(
-        template,
-        targets,
-        (user) => ({ name: user.name || "المستخدم" }),
-      );
+    const inactivity = await activeTemplate("inactivity_reminder");
+    if (inactivity) {
+      const minStreak = Number(inactivity.segment.minStreak ?? 1);
+      const targets = await activityTargets(inactivity.template.id, startOf(0), (table) =>
+        and(gte(table.currentStreak, minStreak), lastRecorded(table, 1)));
+      await triggerTemplateNotificationsBatch(inactivity.template, targets, (user) => ({ name: user.name || "المستخدم" }));
     }
 
-    // 2. pro_conversion_streak: user is free, currentStreak >= minStreak, last log was today/yesterday (diffHours < 36)
-    const conversionTemplate = await db.select().from(notificationTemplates)
-      .where(and(eq(notificationTemplates.eventType, "pro_conversion_streak"), eq(notificationTemplates.isActive, true)))
-      .limit(1);
-
-    if (conversionTemplate.length > 0) {
-      const template = conversionTemplate[0];
-      const segment = parseSegment(template.targetSegment);
-      const minStreak = segment.minStreak !== undefined ? Number(segment.minStreak) : 4;
-
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-      const thirtySixHoursAgo = new Date(now.getTime() - 36 * 60 * 60 * 1000);
-
-      const matchingOauth = await fetchAllTargets((lastId, chunkSize) =>
-        db.select({
-          id: users.id,
-          name: users.name,
-          plan: users.plan,
-          currentStreak: users.currentStreak
-        })
-        .from(users)
-        .leftJoin(notificationLogs, and(
-          eq(notificationLogs.userId, users.id),
-          eq(notificationLogs.userType, "oauth"),
-          eq(notificationLogs.templateId, template.id),
-          gte(notificationLogs.sentAt, sevenDaysAgo)
-        ))
-        .where(and(
-          gt(users.id, lastId),
-          eq(users.plan, "free"),
-          gte(users.currentStreak, minStreak),
-          gte(users.lastStreakAt, thirtySixHoursAgo),
-          isNull(notificationLogs.id)
-        ))
-        .orderBy(asc(users.id))
-        .limit(chunkSize)
-      );
-
-      const matchingLocal = await fetchAllTargets((lastId, chunkSize) =>
-        db.select({
-          id: localUsers.id,
-          name: localUsers.name,
-          plan: localUsers.plan,
-          currentStreak: localUsers.currentStreak
-        })
-        .from(localUsers)
-        .leftJoin(notificationLogs, and(
-          eq(notificationLogs.userId, localUsers.id),
-          eq(notificationLogs.userType, "local"),
-          eq(notificationLogs.templateId, template.id),
-          gte(notificationLogs.sentAt, sevenDaysAgo)
-        ))
-        .where(and(
-          gt(localUsers.id, lastId),
-          eq(localUsers.plan, "free"),
-          gte(localUsers.currentStreak, minStreak),
-          gte(localUsers.lastStreakAt, thirtySixHoursAgo),
-          isNull(notificationLogs.id)
-        ))
-        .orderBy(asc(localUsers.id))
-        .limit(chunkSize)
-      );
-
-      const targets = [
-        ...matchingOauth.map(u => ({ ...u, type: "oauth" })),
-        ...matchingLocal.map(u => ({ ...u, type: "local" }))
-      ];
-
-      await triggerTemplateNotificationsBatch(
-        template,
-        targets,
-        (user) => ({ currentStreak: String(user.currentStreak || 0) }),
-      );
+    // 2. pro_conversion_streak: on the free plan, recorded today, several days in a row; once a week.
+    const conversion = await activeTemplate("pro_conversion_streak");
+    if (conversion) {
+      const minStreak = Number(conversion.segment.minStreak ?? 4);
+      const targets = await activityTargets(conversion.template.id, startOf(6), (table) =>
+        and(eq(table.plan, "free"), gte(table.currentStreak, minStreak), lastRecorded(table, 0)));
+      await triggerTemplateNotificationsBatch(conversion.template, targets, (user) => ({ currentStreak: String(user.currentStreak || 0) }));
     }
 
-    // 3. dormant_reactivation: completely inactive for inactivityDays (diffDays between inactivityDays and inactivityDays+1)
-    const dormantTemplate = await db.select().from(notificationTemplates)
-      .where(and(eq(notificationTemplates.eventType, "dormant_reactivation"), eq(notificationTemplates.isActive, true)))
-      .limit(1);
-
-    if (dormantTemplate.length > 0) {
-      const template = dormantTemplate[0];
-      const segment = parseSegment(template.targetSegment);
-      const inactivityDays = segment.inactivityDays !== undefined ? Number(segment.inactivityDays) : 7;
-
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-      const inactivityMsStart = inactivityDays * 24 * 60 * 60 * 1000;
-      const inactivityMsEnd = (inactivityDays + 1) * 24 * 60 * 60 * 1000;
-      const startRange = new Date(now.getTime() - inactivityMsEnd);
-      const endRange = new Date(now.getTime() - inactivityMsStart);
-
-      const matchingOauth = await fetchAllTargets((lastId, chunkSize) =>
-        db.select({
-          id: users.id,
-          name: users.name,
-          plan: users.plan,
-          currentStreak: users.currentStreak
-        })
-        .from(users)
-        .leftJoin(notificationLogs, and(
-          eq(notificationLogs.userId, users.id),
-          eq(notificationLogs.userType, "oauth"),
-          eq(notificationLogs.templateId, template.id),
-          gte(notificationLogs.sentAt, sevenDaysAgo)
-        ))
-        .where(and(
-          gt(users.id, lastId),
-          gte(users.lastStreakAt, startRange),
-          lte(users.lastStreakAt, endRange),
-          isNull(notificationLogs.id)
-        ))
-        .orderBy(asc(users.id))
-        .limit(chunkSize)
-      );
-
-      const matchingLocal = await fetchAllTargets((lastId, chunkSize) =>
-        db.select({
-          id: localUsers.id,
-          name: localUsers.name,
-          plan: localUsers.plan,
-          currentStreak: localUsers.currentStreak
-        })
-        .from(localUsers)
-        .leftJoin(notificationLogs, and(
-          eq(notificationLogs.userId, localUsers.id),
-          eq(notificationLogs.userType, "local"),
-          eq(notificationLogs.templateId, template.id),
-          gte(notificationLogs.sentAt, sevenDaysAgo)
-        ))
-        .where(and(
-          gt(localUsers.id, lastId),
-          gte(localUsers.lastStreakAt, startRange),
-          lte(localUsers.lastStreakAt, endRange),
-          isNull(notificationLogs.id)
-        ))
-        .orderBy(asc(localUsers.id))
-        .limit(chunkSize)
-      );
-
-      const targets = [
-        ...matchingOauth.map(u => ({ ...u, type: "oauth" })),
-        ...matchingLocal.map(u => ({ ...u, type: "local" }))
-      ];
-
-      await triggerTemplateNotificationsBatch(
-        template,
-        targets,
-        (user) => ({ name: user.name || "المستخدم" }),
-      );
+    // 3. dormant_reactivation: the last recorded day is this many days ago (two at least: yesterday's have the reminder).
+    const dormant = await activeTemplate("dormant_reactivation");
+    if (dormant) {
+      const daysAgo = Math.max(2, Math.floor(Number(dormant.segment.inactivityDays ?? 7)) || 7);
+      const targets = await activityTargets(dormant.template.id, startOf(6), (table) => lastRecorded(table, daysAgo));
+      await triggerTemplateNotificationsBatch(dormant.template, targets, (user) => ({ name: user.name || "المستخدم" }));
     }
   } catch (error) {
     log.error({ err: error, event: "notifications.activity_failed" }, "Smart activity notifications failed");

@@ -13,7 +13,10 @@ import { createLogger } from "../lib/log";
 import { stateClaim, stateDel, stateGet, stateSet } from "../lib/redis-client";
 import { getDb } from "../queries/connection";
 import { loadJobOverview } from "./job-runs";
-import { loadServerStatus } from "./server-status";
+import { billedThisMonth, monthlyCeiling } from "../lib/whatsapp/ceiling";
+import { businessDateKey } from "../lib/app-time";
+import { getSystemSettings } from "../lib/settings-cache";
+import { loadServerStatus, refreshWhatsAppAccount } from "./server-status";
 
 const log = createLogger("admin-alerts");
 
@@ -78,6 +81,7 @@ const CHECK_TITLES: Record<string, string> = {
   redis: "Redis متحدد بس مش متوصل",
   jobs: "المهام في الخلفية واقفة",
   push: "إشعارات الموبايل واقفة",
+  whatsapp: "رسايل واتساب مش بتتبعت",
   storage: "صور الفواتير بتتحفظ على ديسك السيرفر",
   ai: "الذكاء الاصطناعي واقف",
 };
@@ -96,16 +100,29 @@ export async function watchOperations(now = new Date(), notify: typeof notifyAdm
     }
   }
   // A check must fail on two passes in a row: right after a restart, Redis or the database can be a moment from
-  // connected, and that is not worth waking anyone for.
+  // connected, and that is not worth waking anyone for. A refused credential, payment or template is told at once.
+  await refreshWhatsAppAccount();
   const status = await loadServerStatus(now);
   for (const check of status.checks.filter((item) => item.state === "fail")) {
-    const title = CHECK_TITLES[check.id];
+    // Sends going through while Meta flags the number or a template is its own alert, so it never quiets a stop.
+    const accountOnly = check.id === "whatsapp" && !check.facts.refusing;
+    const title = accountOnly ? "واتساب محتاج مراجعة" : CHECK_TITLES[check.id];
     if (!title) continue;
+    const alert = accountOnly ? "check:whatsapp-account" : `check:${check.id}`;
     const seenKey = `ops:failing:${check.id}`;
     const failingBefore = Boolean(await stateGet(seenKey));
     await stateSet(seenKey, 40 * 60, "1");
-    if (!failingBefore) continue;
-    if (await notify(title, "افتح «حالة السيرفر» في لوحة الإدارة، وهتلاقي إيه اللي ناقص ويتعمل إيه.", `check:${check.id}`, 6 * 3600)) sent.push(`check:${check.id}`);
+    if (!failingBefore && !check.facts.urgent) continue;
+    if (await notify(title, "افتح «حالة السيرفر» في لوحة الإدارة، وهتلاقي إيه اللي ناقص ويتعمل إيه.", alert, 6 * 3600)) sent.push(alert);
+  }
+  const ceiling = monthlyCeiling(await getSystemSettings());
+  if (ceiling > 0) {
+    const billed = await billedThisMonth(now);
+    const level = billed >= ceiling ? 100 : billed >= ceiling * 0.8 ? 80 : 0;
+    const month = businessDateKey(now).slice(0, 7);
+    const title = level === 100 ? "واتساب وصل لسقف الشهر" : "واتساب قرّب من سقف الشهر";
+    const body = `${billed} رسالة بفلوس من ${ceiling}. ${level === 100 ? "المساعد واقف ورسايل الحملات مستنية لحد أول الشهر أو لحد ما ترفع السقف، واللي تستنى أكتر من يومين بتتلغى." : "عند السقف ردود المساعد ورسايل الحملات بتقف."}`;
+    if (level && (await notify(title, body, `wa-ceiling:${month}:${ceiling}:${level}`, 32 * 24 * 3600))) sent.push(`whatsapp-ceiling:${level}`);
   }
   if (sent.length) log.warn({ event: "admin_alerts.sent", alerts: sent }, "Admins were alerted");
   return { sent };

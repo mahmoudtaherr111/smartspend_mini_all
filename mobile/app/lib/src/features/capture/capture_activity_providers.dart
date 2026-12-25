@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
@@ -13,7 +10,7 @@ final captureActivityApiProvider = Provider<CaptureActivityApi>((ref) {
   return CaptureActivityApi(ref.watch(trpcClientProvider));
 });
 
-/// Poll only an observed, enabled automatic account, and only while the app is in the foreground.
+/// The newest bank messages of an account that has them on; `CaptureActivityWatcher` says when to ask again.
 final captureActivityProvider =
     FutureProvider.autoDispose<List<CaptureActivityItem>>((ref) async {
       if (ref.watch(sessionProvider) is! SignedIn) return const [];
@@ -24,12 +21,18 @@ final captureActivityProvider =
           !status.consented) {
         return const [];
       }
-      final timer = Timer(const Duration(seconds: 30), () {
-        if (WidgetsBinding.instance.lifecycleState ==
-            AppLifecycleState.resumed) {
-          ref.invalidateSelf();
-        }
-      });
-      ref.onDispose(timer.cancel);
       return ref.watch(captureActivityApiProvider).activity();
     });
+
+/// Whether what was recorded from bank messages changed since an earlier answer. The first answer is no change: the
+/// ledger is loaded beside it.
+bool recordedSince(
+  List<CaptureActivityItem>? before,
+  List<CaptureActivityItem> now,
+) {
+  String recorded(List<CaptureActivityItem> items) => [
+    for (final item in items)
+      if (item.state == 'recorded') item.key,
+  ].join('|');
+  return before != null && recorded(before) != recorded(now);
+}

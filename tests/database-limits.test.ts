@@ -19,7 +19,7 @@ describe.skipIf(!process.env.RUN_DB_INTEGRATION)("limits on a database that does
     await other.query("CREATE TABLE `limit_probe_free` (`id` int PRIMARY KEY)");
     await other.query("INSERT INTO `limit_probe_rows` VALUES (1, 0), (2, 0)");
     pool = mysql.createPool({ uri: url, connectionLimit: 3 });
-    limitPool(pool as never, { writers: 2, waitMs: 700, statementMs: 500 });
+    limitPool(pool as never, { connections: 3, readsPerAccount: 3, writers: 2, waitMs: 700, statementMs: 500 });
   });
 
   afterAll(async () => {

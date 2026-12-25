@@ -70,7 +70,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 - `expense.update` checks that a referenced wallet, business or contact belongs to the user and normalizes the
   category through the registry; `updateLedgerEntry` locks the row, keeps its sign in line with its kind and refund,
   reconciles what it paid toward, backs out the old row's delta and applies the new one. Then the procedure adds a contact for a person category, and when the category changed marks
-  the classification log as corrected and records a correction rule.
+  the classification log as corrected and records a correction rule. An edit or a deletion of an entry that was saved
+  without asking is counted for a day ([recording](expense-capture.md#what-people-change-after-an-automatic-save)).
 - `expense.delete` (`deleteLedgerEntry`) locks the row, deletes it, releases what it paid toward, backs out its delta,
   lowers the contact's count. Its fee rows are found by two plain lookups, one per index (`linkedFeeIdsInTx`). The writer
   holds the owner's lock first, then changes a row it has read by its whole primary key (`ledgerRowKey`), so one person's
@@ -179,7 +180,12 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   transactions, transaction search,
   monthly and yearly statistics, the calendar, manual and receipt recording and expense export to that business
   (`businessId`); personal mode sends `businessId: null` on lists and search and leaves business rows out of every
-  personal total, list and offline search.
+  personal total, list and offline search. The switch stays as the person left it when the app is closed, for their
+  account alone (`WorkModeRecord` in the phone's preferences, forgotten on sign-out and when someone else signs in), and names the business, so an entry
+  made without a network goes to it too (`activeBusinessProvider`). In work mode everything earned or spent by typing, a
+  voice note, the form or a receipt is the business's, whatever its category; money lent, borrowed or moved between
+  accounts stays personal, with people's balances (`toParsedItem`, `submitManual`). The form and the receipt review say
+  so in the same banner as Home. Entries read from bank messages are personal, and the business screen says so. The assistant files under the business when the person says the entry is for it.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in
   `api/notification-engine.ts` runs. A user with budgets gets `budget_near_limit` once per cycle when a budget reaches
   its alert threshold and `budget_category_exceeded` once when it passes its limit (`checkBudgetAlerts`; the cycles
@@ -220,6 +226,10 @@ app, or one of the person's own accounts by name. A deleted entry brought back k
 `currentBalance`, with `balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet
 summary and the money left before payday read the same function. A balance saved before times were kept has an unknown
 age: no transaction moves it, and it is said so, never taken for today's.
+A balance given long ago is not added up from years of entries: what the ones at least forty days old moved it by is kept
+on the account (`settled_moved` up to `settled_to`, for the balance given at `settled_from`), and only the later ones are
+summed. A reading works that part out under the owner's lock once ninety days have gathered (`settleBalances`); a write of
+an older entry drops it (`forgetSettledBalances`, called by the ledger writer), and none moves it (decision 0098).
 
 Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
 the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
@@ -233,7 +243,7 @@ held a balance keeps its old meaning (the credit available) until its debt is gi
 move, a move between the two loses its counter account, and it is deleted. `wallet.seenDigits` lists the last digits seen in one source's messages in 90 days, with the
 account holding each. Deleting an account made from messages remembers it (`no_wallet`) so it is not made again. The
 ledger writer gives a cash withdrawal or deposit the person's cash account as its counter account when they chose
-so (`atm_cash`); a cash account made for it starts at zero from just before the first withdrawal. The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
+so (`atm_cash`); a cash account made for it starts at zero from just before the first withdrawal, a balance nobody gave (`OPENED_AT_ZERO`) until someone does. The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
 account, a mobile wallet), then its sender, digits and word, and a credit card's limit and debt. A debit card at a
 bank whose account is kept may join it. The mobile list groups cash, banks and cards, and mobile wallets. The account
 page reviews an account made from messages, joins one into another, and shows a credit card's debt and what is
@@ -360,13 +370,22 @@ identify one before preparing a draft. An unknown person's name is retained in t
   different schedules cannot reuse the older transaction snapshot and allocate that payment twice.
 - **Free until payday** (`cashPosition`): the wallets as last entered, minus what is due and unpaid before the next
   payday (the profile's salary day, else the first of next month), with confirmed income added apart and estimated
-  income apart again; unknown amounts, unconfirmed dates and undated commitments are listed, never subtracted. Decimal
-  throughout.
+  income apart again; unknown amounts, unconfirmed dates and undated commitments are listed, never subtracted. Of the
+  dates of the last 400 days that passed, a commitment owes its latest one, those partly paid, and those the person said
+  are not paid («لسه», left unticked in `settlePast`, or not covered by the `paidSoFar` given with the commitment, `restUnpaid`).
+  Older ones nobody marked, and the latest unpaid one when a later date was paid, are returned as `unmarked`, and the
+  calendar shows them as one line that opens the hub. While no wallet has a balance somebody gave (`wallets.known`, `balanceGiven`),
+  `freeBeforeIncome` is null: the calendar's headline is what is due, with a button to add a balance, and the voice call
+  names no figure. Decimal throughout.
+- **Without a network** the calendar keeps the last plan it received and says it is old; with none it says it could not
+  load it, and a month whose spending did not arrive says so above the grid (`coachOverviewProvider`,
+  `calendarMonthStatsProvider`).
 - **Suggestions** (`suggestPayments`): eligible payments from ten days before a due date to today (two months after it at most), using the amount still
   free after all allocations, that carry a sign of it: what is owed to the pound, its very person, a word of its title,
   or the commitment's own filing at close to its amount. A payment that names someone else needs close to the amount and
   either the word or the filing. Exact amounts come first, then the closest to the date.
-  Fully allocated, unconfirmed, business and wrong-direction payments are excluded. Multiple schedules on the same
+  Fully allocated, unconfirmed and wrong-direction payments are excluded. An entry of the business pays a commitment like
+  a personal one and keeps its own category; only a debt takes personal entries alone (`canPayCashflow`). Multiple schedules on the same
   day are selected by schedule id; nothing is linked without the user's tap or consent.
 
 A coaching plan (`coaching_plans`, `coaching_steps`, `api/services/coach/plans.ts`) is what the user accepted with the
@@ -375,12 +394,12 @@ for a category, a saving, a payment, recording, a review), and a review day. `ac
 plan in a transaction; a plan it replaces ends as `replaced` and its reminders stop. A step is done by the user's word
 or the records, never inferred from a balance. A reminder is its own consent: `setReminder` (a future time, the day and
 hour read on Cairo's clock) raises the step's reminder revision; the `coaching-reminders` job (every five minutes,
-`scheduleProtectedJob` in `api/boot.ts`) delivers each due one as an in-app notification in the same transaction that
+`scheduleProtectedJob` in `api/boot.ts`) delivers each due one as an in-app notification, then a push that opens the calendar; the notification is written in the same transaction that
 moves it from `scheduled` to `sent` for that revision (`deliverDueReminders`), so a restart, a retry or a second
 replica sends nothing twice and a moved or cancelled reminder never fires the old one. The notification says a step is
 due, never an amount.
 
-The page «خطتك والتزاماتك» (`/plan`, linked from the More page and from the reminder) shows what is free until payday
+The page «خطتك والتزاماتك» (`/plan`, linked from the More page) shows what is free until payday
 with every unknown named, the active plan with its steps (done, skipped, back), a reminder per step (set on Cairo's
 clock, cancel), the due dates of 45 days either side with a payment to confirm from the suggestions or "paid off the
 records", and a form to add a commitment or expected income. A partial date shows the amount paid and remaining;
@@ -397,7 +416,8 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   installments, the last of which is what is left of the total, or undated: its one open "date" is keyed by `trackedFrom` and stays open until paid) and `gam3eya`
   (the monthly share; each payout is a row, `direction` in, whose `parentId` is the share's: one per share). An occurrence
   carries its number of the total, its label, and `effectiveDay` after a move. `commitment_overrides` skip a date,
-  move it or change its amount this time, keyed by the day the rule computed, so links stay put; a skipped date is
+  move it or change its amount this time, keyed by the day the rule computed, so links stay put; editing a schedule's dates
+  (`replaceScheduleItems`) replaces those moves and amounts on its unpaid dates; a skipped date is
   `skipped`, never owed. `wholeSchedule` lists every date of a commitment, first to last (five years ahead when it has no
   end), and `progressOf` reads what was paid and what is left from that whole list, never from a window of it; what is left
   of a debt is its total less everything paid.
@@ -416,7 +436,14 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   them again. A debt or an amount due on one day is not asked about: it is entered because it is still owed.
 - **Editing** sends a commitment as it is stored, by its shape: the name as typed, the count in all with what was paid
   and what is left beside it, a debt's total and way of repaying, a schedule's own dates. Whom it is with, the direction
-  and a gam3eya's turns are set when it is added.
+  and a gam3eya's turns are set when it is added, and the form says so. A schedule's date that has a payment is shown and
+  not editable until the payment is unlinked, and `replaceScheduleItems` refuses a list that moves, reprices or drops one;
+  a date without its day or amount is asked about before anything is saved.
+- **Pausing and coming back** (`setCommitmentStatus`, `updateCashflow`): `stopped_on` keeps the day a commitment was paused
+  or ended. A stopped rent, bill, subscription or income asks for nothing meanwhile, and on resuming its unpaid dates since
+  that day are skipped (`commitment_overrides`); what was late before stays late. An installment plan, a debt or a gam3eya
+  still owes its dates, so resuming returns the unpaid ones as `past` and the app asks which were paid
+  (`PastDatesSheet`).
 - **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
   one row per commitment, leaving out a commitment that is already waiting, then every commitment's card. A
   commitment saved without a picked brand gets one when its title or company names a catalog entry of a fitting kind in any form («اشتراك تشات جي بي تي» is ChatGPT; a debt, rent or salary never gets one; a tie gets none; `api/services/coach/commitment-brand.ts`, decision 0074). A
@@ -450,8 +477,9 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `record: false` declares it paid off the records. `commitments.link` and `commitments.unlink` link or unlink a
   recorded payment; unlinking never touches the ledger row, and a link sent again after a lost answer returns the one made.
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
-  `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
-  app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
+  `expense.answerClarification`, `expense.commitPartialReading`, which return `commitmentLinks` and, for a payment the
+  bank's message had recorded, `samePayments`: the app says it and asks nothing more; `commitments.linksFor` reads the
+  result again for a save whose answer was lost, or came without them because an earlier request had saved some of its rows): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
   or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
   matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
@@ -480,8 +508,8 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed with
   no payment (`commitments_due_prompt_enabled`), five at most, and open link questions, which offer only dates still open.
   A date an open link question names is not asked about apart. «دفعته» opens the pay sheet; «اتدفع بره التسجيل» declares
-  it (through the sheet when the amount is a guess); «لسه» (and the app's skip)
-  leaves it open and stops asking; a link answer is a candidate's `cashflowId:dueDay` or `none`.
+  it (through the sheet when the amount is a guess); «لسه» says it is not paid and stops asking; the app's
+  skip only stops asking (`skip`); a link answer is a candidate's `cashflowId:dueDay` or `none`.
 - **Hub and page** (`commitmentsOverview`, `commitmentDetail`, `commitmentsMonth`): each commitment with its progress
   (paid of total, what is left, the next date, how many are overdue), the open dates of 60 days ahead and those
   overdue, this month's due, paid and left (counted over the person's running payday cycle when a payday is set); one
@@ -492,8 +520,16 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `commitment_reminders`): for each open date, the stages
   `before` (the commitment's `remindDaysBefore`, else `commitments_remind_days_default`), `due`, `after` (the next
   day) and `week1`/`week2` (`commitments_overdue_followups`), from the hour `commitments_remind_hour_default` unless the
-  commitment sets one, each claimed once per date, stage and channel by an `INSERT IGNORE` on `commitment_reminders`.
-  Several dates due together become one notification (`commitment_due`, to `/commitments`) in the inbox and by push.
+  commitment sets one, each told once per date, stage and channel (`commitment_reminders`, unique).
+  `scheduled_cashflows.next_reminder_at`, under an index, says when each commitment is looked at next: the coming stage of
+  its dates, or a month ahead. A pass takes those whose moment has come, 300 at a time, until none is left; one
+  transaction writes the bell item, the `commitment_reminders` rows and the next moments, and the push follows from the
+  rows' `delivery`, so a pass cut anywhere is finished by the next one (what was queued on an earlier day stays in the
+  bell only). A change of the dates, the price or the reminder settings writes null (`REMIND_AGAIN` in
+  `api/services/coach/cashflows.ts`), which is "at the next pass"; a change of the admin's defaults does it for everybody
+  (`remindAllAgain`).
+  Several dates due together become one notification (`commitment_due`, to `/commitments`) in the inbox and by push; money
+  to pay and money to receive are named and added up apart («عليك: … ليك: …»), and dates of one direction use the same line for theirs.
   A charge taken automatically (`paymentMethod` card, auto_debit or app) is worded as one: «هيتخصم قريب، اتأكد إن في
   رصيد كفاية، ولو عايز تلغيه ده وقته».
   WhatsApp sends only with `commitments_whatsapp_enabled`, a template (`commitments_whatsapp_template`, two body
@@ -572,7 +608,7 @@ The business types of `business.types` come in the app's language (decision 0088
   keeps the richer relation, type and business.
 - The person's sheet in the app lists the entries linked to them and those that only mention their name and are linked to
   nobody else (`personTransactionsProvider`), and a button goes on to the older ones until both are finished.
-- Understanding reads the owner's current contacts when it processes the next sentence. Deleting and merging also bump the ledger generation, since they change expense rows.
+- Understanding reads the owner's current contacts when it processes the next sentence. Adding, changing, deleting and merging a person bump the ledger generation, as every change of an account does: it is the version the app compares when it comes back (decision 0098).
 
 ## Where to change what
 | To change | Edit | Check with |
@@ -596,7 +632,7 @@ The business types of `business.types` come in the app's language (decision 0088
 | The shapes of commitments and their dates | `api/services/coach/schedule.ts` | `api/services/coach/schedule.test.ts` |
 | When a saved payment links to a commitment, or asks | `api/services/coach/matcher.ts` | `api/services/coach/matcher.test.ts`, `tests/commitments-ecosystem.test.ts` (`npm run test:db`) |
 | Where a commitment's payments are filed | `filingOf` in `api/services/coach/commitments.ts` | `tests/commitments-ecosystem.test.ts` |
-| Commitment reminders and their WhatsApp gates | `api/services/coach/reminders.ts`, the `commitments_*` settings | `api/services/coach/reminders.test.ts`, `tests/commitments-ecosystem.test.ts` |
+| Commitment reminders and their WhatsApp gates | `api/services/coach/reminders.ts`, the `commitments_*` settings | `api/services/coach/reminders.test.ts`, `tests/commitment-reminders-scale.test.ts`, `tests/commitments-ecosystem.test.ts` |
 | The app's commitments screens | `mobile/app/lib/src/features/commitments/` | `mobile/app/test/commitments_test.dart`, `mobile/app/test/calendar_test.dart`, `mobile/app/test/ledger_test.dart` |
 
 ## Rules for changes here
@@ -624,7 +660,8 @@ database cases run with
 `src/components/dashboard/NativeTabPanels.test.tsx`. The commitments: `api/services/coach/schedule.test.ts`,
 `api/services/coach/matcher.test.ts` and `api/services/coach/reminders.test.ts` without a database, `tests/commitment-standing.test.ts`
 on MySQL (one balance per person whichever screen recorded the debt, long and late plans, partial, larger and varying
-payments, a payment typed before it was asked about, links undone, relatives and people of one name, a deleted person), and `tests/commitments-ecosystem.test.ts` on MySQL
+payments, a payment typed before it was asked about, links undone, relatives and people of one name, a deleted person), and `tests/commitment-reminders-scale.test.ts` on MySQL (6,000 people due the same day told once each across a server that stops,
+an idle pass, a moved date), and `tests/commitments-ecosystem.test.ts` on MySQL
 (a fridge linked on its own and undone, «دفعت نتفلكس», «دهان الشقة» left alone, two schools and a question, a debt
 repaid in parts, a passed date answered «لسه» then «دفعته», a gam3eya's payout, a reminder sent once, an installment
 plan moved in).
@@ -641,10 +678,8 @@ Checked against the code; each one names where it lives.
     engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before
     decision 0010. A category can show net negative
     spending in a month when the purchase fell in an earlier one.
-5. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
+5. **Gap.** A commitment, a plan or a wallet cannot belong to a business: `business_id` exists on
     `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
-6. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
-    (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
 7. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
     its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`,
     [bank messages](bank-messages.md)); every service the seed ships has its real logo.

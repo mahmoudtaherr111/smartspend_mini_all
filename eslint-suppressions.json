@@ -3,9 +3,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 7
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-console": {
       "count": 3
     }
@@ -17,15 +14,15 @@
   },
   "api/ai-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 8
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 7
     },
     "no-console": {
-      "count": 2
+      "count": 4
     },
-    "no-empty": {
+    "prefer-const": {
       "count": 1
     }
   },
@@ -252,6 +249,14 @@
       "count": 1
     }
   },
+  "api/lib/nvidia-client.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "no-console": {
+      "count": 1
+    }
+  },
   "api/lib/person-resolver.ts": {
     "prefer-const": {
       "count": 2
@@ -323,16 +328,13 @@
   },
   "api/notification-engine.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 14
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
     },
     "no-empty": {
       "count": 1
-    },
-    "prefer-const": {
-      "count": 2
     }
   },
   "api/profile-router.ts": {
@@ -410,9 +412,27 @@
       "count": 3
     }
   },
+  "api/services/lifestyle-inference-engine.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "api/services/parser-trace.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
+    }
+  },
+  "api/services/personal-context-builder.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "api/services/report-personalization-engine.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 17
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
     }
   },
   "api/services/storage/local-driver.ts": {

@@ -119,8 +119,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    (`daily_share`). A message asked of two models is one of them (`capture_ai_reservations.signal_id`), and the past
    messages of an inbox import are counted apart, up to the same number (`imported`), so a backlog never holds back
    what the person pays today. Imports, and people past their plan's month, use at most half of the free share, so the
-   other half is for today's payments of those still inside it. At 70% of the day's money, in all or for free people, the admins are told once with what the day needs
-   at that pace (`checkCaptureBudget`). Capture devices carry the phone's `installation_id` and are revoked
+   other half is for today's payments of those still inside it. The admins are told at half of
+   the daily cap, at 80% and when it ends, with what the day needs at that pace, and the same for the Free share
+   (`warnOfDailyCost`). Capture devices carry the phone's `installation_id` and are revoked
    alongside sessions and push registrations when a single device or other devices are signed out.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
    and so on up to an hour, for as long as the message is kept (`KEEP_TRYING_MS`, 28 of the 30 days). A message given up
@@ -151,7 +152,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    `mobile/app/lib/src/features/capture/pending_capture_sheet.dart`) records it, with the pounds of a foreign charge and
    the direction of a transfer that gave none (`capture.answer` refuses to record without them), dismisses it, or ignores
    its card. Declined, on hold, codes, offers, statements and balances record nothing; a
-   balance still moves the wallet it names, when the user said that wallet holds their money. The account is chosen
+   balance still moves the wallet it names, when the user said that wallet holds their money, and an account made or a
+  balance moved tells the app to load again on the next return, as a recorded payment does (`afterLedgerWrite`). The account is chosen
    by its key and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decisions 0063 and 0069). The key is
    the catalog source, or the sender id as the phone gave it when the catalog does not know it (folded, `wallet_sender`).
    In order: the one account whose own word (its mark, `wallet_mark`, decision 0068) the message carried, found at
@@ -188,6 +190,11 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    0067): the record tab shows a recorded message that arrives while the app is open as a six-second notice that
    opens its card (or the transaction, while it needs an answer or has no card), and one line only while the newest
    message is `failed` or `delayed`. Once capture runs in automatic mode, More shows one row to that page.
+   While that page or the record tab is in front, `CaptureActivityWatcher` looks at the phone every 15 seconds without
+   the network and asks for the list when the phone caught a message, again after 20 seconds and twice as long each time
+   while it is being read, and otherwise every five minutes; another tab, or the app behind, asks nothing. A message
+   recorded since the last answer reloads the ledger; the first answer does not (`recordedSince`). The list reads its
+   newest payments and the jobs still open by an index each, however many messages the person has had (decision 0098).
 
 ## The reading (sms-v6)
 The code labels every amount-shaped number of the redacted message (`labelAmounts`: `{N1:1,250.00}`, with the

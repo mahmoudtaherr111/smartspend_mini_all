@@ -7,6 +7,7 @@
  * message, a code or the token.
  */
 import { env } from "../env";
+import { recordSends } from "../send-health";
 
 export interface WhatsAppCloudConfig {
   accessToken: string;
@@ -85,6 +86,8 @@ async function graph<T>(
   init: { method: "GET" | "POST"; body?: unknown },
   fetchImpl: Fetch,
 ): Promise<T> {
+  // What is sent to people is counted by what became of it; a read receipt and a question to Meta are not.
+  const sending = init.method === "POST" && path.endsWith("/messages") && !(init.body as { status?: unknown } | undefined)?.status;
   let response: Response;
   try {
     response = await fetchImpl(`https://graph.facebook.com/${config.apiVersion}/${path}`, {
@@ -98,13 +101,16 @@ async function graph<T>(
     });
   } catch (error) {
     // No answer at all: the network or a timeout, worth another try.
+    if (sending) await recordSends("whatsapp", 0, { network: 1 });
     throw new WhatsAppApiError(0, undefined, true, error instanceof Error ? error.name : "network");
   }
   const payload = (await response.json().catch(() => ({}))) as { error?: { code?: number; message?: string } } & T;
   if (!response.ok || payload.error) {
     const code = typeof payload.error?.code === "number" ? payload.error.code : undefined;
+    if (sending) await recordSends("whatsapp", 0, { [code === undefined ? `http_${response.status}` : String(code)]: 1 });
     throw new WhatsAppApiError(response.status, code, isRetryable(response.status, code), payload.error?.message ?? "error");
   }
+  if (sending) await recordSends("whatsapp", 1);
   return payload;
 }
 

@@ -31,6 +31,7 @@ import { DraftBook } from "../../voice/brain/drafts";
 import { FactLedger } from "../../voice/brain/facts";
 import { executeDraft, dropRuntimeAction, settleDraft } from "../../voice/brain/tools/record";
 import type { ToolContext } from "../../voice/brain/tools/types";
+import { AGENT_SPEND_CHANNELS } from "../../usual-costs";
 import { agentApp } from "../app";
 import { agentModelStep } from "../model";
 import { loadStarterContext } from "../starters/context";
@@ -158,20 +159,6 @@ export async function todayMessageCount(user: Pick<ChatUser, "id" | "type">): Pr
     );
   return Number(row?.count ?? 0);
 }
-
-/** Every AI ledger channel billed to the chat/WhatsApp assistant (including its analyst and market tool calls). */
-export const AGENT_SPEND_CHANNELS: readonly string[] = [
-  "chat",
-  "whatsapp",
-  "chat_analyst",
-  "whatsapp_analyst",
-  "chat_market",
-  "whatsapp_market",
-  "chat_market_search",
-  "whatsapp_market_search",
-  "chat_memory",
-  "whatsapp_memory",
-];
 
 /** What the assistant's model calls cost the user this Cairo month, in pounds (the AI ledger's own sum). */
 export async function agentSpendThisMonth(
@@ -613,6 +600,15 @@ async function storeUserMessage(user: ChatUser, conversationId: number, message:
       .where(and(eq(chatConversations.id, conversationId), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
     return id;
   });
+}
+
+/** The draft of this conversation that still waits for a yes or a no, if one does. */
+export async function waitingDraft(user: ChatUser, conversationId: number): Promise<string | null> {
+  const conversation = await ownedConversation(user, conversationId);
+  const drafts = new DraftBook(Date.now, 30 * 60_000);
+  drafts.restore(agentStateOf(conversation.metadata)?.drafts);
+  const waiting = drafts.snapshot().drafts.filter((draft) => draft.status === "pending" && draft.expiresAt > Date.now());
+  return waiting.at(-1)?.id ?? null;
 }
 
 /**

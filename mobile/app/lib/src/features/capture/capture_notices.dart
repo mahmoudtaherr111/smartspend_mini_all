@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../routing/app_router.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/transaction_detail_screen.dart';
 import '../wallets/wallet_detail_screen.dart';
 import 'capture_activity_api.dart';
 import 'capture_activity_providers.dart';
+import 'capture_activity_watcher.dart';
 import 'capture_controller.dart';
 import 'capture_review_screen.dart';
 
@@ -24,29 +26,8 @@ class CaptureNotices extends ConsumerStatefulWidget {
 }
 
 class _CaptureNoticesState extends ConsumerState<CaptureNotices> {
-  late final AppLifecycleListener _lifecycle;
-
   /// The messages already known when the list first loaded, and every one since: only a new one shows a notice.
   Set<String>? _seen;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (!mounted) return;
-        ref.invalidate(captureActivityProvider);
-        ref.invalidate(captureServerStatusProvider);
-        refreshLedger(ref);
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
 
   void _onActivity(
     AsyncValue<List<CaptureActivityItem>>? before,
@@ -54,12 +35,7 @@ class _CaptureNoticesState extends ConsumerState<CaptureNotices> {
   ) {
     final items = after.value;
     if (items == null) return;
-    String recorded(List<CaptureActivityItem>? list) =>
-        (list ?? const <CaptureActivityItem>[])
-            .where((item) => item.state == 'recorded')
-            .map((item) => item.key)
-            .join('|');
-    if (recorded(before?.value) != recorded(items)) refreshLedger(ref);
+    if (recordedSince(before?.value, items)) refreshLedger(ref);
 
     final seen = _seen;
     if (seen == null) {
@@ -103,7 +79,7 @@ class _CaptureNoticesState extends ConsumerState<CaptureNotices> {
       context,
       message,
       actionLabel: target == null ? null : l10n.captureNoticeOpen,
-      onAction: target == null ? null : () => router.push(target),
+      onAction: target == null ? null : () => openAppRoute(router, target),
       messenger: ref.read(recordMessengerKeyProvider).currentState,
     );
   }
@@ -123,46 +99,50 @@ class _CaptureNoticesState extends ConsumerState<CaptureNotices> {
     final troubled =
         newest != null &&
         (newest.state == 'failed' || newest.state == 'delayed');
-    if (!troubled) return const SizedBox.shrink();
+    if (!troubled) {
+      return const CaptureActivityWatcher(child: SizedBox.shrink());
+    }
 
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: SmartSpendSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const ValueKey('capture-problem-line'),
-          onTap: () => context.push(CaptureReviewScreen.path),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: SmartSpendSpacing.md,
-              vertical: SmartSpendSpacing.sm,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.sync_problem_rounded,
-                  color: colors.warning,
-                  size: 20,
-                ),
-                const SizedBox(width: SmartSpendSpacing.sm),
-                Expanded(
-                  child: Text(
-                    newest.state == 'failed'
-                        ? l10n.captureProblemFailed
-                        : l10n.captureProblemDelayed,
-                    style: textTheme.bodySmall,
+    return CaptureActivityWatcher(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: SmartSpendSpacing.md),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('capture-problem-line'),
+            onTap: () => context.push(CaptureReviewScreen.path),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SmartSpendSpacing.md,
+                vertical: SmartSpendSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.sync_problem_rounded,
+                    color: colors.warning,
+                    size: 20,
                   ),
-                ),
-                Icon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? Icons.chevron_left_rounded
-                      : Icons.chevron_right_rounded,
-                  color: colors.mutedForeground,
-                ),
-              ],
+                  const SizedBox(width: SmartSpendSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      newest.state == 'failed'
+                          ? l10n.captureProblemFailed
+                          : l10n.captureProblemDelayed,
+                      style: textTheme.bodySmall,
+                    ),
+                  ),
+                  Icon(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                    color: colors.mutedForeground,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

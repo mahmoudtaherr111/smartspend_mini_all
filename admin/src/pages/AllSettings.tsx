@@ -32,7 +32,6 @@ export const LABELS: Record<string, { label: string; hint?: string }> = {
   ai_advanced_instructions: { label: "التحليل الشهري: تعليمات زيادة" },
   ai_report_structure_override: { label: "التحليل الشهري: شكل التقرير" },
   stt_model: { label: "تحويل الصوت: الموديل لو الباقة مالهاش موديل" },
-  stt_processing_mode: { label: "قديم: طريقة تحويل الصوت", hint: "السيرفر بيقراه ومابيغيّرش حاجة." },
   ai_memory_embedding_enabled: { label: "ذاكرة المساعد بالمعنى", hint: "لو اتقفلت، المساعد بيدوّر في الذاكرة بالكلمات بس." },
   ai_embedding_model: { label: "ذاكرة المساعد: موديل Gemini", hint: "فاضي = gemini-embedding-2. الموديلات من «إعداد الذكاء» بتسبقه." },
   ai_embedding_dimensions_short: { label: "ذاكرة المساعد: حجم المتجه القصير", hint: "ماتغيّرهوش بعد ما الذاكرة تتملي: القديم مش هيتطابق." },

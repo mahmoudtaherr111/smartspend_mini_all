@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_ui/smartspend_ui.dart' show UpgradeLimitReason;
 
 import '../../core/preferences.dart';
 import '../../core/providers.dart';
@@ -86,3 +87,32 @@ final planCatalogProvider = FutureProvider<Map<String, List<PlanCatalogItem>>>((
           ],
   };
 });
+
+/// What Pro includes for a person who met a limit: the line about that limit first, then the ones people ask about,
+/// all as the server words them from the limits it applies.
+List<String> proHighlights(
+  Map<String, List<PlanCatalogItem>> catalog,
+  UpgradeLimitReason reason,
+) {
+  final first = switch (reason) {
+    UpgradeLimitReason.voiceSeconds => 'voice',
+    UpgradeLimitReason.receipts => 'receipts',
+    UpgradeLimitReason.goals => 'goals',
+    UpgradeLimitReason.aiTokens => 'chat',
+    UpgradeLimitReason.export => 'pro_report',
+    UpgradeLimitReason.dailyEntries ||
+    UpgradeLimitReason.general => 'daily_entries',
+  };
+  final lines = {
+    for (final item in catalog['pro'] ?? const <PlanCatalogItem>[])
+      item.key: ?item.line,
+  };
+  return {
+    first,
+    'daily_entries',
+    'voice',
+    'receipts',
+    'chat',
+    'no_ads',
+  }.map((key) => lines[key]).nonNulls.take(4).toList();
+}

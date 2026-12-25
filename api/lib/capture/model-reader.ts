@@ -9,7 +9,7 @@ import { recordAiLedger } from "../ai-ledger";
 import { costAtRates, ratesFor } from "../ai-pricing";
 import { asPlan, estimateTokensFromText } from "../ai-usage-policy";
 import { env } from "../env";
-import { freePlanShare } from "../feature-switches";
+import { freePlanShare, warnOfDailyCost } from "../feature-switches";
 import { asLlmProtocol, executeLlmChain, LlmChainError, type LlmAttempt, type LlmRoute, type StructuredSchema } from "../llm-router";
 import { mapModelName } from "../model-mapper";
 import { getSystemSettings } from "../settings-cache";
@@ -125,7 +125,15 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
       dailyReads: captureDailyReads(settings, plan), signalId: user.signalId, imported: user.imported,
       monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
     });
-    if (!reservation.ok) return { outcome: reservation.reason };
+    if (!reservation.ok) {
+      if (reservation.reason === "daily_cap") {
+        if (reservation.ended === "free") warnOfDailyCost("capture_free", caps.free, caps.free);
+        else if (reservation.ended === "day") warnOfDailyCost("capture", caps.all, caps.all);
+      }
+      return { outcome: reservation.reason };
+    }
+    warnOfDailyCost("capture", caps.all, reservation.dayUsd);
+    if (plan === "free" && caps.free < caps.all) warnOfDailyCost("capture_free", caps.free, reservation.freeDayUsd ?? 0);
     let attempts: LlmAttempt[] = [];
     let sent = false;
     try {

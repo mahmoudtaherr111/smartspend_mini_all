@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../features/auth/session_controller.dart';
+import '../features/business/business_providers.dart';
 import '../features/calendar/payday_tip.dart';
 import '../features/ledger/voice/voice_providers.dart';
 import 'preferences.dart';
@@ -121,7 +122,15 @@ class _SessionWatcherState extends ConsumerState<_SessionWatcher> {
               captureInstallationId: ref.read(installationIdProvider),
               holdToRecord: !ref.read(tapToRecordModeProvider),
               paydayTip: ref.read(paydayTipProvider),
-            ),
+            )
+            // Kept for the same person coming back after their session ended, never through a sign-out.
+            .withWorkMode(switch (next) {
+              SignedOut(expired: false) => null,
+              _ =>
+                ref.read(isBusinessModeActiveProvider)
+                    ? ref.read(isBusinessModeActiveProvider.notifier).kept
+                    : null,
+            }),
       );
     });
     return widget.child;

@@ -26,7 +26,9 @@ const requestSchema = z.strictObject({
 });
 export type CaptureAdmissionRequest = z.infer<typeof requestSchema>;
 export type CaptureReservation = { id: string; userId: number; userType: "oauth" | "local"; free?: boolean };
-export type CaptureAdmission = { ok: true; reservation: CaptureReservation } | { ok: false; reason: "capacity" | "daily_cap" | "daily_share" | "monthly_budget" | "gone" };
+export type CaptureAdmission = { ok: true; reservation: CaptureReservation; /** The day's cost with this call in it. */ dayUsd: number; /** Free people's part of it, on a free person's call. */ freeDayUsd?: number }
+  | { ok: false; reason: "capacity" | "daily_share" | "monthly_budget" | "gone" }
+  | { ok: false; reason: "daily_cap"; /** What ended: the day's whole ceiling, the free plan's share, or the half of that share past messages may use. */ ended: "day" | "free" | "waiting" };
 
 /** What imports of past messages, and people past their plan's month, may use of the free share: the rest is for today's payments of those still inside it. */
 const WAITING_SHARE = 0.5;
@@ -58,7 +60,7 @@ export async function reserveCaptureCall(input: CaptureAdmissionRequest, now = n
     const [{ active }] = await tx.select({ active: count() }).from(captureAiReservations)
       .where(and(eq(captureAiReservations.status, "reserved"), gt(captureAiReservations.leaseUntil, now)));
     if (active >= request.concurrency) return { ok: false, reason: "capacity" } as const;
-    if (new Decimal(daily.costUsd).plus(cost).gt(request.dailyCapUsd)) return { ok: false, reason: "daily_cap" } as const;
+    if (new Decimal(daily.costUsd).plus(cost).gt(request.dailyCapUsd)) return { ok: false, reason: "daily_cap", ended: "day" } as const;
     if (request.dailyReads && await readsOfDay(request, request.imported ?? false, now, tx, request.signalId) >= request.dailyReads) return { ok: false, reason: "daily_share" } as const;
     const free = request.freeDailyCapUsd !== undefined;
     if (free) {
@@ -69,7 +71,7 @@ export async function reserveCaptureCall(input: CaptureAdmissionRequest, now = n
         waits = (usage?.reserved ?? 0) >= request.monthlyPayments;
       }
       const share = new Decimal(request.freeDailyCapUsd!).times(waits ? WAITING_SHARE : 1);
-      if (new Decimal(daily.freeCostUsd).plus(cost).gt(share)) return { ok: false, reason: "daily_cap" } as const;
+      if (new Decimal(daily.freeCostUsd).plus(cost).gt(share)) return { ok: false, reason: "daily_cap", ended: waits ? "waiting" : "free" } as const;
     }
     const mine = and(eq(captureAiAccounts.userId, request.userId), eq(captureAiAccounts.userType, request.userType), eq(captureAiAccounts.period, period));
     await tx.insert(captureAiAccounts).values({ userId: request.userId, userType: request.userType, period }).onDuplicateKeyUpdate({ set: { period } });
@@ -83,7 +85,8 @@ export async function reserveCaptureCall(input: CaptureAdmissionRequest, now = n
       ...(free ? { freeCostUsd: new Decimal(daily.freeCostUsd).plus(cost).toFixed(8) } : {}),
     }).where(eq(captureAiDays.day, day));
     await tx.update(captureAiAccounts).set({ tokens: account.tokens + request.tokens }).where(mine);
-    return { ok: true, reservation } as const;
+    return { ok: true, reservation, dayUsd: new Decimal(daily.costUsd).plus(cost).toNumber(),
+      ...(free ? { freeDayUsd: new Decimal(daily.freeCostUsd).plus(cost).toNumber() } : {}) } as const;
   });
 }
 

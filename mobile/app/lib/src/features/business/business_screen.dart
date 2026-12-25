@@ -20,13 +20,8 @@ class ActiveBusinessBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isActive = ref.watch(isBusinessModeActiveProvider);
-    if (!isActive) return const SizedBox.shrink();
-
-    final business = ref.watch(businessDashboardProvider).value?.business;
-    if (business == null || !business.isActive) {
-      return const SizedBox.shrink();
-    }
+    final business = ref.watch(activeBusinessProvider);
+    if (business == null) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;

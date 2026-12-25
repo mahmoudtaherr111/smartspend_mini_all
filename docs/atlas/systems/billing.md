@@ -30,14 +30,18 @@ flowchart LR
     mod_billing["Billing"]
   end
   subgraph g_tables["MySQL tables"]
+    tbl_ai_token_ledgers[("ai_token_ledgers")]
     tbl_capture_usage[("capture_usage")]
+    tbl_chat_messages[("chat_messages")]
     tbl_local_users[("local_users")]
     tbl_pro_subscriptions[("pro_subscriptions")]
+    tbl_recording_requests[("recording_requests")]
     tbl_store_accounts[("store_accounts")]
     tbl_store_events[("store_events")]
     tbl_store_purchases[("store_purchases")]
     tbl_user_analytics[("user_analytics")]
     tbl_users[("users")]
+    tbl_voice_calls[("voice_calls")]
   end
   ext_app_store{{"App Store Server API"}}
   ext_google_oauth{{"Google OAuth 2.0"}}
@@ -65,9 +69,13 @@ flowchart LR
   mod_billing --> sys_expense_capture
   mod_billing --> sys_platform
   mod_billing --> sys_voice_calls
+  mod_billing -.-> tbl_ai_token_ledgers
   mod_billing -.-> tbl_capture_usage
+  mod_billing -.-> tbl_chat_messages
   mod_billing -.-> tbl_local_users
+  mod_billing -.-> tbl_recording_requests
   mod_billing -.-> tbl_users
+  mod_billing -.-> tbl_voice_calls
   mod_billing ==> tbl_pro_subscriptions
   mod_billing ==> tbl_store_accounts
   mod_billing ==> tbl_store_events
@@ -122,7 +130,7 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `billing` — Billing | Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them. | 10 |
+| `billing` — Billing | Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them. | 13 |
 
 ## API procedures
 
@@ -154,14 +162,18 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
+| `ai_token_ledgers` | E | — | `billing` |
 | `capture_usage` | C | — | `billing` |
+| `chat_messages` | G | — | `billing` |
 | `local_users` | A | — | `billing`, `pro.myPlan` |
 | `pro_subscriptions` | A | `billing`, `pro.cancel`, `pro.myPlan` | `billing`, `pro.listSubscriptions`, `pro.myPlan` |
+| `recording_requests` | D | — | `billing` |
 | `store_accounts` | A | `billing` | `billing` |
 | `store_events` | E | `billing` | — |
 | `store_purchases` | A | `billing` | `billing`, `pro.myPlan` |
 | `user_analytics` | E | `billing` | — |
 | `users` | A | — | `billing`, `pro.myPlan` |
+| `voice_calls` | E | — | `billing` |
 
 ## Outside systems
 
@@ -176,7 +188,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
@@ -200,7 +212,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/billing.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>21 files and declarations</summary>
+<details><summary>24 files and declarations</summary>
 
 - `api/ai-router.ts#ai.getAllowances`
 - `api/ai-router.ts#rest-of-file`
@@ -212,6 +224,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/jobs/subscription-expiry-job.ts`
 - `api/lib/paymob.ts`
 - `api/lib/plan-catalog.ts`
+- `api/lib/recordings-for.ts`
 - `api/lib/store-billing/apple-app-store-verifier.ts`
 - `api/lib/store-billing/entitlement.ts`
 - `api/lib/store-billing/google-play-verifier.ts`
@@ -221,6 +234,8 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/subscription-service.ts`
 - `api/pro-router.ts`
 - `api/services/plan-allowances.ts`
+- `api/services/plan-costs.ts`
+- `api/services/usual-costs.ts`
 - `src/pages/Pro.tsx`
 - `src/pages/UltraLounge.tsx`
 

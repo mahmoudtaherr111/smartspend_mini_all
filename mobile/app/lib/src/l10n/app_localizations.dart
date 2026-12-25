@@ -2843,8 +2843,26 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.'**
+  /// **'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع. النسخ الاحتياطية اللي بنعملها للطوارئ بتفضل فيها بياناتك لحد 30 يوم، وبعدها بتتمسح هي كمان.'**
   String get deleteAccountBody;
+
+  /// No description provided for @deleteAccountStoreCharges.
+  ///
+  /// In ar, this message translates to:
+  /// **'اشتراكك من {store} لسه شغال، ومسح الحساب مش بيوقفه: هيفضل ياخد منك الفلوس لحد ما تلغيه من هناك. الغيه الأول، وبعدين امسح حسابك.'**
+  String deleteAccountStoreCharges(String store);
+
+  /// No description provided for @deleteAccountStoreUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو مشترك من Google Play أو App Store، الغي الاشتراك من هناك الأول. مسح الحساب مش بيوقفه.'**
+  String get deleteAccountStoreUnknown;
+
+  /// No description provided for @deleteAccountStoreOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح اشتراكاتك في {store}'**
+  String deleteAccountStoreOpen(String store);
 
   /// No description provided for @deleteAccountPhrase.
   ///
@@ -3116,17 +3134,59 @@ abstract class AppLocalizations {
   /// **'إعدادات الإشعارات'**
   String get notificationSettingsTitle;
 
-  /// No description provided for @notificationSettingsAlerts.
+  /// No description provided for @notificationSettingsBudgets.
   ///
   /// In ar, this message translates to:
-  /// **'تنبيهات الميزانية والتذكيرات'**
-  String get notificationSettingsAlerts;
+  /// **'تنبيهات الميزانية'**
+  String get notificationSettingsBudgets;
 
-  /// No description provided for @notificationSettingsAlertsHint.
+  /// No description provided for @notificationSettingsBudgetsHint.
   ///
   /// In ar, this message translates to:
-  /// **'لما تقرب من سقف ميزانية، وتذكير لو نسيت تسجّل. لو قفلتها مش هيوصلك غير رسايل فريق SmartSpend.'**
-  String get notificationSettingsAlertsHint;
+  /// **'لما ميزانية تقرب من حدها أو تعدّيه.'**
+  String get notificationSettingsBudgetsHint;
+
+  /// No description provided for @notificationSettingsPayments.
+  ///
+  /// In ar, this message translates to:
+  /// **'تذكير المواعيد'**
+  String get notificationSettingsPayments;
+
+  /// No description provided for @notificationSettingsPaymentsHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'مواعيد الالتزامات وخطوات خطتك.'**
+  String get notificationSettingsPaymentsHint;
+
+  /// No description provided for @notificationSettingsDaily.
+  ///
+  /// In ar, this message translates to:
+  /// **'تذكير التسجيل'**
+  String get notificationSettingsDaily;
+
+  /// No description provided for @notificationSettingsDailyHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو نسيت تسجّل، أو بقالك فترة.'**
+  String get notificationSettingsDailyHint;
+
+  /// No description provided for @notificationSettingsOffers.
+  ///
+  /// In ar, this message translates to:
+  /// **'العروض والأخبار'**
+  String get notificationSettingsOffers;
+
+  /// No description provided for @notificationSettingsOffersHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'عروض الباقات وأخبار SmartSpend. مقفولة لحد ما تفعّلها.'**
+  String get notificationSettingsOffersHint;
+
+  /// No description provided for @notificationSettingsAlways.
+  ///
+  /// In ar, this message translates to:
+  /// **'اللي يخص حسابك بيوصلك دايمًا: قرب انتهاء الاشتراك، واللي اتسجل من الواتساب، ووقوف قراءة رسايل البنك، وتنبيهات الخدمة.'**
+  String get notificationSettingsAlways;
 
   /// No description provided for @notificationPermissionOff.
   ///
@@ -3404,17 +3464,83 @@ abstract class AppLocalizations {
   /// **'الأيام الباقية في شهرك المالي: {p0}. بعد التزاماتك فاضل معاك:'**
   String calP0DaysToTheEnd(String p0);
 
+  /// No description provided for @calDueUntilPayday.
+  ///
+  /// In ar, this message translates to:
+  /// **'اللي عليك لحد القبض'**
+  String get calDueUntilPayday;
+
+  /// No description provided for @calDaysToPaydayDues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأيام الباقية على القبض (يوم {p1}): {p0}. اللي عليك لحد ساعتها:'**
+  String calDaysToPaydayDues(String p0, String p1);
+
+  /// No description provided for @calDaysToMonthEndDues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأيام الباقية في شهرك المالي: {p0}. اللي عليك لحد ساعتها:'**
+  String calDaysToMonthEndDues(String p0);
+
+  /// No description provided for @calNoBalanceYet.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.'**
+  String get calNoBalanceYet;
+
+  /// No description provided for @calAddBalance.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل رصيدك'**
+  String get calAddBalance;
+
+  /// No description provided for @calUnmarkedDates.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.} =2{فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.} few{فيه {count} مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.} other{فيه {count} ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.}}'**
+  String calUnmarkedDates(int count);
+
+  /// No description provided for @calUnmarkedOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'راجعهم'**
+  String get calUnmarkedOpen;
+
+  /// No description provided for @calLastPlanSeen.
+  ///
+  /// In ar, this message translates to:
+  /// **'دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.'**
+  String get calLastPlanSeen;
+
+  /// No description provided for @calMonthNotLoaded.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.'**
+  String get calMonthNotLoaded;
+
+  /// No description provided for @cfItemPaidLocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'عليها سداد. فكّ ربطه لو عايز تغيّرها.'**
+  String get cfItemPaidLocked;
+
+  /// No description provided for @cfPersonStays.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.'**
+  String get cfPersonStays;
+
+  /// No description provided for @cfTurnStays.
+  ///
+  /// In ar, this message translates to:
+  /// **'دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.'**
+  String get cfTurnStays;
+
   /// No description provided for @calLeftUntilPayday.
   ///
   /// In ar, this message translates to:
   /// **'المتاح لحد القبض'**
   String get calLeftUntilPayday;
-
-  /// No description provided for @calNoWalletsYetSoThe.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.'**
-  String get calNoWalletsYetSoThe;
 
   /// No description provided for @calOneBalanceHasNoKnown.
   ///
@@ -6005,7 +6131,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiYouReInTheWork.
   ///
   /// In ar, this message translates to:
-  /// **'إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.'**
+  /// **'إنت دلوقتي في حساب الشغل. المصاريف والدخل اللي بتسجّلهم هيروحوا له، والسلف والتحويلات والعمليات اللي بتيجي من رسايل البنك بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.'**
   String get aiYouReInTheWork;
 
   /// No description provided for @aiYouReInPersonalMode.
@@ -7895,7 +8021,7 @@ abstract class AppLocalizations {
   /// No description provided for @cmPastBody.
   ///
   /// In ar, this message translates to:
-  /// **'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
+  /// **'المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
   String get cmPastBody;
 
   /// No description provided for @cmPastAll.
@@ -8567,7 +8693,7 @@ abstract class AppLocalizations {
   /// No description provided for @cmDueChecksBody.
   ///
   /// In ar, this message translates to:
-  /// **'لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.'**
+  /// **'لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.'**
   String get cmDueChecksBody;
 
   /// No description provided for @cmSkip.
@@ -11336,6 +11462,18 @@ abstract class AppLocalizations {
   /// **'اكتب المبلغ'**
   String get clarifyAmountHint;
 
+  /// No description provided for @clarifyCorrectLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه غلط؟ اكتب العملية كاملة'**
+  String get clarifyCorrectLabel;
+
+  /// No description provided for @clarifyAnswerNoEntry.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرد ده مفيهوش عملية كاملة بمبلغها.'**
+  String get clarifyAnswerNoEntry;
+
   /// No description provided for @outboxEditSentence.
   ///
   /// In ar, this message translates to:
@@ -12487,6 +12625,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.'**
   String get receiptWarnWordsMismatch;
+
+  /// No description provided for @receiptWarnLinesMissing.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه بنود في الفاتورة ماقريناهاش. راجع الإجمالي قبل الحفظ.'**
+  String get receiptWarnLinesMissing;
+
+  /// No description provided for @receiptRest.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي الفاتورة'**
+  String get receiptRest;
 
   /// No description provided for @receiptExtrasIncluded.
   ///

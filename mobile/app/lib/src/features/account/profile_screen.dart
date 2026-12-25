@@ -11,6 +11,7 @@ import 'account_providers.dart';
 import 'change_password_sheet.dart';
 import 'google_link_sheet.dart';
 import 'phone_change_sheet.dart';
+import 'smart_profile.dart';
 
 /// Screen allowing in-place editing of display name, avatar, and starting phone change (ACC-01).
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -121,7 +122,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
       await ref.read(sessionProvider.notifier).refresh();
       ref
-        ..invalidate(userProfileProvider)
+        ..invalidate(smartProfileProvider)
         ..invalidate(nextPersonalQuestionProvider);
       if (!mounted) return;
       setState(() {

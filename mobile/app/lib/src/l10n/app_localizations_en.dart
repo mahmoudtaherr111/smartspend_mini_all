@@ -1675,7 +1675,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'We will delete your account and all its data from the server at once: your transactions, wallets, goals, conversations and bank messages. This cannot be undone.';
+      'We\'ll delete your account and all its data from our servers right away: your transactions, wallets, goals, conversations and bank messages. This can\'t be undone. The backup copies we keep for emergencies hold your data for up to 30 more days, then they are deleted too.';
+
+  @override
+  String deleteAccountStoreCharges(String store) {
+    return 'Your $store subscription is still running, and deleting the account doesn\'t stop it: you\'ll keep being charged until you cancel it there. Cancel it first, then delete your account.';
+  }
+
+  @override
+  String get deleteAccountStoreUnknown =>
+      'If you subscribed through Google Play or the App Store, cancel the subscription there first. Deleting the account doesn\'t stop it.';
+
+  @override
+  String deleteAccountStoreOpen(String store) {
+    return 'Open your $store subscriptions';
+  }
 
   @override
   String get deleteAccountPhrase => 'delete my account';
@@ -1820,11 +1834,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationSettingsTitle => 'Notification Settings';
 
   @override
-  String get notificationSettingsAlerts => 'Budget alerts and reminders';
+  String get notificationSettingsBudgets => 'Budget alerts';
 
   @override
-  String get notificationSettingsAlertsHint =>
-      'When you near a budget\'s limit, and a reminder when you forget to record. When off, you only get messages from the SmartSpend team.';
+  String get notificationSettingsBudgetsHint =>
+      'When a budget nears its limit or passes it.';
+
+  @override
+  String get notificationSettingsPayments => 'Due date reminders';
+
+  @override
+  String get notificationSettingsPaymentsHint =>
+      'Your commitments and the steps of your plan.';
+
+  @override
+  String get notificationSettingsDaily => 'Recording reminder';
+
+  @override
+  String get notificationSettingsDailyHint =>
+      'When you forget to record, or have been away.';
+
+  @override
+  String get notificationSettingsOffers => 'Offers and news';
+
+  @override
+  String get notificationSettingsOffersHint =>
+      'Plan offers and SmartSpend news. Off until you turn it on.';
+
+  @override
+  String get notificationSettingsAlways =>
+      'Messages about your account always arrive: your plan ending, what was recorded from WhatsApp, bank message reading stopping, and service notices.';
 
   @override
   String get notificationPermissionOff =>
@@ -1981,11 +2020,62 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get calLeftUntilPayday => 'Left until payday';
+  String get calDueUntilPayday => 'Due until payday';
 
   @override
-  String get calNoWalletsYetSoThe =>
-      'No wallets yet, so the count starts from zero.';
+  String calDaysToPaydayDues(String p0, String p1) {
+    return '$p0 days to payday (day $p1). Until then you owe:';
+  }
+
+  @override
+  String calDaysToMonthEndDues(String p0) {
+    return '$p0 days to the end of your financial month. Until then you owe:';
+  }
+
+  @override
+  String get calNoBalanceYet =>
+      'Add the balance of a wallet or card and we\'ll tell you what will be left.';
+
+  @override
+  String get calAddBalance => 'Add a balance';
+
+  @override
+  String calUnmarkedDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count older dates were never marked paid or not, so they aren\'t counted here.',
+      one: '1 older date was never marked paid or not, so it isn\'t counted here.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get calUnmarkedOpen => 'Review';
+
+  @override
+  String get calLastPlanSeen =>
+      'This is the last plan we received. Refresh when you\'re back online.';
+
+  @override
+  String get calMonthNotLoaded =>
+      'We can\'t load this month\'s spending and dates right now.';
+
+  @override
+  String get cfItemPaidLocked =>
+      'It has a payment. Unlink it to change this date.';
+
+  @override
+  String get cfPersonStays =>
+      'The person can\'t be changed after adding. If it\'s wrong, end this commitment and add it again.';
+
+  @override
+  String get cfTurnStays =>
+      'Your turn and who runs the gam3eya can\'t be changed after adding.';
+
+  @override
+  String get calLeftUntilPayday => 'Left until payday';
 
   @override
   String get calOneBalanceHasNoKnown =>
@@ -3478,7 +3568,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiYouReInTheWork =>
-      'You\'re in the work account. New transactions go to it.';
+      'You\'re in the work account. What you record goes to it. Loans, transfers and entries from bank messages stay in your personal account. When you record with the assistant, tell it the entry is for work.';
 
   @override
   String get aiYouReInPersonalMode =>
@@ -4590,7 +4680,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmPastBody =>
-      'These dates passed before you added this. Tick the ones that were paid; the rest stay open.';
+      'These dates have passed. Tick the ones that were paid; the rest stay open.';
 
   @override
   String get cmPastAll => 'All of them';
@@ -5010,7 +5100,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmDueChecksBody =>
-      'If you tap «Skip» they count as not paid yet and stay open.';
+      'If you tap «Skip» we won\'t ask about them again; they stay open.';
 
   @override
   String get cmSkip => 'Skip';
@@ -6575,6 +6665,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clarifyAmountHint => 'Enter the amount';
 
   @override
+  String get clarifyCorrectLabel =>
+      'Something wrong? Write the whole transaction';
+
+  @override
+  String get clarifyAnswerNoEntry =>
+      'That answer had no complete transaction with an amount.';
+
+  @override
   String get outboxEditSentence => 'Edit sentence';
 
   @override
@@ -7248,6 +7346,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiptWarnWordsMismatch =>
       'The digits don\'t match the written-out total — double-check before saving.';
+
+  @override
+  String get receiptWarnLinesMissing =>
+      'Some lines on this receipt weren\'t read. Check the total before saving.';
+
+  @override
+  String get receiptRest => 'Rest of the receipt';
 
   @override
   String receiptExtrasIncluded(String p0) {

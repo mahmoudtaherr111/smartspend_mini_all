@@ -454,6 +454,8 @@ function AnimatedRoutes() {
           </ProtectedRoute>
         }
       />
+      {/* The phone app's calendar: the website shows the same dates on its plan page. */}
+      <Route path="/calendar" element={<Navigate to="/plan" replace />} />
       <Route
         path="/plan"
         element={

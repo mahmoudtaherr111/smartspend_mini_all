@@ -47,12 +47,14 @@ flowchart LR
   sys_ai_center --> sys_accounts
   sys_ai_center --> sys_ai_platform
   sys_ai_center --> sys_bank_messages
+  sys_ai_center --> sys_billing
   sys_ai_center --> sys_expense_capture
   sys_ai_center --> sys_insights
   sys_ai_center --> sys_money
   sys_ai_center --> sys_notifications
   sys_ai_center --> sys_voice_calls
   sys_ai_platform --> sys_expense_capture
+  sys_ai_platform --> sys_money
   sys_bank_messages --> sys_accounts
   sys_bank_messages --> sys_ai_center
   sys_bank_messages --> sys_ai_platform
@@ -67,7 +69,10 @@ flowchart LR
   sys_billing --> sys_expense_capture
   sys_billing --> sys_voice_calls
   sys_expense_capture --> sys_accounts
+  sys_expense_capture --> sys_ai_center
   sys_expense_capture --> sys_ai_platform
+  sys_expense_capture --> sys_bank_messages
+  sys_expense_capture --> sys_billing
   sys_expense_capture --> sys_insights
   sys_expense_capture --> sys_money
   sys_expense_capture --> sys_voice_calls
@@ -102,7 +107,7 @@ flowchart LR
 | System | What it does | How it works | بالعربي | Facts | Explanation last checked |
 | --- | --- | --- | --- | --- | --- |
 | Recording spending<br/>تسجيل المصاريف | Turns a typed or dictated sentence, or a receipt photo, into categorized transactions: the entry form, the classification pipeline, Arabic text handling, clarifying questions and saving the items. | [docs/systems/expense-capture.md](../../systems/expense-capture.md) | [docs/ar/systems/expense-capture.md](../../ar/systems/expense-capture.md) | [expense-capture.md](expense-capture.md) | 2026-12-25 dfa13fa7 |
-| Bank and wallet messages<br/>رسائل البنوك والمحافظ | Automatic capture of bank and wallet messages from phones: the phone's keyword filter, the catalog of banks, wallets and subscriptions the admin edits, the model that reads every message with checks that hold for any bank, the intake that merges signals into payments and records them on their own with undo, and the user's answers and questions. | [docs/systems/bank-messages.md](../../systems/bank-messages.md) | [docs/ar/systems/bank-messages.md](../../ar/systems/bank-messages.md) | [bank-messages.md](bank-messages.md) | 2026-12-24 c42d33d9 |
+| Bank and wallet messages<br/>رسائل البنوك والمحافظ | Automatic capture of bank and wallet messages from phones: the phone's keyword filter, the catalog of banks, wallets and subscriptions the admin edits, the model that reads every message with checks that hold for any bank, the intake that merges signals into payments and records them on their own with undo, and the user's answers and questions. | [docs/systems/bank-messages.md](../../systems/bank-messages.md) | [docs/ar/systems/bank-messages.md](../../ar/systems/bank-messages.md) | [bank-messages.md](bank-messages.md) | 2026-12-24 caf27f92 |
 | Live voice assistant<br/>المكالمة الصوتية | A live voice call with the assistant over a WebSocket bridged to the Gemini Live API: who may call and for how long, the tools that answer from the ledger and draft changes behind a confirmation gate, checks on the numbers it speaks, and what each call used and cost. | [docs/systems/voice-calls.md](../../systems/voice-calls.md) | [docs/ar/systems/voice-calls.md](../../ar/systems/voice-calls.md) | [voice-calls.md](voice-calls.md) | 2026-12-25 dfa13fa7 |
 | AI Center<br/>مركز الذكاء الاصطناعي | The unified AI assistant for chat and WhatsApp (decision 0077): streams replies over the voice call's shared tools, protects figures with FactLedger and NumberGuard, saves clear recordings immediately with undo, keeps long-term memory, and gates other writes behind explicit confirmation. | [docs/systems/ai-center.md](../../systems/ai-center.md) | [docs/ar/systems/ai-center.md](../../ar/systems/ai-center.md) | [ai-center.md](ai-center.md) | 2026-12-25 5e0cf260 |
 | Reports, insights and the smart profile<br/>التقارير والتحليلات والملف الذكي | Monthly and yearly insights, month comparisons and the Pro report, built on a smart profile that onboarding questions and spending behaviour fill in. | [docs/systems/insights.md](../../systems/insights.md) | [docs/ar/systems/insights.md](../../ar/systems/insights.md) | [insights.md](insights.md) | 2026-12-25 5e0cf260 |
@@ -113,4 +118,4 @@ flowchart LR
 | Admin console, support and growth tools<br/>لوحة الإدارة والدعم وأدوات النمو | The standalone admin console at /admin/ (users and manual plan grants, dynamic plan features and limits, store billing controls, settings, AI providers, notification templates, learned rules), support tickets, ads, SEO pages and usage analytics. | [docs/systems/admin.md](../../systems/admin.md) | [docs/ar/systems/admin.md](../../ar/systems/admin.md) | [admin.md](admin.md) | 2026-12-25 dfa13fa7 |
 | AI providers and usage limits<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | Clients for the model providers, routing and fallback between them, model name mapping, provider health, per-plan token limits and AI cost accounting. | [docs/systems/ai-platform.md](../../systems/ai-platform.md) | [docs/ar/systems/ai-platform.md](../../ar/systems/ai-platform.md) | [ai-platform.md](ai-platform.md) | 2026-12-25 dfa13fa7 |
 | Server platform and data<br/>منصة السيرفر والبيانات | The Hono server and tRPC wiring, environment validation, the Redis and settings caches, the MySQL schema and its storage classes, file storage, shared contracts, scheduled job bodies and data retention. | [docs/systems/platform.md](../../systems/platform.md) | [docs/ar/systems/platform.md](../../ar/systems/platform.md) | [platform.md](platform.md) | 2026-12-25 5e0cf260 |
-| Web and mobile app shell<br/>هيكل تطبيق الويب والموبايل | The React app around every page: routes and guards, providers, layout and navigation, PWA install and offline behaviour, shared UI components, hooks and client utilities. | [docs/systems/web-app.md](../../systems/web-app.md) | [docs/ar/systems/web-app.md](../../ar/systems/web-app.md) | [web-app.md](web-app.md) | 2026-12-24 550748ae |
+| Web and mobile app shell<br/>هيكل تطبيق الويب والموبايل | The React app around every page: routes and guards, providers, layout and navigation, PWA install and offline behaviour, shared UI components, hooks and client utilities. | [docs/systems/web-app.md](../../systems/web-app.md) | [docs/ar/systems/web-app.md](../../ar/systems/web-app.md) | [web-app.md](web-app.md) | 2026-12-25 dcb29946 |

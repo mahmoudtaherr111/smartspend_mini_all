@@ -128,6 +128,11 @@ export const SETTINGS: SettingDef[] = [
   // Calls on free Google projects (decision 0087): no money is spent on them, so minutes limit them, not the dollar
   // caps, unless the admin turns the caps back on.
   { key: "voice_free_project_cost_caps", default: "false" },
+  // Whose calls may run on a Google project nobody pays for, where Google may use what is said: "everyone", or "staff"
+  // (admins and moderators) so that everyone else calls on paid projects only.
+  { key: "voice_free_projects_for", default: "everyone" },
+  // "true" once the Google project of the AI setup's own keys is billed; until then those keys count as unpaid.
+  { key: "voice_settings_keys_paid", default: "false" },
   // Seats kept for Pro and Ultra: a free-plan call starts only while more than this many are free (0 = none kept).
   { key: "voice_reserved_paid_seats", default: "0" },
   // The analyst's text model (a Gemini id; an admin AI route for purpose `voice_analyst` takes precedence) and the
@@ -242,7 +247,6 @@ export const SETTINGS: SettingDef[] = [
   { key: "stt_api_key_2", default: "", secret: true },
   { key: "stt_model", default: "gemini-1.5-flash" },
   { key: "stt_fallback_model", default: "gemini-2.0-flash" },
-  { key: "stt_processing_mode", default: "standard" },
 
   // ── Reports ──
   { key: "report_provider_free", default: "gemini" },
@@ -275,6 +279,10 @@ export const SETTINGS: SettingDef[] = [
   // ── Recording policy ──
   // The understanding engine's policy (api/lib/understanding/policy.ts). "true" saves clear readings immediately with undo.
   { key: "understanding_auto_save", default: "true" },
+  // The share of automatic saves people edit or delete within a day (percent, over the last 24 hours): at the first
+  // number the admins are told, at the second automatic saving turns itself off (0: it never does).
+  { key: "understanding_auto_save_alert_percent", default: "6" },
+  { key: "understanding_auto_save_stop_percent", default: "0" },
   // "true" sends the reader only the commitments and taught words a sentence mentions (decision 0065). Off until
   // measured against the full context on real sentences.
   { key: "understanding_context_focus", default: "false" },
@@ -295,6 +303,9 @@ export const SETTINGS: SettingDef[] = [
   // the first). See `promptCache` in api/lib/llm-router.ts and api/lib/prompt-cache.ts.
   { key: "understanding_prompt_cache", default: "true" },
   { key: "understanding_prompt_cache_min_per_hour", default: "10" },
+  // What each provider's project lets recordings send a minute, "gemini=4000000, openai=2000000", from the provider's own
+  // limits page. Recordings are spread and briefly held to stay inside it (api/lib/understanding/pace.ts); empty holds none.
+  { key: "understanding_tokens_per_minute", default: "" },
   // How much of a recording's input served from a provider's cache counts against the person's monthly recording
   // tokens: 0.1 counts a cached token as a tenth, about what it costs; 1 counts it in full.
   { key: "recording_cached_token_weight", default: "0.1" },
@@ -436,6 +447,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_typing_ms_per_char", default: "12" },
   { key: "whatsapp_unlinked_reply_days", default: "7" },
   { key: "whatsapp_global_daily_cap", default: "0" },
+  { key: "whatsapp_monthly_billed_ceiling", default: "0" },
   // The monthly report (decision 0079): sent when each person's own month closes, from this Cairo hour until 21:00,
   // at most this many a run (an unverified business reaches 250 people a day).
   { key: "whatsapp_report_hour", default: "10" },

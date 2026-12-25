@@ -770,16 +770,17 @@ class _PastDatesSheetState extends ConsumerState<PastDatesSheet> {
 
 /// After a save: says which commitment the payment paid (with undo, or with "use the new price" when its price moved),
 /// or says a payment may belong to a commitment with a button that opens the choice. Nothing opens on its own: an
-/// unanswered choice waits on the commitments page.
+/// unanswered choice waits on the commitments page. [known]: what the save's own answer said, so nothing is asked.
 Future<void> announceCommitmentLinks(
   BuildContext context,
   WidgetRef ref,
-  List<int> ids,
-) async {
+  List<int> ids, {
+  List<CommitmentLink>? known,
+}) async {
   if (ids.isEmpty) return;
-  List<CommitmentLink> links;
+  final List<CommitmentLink> links;
   try {
-    links = await ref.read(commitmentApiProvider).linksFor(ids);
+    links = known ?? await ref.read(commitmentApiProvider).linksFor(ids);
   } on Object {
     return;
   }
