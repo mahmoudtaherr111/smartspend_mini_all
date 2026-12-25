@@ -440,13 +440,13 @@
         "api/profile-router.ts#rest-of-file": "783dbc0f3b40",
         "api/services/adaptive-question-engine.ts": "814d52fa8e4f",
         "api/services/lifestyle-inference-engine.ts": "7a5f615f630e",
-        "api/services/monthly-report.ts": "9d7cc5c41d60",
+        "api/services/monthly-report.ts": "c1c6e72129ac",
         "api/services/pro-report-engine.ts": "94f3fe302805",
         "api/services/report-language.ts": "5b9a811bb8ab",
         "api/services/user-profile-service.ts": "67d13c5df641",
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
-      "checked": "2026-12-25 80cca48e",
+      "checked": "2026-12-25 c14d99b4",
       "arabic": "a743c33941bf",
       "arabicChecked": "2026-12-25 5e0cf260"
     },
