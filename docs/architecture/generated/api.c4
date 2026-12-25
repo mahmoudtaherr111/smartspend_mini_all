@@ -356,7 +356,7 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 19 procedures.'
+      description 'api/admin-console-router.ts — 20 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
@@ -461,6 +461,16 @@ model {
         }
       }
       promptCache = procedure 'adminConsole.promptCache' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      readingPace = procedure 'adminConsole.readingPace' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -1034,7 +1044,7 @@ model {
       }
     }
     auth = router 'auth' {
-      description 'api/auth-router.ts — 5 procedures.'
+      description 'api/auth-router.ts — 7 procedures.'
       metadata {
         file 'api/auth-router.ts'
       }
@@ -1056,6 +1066,16 @@ model {
           file 'api/auth-router.ts'
           builder 'publicProcedure'
           procedureKind 'query'
+        }
+      }
+      linkGoogle = procedure 'auth.linkGoogle' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
         }
       }
       logout = procedure 'auth.logout' {
@@ -1085,6 +1105,16 @@ model {
         metadata {
           file 'api/auth-router.ts'
           builder 'strictPublicProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      unlinkGoogle = procedure 'auth.unlinkGoogle' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/auth-router.ts'
+          builder 'authedProcedure'
           procedureKind 'mutation'
         }
       }
@@ -1242,7 +1272,7 @@ model {
       }
     }
     capture = router 'capture' {
-      description 'api/capture-router.ts — 28 procedures.'
+      description 'api/capture-router.ts — 29 procedures.'
       metadata {
         file 'api/capture-router.ts'
       }
@@ -1446,6 +1476,16 @@ model {
           procedureKind 'mutation'
         }
       }
+      samePayments = procedure 'capture.samePayments' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
       setAuto = procedure 'capture.setAuto' {
         #mutation #authed #uncalled
         technology 'authedProcedure'
@@ -1528,7 +1568,7 @@ model {
       }
     }
     captureAdmin = router 'captureAdmin' {
-      description 'api/capture-admin-router.ts — 14 procedures.'
+      description 'api/capture-admin-router.ts — 16 procedures.'
       metadata {
         file 'api/capture-admin-router.ts'
       }
@@ -1562,6 +1602,16 @@ model {
           procedureKind 'query'
         }
       }
+      readAgain = procedure 'captureAdmin.readAgain' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
       refreshMissingSubscriptionLogos = procedure 'captureAdmin.refreshMissingSubscriptionLogos' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
@@ -1583,6 +1633,16 @@ model {
         }
       }
       restoreSeed = procedure 'captureAdmin.restoreSeed' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      resumeSource = procedure 'captureAdmin.resumeSource' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
         description 'mutation · adminProcedure · no caller in src/'
@@ -2410,9 +2470,19 @@ model {
       }
     }
     goals = router 'goals' {
-      description 'api/goals-router.ts — 6 procedures.'
+      description 'api/goals-router.ts — 9 procedures.'
       metadata {
         file 'api/goals-router.ts'
+      }
+      addContribution = procedure 'goals.addContribution' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/goals-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
       }
       analyze = procedure 'goals.analyze' {
         #mutation #goalAnalysis
@@ -2422,6 +2492,16 @@ model {
           file 'api/goals-router.ts'
           builder 'goalAnalysisProcedure'
           procedureKind 'mutation'
+        }
+      }
+      contributions = procedure 'goals.contributions' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/goals-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       create = procedure 'goals.create' {
@@ -2452,6 +2532,16 @@ model {
           file 'api/goals-router.ts'
           builder 'authedProcedure'
           procedureKind 'query'
+        }
+      }
+      removeContribution = procedure 'goals.removeContribution' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/goals-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
         }
       }
       setStatus = procedure 'goals.setStatus' {
@@ -3743,6 +3833,14 @@ model {
   }
 
   extend smartspend.api.scheduler {
+    auto-save-watch = job 'auto-save-watch' {
+      technology 'cron 17 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '17 * * * *'
+        file 'api/boot.ts'
+      }
+    }
     brand-logos = job 'brand-logos' {
       technology 'cron 23 4 * * *'
       description 'Scheduled in api/boot.ts.'

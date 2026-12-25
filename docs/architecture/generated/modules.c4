@@ -39,10 +39,10 @@ model {
       }
     }
     ai-insights = module 'AI insights and reports' {
-      description 'The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, spending behavior SSOT calculation, the personal context added to classification and report prompts, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in.'
+      description 'The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, the personal context added to classification and report prompts, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in.'
       metadata {
-        files '9'
-        paths 'api/services/adaptive-question-engine.ts, api/services/lifestyle-inference-engine.ts, api/services/personal-context-builder.ts, api/services/pro-report-engine.ts, api/services/report-personalization-engine.ts, api/services/report-language.ts, api/services/user-profile-service.ts, api/lib/spending-behavior.ts, api/lib/report-wait.ts'
+        files '8'
+        paths 'api/services/adaptive-question-engine.ts, api/services/lifestyle-inference-engine.ts, api/services/personal-context-builder.ts, api/services/pro-report-engine.ts, api/services/report-personalization-engine.ts, api/services/report-language.ts, api/services/user-profile-service.ts, api/lib/report-wait.ts'
       }
     }
     ai-kernel = module 'Shared AI fact & artifact types' {
@@ -118,8 +118,8 @@ model {
     capture-intake = module 'Capture intake' {
       description 'Where captured bank and wallet messages come in and become ledger rows (decisions 0028, 0049): the device tokens phones register while signed in and send with every request, the user’s consents with their text version, the /api/capture/v1 routes (signals, config with the phone’s keyword list, notices and their acknowledgement, a notification’s button, heartbeats), the server’s admission (a listed app, no personal sender, a keyword) before every message is sealed with one model job, the worker that reads each job with the model and places the reading, the rules that merge the signals of one payment into one event and link a fee sent apart (decision 0029), recording every complete reading on its own with undo, the user’s memory of where each merchant and person is filed (decision 0030), the account each payment belongs to by its sender and digits with «which account?» asked once, and the accounts made from messages when none fits, keyed by a catalog source or an unknown sender id, with a credit card kept as its position and withdrawals raising cash when the user chose so (decision 0069), the pairing of two legs of a move between the user’s own accounts at two banks (decision 0063), the question whether a bank message repeats a payment the user typed (decision 0064), the ready-made iPhone shortcuts the admin publishes as iCloud links, one per word a bank writes, with the ones each user’s banks need first (decision 0061), optional questions after saving for users who turn them on, the monthly limit with the payments held over it, the breaker that pauses a bank whose recordings are taken back, the admin’s bulk undo and the numbers, phone health and deleting the user’s data, and the cards, senders and phrases a user says are not theirs: ignored by who sends them and their digits before anything is kept or after the reading shows the side the money moved on, each counting what it hid, with what was recorded from a card and its account removed in one step when the user asks (decision 0084). The admin’s simulator sends a typed message through the same path into the admin’s own ledger.'
       metadata {
-        files '26'
-        paths 'api/capture-v1-routes.ts, api/lib/capture/intake.ts, api/lib/capture/events.ts, api/lib/capture/fees.ts, api/lib/capture/activity.ts, api/lib/capture/questions.ts, api/lib/capture/identity-links.ts, api/lib/capture/instruments.ts, api/lib/capture/schema-state.ts, api/lib/capture/memory.ts, api/lib/capture/ai-queue.ts, api/lib/capture/operations.ts, api/lib/capture/access.ts, api/lib/capture/markers.ts, api/lib/capture/care.ts, api/lib/capture/devices.ts, api/lib/capture/consent.ts, api/lib/capture/simulator.ts, api/lib/capture/ios-shortcuts.ts, api/lib/capture/wallet-choice.ts, api/lib/capture/own-pairs.ts, api/lib/capture/same-payment.ts, api/lib/capture/accounts-from-messages.ts, api/lib/capture/wallet-links.ts, api/lib/capture/atm-cash.ts, api/lib/capture/account-removal.ts'
+        files '28'
+        paths 'api/capture-v1-routes.ts, api/lib/capture/intake.ts, api/lib/capture/events.ts, api/lib/capture/fees.ts, api/lib/capture/activity.ts, api/lib/capture/questions.ts, api/lib/capture/identity-links.ts, api/lib/capture/instruments.ts, api/lib/capture/schema-state.ts, api/lib/capture/memory.ts, api/lib/capture/ai-queue.ts, api/lib/capture/operations.ts, api/lib/capture/access.ts, api/lib/capture/markers.ts, api/lib/capture/care.ts, api/lib/capture/devices.ts, api/lib/capture/consent.ts, api/lib/capture/simulator.ts, api/lib/capture/ios-shortcuts.ts, api/lib/capture/wallet-choice.ts, api/lib/capture/own-pairs.ts, api/lib/capture/same-payment.ts, api/lib/capture/same-payment-question.ts, api/lib/capture/drops.ts, api/lib/capture/accounts-from-messages.ts, api/lib/capture/wallet-links.ts, api/lib/capture/atm-cash.ts, api/lib/capture/account-removal.ts'
       }
     }
     classification = module 'Expense classification pipeline' {
@@ -167,8 +167,8 @@ model {
     ledger = module 'Ledger writer and aggregates' {
       description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner’s lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.'
       metadata {
-        files '15'
-        paths 'api/services/ledger-writer.ts, api/services/payment-evidence.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/rollup-reconciliation.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
+        files '18'
+        paths 'api/services/ledger-writer.ts, api/services/payment-evidence.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/rollup-reconciliation.ts, api/services/financial-month.ts, api/lib/month-comparison.ts, api/lib/ledger-search.ts, api/services/goal-savings.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
       }
     }
     market-data = module 'Market data' {
@@ -195,8 +195,8 @@ model {
     platform = module 'Platform services' {
       description 'Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server’s own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person’s app was last in.'
       metadata {
-        files '21'
-        paths 'api/lib/env.ts, api/lib/log.ts, api/lib/send-health.ts, api/lib/request-errors.ts, api/lib/app-language-choice.ts, api/lib/messages/**, api/lib/error-reporting.ts, api/lib/redis-client.ts, api/lib/shared-generation.ts, api/lib/cache-keys.ts, api/lib/settings-cache.ts, api/lib/voice-settings.ts, api/lib/client-platform.ts, api/lib/system-settings-registry.ts, api/lib/app-time.ts, api/lib/error-logger.ts, api/services/scheduler-lock.ts, api/services/job-runs.ts, api/services/server-status.ts, api/services/admin-alerts.ts'
+        files '22'
+        paths 'api/lib/env.ts, api/lib/log.ts, api/lib/send-health.ts, api/lib/request-errors.ts, api/lib/app-language-choice.ts, api/lib/messages/**, api/lib/error-reporting.ts, api/lib/redis-client.ts, api/lib/shared-generation.ts, api/lib/cache-keys.ts, api/lib/ledger-version.ts, api/lib/settings-cache.ts, api/lib/voice-settings.ts, api/lib/client-platform.ts, api/lib/system-settings-registry.ts, api/lib/app-time.ts, api/lib/error-logger.ts, api/services/scheduler-lock.ts, api/services/job-runs.ts, api/services/server-status.ts, api/services/admin-alerts.ts'
       }
     }
     receipt-parsing = module 'Receipt parsing' {
@@ -230,14 +230,14 @@ model {
     understanding = module 'Sentence understanding engine' {
       description 'Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard’s exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user’s context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points.'
       metadata {
-        files '20'
+        files '24'
         paths 'api/lib/understanding/**, api/services/recording/**'
       }
     }
     voice = module 'Voice' {
       description 'Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard’s figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month.'
       metadata {
-        files '50'
+        files '51'
         paths 'api/services/voice/**, api/services/entitlements/**'
       }
     }

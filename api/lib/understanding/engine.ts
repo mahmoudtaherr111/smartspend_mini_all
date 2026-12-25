@@ -319,7 +319,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
     problems.push(...parsed.problems);
 
     const guarded = guardReading(parsed.reading, text, toGuardContext(ctx, settings), parsed.hasDroppedEvents);
-    const verdict = decide(guarded, toPolicyFacts(ctx), policyFromSettings(settings), { spoken: input.spoken });
+    const verdict = decide(guarded, toPolicyFacts(ctx), policyFromSettings(settings), { spoken: input.spoken, text });
     if (ctx.degraded.length && verdict.outcome !== "ask") {
       verdict.outcome = "show";
       verdict.reasons.push("context_incomplete");

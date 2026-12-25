@@ -58,7 +58,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   log, so it is not listed; its calls are in «النداءات». The other tabs (`admin/src/pages/ClassificationTools.tsx`):
   «الجودة», the quality of the
   period beside the one before (`admin.getClassificationQuality`: saved on its own, the silent mistakes — saved on its
-  own and changed later —, review, questions, the share sent to a model, the time), and «جرّب جملة», which sends a
+  own and changed later —, review, questions, the share sent to a model, the time; for the live reader also the entries
+  saved without asking that were edited or deleted within a day, `adminConsole.understandingQuality`), and «جرّب جملة», which sends a
   sentence through `ai.parseExpense` as the admin with `skipClarification`, so nothing is saved and no question is left. An admin who has not said yes to AI reading is asked
   there first ([accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)).
 - «الموصلات» (`admin/src/pages/Connectors.tsx`) adds a provider from a short list of known services (Claude first,
@@ -122,11 +123,11 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   accounts; the capacity caps; and `voice.adminStats` for the last day, 7 or 30 days, with no word said in a call.
 - «رسايل البنوك» (`admin/src/pages/bank/`): «جرّب رسالة» sends a typed or example message through capture into the
   admin's own ledger and shows what the user meets (the phone's notice, then the row in the app's list, with the details
-  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo rate, the banks the breaker stopped, the
-  model's queue and the bulk undo of one bank's recordings, counted first and confirmed with a typed word; the banks and
+  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo rate, the banks the breaker stopped with a button that lets one
+  go, the model's queue with a button that reads again what was given up, and the bulk undo of one bank's recordings, counted first and confirmed with a typed word; the banks and
   wallets and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits
   (`captureAdmin.*`, `admin.updateSettings`, [bank messages](bank-messages.md)). Admins also get in-app alerts when the
-  breaker stops a bank or the model's queue waits more than five minutes.
+  breaker stops a bank, the model's queue waits more than five minutes, or 70% of the day's reading money is used.
 - «القاموس والأسئلة» (`admin/src/pages/rules/Rules.tsx`): the words people taught the app (`admin.getLearnedRules`, 50 a
   page, with the owner and a delete that makes the app classify the word afresh, `admin.deleteLearnedRule`), and the
   questions the app asked about an unfinished sentence (`admin.getPendingClarifications`), closed as solved or left
@@ -162,7 +163,9 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   account type, refusing anyone without a staff role; the ticket keeps its status), and «اللي معايا» shows one's own
   (`adminConsole.supportTeam`). Assignments live in `support_assignments` (migration 0049) apart from the ticket, so
   tickets read and write as before until it is applied; the page then hides the assignment controls.
-- «الجمل» › «الإعدادات» carries «إعدادات الفهم»: the auto-save, review and model thresholds and the three local steps of the
+- «الجمل» › «الإعدادات» carries «إعدادات الفهم»: the auto-save, review and model thresholds, the shares of changed automatic
+  saves that alert the admins or turn it off, each provider's tokens a minute beside the last minute's use
+  (`adminConsole.readingPace`), and the three local steps of the
   parser, the length of the reader's instructions (`understanding_prompt_detail`, full or compact), and their prompt
   cache: the switch (`understanding_prompt_cache`), the recordings an hour from which a cache that costs to keep or
   write is used (`understanding_prompt_cache_min_per_hour`, 0 from the first), how much a cached token counts against a person's

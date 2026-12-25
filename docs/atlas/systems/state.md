@@ -4,24 +4,24 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 93 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 91 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 6591ec0c | 2026-12-24 6591ec0c | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 caf27f92 | 2026-12-24 6591ec0c | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 75e69eea | 2026-12-24 6591ec0c | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 930f789e | 2026-12-25 dcb29946 | 12 | — | — | 2 | 1 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 6591ec0c | behind the English page | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 caf27f92 | behind the English page | 10 | — | — | 10 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 75e69eea | behind the English page | 13 | — | — | 8 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 930f789e | behind the English page | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 17 | — | 1 | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 caf27f92 | 2026-12-24 caf27f92 | 7 | — | — | 2 | 2 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 dcb29946 | behind the English page | 17 | — | — | 8 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 dcb29946 | behind the English page | 17 | **1** | — | 7 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 caf27f92 | behind the English page | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 930f789e | 2026-12-25 930f789e | 10 | — | — | 8 | — |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 caf27f92 | 2026-12-24 caf27f92 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 930f789e | 2026-12-25 930f789e | 11 | — | — | — | 6 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 dcb29946 | behind the English page | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 caf27f92 | behind the English page | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 930f789e | behind the English page | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (93 issue(s))
+## What is waiting (91 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -38,19 +38,16 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Accounts, sign-in and security** — [docs/systems/accounts.md](../../systems/accounts.md)
 - The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in `localStorage`, so it stops a passer-by and not anyone who can open the browser's tools (`src/lib/biometricAuth.ts`).
 
-### Bugs (4)
+### Bugs (3)
 
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - With a facts pack, the report prompt ignores the admin's report settings and never includes the personal and family context `generateMonthlyInsights` builds; the model sees the facts, the name, the salary day and the financial month only.
-
-**Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
-- The statistics show the "spiky" and "concentrated" behaviours as balanced, and the statistics, the behaviour snapshot of [insights](insights.md) and the monthly report each define spending personality differently.
 
 **AI providers and usage limits** — [docs/systems/ai-platform.md](../../systems/ai-platform.md)
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (66)
+### Gaps (65)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -77,7 +74,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - A spoken minute on plain `v3` costs about 6 to 7.4 US cents at the evaluation's pace (~1.47 cents a user turn after the fixed-text trim, decision 0076), above the owner's target of 3. Both cheaper context modes — session renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against 8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first, and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 - The seats kept for paid plans are read before the seat is taken, so a burst can pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
 - The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's) and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
-- The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is said on a free project, and sign-up does not ask for agreement to them (decision 0087).
 - How many live calls one server carries has not been measured, and nothing caps the pool but its projects (`api/services/voice/gateway/projects.ts`, decision 0089).
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
@@ -93,7 +89,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP (`src/components/goals/FinancialGoalsPanel.tsx`).
 - `business.get` returns the user's first business even when it is inactive.
 - Refunds the old bank-message intake recorded netted their category only when the merchant was one the engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before decision 0010. A category can show net negative spending in a month when the purchase fell in an earlier one.
-- Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
+- A commitment, a plan or a wallet cannot belong to a business: `business_id` exists on `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
 - A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`, [bank messages](bank-messages.md)); every service the seed ships has its real logo.
 - WhatsApp commitment reminders stay off until the admin sets an approved Utility template (`commitments_whatsapp_template`) and turns them on; the template's two variables are the title and the text (`api/services/coach/reminders.ts`).
 - The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
@@ -145,7 +141,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 ### Debt (22)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
-- The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
+- The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`handsOverCode`); a code the rule misses would reach the model.
 - Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer teaches nothing new. The form asks for a word in that case only when the person opens it.
 - An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped after the reading is read again when the phone sends it again: nothing of it was kept to say it was seen.
 

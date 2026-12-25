@@ -220,13 +220,13 @@ void main() {
         TrpcClient(baseUri: Uri.parse('http://test'), httpClient: api.client),
       );
 
-      final ids = await ledger.save(
+      final saved = await ledger.save(
         [ParsedItem.fromJson(_item(185, 'أكل وشرب'))],
         rawText: 'طلبات 185',
         classificationLogId: 901,
       );
 
-      expect(ids, [77]);
+      expect(saved.ids, [77]);
       final input = api.lastInput('expense.create')! as Map<String, Object?>;
       expect(input['source'], 'ai_parsed');
       expect(input['rawText'], 'طلبات 185');
@@ -248,12 +248,12 @@ void main() {
           TrpcClient(baseUri: Uri.parse('http://test'), httpClient: api.client),
         );
 
-        final ids = await ledger.save([
+        final saved = await ledger.save([
           ParsedItem.fromJson(_item(50, 'أكل وشرب')),
           ParsedItem.fromJson(_item(120, 'مواصلات')),
         ], rawText: 'قهوة 50 وأوبر 120');
 
-        expect(ids, [5, 6]);
+        expect(saved.ids, [5, 6]);
         final input = api.lastInput('expense.batchCreate')! as List<Object?>;
         final first = (input[0]! as Map)['clientRequestId'] as String;
         final second = (input[1]! as Map)['clientRequestId'] as String;
@@ -633,6 +633,46 @@ void main() {
       });
       expect(find.text('اتحفظت: 500 ج.م · تحويل/سلفة'), findsOneWidget);
     });
+
+    testWidgets(
+      'asks right after saving when the bank message had recorded the payment already',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [_item(250, 'بقالة وتموين')]),
+          )
+          ..answer('expense.create', (_) => {'id': 77})
+          ..answer(
+            'capture.samePayments',
+            (_) => [
+              {'expenseId': 77, 'amount': 250},
+            ],
+          )
+          ..answer(
+            'capture.answerSamePayment',
+            (_) => {'result': 'merged', 'keptId': 70},
+          );
+        await _signedIn(tester, api);
+
+        await _send(tester, 'دفعت 250 في كارفور');
+
+        expect(api.lastInput('capture.samePayments'), {
+          'ids': [77],
+        });
+        expect(
+          find.text('رسالة البنك كانت مسجلة 250 ج.م قبلها. نفس العملية؟'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('آه، نفس العملية'));
+        await tester.pumpAndSettle();
+        expect(api.lastInput('capture.answerSamePayment'), {
+          'expenseId': 77,
+          'same': true,
+        });
+        expect(find.textContaining('بقت عملية واحدة'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'a saved payment of a commitment says which one it counted for',

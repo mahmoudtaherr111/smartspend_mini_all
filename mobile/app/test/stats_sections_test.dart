@@ -63,36 +63,32 @@ void main() {
     },
   );
 
-  testWidgets(
-    'spending personality renders label and explanation from SSOT (STA-07, STA-08, BUG-04)',
-    (tester) async {
-      final api = FakeApi();
-      answerSampleMonth(api);
-      api.answer(
-        'expense.getMonthlyStats',
-        (_) => {
-          'totalExpense': 4000,
-          'totalIncome': 12000,
-          'dailyAverage': 130,
-          'totalTxnCount': 12,
-          'categoryBreakdown': [
-            {'name': 'أكل وشرب', 'value': 2000, 'count': 6},
-          ],
-          'behavioralInsights': {
-            'spendingBehavior': 'balanced',
-            'spendingBehaviorLabelAr': 'نمط متزن',
-            'spendingBehaviorLabelEn': 'Balanced',
-          },
+  testWidgets('how you spend says only what the month\'s figures show', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    answerSampleMonth(api);
+    api.answer(
+      'expense.getMonthlyStats',
+      (_) => {
+        'totalExpense': 4000,
+        'totalTxnCount': 12,
+        'categoryBreakdown': [
+          {'name': 'أكل وشرب', 'value': 2000, 'count': 6},
+        ],
+        'behavioralInsights': {
+          'expenseChangePercent': -20,
+          'comparison': {'days': 8, 'current': 4000, 'previous': 5000},
         },
-      );
+      },
+    );
 
-      await _openStatsScreen(tester, api);
+    await _openStatsScreen(tester, api);
 
-      expect(find.text('طريقة صرفك'), findsOneWidget);
-      expect(find.text('نمط متزن'), findsOneWidget);
-      expect(find.textContaining('مصاريفك متوازنة'), findsOneWidget);
-    },
-  );
+    expect(find.text('طريقة صرفك'), findsOneWidget);
+    expect(find.textContaining('«أكل وشرب» خدت'), findsOneWidget);
+    expect(find.textContaining('في نفس المدة الشهر اللي فات'), findsOneWidget);
+  });
 
   testWidgets(
     'budget comparison handles budget limit, overflow, and income fallback (STA-04, GAP-15)',
@@ -263,17 +259,12 @@ void main() {
         'categoryBreakdown': [
           {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
         ],
-        'behavioralInsights': {
-          'spendingBehavior': 'conservative',
-          'spendingBehaviorLabelAr': 'محافظ',
-        },
       },
     );
 
     await _openStatsScreen(tester, api);
 
     expect(find.text('طريقة صرفك'), findsOneWidget);
-    expect(find.text('محافظ'), findsNothing);
     expect(find.textContaining('سجّل مصاريف أكتر الشهر ده'), findsOneWidget);
   });
 
@@ -352,14 +343,14 @@ void main() {
         {'name': 'الخميس', 'amount': 920},
       ],
       'behavioralInsights': {
-        'spendingBehavior': 'balanced',
-        'spendingBehaviorLabelAr': 'نمط متزن',
+        'expenseChangePercent': 5,
+        'comparison': {'days': 8, 'current': 105, 'previous': 100},
       },
     });
     final cached = MonthStats.fromJson(stats.toJson());
     expect(cached.dayOfWeekTrend.single.amount, 920);
     expect(cached.automatedExpense, 300);
-    expect(cached.spendingBehaviorLabelAr, 'نمط متزن');
+    expect(cached.comparisonPrevious, 100);
   });
 
   testWidgets('smart profile displays Law 151 compliance note (STA-11)', (

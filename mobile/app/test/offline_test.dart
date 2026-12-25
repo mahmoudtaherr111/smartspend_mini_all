@@ -380,7 +380,7 @@ void main() {
           ..answer('expense.update', (_) => {'success': true});
         final app = await _signedIn(tester, api);
         await app.container.read(outboxProvider.future);
-        final ids = await app.container
+        final saved = await app.container
             .read(outboxProvider.notifier)
             .confirm(
               OutboxItem(
@@ -404,7 +404,7 @@ void main() {
                 ),
               ),
             );
-        expect(ids, [5]);
+        expect(saved.ids, [5]);
         expect(api.paths, isNot(contains('expense.update')));
         expect(api.paths, isNot(contains('expense.create')));
       },

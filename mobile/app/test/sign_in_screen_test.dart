@@ -276,4 +276,75 @@ void main() {
     expect(find.text('أهلاً بيك في SmartSpend'), findsOneWidget);
     expect(find.text('الجلسة خلصت. سجّل دخولك تاني.'), findsNothing);
   });
+
+  group('a Google account that opens nothing here', () {
+    FakeApi newAccountApi() => FakeApi()
+      ..answer(
+        'auth.signInWithGoogle',
+        (_) => {'success': false, 'newAccount': true},
+      );
+
+    testWidgets('asks first, and the phone account path makes nothing', (
+      tester,
+    ) async {
+      final app = TestApp(api: newAccountApi(), google: FakeGoogleIdentity());
+      await app.pump(tester);
+
+      await tester.tap(_googleButton);
+      // The button spins while the question is open, so nothing settles.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('مفيش حساب بـ Google ده هنا'), findsOneWidget);
+
+      await tester.tap(find.text('عندي حساب برقمي'));
+      await tester.pumpAndSettle();
+      expect(
+        app.api.paths.where((path) => path == 'auth.signInWithGoogle'),
+        hasLength(1),
+      );
+      expect(app.session, isA<SignedOut>());
+    });
+
+    testWidgets('a new account is made only when asked for', (tester) async {
+      final api = newAccountApi();
+      final app = TestApp(api: api, google: FakeGoogleIdentity());
+      await app.pump(tester);
+
+      await tester.tap(_googleButton);
+      // The button spins while the question is open, so nothing settles.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('اعمل حساب جديد'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(api.lastInput('auth.signInWithGoogle'), {
+        'idToken': 'google-id-token',
+        'nonce': 'nonce-made-for-this-sign-in-0123456789abcdef',
+        'createNew': true,
+      });
+    });
+  });
+
+  testWidgets('someone who cannot get in is told whom to write to', (
+    tester,
+  ) async {
+    final api = FakeApi()
+      ..answer(
+        'appConfig.get',
+        (_) => {
+          'support': {'email': 'help@example.com', 'whatsapp': '201000000000'},
+        },
+      );
+    final app = TestApp(api: api);
+    await app.pump(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('help@example.com'), findsOneWidget);
+    expect(find.textContaining('+201000000000'), findsOneWidget);
+  });
 }

@@ -102,6 +102,7 @@ export function healthWords(health: PoolHealth): string {
     health.tokenFull && `${num(health.tokenFull)} توكنز الدقيقة عليه خلصت`,
     health.troubled && `${num(health.troubled)} فيه عطل وبيتساب للآخر`,
     health.broken && `${num(health.broken)} مفتاحه مش شغال`,
+    health.staffOnly && `${num(health.staffOnly)} لفريق العمل بس`,
   ].filter(Boolean);
   return `دلوقتي ${num(health.inUse)} من ${num(health.seats)} مكالمة شغالة على ${num(health.open)} مشروع${held.length ? ` (${held.join("، ")})` : ""}.`;
 }

@@ -72,7 +72,7 @@ const CEILINGS: Record<CostScope, { read?: (since: Date) => Promise<number>; wha
 
 const LEVEL_WORDS: Record<Exclude<Level, "cap">, string> = { half: "وصلت نص السقف", high: "وصلت 80% من السقف" };
 
-/** Tells the admins once a Cairo day that a ceiling is half used, 80% used or reached. */
+/** Tells the admins once a Cairo day that a ceiling is half used, 80% used or reached, and what the day needs at this pace. */
 export function warnOfDailyCost(scope: CostScope, capUsd: number, usd: number, now = new Date()): void {
   if (capUsd <= 0 || usd < capUsd * 0.5) return;
   const level: Level = usd >= capUsd ? "cap" : usd >= capUsd * 0.8 ? "high" : "half";
@@ -83,11 +83,12 @@ export function warnOfDailyCost(scope: CostScope, capUsd: number, usd: number, n
   if (level === "cap") log.error({ event: "ai.daily_cost_cap_reached", scope, capUsd, usd }, "Daily AI cost cap reached");
   else log.warn({ event: `ai.daily_cost_cap_${level}`, scope, capUsd, usd }, "The daily AI cost is near its cap");
   const ceiling = CEILINGS[scope];
+  const passed = Math.max((now.getTime() - day) / 86_400_000, 1 / 24);
   void import("../services/admin-alerts")
     .then(({ notifyAdmins }) =>
       notifyAdmins(
         level === "cap" ? ceiling.full : `${ceiling.what} ${LEVEL_WORDS[level]}`,
-        `تكلفة اليوم وصلت ${usd.toFixed(2)} دولار من ${capUsd.toFixed(2)}. تقدر تغيّرها من «${ceiling.setting}» في صفحة «${ceiling.page}».`,
+        `تكلفة اليوم وصلت ${usd.toFixed(2)} دولار من ${capUsd.toFixed(2)}. بالمعدل ده اليوم محتاج حوالي ${Math.ceil(usd / passed)} دولار. تقدر تغيّرها من «${ceiling.setting}» في صفحة «${ceiling.page}».`,
         `ai-daily-${level}:${scope}:${day}`,
         24 * 3600,
       ),

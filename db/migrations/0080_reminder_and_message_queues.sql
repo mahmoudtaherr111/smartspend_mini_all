@@ -32,4 +32,5 @@ ALTER TABLE `scheduled_cashflows` ADD `next_reminder_at` datetime;--> statement-
 ALTER TABLE `notification_logs` ADD CONSTRAINT `notif_logs_send_person_unique` UNIQUE(`send_id`,`user_type`,`user_id`);--> statement-breakpoint
 CREATE INDEX `notification_sends_status_idx` ON `notification_sends` (`status`,`id`);--> statement-breakpoint
 CREATE INDEX `commitment_reminders_delivery_idx` ON `commitment_reminders` (`delivery`,`channel`);--> statement-breakpoint
-CREATE INDEX `scheduled_cashflows_reminder_idx` ON `scheduled_cashflows` (`status`,`reminders_enabled`,`next_reminder_at`);
+CREATE INDEX `scheduled_cashflows_reminder_idx` ON `scheduled_cashflows` (`status`,`reminders_enabled`,`next_reminder_at`);--> statement-breakpoint
+CREATE INDEX `whatsapp_messages_billed_idx` ON `whatsapp_messages` (`billable`,`sent_at`);

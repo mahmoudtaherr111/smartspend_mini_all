@@ -372,6 +372,23 @@ describe("the assistant on WhatsApp", () => {
     expect(await inboundRow("wamid.CAP2")).toMatchObject({ status: "ignored" });
   });
 
+  itWithDatabase("answers someone in danger over every platform ceiling", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await db.insert(whatsappMessages).values({ userId: user.userId, userType: "local", purpose: "reply", status: "sent", sentAt: new Date(), billable: true });
+    for (const settings of [{ whatsapp_monthly_billed_ceiling: "1" }, { whatsapp_global_daily_cap: "1" }] as Array<Record<string, string>>) {
+      overrides.settings = settings;
+      turns.length = 0;
+      try {
+        await db.delete(whatsappInbound).where(eq(whatsappInbound.metaMessageId, "wamid.HELP1"));
+        await acceptWhatsAppMessages([inbound("wamid.HELP1", "عايز أموت")]);
+        await settle(`u:local:${user.userId}`);
+        await vi.waitFor(() => expect(turns).toEqual([{ message: "عايز أموت", channel: "whatsapp" }]), 5_000);
+      } finally {
+        overrides.settings = {};
+      }
+    }
+  });
+
   describe("when something fails on the way", () => {
     const key = `u:local:${user.userId}`;
     beforeEach(async () => {
@@ -487,6 +504,28 @@ describe("the assistant on WhatsApp", () => {
       await acceptWhatsAppMessages([photo("wamid.P2")]);
       await settle(key);
       expect(await ledger()).toEqual([185, 185]);
+    });
+
+    itWithDatabase("hands the assistant a split only when the receipt's lines make up its total", async () => {
+      const groups = [["بقالة وتموين", 40], ["عناية شخصية", 60]].map(([categoryAr, allocatedAmount]) => ({ purposeLabels: { categoryAr }, allocatedAmount }));
+      let receiptV2: Record<string, unknown> = {};
+      let amount = 100;
+      registerAgentApp({} as never, async () => ({
+        image: { parseReceipt: async () => ({ saved: false, merchant: "كارفور", description: "مشتريات", amount, category: "أكل وشرب", receiptV2 }) },
+      }) as never);
+      const photo = async (id: string) => {
+        await acceptWhatsAppMessages([inbound(id, "", number, { messageType: "image", text: undefined, mediaId: "m1", mediaMime: "image/png" })]);
+        await settle(key);
+      };
+      receiptV2 = { mathStatus: "verified", recommendedMode: "by_category", categoryGroups: groups };
+      await photo("wamid.S1");
+      amount = 70;
+      receiptV2 = { mathStatus: "mismatch", recommendedMode: "single", categoryGroups: groups };
+      await photo("wamid.S2");
+      expect(turns.map((turn) => turn.message)).toEqual([
+        "صورة إيصال: كارفور، مشتريات بـ 100 جنيه (مقسمة: بقالة وتموين 40 + عناية شخصية 60)",
+        "صورة إيصال: كارفور، مشتريات بـ 70 جنيه (البنود اللي اتقرت مش مطابقة للإجمالي، فالمبلغ ده هو إجمالي الفاتورة كلها)",
+      ]);
     });
 
     itWithDatabase("reads nothing before the person's yes, and says once where to give it", async () => {

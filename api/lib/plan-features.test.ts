@@ -58,7 +58,7 @@ const COSTS: PlanCosts = {
   readingReserve: { free: 13_911, pro: 13_911, ultra: 14_423 },
   recordingTokens: 1_600,
   callMinuteUsd: 0.074,
-  chatMessage: { tokens: 15_000, egp: 0.2 },
+  chatMessageEgp: 0.2,
 };
 
 describe("the plans screen", () => {

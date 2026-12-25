@@ -18,8 +18,8 @@ const RETRY = 5 * 60_000;
 const RECORDING_TOKENS = 1_600;
 /** The dear end of what a spoken minute was measured at (docs/decisions/0076-voice-v4-egyptian-advisor.md). */
 const CALL_MINUTE_USD = 0.074;
-/** One message with its tools: what the console tells the admin, and its cost with most of it cached. */
-const CHAT_MESSAGE = { tokens: 15_000, egp: 0.2 };
+/** One message with its tools, most of it cached. */
+const CHAT_MESSAGE_EGP = 0.2;
 
 /** Every AI ledger channel billed to the chat/WhatsApp assistant (including its analyst and market tool calls). */
 export const AGENT_SPEND_CHANNELS: readonly string[] = [
@@ -86,12 +86,12 @@ export const callMinuteUsd = hourly("call_minute", CALL_MINUTE_USD, async (now) 
   return minutes >= 30 ? Number(row.usd) / minutes : null;
 });
 
-/** What one message to the assistant took in the last day, everything it asked included, once there are 100 of them. */
-export const chatMessageCost = hourly("chat_message", CHAT_MESSAGE, async (now) => {
+/** What one message to the assistant cost in the last day, everything it asked included, once there are 100 of them. */
+export const chatMessageEgp = hourly("chat_message", CHAT_MESSAGE_EGP, async (now) => {
   const since = new Date(now.getTime() - 24 * HOUR);
   const spent = and(inArray(aiTokenLedgers.channel, [...AGENT_SPEND_CHANNELS]), gte(aiTokenLedgers.createdAt, since), isNotNull(aiTokenLedgers.conversationId));
   const [ledger] = await getDb()
-    .select({ tokens: sql<string>`COALESCE(SUM(${aiTokenLedgers.totalTokens}), 0)`, egp: sql<string>`COALESCE(SUM(${aiTokenLedgers.costEgp}), 0)` })
+    .select({ egp: sql<string>`COALESCE(SUM(${aiTokenLedgers.costEgp}), 0)` })
     .from(aiTokenLedgers)
     .where(spent);
   const talks = getDb().selectDistinct({ id: aiTokenLedgers.conversationId }).from(aiTokenLedgers).where(spent).as("talks");
@@ -101,5 +101,5 @@ export const chatMessageCost = hourly("chat_message", CHAT_MESSAGE, async (now) 
     .innerJoin(chatMessages, eq(chatMessages.conversationId, talks.id))
     .where(and(eq(chatMessages.role, "user"), gte(chatMessages.createdAt, since)));
   const messages = Number(sent?.count ?? 0);
-  return messages >= 100 && Number(ledger.tokens) > 0 ? { tokens: Number(ledger.tokens) / messages, egp: Number(ledger.egp) / messages } : null;
+  return messages >= 100 && Number(ledger.egp) > 0 ? Number(ledger.egp) / messages : null;
 });

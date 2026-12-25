@@ -1,0 +1,1 @@
+ALTER TABLE `scheduled_cashflows` ADD `stopped_on` date;

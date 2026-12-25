@@ -39,9 +39,6 @@ export const StatsView = memo(function StatsView({
   const topCategory = topCategories[0];
   const changePercent = stats?.behavioralInsights?.expenseChangePercent;
   const isUp = typeof changePercent === "number" && changePercent > 0;
-  const comparisonType =
-    stats?.behavioralInsights?.comparisonType || "monthly";
-  const weekNumber = stats?.behavioralInsights?.weekNumber || 1;
   const dailyAvg = stats?.dailyAverage || 0;
   const totalExpense = stats?.totalExpense || 0;
 
@@ -125,9 +122,7 @@ export const StatsView = memo(function StatsView({
           )}
         >
           <p className="text-[11px] font-medium">
-            {comparisonType === "weekly"
-              ? `مقارنة بالأسبوع المماثل (${weekNumber})`
-              : "مقارنة بالشهر السابق"}
+            مقارنة بالشهر السابق
           </p>
           <p className="text-xl font-bold" dir="ltr">
             {changePercent != null
@@ -161,29 +156,6 @@ export const StatsView = memo(function StatsView({
           </p>
         </div>
 
-        {/* Behavior tag */}
-        <div className="premium-card bg-violet-500/5 border-violet-500/20 p-4 flex flex-col gap-1">
-          <p className="text-[11px] text-violet-600 dark:text-violet-400">
-            الشخصية المالية
-          </p>
-          <p className="text-base font-bold text-violet-700 dark:text-violet-300">
-            {stats?.behavioralInsights?.spendingBehaviorLabelAr ||
-              (stats?.behavioralInsights?.spendingBehavior === "emotional"
-                ? "صرف عاطفي"
-                : stats?.behavioralInsights?.spendingBehavior === "impulsive"
-                  ? "مندفع"
-                  : stats?.behavioralInsights?.spendingBehavior === "planned"
-                    ? "مخطط"
-                    : stats?.behavioralInsights?.spendingBehavior === "conservative"
-                      ? "محافظ"
-                      : stats?.behavioralInsights?.spendingBehavior === "spiky"
-                        ? "صرف فجائي"
-                        : stats?.behavioralInsights?.spendingBehavior === "concentrated"
-                          ? "صرف مركز"
-                          : "متوازن")}
-          </p>
-          <p className="text-[10px] text-violet-500">بناءً على السلوك الشهري</p>
-        </div>
       </div>
 
       {/* Main content: charts + sidebar — stack on mobile */}

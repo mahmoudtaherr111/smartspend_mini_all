@@ -162,11 +162,12 @@ export function registerCaptureRoutes(app: Hono): void {
     const device = await deviceOf(c);
     if (!device) return fail(c, 401, "invalid_device");
     const [enabled, catalog] = await Promise.all([captureOpen(device), getCaptureCatalog()]);
-    const consent = await captureConsentsOf(device, undefined, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
+    const [consent, everAgreed] = await Promise.all([captureConsentsOf(device, undefined, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION), captureConsentsOf(device)]);
     await touchCaptureDevice(device.deviceId, false);
     const config: CaptureConfig = {
       apiVersion: CAPTURE_API_VERSION,
       enabled: enabled && consent.capture && consent.aiReading,
+      keep: everAgreed.capture && everAgreed.aiReading,
       consent,
       minClientVersion: CAPTURE_MIN_CLIENT_VERSION,
       catalogVersion: catalog.version,

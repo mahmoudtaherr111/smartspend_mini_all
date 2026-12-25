@@ -109,10 +109,16 @@ function PersonaSettings({ formData, updateField }: Props) {
 function FreeProjectCalls({ formData, updateField }: Props) {
   const value = (key: string) => formData[key] ?? "";
   return (
-    <Panel title="المكالمات على المشاريع المجانية" note="بتسري على المشاريع اللي نوعها «مجاني» في «مشاريع جوجل» بس، مش على مفتاح «إعداد الذكاء» ولا المشاريع المدفوعة.">
+    <Panel title="المكالمات على المشاريع المجانية" note="بتسري على المشاريع اللي نوعها «مجاني» في «مشاريع جوجل»، مش على المشاريع المدفوعة.">
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="حدود التكلفة بالدولار" hint="المشروع المجاني مش بيكلف، فالدقايق وعدد المكالمات هم الحد. التكلفة بالسعر المدفوع بتفضل متسجلة.">
           <Select label="حدود التكلفة" value={value("voice_free_project_cost_caps") === "true" ? "true" : "false"} onChange={(v) => updateField("voice_free_project_cost_caps", v)} options={[["false", "مش بتتطبق (الدقايق بس)"], ["true", "بتتطبق زي المدفوع"]]} />
+        </Field>
+        <Field label="مين يتكلم على مشروع مش مدفوع" hint="على المشاريع المجانية جوجل ممكن تستخدم اللي بيتقال، وشروطها بتطلب مايتبعتش عليها كلام شخصي. مع «فريق العمل بس»، باقي الناس مكالماتهم على المشاريع المدفوعة، ولو مفيش مشروع مدفوع المكالمة هتترفض.">
+          <Select label="مين يتكلم على مشروع مش مدفوع" value={value("voice_free_projects_for") === "staff" ? "staff" : "everyone"} onChange={(v) => updateField("voice_free_projects_for", v)} options={[["everyone", "كل الناس"], ["staff", "فريق العمل بس"]]} />
+        </Field>
+        <Field label="مفتاح «إعداد الذكاء» على مشروع مدفوع؟" hint="بيتستخدم للمكالمات لما مفيش مشاريع متضافة. لحد ما تأكد، بنعامله كأنه مجاني.">
+          <Select label="مفتاح إعداد الذكاء مدفوع" value={value("voice_settings_keys_paid") === "true" ? "true" : "false"} onChange={(v) => updateField("voice_settings_keys_paid", v)} options={[["false", "لأ أو مش عارف"], ["true", "أيوه، عليه فوترة"]]} />
         </Field>
         <Field label="أماكن محجوزة لـ Pro وUltra" hint="المجاني مش بياخد آخر أماكن فاضية بالعدد ده. 0 = من غير حجز.">
           <NumberInput label="أماكن محجوزة" value={value("voice_reserved_paid_seats")} onChange={(v) => updateField("voice_reserved_paid_seats", v)} unit="مكان" />

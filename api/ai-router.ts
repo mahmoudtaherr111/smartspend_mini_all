@@ -397,6 +397,7 @@ export const aiRouter = router({
         sttTokensUsed: z.number().optional(),
         partialBooking: z.boolean().optional(),
         skipRestatementClarification: z.boolean().optional(),
+        asksBeforeSaving: z.boolean().optional(),
         clientRequestId: z.string().min(1).max(64).optional(),
         businessMode: z.boolean().optional(),
         recordedAt: z.string().max(40).optional(),
@@ -410,6 +411,7 @@ export const aiRouter = router({
         channel: input.inputChannel,
         partialBooking: input.partialBooking,
         skipRestatementClarification: input.skipRestatementClarification,
+        asksBeforeSaving: input.asksBeforeSaving,
         requestKey: input.clientRequestId ? recordingKey(`parse:${input.inputChannel}`, input.clientRequestId) : undefined,
         businessMode: input.businessMode,
         skipClarification: input.skipClarification,
@@ -1502,7 +1504,7 @@ ${personalizedSummaryForAI}
           if (
             err instanceof TRPCError &&
             err.code === "FORBIDDEN" &&
-            err.message.includes("استهلكت حد الذكاء الاصطناعي")
+            (err.cause as { limitKind?: string } | undefined)?.limitKind === "ai_tokens"
           ) {
             basicReportReason = "tokens";
           }

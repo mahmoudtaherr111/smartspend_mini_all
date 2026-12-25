@@ -59,6 +59,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 
 | Job | Schedule | Depends on | Reads | Writes |
 | --- | --- | --- | --- | --- |
+| `auto-save-watch` | `17 * * * *` | `api/services/recording/auto-save-watch.ts` | — | — |
 | `brand-logos` | `23 4 * * *` | `api/lib/capture/brand-logos.ts` | — | — |
 | `capture-ai-sweep` | `* * * * *` | `api/lib/capture/ai-queue.ts`, `api/lib/capture/operations.ts` | — | — |
 | `capture-breaker` | `*/15 * * * *` | `api/lib/capture/operations.ts` | — | — |
@@ -69,7 +70,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `commitment-match-sweep` | `*/10 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `commitment-reminders` | `*/5 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `daily-auth-cleanup` | `0 0 * * *` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — | `auth_challenges` |
-| `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_impressions`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `commitment_questions`, `commitment_reminders`, `in_app_notifications`, `notification_logs`, `notification_sends`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_line_stats`, `voice_usage`, `whatsapp_inbound`, `whatsapp_messages` |
+| `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_impressions`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_drop_days`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `commitment_questions`, `commitment_reminders`, `in_app_notifications`, `notification_logs`, `notification_sends`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_line_stats`, `voice_usage`, `whatsapp_inbound`, `whatsapp_messages` |
 | `memory-consolidation` | `10 * * * *` | `api/services/ai-memory/consolidation.ts` | — | — |
 | `memory-embedding-backfill` | `*/20 * * * *` | `api/services/ai-memory/index.ts` | — | — |
 | `monthly-behavior-snapshots` | `0 1 1 * *` | `api/jobs/monthly-behavior-job.ts` | `expenses`, `user_profiles` | — |

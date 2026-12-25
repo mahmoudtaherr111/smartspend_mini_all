@@ -52,8 +52,13 @@ class CommitmentDetailScreen extends ConsumerWidget {
       if (sure != true) return;
     }
     try {
-      await ref.read(commitmentApiProvider).setStatus(item.id, status);
+      final past = await ref
+          .read(commitmentApiProvider)
+          .setStatus(item.id, status);
       refreshCommitments(ref);
+      if (past.isNotEmpty && context.mounted) {
+        await PastDatesSheet.show(context, item.id, past);
+      }
       if (status == 'ended' && context.mounted) {
         unawaited(Navigator.of(context).maybePop());
       }

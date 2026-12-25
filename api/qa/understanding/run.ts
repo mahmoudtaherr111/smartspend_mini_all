@@ -241,6 +241,8 @@ export interface EngineAnswer {
   };
   versions: Record<string, string>;
   problems: string[];
+  /** The model's own text, kept so the run can be replayed without a model. */
+  reply?: string;
 }
 
 export interface EngineInput {
@@ -254,8 +256,16 @@ export type Understand = (input: EngineInput) => Promise<EngineAnswer>;
 
 /** The single call to the engine. Loaded on first use, after `prepareScriptEnv`. */
 export const callEngine: Understand = async (input) => {
-  const engine = await import("../../lib/understanding/engine");
-  return engine.understand(input);
+  const [engine, { executeLlmChain }] = await Promise.all([import("../../lib/understanding/engine"), import("../../lib/llm-router")]);
+  let reply: string | undefined;
+  const answer = await engine.understand(input, {
+    execute: async (routes, request) => {
+      const response = await executeLlmChain(routes, request);
+      reply = response.text;
+      return response;
+    },
+  });
+  return { ...answer, ...(reply !== undefined ? { reply } : {}) };
 };
 
 // ─── One case ───────────────────────────────────────────────────────────────────
@@ -352,6 +362,7 @@ export function toCaseResult(item: EvalCase, answer: EngineAnswer, today: string
     engineLatencyMs: answer.usage.latencyMs,
     problems: [...answer.problems],
     versions: { ...answer.versions },
+    ...(answer.reply !== undefined ? { reply: answer.reply } : {}),
     retries,
   };
 }

@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    router_adminConsole["adminConsole API · 19 procedures"]
+    router_adminConsole["adminConsole API · 20 procedures"]
     router_admin["admin API · 33 procedures"]
     router_ads["ads API · 8 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
@@ -177,6 +177,7 @@ _None._
 | `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | — |
 | `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
 | `adminConsole.promptCache` | query | `adminProcedure` | — | — | — |
+| `adminConsole.readingPace` | query | `adminProcedure` | — | — | — |
 | `adminConsole.recordingReach` | query | `adminProcedure` | — | — | — |
 | `adminConsole.searchPeople` | query | `adminProcedure` | `local_users`, `users` | — | — |
 | `adminConsole.session` | query | `moderatorProcedure` | — | — | — |

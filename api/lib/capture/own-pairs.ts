@@ -16,20 +16,12 @@ import { captureEvents, captureMarkers, expenses } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { afterLedgerWrite, patchLedgerRowInTx, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
+import { samePrincipal } from "./events";
 
 const PAIR_WINDOW_MS = 60 * 60_000;
 const SELF_KIND = "self_identity";
 const OPPOSITE: Record<string, string> = { transfer_out: "transfer_in", transfer_in: "transfer_out" };
 const OWN_PURPOSE = { category: "own_money", sub: "between_accounts" };
-
-/** Whether two legs carry one principal: the same amount, or the sending one larger by at most InstaPay's fee. */
-export function samePrincipal(sent: Decimal, received: Decimal): boolean {
-  const extra = sent.minus(received);
-  if (extra.isZero()) return true;
-  if (extra.isNegative()) return false;
-  const fee = Decimal.min(20, Decimal.max(0.5, received.times(0.001)));
-  return extra.lessThanOrEqualTo(fee.plus(0.01));
-}
 
 type Details = Record<string, unknown> & { memoryKey?: unknown; ownPairOf?: unknown; ownPairPending?: unknown; ownPairDeclined?: unknown };
 type Metadata = { capture?: { details?: Details } & Record<string, unknown> } & Record<string, unknown>;

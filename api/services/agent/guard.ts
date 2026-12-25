@@ -3,7 +3,7 @@
  *
  * The model writes money as a fact reference, `{{f12}}`, and the guard writes the figure from the fact ledger with its
  * unit, the way people say it (a rate in whole pounds, months as years and months); a figure it typed itself is held
- * with its sentence until the sentence ends, then let through only when the ledger, the user's own words, or the shape
+ * (in digits, as thousands or in words) with its sentence until the sentence ends, then let through only when the ledger, the user's own words, or the shape
  * of a date or a small count backs it. A sentence that fails is never shown. While the turn may still repair its answer
  * (`allowRepair`), the failed sentence and everything after it in that step are held back for the turn to hand to the
  * model once (`takeHeld`), so the reader never sees a reply with a hole in it; after that, a failing sentence is
@@ -12,7 +12,8 @@
  */
 import type { AppLanguage } from "../../../contracts/app-language";
 import type { CallFact, FactLedger } from "../voice/brain/facts";
-import { saidNumbers } from "../voice/brain/said-numbers";
+import { HELP_LINES } from "../voice/brain/distress";
+import { numbersInDigits, saidNumbers } from "../voice/brain/said-numbers";
 
 /** Figures the way the app writes them: Western digits, thousands apart, piasters only when there are some. */
 export function formatAmount(value: number): string {
@@ -194,8 +195,10 @@ function tidy(text: string): string {
     .replace(/في اليوم(\s+بس)\s+في اليوم/g, "في اليوم$1")
     .replace(/في الشهر(?:\s+(?:في الشهر|شهرياً|شهريا))+/g, "في الشهر")
     // A figure the model typed (and the facts back) is written the way the app writes figures: «33,000», not «33000».
-    .replace(/(?<![\d,./:-])(\d{4,})(\.\d+)?(?![\d/:-])/g, (match, whole: string, decimals: string | undefined) => {
+    .replace(/(?<![\d,./:-])(\d{4,})(\.\d+)?(?![\d/:-])/g, (match, whole: string, decimals: string | undefined, index: number, all: string) => {
       const value = Number(whole);
+      // A number to call stays one: «16328».
+      if (!decimals && HELP_LINES.includes(value) && !CURRENCY_NEXT.test(all.slice(index + match.length))) return match;
       if (!decimals && value >= 1990 && value <= 2100) return match;
       return formatAmount(Number(`${whole}${decimals ?? ""}`));
     });
@@ -213,20 +216,32 @@ function shareOfTheirs(value: number, theirs: readonly number[], sentence: strin
   return theirs.some((sum) => sum >= 500 && value < sum && Number.isInteger(Math.round((value / sum) * 20 * 1e6) / 1e6));
 }
 
-/** A number that is a date, a year, a time or a small count, not a figure to check. */
-function isBenign(text: string, number: { value: number; index: number; raw: string }): boolean {
+/** Things counted that are no money: «كل عشر دقايق», «عشر مرات», "ten people". */
+const COUNTED_NEXT = /^\s*(?:تيام|دقيق[ةه]|دقايق|دقائق|ثاني[ةه]|ثواني|مر[ةه]|مرات|ناس|نفر|أشخاص|اشخاص|شخص|خطو[ةه]|خطوات|نصيح[ةه]|نصايح|نصائح|أفكار|افكار|فكر[ةه]|طرق|طريق[ةه]|حاجات|حاج[ةه]|minutes?|seconds?|times|people|steps?|tips?|ideas?|ways|things)(?![\p{L}])/iu;
+
+const CURRENCY_NEXT = /^\s*(?:جنيه|جني[هة]|ج\.?م|EGP|pounds?)/i;
+/** What stands before an amount and never before a year. */
+const AMOUNT_BEFORE = /(?:صرفت|دفعت|عليك|معاك|فاضلك|فاضل|رصيدك|بـ|EGP|\b(?:spent|owe|paid|have|left))\s*$/i;
+
+/** A number that is a date, a year, a time or a small count, not a figure to check. `asTyped`: written in digits, not words. */
+function isBenign(text: string, number: { value: number; index: number; raw: string }, asTyped: boolean): boolean {
   const plain = westernDigits(text);
   const before = plain.slice(Math.max(0, number.index - 12), number.index);
   const after = plain.slice(number.index + number.raw.length, number.index + number.raw.length + 12);
   if (/^\s*[/:-]\s*\d/.test(after) || /\d\s*[/:-]\s*$/.test(before)) return true; // 15/12, 10:30, 2026-12-15
-  if (number.value >= 1990 && number.value <= 2100 && Number.isInteger(number.value)) return true; // a year
+  if (number.value >= 1990 && number.value <= 2100 && Number.isInteger(number.value) && (asTyped || /(?:سنة|سنه|عام|\b(?:year|in|since))\s*$/i.test(before)) && !CURRENCY_NEXT.test(after) && !AMOUNT_BEFORE.test(before)) return true; // a year
   if (/(?:يوم|اليوم|تاريخ|الساعة|ساعة|شهر|سنة)\s*$/.test(before) && number.value <= 31) return true; // يوم 25
   // A stretch of time, «في 10 شهور», «على 12 شهر», «19 يوم»: a count of days or months, not money.
   if (/^\s*(?:يوم|أيام|ايام|شهر|شهور|سنة|سنه|سنين|أسبوع|اسبوع|أسابيع|اسابيع|ساعة|ساعات)(?![\p{L}])/u.test(after) && Number.isInteger(number.value) && number.value <= 120)
     return true;
+  // A count in advice; how many times something was paid is the records' to say.
+  if (COUNTED_NEXT.test(after) && Number.isInteger(number.value) && number.value <= 120 && !ABOUT_RECORDS.test(plain)) return true;
   if (/^(?:st|nd|rd|th)\b/i.test(after) && number.value <= 31) return true; // the 25th
   if (/(?:\bday|\bon|\bat|\bhour|\bmonth|\byear|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?\s*$/i.test(before) && number.value <= 31) return true; // December 25
   if (/^\s*(?:days?|weeks?|months?|years?|hours?|am|pm|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i.test(after) && Number.isInteger(number.value) && number.value <= 120) return true;
+  // The numbers to call for help, never as an amount.
+  if (HELP_LINES.includes(number.value) && !CURRENCY_NEXT.test(after)) return true;
+  if (/عيار\s*$/.test(before) && number.value <= 24) return true; // عيار 21
   return number.value < 10;
 }
 
@@ -382,8 +397,10 @@ export class NumberGuard {
     if (!unknownRefs.length) {
       // Only the numbers the model typed itself are checked; the refs it used are the ledger's own.
       const approximate = /حوالي|تقريب|يعني حوالي|أكتر من|اكتر من|أقل من|اقل من|\b(?:about|around|roughly|nearly|almost|more than|less than|over|under)\b/i.test(typed);
-      for (const number of writtenNumbers(typed)) {
-        if (isBenign(typed, number)) continue;
+      // Thousands and words are read as the figure they say before anything is taken for a small count.
+      const digits = numbersInDigits(typed);
+      for (const number of writtenNumbers(digits)) {
+        if (isBenign(digits, number, westernDigits(typed).includes(number.raw))) continue;
         this.stats.checkedNumbers += 1;
         if (this.ledger.allows(number.value, approximate) || shareOfTheirs(number.value, this.theirs, typed)) continue;
         unbacked.push(number.value);

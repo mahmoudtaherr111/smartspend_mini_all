@@ -7,8 +7,8 @@ import { generalUsageResetAfter, generalUsageResetKey, OWN_ALLOWANCE_CHANNELS } 
 
 describe("general AI budget", () => {
   it("leaves out recordings, bank messages and the live call, which have allowances of their own", () => {
-    expect([...OWN_ALLOWANCE_CHANNELS].sort()).toEqual(["capture", "parse", "sms", "speech", "voice"]);
-    for (const general of ["chat", "image", "goal", "report", "business"]) {
+    expect([...OWN_ALLOWANCE_CHANNELS].sort()).toEqual(["capture", "chat", "parse", "sms", "speech", "voice", "whatsapp"]);
+    for (const general of ["image", "goal", "report", "business"]) {
       expect(OWN_ALLOWANCE_CHANNELS as readonly string[]).not.toContain(general);
     }
   });

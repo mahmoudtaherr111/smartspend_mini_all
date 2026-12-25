@@ -24,6 +24,7 @@ const UNDERSTANDING_COUNTS = [
   ["clarify", "طلب توضيح"],
   ["linked", "ليها عملية في الدفتر"],
   ["corrected", "اتعدلت فئتها"],
+  ["changed", "اتحفظت لوحدها واتعدّلت أو اتمسحت خلال يوم"],
 ] as const;
 
 export function UnderstandingQuality({ days }: { days: number }) {
@@ -38,7 +39,7 @@ export function UnderstandingQuality({ days }: { days: number }) {
         <p className="mt-2 text-sm text-muted-foreground">مفيش قراءات للمحرك الجديد في الفترة دي.</p>
       ) : (
         <>
-          <dl className="my-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          <dl className="my-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-7">
             {UNDERSTANDING_COUNTS.map(([key, label]) => (
               <div key={key} className="rounded-lg bg-muted/40 p-3">
                 <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -174,6 +175,8 @@ const PARSER_SWITCHES = [
 const PARSER_THRESHOLDS = [
   ["understanding_review_amount", "مبلغ المراجعة لفئة جديدة", "المبلغ بالجنيه المصري.", 10_000_000],
   ["understanding_auto_max_events", "أقصى عدد بنود للحفظ التلقائي", "الطلبات بعدد أكبر تتعرض للمراجعة.", 80],
+  ["understanding_auto_save_alert_percent", "نبّهني لو تعديلات الحفظ التلقائي وصلت", "نسبة مئوية من اللي اتحفظ لوحده في آخر 24 ساعة واتعدّل أو اتمسح. 0 = من غير تنبيه.", 100],
+  ["understanding_auto_save_stop_percent", "اقفل الحفظ التلقائي لوحده لو وصلت", "نفس النسبة. 0 = مايتقفلش لوحده.", 100],
 ] as const;
 
 export function ParserSettings({ open = false }: { open?: boolean } = {}) {
@@ -210,6 +213,29 @@ export function ParserSettings({ open = false }: { open?: boolean } = {}) {
   );
 }
 
+/** What each provider's project takes a minute, beside what recordings sent in the last one. */
+function ReadingPace({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const pace = trpc.adminConsole.readingPace.useQuery(undefined, { refetchInterval: 15_000 });
+  return (
+    <div className="space-y-1 text-sm">
+      <label className="block space-y-1">
+        <span className="font-semibold">حد التوكنز في الدقيقة لكل مزوّد</span>
+        <Input dir="ltr" placeholder="gemini=4000000, openai=2000000" value={value} onChange={(e) => onChange(e.target.value)} />
+      </label>
+      <p className="text-xs text-muted-foreground">اكتب الرقم من صفحة الحدود عند المزوّد. ساعة الزحمة، التسجيلات بتتوزع على اللي فيه مكان وبتستنى ثواني بدل ما تترفض. فاضي = من غير تنظيم. مفاتيح Gemini الزيادة من نفس المشروع ليها نفس الحد.</p>
+      {pace.data && (
+        <ul className="text-xs text-muted-foreground">
+          {pace.data.map((row) => (
+            <li key={`${row.slug}:${row.model}`}>
+              <bdi>{row.slug} · {row.model}</bdi>: {row.limit === null ? "من غير حد مكتوب" : `${count(row.lastMinute ?? 0)} من ${count(row.limit)} في آخر دقيقة`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 /** The reader's instructions: how long they are, and whether each provider bills them at its cached rate. */
@@ -230,6 +256,7 @@ function PromptSettings({ formData, updateField }: { formData: Record<string, st
         </select>
         <span className="block text-xs text-muted-foreground">المختصرة من غير شرح الفئات الفرعية وبأمثلة أقل، للمزوّد اللي حدّه في الدقيقة صغير. الاتنين لسه ماتقاسوش على نفس الجمل.</span>
       </label>
+      <ReadingPace value={formData.understanding_tokens_per_minute ?? ""} onChange={(value) => updateField("understanding_tokens_per_minute", value)} />
       <div className="flex items-center justify-between gap-4">
         <div>
           <div className="text-sm font-semibold">كاش التعليمات</div>

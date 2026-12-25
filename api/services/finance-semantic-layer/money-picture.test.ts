@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FactLedger } from "../voice/brain/facts";
-import { addMoneyPictureFacts, arabicDay, buildMoneyPicture, repeatedChargeSay, repeatedFixedCharges, type MoneyPictureInput } from "./money-picture";
+import { monthIncome, oneOffPurchases, salaryRecorded, addMoneyPictureFacts, arabicDay, buildMoneyPicture, repeatedChargeSay, repeatedFixedCharges, type MoneyPictureInput } from "./money-picture";
 
 /** The test account on 2026-12-17: payday the 6th, recording since 22 November. */
 function input(overrides: Partial<MoneyPictureInput> = {}): MoneyPictureInput {
@@ -65,6 +65,23 @@ describe("the month picture", () => {
     expect(none.goals[0].months).toBeNull();
   });
 
+  it("works a goal's months out from what remains after what was put aside", () => {
+    const goals = [
+      { title: "لابتوب", target: 40_000, saved: 36_000 },
+      { title: "عمرة", target: 1_000, saved: 1_200 },
+    ];
+    const picture = buildMoneyPicture(input({ goals, wholeMonthsLeft: [4_000] }));
+    expect(picture.goals).toEqual([
+      { title: "لابتوب", target: 40_000, saved: 36_000, remaining: 4_000, months: 1 },
+      { title: "عمرة", target: 1_000, saved: 1_200, remaining: 0, months: 0 },
+    ]);
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const lines = addMoneyPictureFacts(picture, ledger, (fact) => `[${fact.ref}]`).join("\n");
+    expect(lines).toContain("مبلغه متحوش كله");
+    expect(ledger.all().find((fact) => fact.id === "picture_goal_0_remaining")).toMatchObject({ value: 4_000 });
+  });
+
   it("finds a subscription recorded twice under two wordings, with its days", () => {
     expect(
       repeatedFixedCharges([
@@ -114,5 +131,79 @@ describe("the month picture", () => {
 
   it("names a day in Arabic", () => {
     expect(arabicDay("2026-12-06")).toBe("6 ديسمبر");
+  });
+});
+
+describe("the month's income while the salary is awaited", () => {
+  it("keeps the expected salary when only a small income is in, and says so", () => {
+    const before = buildMoneyPicture(input({ income: { recorded: 0, expected: 12_000 } }));
+    const after = buildMoneyPicture(input({ income: { recorded: 300, expected: 12_000, salaryIn: false } }));
+    expect(after).toMatchObject({ income: 12_000, incomeSource: "expected", incomeRecorded: 300, projectedLeft: before.projectedLeft });
+    expect(addMoneyPictureFacts(after, new FactLedger(), (fact) => String(fact.value)).join("\n")).toContain("المرتب لسه مش متسجّل");
+  });
+
+  it("uses what was recorded once the salary is in, also when it is less than expected", () => {
+    expect(monthIncome({ recorded: 11_000, expected: 12_000, salaryIn: true })).toEqual({ amount: 11_000, source: "recorded" });
+    expect(monthIncome({ recorded: 15_000, expected: 12_000, salaryIn: false })).toEqual({ amount: 15_000, source: "recorded" });
+    expect(monthIncome({ recorded: 700, expected: null })).toEqual({ amount: 700, source: "recorded" });
+  });
+
+  it("knows a salary by its name or its size", () => {
+    expect(salaryRecorded([{ category: "salary", amount: 7_000 }], 12_000)).toBe(true);
+    expect(salaryRecorded([{ category: "other_income", amount: 11_500 }], 12_000)).toBe(true);
+    // A salary in halves, or several jobs.
+    expect(salaryRecorded([5_500, 5_500].map((amount) => ({ category: "other_income", amount })), 12_000)).toBe(true);
+    expect(salaryRecorded([3_500, 3_500, 3_500].map((amount) => ({ category: "freelance", amount })), 12_000)).toBe(true);
+    expect(salaryRecorded([{ category: "other_income", amount: 300 }, { category: "freelance", amount: 5_000 }], 12_000)).toBe(false);
+  });
+});
+
+describe("a big purchase that is no habit", () => {
+  const small = Array.from({ length: 10 }, () => ({ category: "food", amount: 110 }));
+  const phone = { category: "shopping", amount: 8_000 };
+
+  it("is counted once and never projected per day", () => {
+    const period = { start: "2026-12-06", end: "2027-01-05", daysElapsed: 17, daysTotal: 31, isSalaryCycle: true, salaryDay: 6 };
+    const picture = buildMoneyPicture(
+      input({
+        period, totalExpense: 9_100, income: { recorded: 12_000, expected: 12_000, salaryIn: true }, dueTillPayday: [],
+        categories: [{ name: "أكل وشرب", amount: 1_100 }, { name: "تسوق", amount: 8_000 }], purchases: [...small, phone],
+      }),
+    );
+    expect(picture).toMatchObject({ oneOff: 8_000, variablePerDay: 64.71 });
+    expect(picture.projectedSpend).toBeCloseTo(9_100 + 64.71 * 14, 1);
+    expect(picture.variableByCategory.find((item) => item.amount === 8_000)?.perDay).toBe(0);
+  });
+
+  it("stays one when a second big thing is bought beside it or in the weeks before", () => {
+    const watch = { category: "shopping", amount: 4_500 };
+    expect(oneOffPurchases([...small, phone, watch])).toEqual([phone, watch]);
+    expect(oneOffPurchases([...small, phone], [{ category: "shopping", amount: 9_000 }])).toEqual([phone]);
+    const cover = { category: "shopping", amount: 900 };
+    expect(oneOffPurchases([...small, phone, cover])).toEqual([phone, cover]);
+    const period = { start: "2026-12-06", end: "2027-01-05", daysElapsed: 17, daysTotal: 31, isSalaryCycle: true, salaryDay: 6 };
+    const picture = buildMoneyPicture(
+      input({
+        period, totalExpense: 13_600, income: { recorded: 20_000, expected: 20_000, salaryIn: true }, dueTillPayday: [],
+        categories: [{ name: "أكل وشرب", amount: 1_100 }, { name: "تسوق", amount: 12_500 }], purchases: [...small, phone, watch],
+      }),
+    );
+    expect(picture).toMatchObject({ oneOff: 12_500, variablePerDay: 64.71 });
+    expect(picture.projectedLeft).toBeGreaterThan(5_000);
+  });
+
+  it("is a habit once its size keeps coming back", () => {
+    const clothes = () => ({ category: "shopping", amount: 1_500 });
+    expect(oneOffPurchases([...small, clothes()], [clothes(), clothes()])).toEqual([]);
+    expect(oneOffPurchases([...small, clothes(), clothes(), clothes(), clothes()])).toEqual([]);
+  });
+
+  it("is told from what the person buys again and again", () => {
+    expect(oneOffPurchases([...small, phone])).toEqual([phone]);
+    expect(oneOffPurchases([phone])).toEqual([phone]);
+    const groceries = { category: "food", amount: 1_500 };
+    expect(oneOffPurchases([...small, groceries], [{ category: "food", amount: 1_300 }])).toEqual([]);
+    expect(oneOffPurchases([...small, groceries, { ...groceries }])).toEqual([]);
+    expect(oneOffPurchases([...small, { category: "bills", amount: 3_000 }])).toEqual([]);
   });
 });

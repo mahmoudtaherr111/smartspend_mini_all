@@ -63,6 +63,8 @@ vi.mock("./persistence", () => ({
 // Which Google project takes the call is ./projects.ts (projects.test.ts); here only whether a seat was given.
 vi.mock("./projects", () => ({
   admitToProject: vi.fn(),
+  callsOnUnpaid: vi.fn(() => true),
+  isVoiceStaff: vi.fn(() => false),
   loadVoiceProjects: vi.fn(async () => []),
   releaseProjectSeat: vi.fn(async () => undefined),
 }));

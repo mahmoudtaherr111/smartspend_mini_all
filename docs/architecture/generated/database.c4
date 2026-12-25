@@ -181,7 +181,7 @@ model {
     }
     capture_ai_jobs = table 'capture_ai_jobs' {
       #classD #dualOwner
-      description '15 columns, 4 indexes, storage class D.'
+      description '15 columns, 5 indexes, storage class D.'
       metadata {
         export 'captureAiJobs'
         storageClass 'D'
@@ -189,7 +189,7 @@ model {
     }
     capture_ai_reservations = table 'capture_ai_reservations' {
       #classD #dualOwner
-      description '10 columns, 3 indexes, storage class D.'
+      description '12 columns, 3 indexes, storage class D.'
       metadata {
         export 'captureAiReservations'
         storageClass 'D'
@@ -211,9 +211,17 @@ model {
         storageClass 'A'
       }
     }
+    capture_drop_days = table 'capture_drop_days' {
+      #classE
+      description '5 columns, 2 indexes, storage class E.'
+      metadata {
+        export 'captureDropDays'
+        storageClass 'E'
+      }
+    }
     capture_events = table 'capture_events' {
       #classE #dualOwner
-      description '31 columns, 5 indexes, storage class E.'
+      description '31 columns, 6 indexes, storage class E.'
       metadata {
         export 'captureEvents'
         storageClass 'E'
@@ -285,7 +293,7 @@ model {
     }
     cashflow_settlements = table 'cashflow_settlements' {
       #classC #dualOwner
-      description '12 columns, 4 indexes, storage class C.'
+      description '12 columns, 5 indexes, storage class C.'
       metadata {
         export 'cashflowSettlements'
         storageClass 'C'
@@ -411,6 +419,14 @@ model {
         storageClass 'C'
       }
     }
+    goal_contributions = table 'goal_contributions' {
+      #classC #dualOwner
+      description '7 columns, 2 indexes, storage class C.'
+      metadata {
+        export 'goalContributions'
+        storageClass 'C'
+      }
+    }
     in_app_notifications = table 'in_app_notifications' {
       #classD #dualOwner
       description '8 columns, 2 indexes, storage class D.'
@@ -445,7 +461,7 @@ model {
     }
     local_users = table 'local_users' {
       #classA
-      description '19 columns, 3 indexes, storage class A.'
+      description '20 columns, 3 indexes, storage class A.'
       metadata {
         export 'localUsers'
         storageClass 'A'
@@ -565,7 +581,7 @@ model {
     }
     scheduled_cashflows = table 'scheduled_cashflows' {
       #classC #dualOwner
-      description '39 columns, 4 indexes, storage class C.'
+      description '40 columns, 4 indexes, storage class C.'
       metadata {
         export 'scheduledCashflows'
         storageClass 'C'
@@ -725,7 +741,7 @@ model {
     }
     user_wallets = table 'user_wallets' {
       #classA #dualOwner
-      description '11 columns, 1 indexes, storage class A.'
+      description '14 columns, 1 indexes, storage class A.'
       metadata {
         export 'userWallets'
         storageClass 'A'

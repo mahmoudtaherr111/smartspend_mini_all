@@ -44,6 +44,7 @@ flowchart LR
   sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_ai_center[["AI Center (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
+  sys_bank_messages[["Bank and wallet messages (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
@@ -63,6 +64,7 @@ flowchart LR
   mod_voice --> sys_accounts
   mod_voice --> sys_ai_center
   mod_voice --> sys_ai_platform
+  mod_voice --> sys_bank_messages
   mod_voice --> sys_expense_capture
   mod_voice --> sys_insights
   mod_voice --> sys_money
@@ -95,7 +97,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `market-data` — Market data | The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table. | 14 |
-| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 50 |
+| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 51 |
 
 ## API procedures
 
@@ -168,7 +170,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md).
 
 Used by: [AI Center](ai-center.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md).
 
@@ -182,7 +184,7 @@ Used by: [AI Center](ai-center.md), [Plans and payments](billing.md), [Recording
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>71 files and declarations</summary>
+<details><summary>72 files and declarations</summary>
 
 - `api/boot.ts#job:voice-abandoned-calls`
 - `api/boot.ts#job:voice-call-memory`
@@ -210,6 +212,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/analyst/providers.ts`
 - `api/services/voice/app-calls.ts`
 - `api/services/voice/brain/claims.ts`
+- `api/services/voice/brain/distress.ts`
 - `api/services/voice/brain/drafts.ts`
 - `api/services/voice/brain/facts.ts`
 - `api/services/voice/brain/honorific.ts`

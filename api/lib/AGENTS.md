@@ -29,8 +29,11 @@ Read `smart-pipeline.ts` before changing any stage.
    markers through the same function.
 3. Arabic has no working `\b`: JavaScript word boundaries ignore Arabic letters, and substring markers
    misfire (`كنت ه` also matches `كنت هناك`). Match tokens with `arabic-token-match.ts`.
-4. A behaviour change must keep the classification benchmark green: `npm run bench:classify`, and
-   `npm run bench:classify:compare` against the frozen baseline.
+4. A change to how a sentence is read must keep `api/qa/understanding/replay.test.ts` green: a real model's recorded
+   answers through the parser, guard, policy and bridge, against `api/qa/understanding/replay-baseline.json`. `npm run eval:understand:replay`
+   lists what changed; after reviewing it, add `-- --freeze`. New instructions need a new `PROMPT_VERSION` and a real run
+   (`npm run eval:understand`, then `npm run eval:understand:replay -- --from <run folder>`). `npm run bench:classify`
+   measures only the retired reader. (the `classification-quality` job of CI)
 5. Correction learning (`recordCorrection`) runs from `expense.update`, called by the edit dialog of a saved
    item, and from a save whose category differs from the parse it came from (`learnFromReview` in
    `api/expense-router.ts`). In a several-item sentence an item teaches from its own `clause`, never from the

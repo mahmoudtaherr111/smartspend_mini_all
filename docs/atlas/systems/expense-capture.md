@@ -16,6 +16,7 @@ flowchart LR
     screens_money["Screens of Money: expenses, wallets, budgets, goals and businesses"]
   end
   subgraph g_api["API, routes and jobs"]
+    job_auto_save_watch["Job · auto-save-watch"]
     router_ai["ai API · 3 procedures"]
     router_expense["expense API · 9 procedures"]
     router_image["image API · 1 procedure"]
@@ -36,6 +37,7 @@ flowchart LR
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_recording_requests[("recording_requests")]
     tbl_recording_usage_monthly[("recording_usage_monthly")]
+    tbl_system_settings[("system_settings")]
     tbl_user_correction_rules[("user_correction_rules")]
     tbl_user_dictionaries[("user_dictionaries")]
     tbl_voice_usage[("voice_usage")]
@@ -43,13 +45,16 @@ flowchart LR
   ext_gemini{{"Google Gemini API"}}
   ext_groq{{"Groq"}}
   sys_accounts[["Accounts, sign-in and security (system)"]]
+  sys_ai_center[["AI Center (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
+  sys_bank_messages[["Bank and wallet messages (system)"]]
   sys_billing[["Plans and payments (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_voice_calls[["Live voice assistant (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
+  job_auto_save_watch --> mod_understanding
   mod_arabic_nlp --> mod_classification
   mod_classification --> ext_gemini
   mod_classification --> mod_arabic_nlp
@@ -68,6 +73,7 @@ flowchart LR
   mod_understanding --> ext_groq
   mod_understanding --> mod_arabic_nlp
   mod_understanding --> mod_classification
+  mod_understanding --> sys_ai_center
   mod_understanding --> sys_ai_platform
   mod_understanding --> sys_billing
   mod_understanding --> sys_money
@@ -80,6 +86,7 @@ flowchart LR
   mod_understanding ==> tbl_pending_clarifications
   mod_understanding ==> tbl_recording_requests
   mod_understanding ==> tbl_recording_usage_monthly
+  mod_understanding ==> tbl_system_settings
   mod_understanding ==> tbl_voice_usage
   mod_web_capture --> sys_platform
   mod_web_capture --> sys_web_app
@@ -90,6 +97,8 @@ flowchart LR
   router_expense --> mod_classification
   router_expense --> mod_understanding
   router_expense --> sys_accounts
+  router_expense --> sys_ai_center
+  router_expense --> sys_bank_messages
   router_expense --> sys_insights
   router_expense --> sys_money
   router_expense --> sys_platform
@@ -156,7 +165,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | `classification` — Expense classification pipeline | smart-pipeline.ts and the modules it composes: financial events, the role of each number and of each word in a clause, admissibility, rules, muscle memory, taxonomy, confidence calibration, decomposition, verification and the final per-item acceptance. | 41 |
 | `classification-qa` — Classification benchmark helpers | Helpers used only by the classification benchmark and QA scripts: taxonomy assertions and simulated users. | 2 |
 | `receipt-parsing` — Receipt parsing | Single-call multimodal receipt engine (`api/lib/receipts/`): compact structured schema without verbatim OCR echo, Taxonomy v2 prompt built from `contracts/taxonomy.ts`, deterministic verifier (math reconciliation, Largest Remainder tax/service/discount allocation, Arabic tafqeet cross-check, foreign-currency rejection, and smart single/by-category/itemized mode selection), and multi-key high-RPD vision route resolution. | 6 |
-| `understanding` — Sentence understanding engine | Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard's exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user's context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points. | 20 |
+| `understanding` — Sentence understanding engine | Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard's exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user's context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points. | 24 |
 | `web-capture` — Expense entry UI | The expense form on the home screen: typed, spoken and photographed entries, the review and clarification steps, the offline text queue, local suggestions and offline input checks, and image compression before a receipt is uploaded. | 3 |
 
 ## API procedures
@@ -180,7 +189,9 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 
 ## HTTP routes, WebSockets and scheduled jobs
 
-_None._
+| Entry point | Kind | Declared in |
+| --- | --- | --- |
+| `auto-save-watch` | job, `17 * * * *` | `api/boot.ts` |
 
 ## Data
 
@@ -198,6 +209,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `recording_requests` | D | `understanding` | `understanding` |
 | `recording_usage_monthly` | C | `understanding` | `understanding` |
 | `scheduled_cashflows` | C | — | `understanding` |
+| `system_settings` | A | `understanding` | `understanding` |
 | `user_businesses` | A | — | `understanding` |
 | `user_contacts` | A | — | `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `user_correction_rules` | F | `classification` | `classification`, `understanding` |
@@ -216,7 +228,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
@@ -234,12 +246,13 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>100 files and declarations</summary>
+<details><summary>105 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
 - `api/ai-router.ts#ai.parseVoiceExpense`
 - `api/ai-router.ts#rest-of-file`
+- `api/boot.ts#job:auto-save-watch`
 - `api/expense-router.ts#expense.answerClarification`
 - `api/expense-router.ts#expense.batchCreate`
 - `api/expense-router.ts#expense.byClientRequestIds`
@@ -316,14 +329,18 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/understanding/engine.ts`
 - `api/lib/understanding/guard.ts`
 - `api/lib/understanding/numbers.ts`
+- `api/lib/understanding/pace.ts`
 - `api/lib/understanding/policy.ts`
 - `api/lib/understanding/prompt.ts`
 - `api/lib/understanding/reading-context.ts`
 - `api/lib/understanding/routes.ts`
+- `api/lib/understanding/traps.ts`
 - `api/lib/unified-normalizer.ts`
 - `api/lib/voice-intake-gate.ts`
 - `api/services/parser-trace.ts`
 - `api/services/recording/admission.ts`
+- `api/services/recording/agreement.ts`
+- `api/services/recording/auto-save-watch.ts`
 - `api/services/recording/engine-switch.ts`
 - `api/services/recording/items.ts`
 - `api/services/recording/read-sentence.ts`

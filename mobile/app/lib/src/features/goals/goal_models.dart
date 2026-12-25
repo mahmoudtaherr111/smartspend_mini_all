@@ -52,6 +52,9 @@ final class Goal {
     this.aiPlan,
     this.lastAnalyzedAt,
     this.createdAt,
+    this.savedAmount = 0,
+    this.remainingAmount,
+    this.monthlyNeeded,
   });
 
   final int id;
@@ -63,6 +66,15 @@ final class Goal {
   final GoalAnalysis? aiPlan;
   final DateTime? lastAnalyzedAt;
   final DateTime? createdAt;
+
+  /// Money the person said they put aside, and what the server makes of it against the target and its date.
+  final double savedAmount;
+  final double? remainingAmount;
+  final double? monthlyNeeded;
+
+  /// How much of the target is put aside, from 0 to 1.
+  double get savedShare =>
+      targetAmount > 0 ? (savedAmount / targetAmount).clamp(0.0, 1.0) : 0;
 
   bool get isActive => status == 'active';
   bool get isCompleted => status == 'completed';
@@ -78,6 +90,9 @@ final class Goal {
     aiPlan: aiPlan,
     lastAnalyzedAt: lastAnalyzedAt,
     createdAt: createdAt,
+    savedAmount: savedAmount,
+    remainingAmount: remainingAmount,
+    monthlyNeeded: monthlyNeeded,
   );
 
   /// The goal with a new analysis; the server's list says when it was made.
@@ -90,6 +105,9 @@ final class Goal {
     status: status,
     aiPlan: analysis,
     createdAt: createdAt,
+    savedAmount: savedAmount,
+    remainingAmount: remainingAmount,
+    monthlyNeeded: monthlyNeeded,
   );
 
   factory Goal.fromJson(Map<String, dynamic> json) {
@@ -109,6 +127,9 @@ final class Goal {
           ? DateTime.tryParse(json['targetDate'].toString())
           : null,
       status: json['status'] as String? ?? 'active',
+      savedAmount: (json['savedAmount'] as num?)?.toDouble() ?? 0,
+      remainingAmount: (json['remainingAmount'] as num?)?.toDouble(),
+      monthlyNeeded: (json['monthlyNeeded'] as num?)?.toDouble(),
       aiPlan: parsedAnalysis,
       lastAnalyzedAt: json['lastAnalyzedAt'] != null
           ? DateTime.tryParse(json['lastAnalyzedAt'].toString())
@@ -118,6 +139,26 @@ final class Goal {
           : null,
     );
   }
+}
+
+/// One sum put aside toward a goal (`goals.contributions`).
+final class GoalContribution {
+  const GoalContribution({
+    required this.id,
+    required this.amount,
+    required this.date,
+  });
+
+  factory GoalContribution.fromJson(Map<String, dynamic> json) =>
+      GoalContribution(
+        id: (json['id'] as num).toInt(),
+        amount: (num.tryParse('${json['amount']}') ?? 0).toDouble(),
+        date: DateTime.tryParse('${json['createdAt']}'),
+      );
+
+  final int id;
+  final double amount;
+  final DateTime? date;
 }
 
 final class GoalsListResponse {

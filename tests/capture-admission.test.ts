@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { captureAiAccounts, captureAiDays, captureAiReservations, localUsers, users } from "../db/schema";
+import { captureAiAccounts, captureAiDays, captureAiReservations, captureUsage, localUsers, users } from "../db/schema";
 import { getDb, mysqlPool } from "../api/queries/connection";
-import { reserveCaptureCall, settleCaptureCall, type CaptureAdmissionRequest } from "../api/lib/capture/admission";
+import { readsOfDay, reserveCaptureCall, settleCaptureCall, type CaptureAdmissionRequest } from "../api/lib/capture/admission";
 
 const NOW = new Date("2044-04-03T12:00:00Z");
 const DAY = "2044-04-03";
@@ -12,7 +12,8 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
   async function clear() {
     await getDb().delete(captureAiReservations).where(inArray(captureAiReservations.userId, ids));
     await getDb().delete(captureAiAccounts).where(inArray(captureAiAccounts.userId, ids));
-    await getDb().delete(captureAiDays).where(eq(captureAiDays.day, DAY));
+    await getDb().delete(captureAiDays).where(inArray(captureAiDays.day, [DAY, "2044-04-04"]));
+    await getDb().delete(captureUsage).where(inArray(captureUsage.userId, ids));
     await getDb().delete(localUsers).where(inArray(localUsers.id, ids));
     await getDb().delete(users).where(inArray(users.id, ids));
   }
@@ -35,8 +36,8 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     const first = await reserveCaptureCall(free, NOW);
     if (!first.ok) throw new Error("a free message was refused for what paying people used");
     expect(first).toMatchObject({ dayUsd: 6.5, freeDayUsd: 1.5 });
-    expect(await reserveCaptureCall(free, NOW)).toEqual({ ok: false, reason: "daily_cap", freeShare: true });
-    expect(await reserveCaptureCall({ ...free, dailyCapUsd: 6.5 }, NOW)).toEqual({ ok: false, reason: "daily_cap", freeShare: false });
+    expect(await reserveCaptureCall(free, NOW)).toEqual({ ok: false, reason: "daily_cap", ended: "free" });
+    expect(await reserveCaptureCall({ ...free, dailyCapUsd: 6.5 }, NOW)).toEqual({ ok: false, reason: "daily_cap", ended: "day" });
     // The share is used up for free people only.
     expect((await reserveCaptureCall({ ...request, userType: "oauth", costUsd: 1.5 }, NOW)).ok).toBe(true);
     // What the call really cost gives the rest of its reservation back.
@@ -44,6 +45,47 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     const [day] = await getDb().select().from(captureAiDays).where(eq(captureAiDays.day, DAY));
     expect(Number(day.freeCostUsd)).toBe(0.1);
     expect((await reserveCaptureCall(free, NOW)).ok).toBe(true);
+  });
+  it("holds one person to their messages a day, at once and without touching another's, and counts no call nobody answered", async () => {
+    const mine = { ...request, costUsd: 0.001, dailyReads: 3 };
+    const down = await reserveCaptureCall(mine, NOW);
+    if (!down.ok) throw new Error("fixture");
+    await settleCaptureCall(down.reservation, null);
+    const results = await Promise.all(Array.from({ length: 8 }, () => reserveCaptureCall(mine, NOW)));
+    expect(results.filter((row) => row.ok)).toHaveLength(3);
+    expect(results.filter((row) => !row.ok).every((row) => !row.ok && row.reason === "daily_share")).toBe(true);
+    expect((await reserveCaptureCall({ ...mine, userType: "oauth" }, NOW)).ok).toBe(true);
+    expect((await reserveCaptureCall(mine, new Date(NOW.getTime() + 86_400_000))).ok).toBe(true);
+  });
+  it("counts a message asked of two models once, and an import of past messages apart from today's", async () => {
+    const mine = { ...request, costUsd: 0.001, dailyReads: 2 };
+    for (const signalId of [1, 1, 2, 2]) expect((await reserveCaptureCall({ ...mine, signalId }, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall({ ...mine, signalId: 3 }, NOW)).toEqual({ ok: false, reason: "daily_share" });
+    for (const signalId of [11, 12]) expect((await reserveCaptureCall({ ...mine, signalId, imported: true }, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall({ ...mine, signalId: 13, imported: true }, NOW)).toEqual({ ok: false, reason: "daily_share" });
+    expect(await readsOfDay(mine, true, NOW)).toBe(2);
+  });
+  it("leaves half of the free share to today's payments when past messages are imported", async () => {
+    const imported = { ...request, costUsd: 0.6, freeDailyCapUsd: 2, imported: true };
+    expect((await reserveCaptureCall(imported, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall(imported, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect((await reserveCaptureCall({ ...imported, imported: false }, NOW)).ok).toBe(true);
+  });
+  it("gives a person's month back when nobody answered, and keeps the money of the day", async () => {
+    for (let n = 0; n < 5; n++) {
+      const down = await reserveCaptureCall({ ...request, monthlyTokens: 150 }, NOW);
+      if (!down.ok) throw new Error("the month was used up by calls nobody answered");
+      await settleCaptureCall(down.reservation, null);
+    }
+    const [day] = await getDb().select().from(captureAiDays).where(eq(captureAiDays.day, DAY));
+    expect(Number(day.costUsd)).toBe(0.5);
+  });
+  it("leaves half of the free share to people still inside their plan's month", async () => {
+    await getDb().insert(captureUsage).values({ userId: ids[0], userType: "local", period: DAY.slice(0, 7), reserved: 50 });
+    const past = { ...request, costUsd: 0.6, freeDailyCapUsd: 2, monthlyPayments: 50 };
+    expect((await reserveCaptureCall(past, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall(past, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect((await reserveCaptureCall({ ...past, userType: "oauth" }, NOW)).ok).toBe(true);
   });
   it("shares capacity across independent callers and frees it on settlement", async () => {
     const results = await Promise.all(Array.from({ length: 6 }, () => reserveCaptureCall({ ...request, concurrency: 2 }, NOW)));
@@ -77,9 +119,9 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     const first = await reserveCaptureCall({ ...request, concurrency: 1, costUsd: 0.6, dailyCapUsd: 1 }, NOW);
     if (!first.ok) throw new Error("fixture");
     expect(await reserveCaptureCall({ ...request, concurrency: 1 }, NOW)).toEqual({ ok: false, reason: "capacity" });
-    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, new Date(NOW.getTime() + 61_000))).toEqual({ ok: false, reason: "daily_cap", freeShare: false });
+    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, new Date(NOW.getTime() + 61_000))).toEqual({ ok: false, reason: "daily_cap", ended: "day" });
     await settleCaptureCall(first.reservation, null);
-    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, NOW)).toEqual({ ok: false, reason: "daily_cap", freeShare: false });
+    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, NOW)).toEqual({ ok: false, reason: "daily_cap", ended: "day" });
   });
   it("does not recreate budget rows after account deletion", async () => {
     await getDb().delete(localUsers).where(eq(localUsers.id, ids[0]));

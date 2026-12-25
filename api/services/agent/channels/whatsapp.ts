@@ -50,6 +50,7 @@ import { db } from "../../../queries/connection";
 import { ledgerEntriesByRequestId } from "../../ledger-writer";
 import { hearVoiceNote } from "../../recording/speech";
 import { unifiedUser } from "../../voice/app-calls";
+import { distressIn } from "../../voice/brain/distress";
 import { agentCaller } from "../app";
 import type { AgentBlock } from "../../../../contracts/agent-blocks";
 import type { AppLanguage } from "../../../../contracts/app-language";
@@ -563,10 +564,13 @@ async function wordsOf(
         } else {
           // Mixed or flagged receipts go to the assistant as a structured summary so it drafts and asks.
           const v2 = read.receiptV2;
+          // Only a split the receipt supports: lines that miss the total leave the total alone, and the person hears why.
           const groupSummary =
-            v2 && v2.categoryGroups.length >= 2
+            v2?.recommendedMode === "by_category"
               ? ` (مقسمة: ${v2.categoryGroups.map((g) => `${g.purposeLabels.categoryAr} ${g.allocatedAmount}`).join(" + ")})`
-              : "";
+              : v2?.mathStatus === "mismatch"
+                ? " (البنود اللي اتقرت مش مطابقة للإجمالي، فالمبلغ ده هو إجمالي الفاتورة كلها)"
+                : "";
           words.push(
             `صورة إيصال: ${read.merchant ? `${read.merchant}، ` : ""}${read.description ?? ""} بـ ${read.amount} جنيه${groupSummary}${row.body ? ` (${row.body})` : ""}`,
           );
@@ -723,9 +727,11 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   }
   if (!content.length) return { outcome: "done", owner, sends };
 
+  // Someone in danger is answered over any cap: the reply is fixed words, not a model's.
+  const urgent = content.some((row) => row.kind === "text" && row.body !== null && distressIn(row.body) !== null);
   // Nothing is read, transcribed or answered by a model before the person's yes, which only the app takes. Said
   // again to whoever goes on writing, so nobody takes silence for "recorded".
-  if (!(await hasAiConsent(user))) {
+  if (!urgent && !(await hasAiConsent(user))) {
     if (await stateClaim(`wa:noconsent:${owner.userType}:${owner.userId}`, 600)) {
       tell(to, worded("الرسالة دي ماتسجلتش. عشان أقدر أقرا رسايلك، افتح التطبيق ووافق من «الإعدادات» ثم «البيانات والخصوصية». بعدها ابعتلي تاني كل اللي بعته هنا قبل الموافقة."));
     }
@@ -741,18 +747,18 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
     }
     return { outcome: "ignored", owner, sends };
   };
-  const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
+  const globalCap = urgent ? 0 : Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
     log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
     return stopped();
   }
-  if (await ceilingReached(settings)) {
+  if (!urgent && (await ceilingReached(settings))) {
     log.warn({ event: "whatsapp.month_ceiling_reached" }, "WhatsApp's monthly ceiling of billed messages is reached");
     return stopped();
   }
 
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");
-  if (daily > 0 && (await messagesToday(owner)) > daily) {
+  if (!urgent && daily > 0 && (await messagesToday(owner)) > daily) {
     if (await stateClaim(`wa:daily:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
       tell(to, worded(`وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`));
     }

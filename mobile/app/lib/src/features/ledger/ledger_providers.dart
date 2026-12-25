@@ -7,7 +7,9 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
+import '../account/smart_profile.dart';
 import '../ai/ai_providers.dart' show quickQuestionsProvider;
+import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
 import '../business/business_providers.dart';
@@ -95,7 +97,7 @@ final salaryDayProvider = FutureProvider<int?>((ref) async {
   final scope = ref.watch(_ledgerSessionScopeProvider);
   if (!scope.signedIn) return null;
   try {
-    return await ref.watch(ledgerApiProvider).salaryDay();
+    return paydayOf(await ref.watch(smartProfileProvider.future));
   } on Object {
     return null;
   }
@@ -535,47 +537,27 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   }
 }
 
-/// Reloads everything that shows the ledger after a save, an edit, a deletion or an undo.
-void refreshLedger(WidgetRef ref) {
-  ref
-    ..invalidate(quickQuestionsProvider)
-    ..invalidate(coachOverviewProvider)
-    ..invalidate(calendarMonthStatsProvider)
-    ..invalidate(debtsSummaryProvider)
-    ..invalidate(peopleDebtsDataProvider)
-    ..invalidate(debtsOverviewProvider)
-    ..invalidate(budgetComparisonProvider)
-    ..invalidate(budgetsProvider)
-    ..invalidate(goalsProvider)
-    ..invalidate(commitmentsOverviewProvider)
-    ..invalidate(seasonSpendingFamily)
-    ..invalidate(yearlyStatsProvider)
-    ..invalidate(monthSummaryProvider)
-    ..invalidate(recentEntriesProvider)
-    ..invalidate(allEntriesForMonthProvider)
-    ..invalidate(transactionDetailProvider)
-    ..invalidate(personTransactionsProvider)
-    ..invalidate(contactsProvider)
-    ..invalidate(pendingClarificationsProvider)
-    ..invalidate(monthStatsByMonthProvider)
-    ..invalidate(monthStatsProvider)
-    ..invalidate(categoryTransactionsProvider)
-    ..invalidate(walletsProvider)
-    ..invalidate(walletDetailProvider);
-}
+/// Reloads what shows the ledger after a save, an edit, a deletion or an undo: what is on the screen now, and the rest
+/// when it is next looked at.
+void refreshLedger(WidgetRef ref) => invalidateLedgerContainer(ref.container);
 
 /// Same as [refreshLedger] for callbacks that outlive the screen that started them (such as an undo snackbar after
 /// popping a detail route). After a deletion the lists that load page by page keep their pages and the person's place
-/// ([deletedEntryIdsProvider]): [pagedLists] is then false.
+/// ([deletedEntryIdsProvider]): [pagedLists] is then false. A new entry that pays no commitment leaves the
+/// [commitments] as they are, and one that answers no question the [questions].
 void invalidateLedgerContainer(
   ProviderContainer container, {
   bool pagedLists = true,
+  bool commitments = true,
+  bool questions = true,
 }) {
   if (pagedLists) {
     container
       ..invalidate(allEntriesForMonthProvider)
       ..invalidate(categoryTransactionsProvider);
   }
+  if (commitments) container.invalidate(commitmentsOverviewProvider);
+  if (questions) container.invalidate(pendingClarificationsProvider);
   container
     ..invalidate(quickQuestionsProvider)
     ..invalidate(coachOverviewProvider)
@@ -586,7 +568,6 @@ void invalidateLedgerContainer(
     ..invalidate(budgetComparisonProvider)
     ..invalidate(budgetsProvider)
     ..invalidate(goalsProvider)
-    ..invalidate(commitmentsOverviewProvider)
     ..invalidate(seasonSpendingFamily)
     ..invalidate(yearlyStatsProvider)
     ..invalidate(monthSummaryProvider)
@@ -594,7 +575,6 @@ void invalidateLedgerContainer(
     ..invalidate(transactionDetailProvider)
     ..invalidate(personTransactionsProvider)
     ..invalidate(contactsProvider)
-    ..invalidate(pendingClarificationsProvider)
     ..invalidate(monthStatsByMonthProvider)
     ..invalidate(monthStatsProvider)
     ..invalidate(walletsProvider)
@@ -767,20 +747,28 @@ Future<SearchResult> _searchOfflineCache(
     if (seen.add(e.id)) unique.add(e);
   }
 
-  final normalizedQ = normalizeArabic(query);
+  // As the server searches: every word somewhere on the entry, a number also as its amount.
+  final words = normalizeArabic(normalizeArabicDigits(query))
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList();
   final matches = unique.where((entry) {
     if (startDate != null || endDate != null) {
       final dayKey = formatCairoIsoDate(cairoNow(entry.date));
       if (startDate != null && dayKey.compareTo(startDate) < 0) return false;
       if (endDate != null && dayKey.compareTo(endDate) > 0) return false;
     }
-    final desc = entry.description != null
-        ? normalizeArabic(entry.description!)
-        : '';
-    final raw = entry.rawText != null ? normalizeArabic(entry.rawText!) : '';
-    return filingMatches(entry.category, entry.subCategory, query) ||
-        desc.contains(normalizedQ) ||
-        raw.contains(normalizedQ);
+    final written = normalizeArabic(
+      normalizeArabicDigits(
+        '${entry.description ?? ''} ${entry.rawText ?? ''}',
+      ),
+    );
+    return words.every(
+      (word) =>
+          written.contains(word) ||
+          num.tryParse(word) == entry.amount.abs() ||
+          filingMatches(entry.category, entry.subCategory, word),
+    );
   }).toList();
 
   return SearchResult(query: query, entries: matches, isOffline: true);

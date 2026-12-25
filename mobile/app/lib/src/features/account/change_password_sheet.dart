@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_widgets.dart';
 import '../auth/session_controller.dart';
 import 'account_providers.dart';
+import 'google_link_sheet.dart';
 
 /// A signed-in phone account's new password: the current one first, and every other device is signed out.
 class ChangePasswordSheet extends ConsumerStatefulWidget {
@@ -60,6 +61,7 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
           );
       if (!mounted) return;
       ref.invalidate(userSessionsProvider);
+      ref.invalidate(googleLinkedProvider);
       showSmartSpendNotice(context, l10n.changePasswordDone);
       Navigator.of(context).pop();
     } on ApiException catch (error) {

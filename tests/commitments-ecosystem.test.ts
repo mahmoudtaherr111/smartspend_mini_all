@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "../api/queries/connection";
 import {
@@ -11,6 +11,8 @@ import { expenseRouter } from "../api/expense-router";
 import { addDays } from "../api/services/coach/schedule";
 import { businessDateKey } from "../api/lib/app-time";
 import { deliverCommitmentReminders } from "../api/services/coach/reminders";
+import * as samePayment from "../api/lib/capture/same-payment";
+import { DatabaseBusyError } from "../api/queries/limits";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -167,6 +169,34 @@ describe("the commitments ecosystem (docs/decisions/0051-commitments-ecosystem.m
     const moved = await db.select().from(scheduledCashflows).where(and(eq(scheduledCashflows.userId, user.userId), eq(scheduledCashflows.installmentPlanId, Number(plan.insertId))));
     expect(moved).toHaveLength(1);
     expect([moved[0].shape, moved[0].occurrenceCount, moved[0].paidBeforeCount]).toEqual(["fixed", 12, 4]);
+  });
+});
+
+describe("what a save says about commitments", () => {
+  itWithDatabase("is left for the app to ask when some of the rows were saved by an earlier request", async () => {
+    await commitments.create({ shape: "fixed", kind: "installment", title: "قسط التلاجة", provider: "فاليو", amount: 1500, remainingCount: 3, startDay: addDays(today, 2) });
+    const row = (clientRequestId: string, description: string, amount: number, category: string, subCategory: string) =>
+      ({ description, rawText: description, amount, category, subCategory, type: "expense" as const, source: "voice" as const, clientRequestId });
+    const first = row("test-told-first-01", "دفعت قسط التلاجة", 1500, "أقساط وفوايد", "أقساط");
+    const second = row("test-told-second-1", "تاكسي", 50, "مواصلات", "تاكسي");
+    const saved = await ledger.batchCreate([first]);
+    expect(saved).toMatchObject({ commitmentLinks: [expect.objectContaining({ status: "linked" })], samePayments: [] });
+    const mixed = await ledger.batchCreate([first, second]);
+    expect(mixed.ids).toHaveLength(2);
+    expect(mixed).not.toHaveProperty("commitmentLinks");
+    expect(await commitments.linksFor({ expenseIds: mixed.ids })).toContainEqual(expect.objectContaining({ status: "linked" }));
+  });
+
+  itWithDatabase("never turns a save that went through into a failure", async () => {
+    const busy = vi.spyOn(samePayment, "samePaymentsOf").mockRejectedValue(new DatabaseBusyError("statement"));
+    try {
+      const saved = await spend("تاكسي", 50, "مواصلات", "تاكسي");
+      expect(saved).toMatchObject({ success: true, id: expect.any(Number) });
+      expect(saved).not.toHaveProperty("commitmentLinks");
+      expect(busy).toHaveBeenCalled();
+    } finally {
+      busy.mockRestore();
+    }
   });
 });
 

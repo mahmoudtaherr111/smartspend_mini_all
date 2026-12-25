@@ -78,6 +78,11 @@ storage, the contracts shared with the web app, and the retention job that prune
   503 with "try again" for a read, and for a change asks the person to check whether it was saved first. The call's and
   the assistant's writes say the same.
   `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write.
+- **The wait for a connection is shared** (`fairTurns` in the same file, decision 0098). When all are taken, finding out
+  whose request it is (`askingFirst`, in `api/context.ts`) goes first; then the accounts are served in a circle, whatever
+  each has waiting, and the reads of one account hold at most a quarter of the pool. `askingFor` in `api/middleware.ts`
+  says whose a procedure's statements are; those of somebody not signed in, a job or another route stand in the circle by
+  themselves.
 - A failed query carries every value it was writing: Drizzle puts them in its message, and the mysql2 error
   inside keeps the statement with the values filled in. `api/queries/connection.ts` installs
   `hideQueryValuesFromConsole()`, so `console.*` prints such an error without them, as the logger does. The
@@ -117,7 +122,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   notification logs, token ledgers, voice
   usage and live-call incidents, and captured bank notifications (`capture_signals`, and a captured payment nobody answered); seven days for
   the model's queue of captured messages (`capture_ai_jobs`), thirty for a reading still waiting for missing evidence
-  (an `outcome` of `waiting_*`); a year for redacted message samples kept with consent (`capture_samples`, decision 0048); 90 days for WhatsApp messages we sent (`whatsapp_messages`,
+  (an `outcome` of `waiting_*`) or a message nobody could read (`expired_*`, `invalid_reply`); a year for redacted message samples kept with consent (`capture_samples`, decision 0048); 90 days for WhatsApp messages we sent (`whatsapp_messages`,
   whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
@@ -148,7 +153,10 @@ storage, the contracts shared with the web app, and the retention job that prune
   (`settingsgen`), the admin's AI providers, models and prices (`aiconfiggen`), and the capture catalog of banks, wallets
   and subscriptions (`capturecataloggen`, [bank messages](bank-messages.md)), checked at most every ten seconds.
 - `appConfig.get` (`api/app-config-router.ts`, public) tells a client the oldest mobile build the server works with,
-  where to update, which AI features an admin stopped, and the Cairo date, so the app never works out a ledger month from the phone's clock.
+  where to update, which AI features an admin stopped, where someone who cannot sign in writes to, and the Cairo date, so the app never works out a ledger month from the phone's clock.
+  To the person signed in it also gives the version of their records (`ledgerVersion` in `api/lib/ledger-version.ts`, the
+  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved. Whatever
+  changes an entry, an account, a person or a waiting question moves it (`invalidateFinanceUserCache`).
 - `system_settings` is read through `getSystemSettings()`, cached in the process for five minutes and cleared
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other
   process compares it at most every ten seconds and reloads. Every cache in the system, with its key, lifetime and
@@ -237,7 +245,7 @@ Checked against the code; each one names where it lives.
    `api/services/storage/s3-driver.ts`); moving a file to `createLogger()` removes the difference.
 
 ## Voice capacity settings
-Live calls run on the Google projects in `voice_projects` (decisions 0086, 0087 and 0089): each with its sealed key, its cap of calls at once and its input tokens a minute, managed under «مشاريع جوجل» in the admin call page. Capacity is the sum of the projects; `voice_max_concurrent_calls` caps the settings key only. `voice_reserved_paid_seats` keeps the last seats for paid plans, and `voice_free_project_cost_caps` holds calls on free projects to the dollar caps too. `voice_line_stats` (counts, kept 60 days) and `voice_line_waiters` (cleared after two hours) belong to the `voice-line-watch` job. With no active project, the settings key is one project whose seats come from `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats) with 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
+Live calls run on the Google projects in `voice_projects` (decisions 0086, 0087 and 0089): each with its sealed key, its cap of calls at once and its input tokens a minute, managed under «مشاريع جوجل» in the admin call page. Capacity is the sum of the projects; `voice_max_concurrent_calls` caps the settings key only. `voice_reserved_paid_seats` keeps the last seats for paid plans, `voice_free_project_cost_caps` holds calls on free projects to the dollar caps too, and `voice_free_projects_for` (`everyone` or `staff`) with `voice_settings_keys_paid` says whose calls may run where Google is not paid. `voice_line_stats` (counts, kept 60 days) and `voice_line_waiters` (cleared after two hours) belong to the `voice-line-watch` job. With no active project, the settings key is one project whose seats come from `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats) with 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
 
 ## Market data settings
 The registry defines the `market_*` settings of the market data service (`api/services/market`, decision 0072): a
@@ -271,6 +279,9 @@ The settings accessor accepts an existing transaction for an uncached read on th
 Capture duplicate-evidence waiting events share the 30-day review retention policy. The settings accessor share-lock mode also gates post-provider writes against an operator stop or qualification change.
 
 
+Migration 0076 adds the reading each message took to `capture_ai_reservations`, and `capture_drop_days`, how many bank messages were dropped as one-time codes by Cairo day and
+catalog source, kept 90 days; it holds no person and no message.
+
 Migration 0046 adds only `capture_questions`, with owner/event uniqueness and owner/status/day plus retention indexes,
 relations in application code and storage class E. Optional-table checks in the existing purge transaction cover
 new questions/resource counters before additive migrations are installed. The question flag remains false by
@@ -301,7 +312,12 @@ Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archi
 `capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day; it clears unlinked
 `whatsapp_contacts.bsuid` rows. Migration 0073 adds `store_accounts`, the values an account buys with in the stores.
 Migration 0074 gives `expenses` the columns that say what an entry is and adds `ledger_day_checks` (decision 0095). Migration 0075 adds
-`ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096).
+`ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096). Migration 0077 adds
+`local_users.google_union_id`, the Google account that opens a phone account, and `goal_contributions`, what was put aside for a goal. Migration 0078 adds
+`scheduled_cashflows.stopped_on`, the day a commitment was paused or ended. Migration 0079 adds the
+indexes the app's bounded reads use and `user_wallets.settled_from`, `settled_to` and `settled_moved`, the older part of a balance (decision 0098). Migration 0080
+adds `notification_sends`, a message to many people and how far it got, `scheduled_cashflows.next_reminder_at`, what became of each reminder and
+notification, and an index on the WhatsApp messages Meta bills.
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const writes = vi.hoisted(() => ({ inserted: [] as unknown[], updated: [] as unknown[] }));
 
+vi.mock("../../../../lib/capture/wallet-links", () => ({ walletFactsOf: async () => ({ kind: "bank", creditPosition: false, limit: null }) }));
 vi.mock("../../../../queries/connection", () => ({
   db: {
     insert: () => ({ values: (row: unknown) => { writes.inserted.push(row); return Promise.resolve(); } }),
@@ -67,7 +68,7 @@ describe("a call's expense write in the AI action memory", () => {
     expect(await runAppAction("wallet.update", { walletId: 9, balance: 1200 }, ctx)).toContain("اتعدل");
     expect(writes.inserted).toMatchObject([
       { actionName: "budget.create", payload: { budgetId: 41, source: "voice_call" } },
-      { actionName: "wallet.update", payload: { walletId: 9, previous: { balance: "900.00" } } },
+      { actionName: "wallet.update", payload: { walletId: 9, previous: { balance: "900.00", facts: { kind: "bank" } } } },
     ]);
     // A kind with no entry is left to the action runtime.
     expect(await runAppAction("goal.create", {}, ctx)).toBeNull();

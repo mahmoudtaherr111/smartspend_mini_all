@@ -63,7 +63,7 @@ class BankNotificationListener : NotificationListenerService() {
         val token = settings.token ?: return
         if (!settings.connected) return
         val config = settings.config ?: return
-        if (!config.enabled || !config.consented) return
+        if (!config.keep) return
 
         val app = sbn.packageName ?: return
         if (app == packageName) return

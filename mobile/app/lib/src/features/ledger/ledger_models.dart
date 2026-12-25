@@ -3,6 +3,7 @@
 /// decimals and optional columns send: amounts as strings, missing or null fields.
 library;
 
+import '../commitments/commitment_models.dart' show CommitmentLink;
 import 'category_names.dart';
 
 /// What `ai.parseExpense` decided about a sentence (`api/lib/smart-pipeline.ts#PipelineResult`).
@@ -419,7 +420,11 @@ final class ParseResult {
 
 /// The committed items and questions still pending after a partial booking.
 final class PartialBookingResult {
-  const PartialBookingResult({required this.savedIds, required this.questions});
+  const PartialBookingResult({
+    required this.savedIds,
+    required this.questions,
+    this.news,
+  });
 
   factory PartialBookingResult.fromJson(Map<String, Object?> json) =>
       PartialBookingResult(
@@ -431,11 +436,53 @@ final class PartialBookingResult {
           for (final row in json['questions'] as List<Object?>? ?? const [])
             if (row is Map<String, Object?>) PendingClarification.fromJson(row),
         ],
+        news: SaveNews.of(json),
       );
 
   final List<int> savedIds;
   final List<PendingClarification> questions;
+  final SaveNews? news;
 }
+
+/// What the server says with a save: the commitment each entry paid or may pay (decision 0051), and an entry the bank's
+/// message had recorded already (decision 0064).
+final class SaveNews {
+  const SaveNews({this.links = const [], this.samePayment});
+
+  /// Null when the answer does not say, as for a save found again after its answer was lost.
+  static SaveNews? of(Map<String, Object?> json) {
+    final links = json['commitmentLinks'];
+    if (links is! List<Object?>) return null;
+    final same = json['samePayments'];
+    return SaveNews(
+      links: [
+        for (final link in links)
+          if (link is Map<String, Object?>) CommitmentLink.fromJson(link),
+      ],
+      samePayment: same is List<Object?> ? samePaymentIn(same) : null,
+    );
+  }
+
+  final List<CommitmentLink> links;
+  final SamePayment? samePayment;
+
+  /// Whether a commitment moved, or may.
+  bool get touchesCommitments => links.any((link) => link.status != 'none');
+}
+
+/// An entry just saved that the bank's message had recorded.
+typedef SamePayment = ({int expenseId, num amount});
+
+SamePayment? samePaymentIn(List<Object?> rows) {
+  final first = rows.firstOrNull;
+  if (first is! Map<String, Object?>) return null;
+  final id = first['expenseId'];
+  final amount = first['amount'];
+  return id is int && amount is num ? (expenseId: id, amount: amount) : null;
+}
+
+/// A save as the server answered it.
+typedef SavedEntries = ({List<int> ids, SaveNews? news});
 
 /// `expense.answerClarification`'s answer: saved, or another question.
 final class ClarificationResult {
@@ -444,6 +491,10 @@ final class ClarificationResult {
     required this.savedItems,
     this.nextQuestion,
     this.clarificationId,
+    this.reviewItems = const [],
+    this.noEntryInAnswer = false,
+    this.answerQuestion,
+    this.news,
   });
 
   factory ClarificationResult.fromJson(Map<String, Object?> json) {
@@ -461,16 +512,39 @@ final class ClarificationResult {
           ? json['clarificationQuestion'] as String?
           : null,
       clarificationId: (json['clarificationId'] as num?)?.toInt(),
+      reviewItems: _reviewItems(json['reviewItems']),
+      noEntryInAnswer: json['noEntryInAnswer'] == true,
+      answerQuestion: json['answerQuestion'] as String?,
+      news: SaveNews.of(json),
     );
   }
 
+  /// What the person sends to save the entries a question asks to confirm. The server takes other plain words of
+  /// agreement too.
+  static const String agree = 'save';
+
   final List<int> savedIds;
   final List<ParsedItem> savedItems;
+  final SaveNews? news;
 
   /// Set when the server needs one more answer.
   final String? nextQuestion;
   final int? clarificationId;
+
+  /// The entries the next question asks to confirm; [agree] saves exactly these.
+  final List<ParsedItem> reviewItems;
+
+  /// The answer held no entry: the same question stands.
+  final bool noEntryInAnswer;
+
+  /// What the server asked about that answer; null when it only had no amount.
+  final String? answerQuestion;
 }
+
+List<ParsedItem> _reviewItems(Object? json) => [
+  for (final item in json as List<Object?>? ?? const [])
+    if (item is Map<String, Object?>) ParsedItem.fromJson(item),
+];
 
 /// A saved transaction, a row of `expenses` as `expense.list` or `expense.getById` returns it.
 final class LedgerEntry {
@@ -737,6 +811,7 @@ final class PendingClarification {
     this.createdAt,
     this.isVoice = false,
     this.restateSentence = false,
+    this.reviewItems = const [],
   });
 
   factory PendingClarification.fromJson(Map<String, Object?> json) {
@@ -754,6 +829,9 @@ final class PendingClarification {
       },
       isVoice: ctxMap['source'] == 'voice',
       restateSentence: ctxMap['restateSentence'] == true,
+      reviewItems: ctxMap['awaitingReadingReview'] == true
+          ? _reviewItems(ctxMap['items'])
+          : const [],
     );
   }
 
@@ -763,6 +841,9 @@ final class PendingClarification {
   final DateTime? createdAt;
   final bool isVoice;
   final bool restateSentence;
+
+  /// The entries this question asks to confirm; empty for a question about a missing detail.
+  final List<ParsedItem> reviewItems;
 }
 
 /// A page of `expense.list` or `wallet.getWalletTransactions`.
@@ -827,17 +908,22 @@ final class MonthSummary {
     required this.income,
     required this.expense,
     required this.count,
+    this.ledgerVersion,
   });
 
   factory MonthSummary.fromJson(Map<String, Object?> json) => MonthSummary(
     income: readAmount(json['totalIncome']) ?? 0,
     expense: readAmount(json['totalExpense']) ?? 0,
     count: (json['count'] as num?)?.toInt() ?? 0,
+    ledgerVersion: (json['ledgerVersion'] as num?)?.toInt(),
   );
 
   final num income;
   final num expense;
   final int count;
+
+  /// The version of the person's records these totals were read at; null for totals kept on the phone.
+  final int? ledgerVersion;
 
   num get net => income - expense;
 

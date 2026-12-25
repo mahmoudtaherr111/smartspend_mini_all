@@ -95,6 +95,8 @@ export interface AgentTurnInput {
   message: string;
   /** The message is the words of a voice note (WhatsApp), not typed. */
   spoken?: boolean;
+  /** Why no model may be called (a limit is reached), in the user's words: said when code has no answer of its own. */
+  modelRefused?: string;
   /** The latest turns of the conversation, oldest first, without the new message. */
   history: Array<{ role: "user" | "assistant"; content: string }>;
   summary?: string | null;
@@ -744,7 +746,10 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       guard.takeHeld();
     }
   };
-  if (!prepared && !interrupted) {
+  if (!prepared && !interrupted && input.modelRefused) {
+    written = translateText(input.modelRefused, language);
+    input.sink({ type: "delta", text: written });
+  } else if (!prepared && !interrupted) {
     try {
       await work();
     } catch (error) {

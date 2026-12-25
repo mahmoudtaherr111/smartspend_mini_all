@@ -23,6 +23,7 @@
         "expense.createCategory",
         "expense.getCategoryList"
       ],
+      "jobs": ["auto-save-watch"],
       "flows": ["flow_record_expense"]
     },
     {

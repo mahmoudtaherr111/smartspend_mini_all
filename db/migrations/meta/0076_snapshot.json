@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "ac203323-20f8-4078-b86c-391532f81696",
+  "id": "3508b826-a1a1-451b-a258-d1fc12b33c3e",
   "prevId": "be8ce022-e3d2-4a8f-86d9-b93c0b9149a0",
   "tables": {
     "ad_clicks": {
@@ -2824,6 +2824,21 @@
           "autoincrement": false,
           "default": "'reserved'"
         },
+        "signal_id": {
+          "name": "signal_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "imported": {
+          "name": "imported",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "lease_until": {
           "name": "lease_until",
           "type": "datetime",
@@ -3104,6 +3119,70 @@
           "name": "capture_devices_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "capture_drop_days": {
+      "name": "capture_drop_days",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_slug": {
+          "name": "source_slug",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drops": {
+          "name": "drops",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "capture_drop_days_created": {
+          "name": "capture_drop_days_created",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "capture_drop_days_day_source_slug_reason_pk": {
+          "name": "capture_drop_days_day_source_slug_reason_pk",
+          "columns": [
+            "day",
+            "source_slug",
+            "reason"
           ]
         }
       },
@@ -5583,20 +5662,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "notification_id": {
-          "name": "notification_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "delivery": {
-          "name": "delivery",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "sent_at": {
           "name": "sent_at",
           "type": "datetime",
@@ -5607,14 +5672,6 @@
         }
       },
       "indexes": {
-        "commitment_reminders_delivery_idx": {
-          "name": "commitment_reminders_delivery_idx",
-          "columns": [
-            "delivery",
-            "channel"
-          ],
-          "isUnique": false
-        },
         "commitment_reminders_user_idx": {
           "name": "commitment_reminders_user_idx",
           "columns": [
@@ -7277,13 +7334,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "send_id": {
-          "name": "send_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "user_id": {
           "name": "user_id",
           "type": "int",
@@ -7344,217 +7394,12 @@
             "template_id"
           ],
           "isUnique": false
-        },
-        "notif_logs_send_person_unique": {
-          "name": "notif_logs_send_person_unique",
-          "columns": [
-            "send_id",
-            "user_type",
-            "user_id"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "notification_logs_id": {
           "name": "notification_logs_id",
-          "columns": [
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
-    "notification_sends": {
-      "name": "notification_sends",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "request_key": {
-          "name": "request_key",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "template_id": {
-          "name": "template_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "type": {
-          "name": "type",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "title_ar": {
-          "name": "title_ar",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "body_ar": {
-          "name": "body_ar",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "title_en": {
-          "name": "title_en",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "body_en": {
-          "name": "body_en",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "action_url": {
-          "name": "action_url",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "audience": {
-          "name": "audience",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'queued'"
-        },
-        "cursor_type": {
-          "name": "cursor_type",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'oauth'"
-        },
-        "cursor_id": {
-          "name": "cursor_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "lease_until": {
-          "name": "lease_until",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "people": {
-          "name": "people",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "devices": {
-          "name": "devices",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "sent": {
-          "name": "sent",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "failed": {
-          "name": "failed",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "removed": {
-          "name": "removed",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP"
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "notification_sends_request_unique": {
-          "name": "notification_sends_request_unique",
-          "columns": [
-            "request_key"
-          ],
-          "isUnique": true
-        },
-        "notification_sends_status_idx": {
-          "name": "notification_sends_status_idx",
-          "columns": [
-            "status",
-            "id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "notification_sends_id": {
-          "name": "notification_sends_id",
           "columns": [
             "id"
           ]
@@ -8891,13 +8736,6 @@
           "autoincrement": false,
           "default": true
         },
-        "next_reminder_at": {
-          "name": "next_reminder_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "status": {
           "name": "status",
           "type": "varchar(20)",
@@ -8937,15 +8775,6 @@
             "user_id",
             "user_type",
             "status"
-          ],
-          "isUnique": false
-        },
-        "scheduled_cashflows_reminder_idx": {
-          "name": "scheduled_cashflows_reminder_idx",
-          "columns": [
-            "status",
-            "reminders_enabled",
-            "next_reminder_at"
           ],
           "isUnique": false
         },

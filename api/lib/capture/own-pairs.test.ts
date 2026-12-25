@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
-import { samePrincipal } from "./own-pairs";
+import { samePrincipal } from "./events";
 
 describe("two legs of one move between the person's accounts", () => {
   it("are the same amount, or the sending one is larger by InstaPay's folded fee", () => {

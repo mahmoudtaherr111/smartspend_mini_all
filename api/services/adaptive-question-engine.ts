@@ -2,7 +2,7 @@ import type {
   OnboardingAnswer,
   SmartUserProfile,
 } from "./user-profile-service";
-import { PROFILE_FIELDS } from "../../contracts/profile-fields";
+import { PROFILE_FIELDS, normalizeProfileFieldValue, profileField } from "../../contracts/profile-fields";
 
 export type AdaptiveQuestionType =
   | "number"
@@ -40,6 +40,12 @@ export function getNextOnboardingQuestion(
   return ADAPTIVE_ONBOARDING_QUESTIONS.find((question) => !answers[question.key]) ?? null;
 }
 
+/** What an answer is stored as: a profile field is held to its rules (`null` when it does not fit), any other key is kept. */
+export function readOnboardingAnswer(key: string, value: unknown): unknown {
+  const field = profileField(key);
+  return field ? normalizeProfileFieldValue(field, value) : value;
+}
+
 export function applyOnboardingAnswer(
   profile: SmartUserProfile,
   key: string,
@@ -47,6 +53,12 @@ export function applyOnboardingAnswer(
   skipped = false,
   now = new Date(),
 ): SmartUserProfile {
+  if (!skipped) {
+    const read = readOnboardingAnswer(key, value);
+    // An answer that does not fit its field changes nothing: the question stays open.
+    if (read === null && profileField(key)) return profile;
+    value = read;
+  }
   const answer: OnboardingAnswer = {
     value: skipped ? null : value,
     skipped,

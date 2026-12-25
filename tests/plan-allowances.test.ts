@@ -9,7 +9,7 @@ import { getSystemSettings } from "../api/lib/settings-cache";
 import { recordingOutputCap } from "../api/lib/ai-usage-policy";
 import { businessDateKey, shiftMonthKey } from "../api/lib/app-time";
 import { db } from "../api/queries/connection";
-import { assertAgentAllowed } from "../api/services/agent/channels/chat";
+import { assertModelAllowed } from "../api/services/agent/channels/chat";
 import { planAllowances, type AllowanceKey } from "../api/services/plan-allowances";
 import { recordingKey, recordingLimits, reserveRecording } from "../api/services/recording/admission";
 import { ordinaryReadingReserve } from "../api/services/recording/read-sentence";
@@ -113,7 +113,7 @@ withDatabase("what is left of the plan", () => {
       Array.from({ length: daily }, () => ({ conversationId: Number(conversation.insertId), userId: id, userType: "local", role: "user", content: "x" }) as never),
     );
     expect(await left("chat_day")).toMatchObject({ remaining: 0 });
-    await expect(assertAgentAllowed(person as never, "x")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    await expect(assertModelAllowed(person as never, await getSystemSettings(), 0)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     await db.delete(chatMessages).where(eq(chatMessages.conversationId, Number(conversation.insertId)));
 
     await db.insert(aiTokenLedgers).values({
@@ -121,7 +121,7 @@ withDatabase("what is left of the plan", () => {
       modelId: "m", promptTokens: 1, completionTokens: 0, totalTokens: 1, costEgp: "1000",
     } as never);
     expect(await left("chat_month")).toMatchObject({ unit: "percent", limit: 100, remaining: 0 });
-    await expect(assertAgentAllowed(person as never, "x")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    await expect(assertModelAllowed(person as never, await getSystemSettings(), 0)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   });
 
   it("counts voice seconds and bank payments", async () => {

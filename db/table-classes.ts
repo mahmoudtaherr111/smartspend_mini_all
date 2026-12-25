@@ -103,6 +103,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   monthly_behavior_snapshots: "C",
   ai_summaries: "C",
   financial_goals: "C",
+  goal_contributions: "C",
   user_budgets: "C",
   installment_plans: "C",
   scheduled_cashflows: "C",
@@ -172,6 +173,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   chat_conversations: "G",
   chat_messages: "G",
   capture_ai_days: "D",
+  capture_drop_days: "E",
   capture_ai_accounts: "D",
   capture_ai_reservations: "D",
 };

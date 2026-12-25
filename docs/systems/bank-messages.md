@@ -23,18 +23,19 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Cards that are not the person's | `api/lib/capture/markers.ts` (`ignoredAtIntake`, `ignoredCardOf`, `noteIgnoreHit`, `addCaptureMarker`), `api/lib/capture/account-removal.ts` (`ignorePreview`, `ignoreAccount`, `deleteWalletInTx`), `capture.ignored`, `capture.ignore`, `capture.ignoreTarget`, `capture.ignoreAccount`, `capture.unignore`, the app's `mobile/app/lib/src/features/capture/not_mine_sheet.dart` | A card, a whole sender or a phrase the person says is not theirs, named by who sends it: dropped before anything is kept, or after the reading when the money moved on that card; «مش بتاعي» on an account, a transaction and the settings asks once whether to remove what was recorded from it ([decision 0084](../decisions/0084-cards-that-are-not-mine.md)) |
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
-| Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
+| Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
 | Model worker | `api/lib/capture/ai-queue.ts` (`drainCaptureModel`, `readSignalNow`, `nudgeCaptureJobs`, `readingFromModel`, `takeCaptureNotices`) | Claims each job with a lease, asks the model outside a transaction, places the reading under the user's lock, leaves the notice; reads a lone signal before its answer; brings a person's waiting jobs forward when they look |
 | Where a message stands | `api/lib/capture/activity.ts` (`captureJobOutcome`, `captureActivity`), `CaptureOutcome` in `contracts/capture-intake.ts` | One vocabulary for the phone's answer and the app's list: recorded, review, held, reading, delayed (with why), failed, nothing |
 | Model contract | `api/lib/capture/model-contract.ts` (`labelAmounts`, `checkCaptureReply`, `proposeCapturePosting`, `CAPTURE_SYSTEM_PROMPT`), prompt `sms-v6` | What the model is asked, what is accepted back, and the posting in pounds ([below](#the-reading-sms-v6)) |
 | Model transport | `api/lib/capture/model-reader.ts` (`readCaptureWithModel`, `captureRoutes`), `api/lib/capture/admission.ts` | The admin's routes for the `sms` purpose or the server's Gemini key, durable reservations and cost caps, the cost ledger |
-| Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, a fee sent apart, the two legs of an own transfer |
+| Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, InstaPay's message and the bank's, a fee sent apart, the two legs of an own transfer |
+| One payment written twice | `api/lib/capture/same-payment-question.ts` (finds the pair, called by the ledger writer), `api/lib/capture/same-payment.ts` (the answer, and `capture.samePayments` for the saving screen) | The person's own row and the bank's, whichever came first |
 | Questions | `api/lib/capture/questions.ts`, `capture.nextQuestion`, `capture.answerQuestion` | "What was this for?" after saving, for a user who turned it on: a notification only; the app no longer asks it on screen and keeps the procedures for earlier builds |
 | Memory | `api/lib/capture/memory.ts` | Where the user files a merchant or person, used before the model's category |
 | Devices, consent, care | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/care.ts`, `api/lib/capture/access.ts` | Device tokens, what the user agreed to, phone health, the wallets offered for cards seen and for sources whose messages carry no digits (an accepted one names its source; never a card or sender the person ignores), deleting the user's data, who capture is open to |
 | Admin | `api/capture-admin-router.ts`, `api/lib/capture/operations.ts`, the console's رسايل البنوك section and `admin/src/pages/bank/CaptureSettings.tsx` | The catalog, the numbers, the breaker, the bulk undo, the switches |
 | The app's screens | `mobile/app/lib/src/features/capture/`, `mobile/app/lib/src/features/more/bank_capture_card.dart`, the purpose section of `mobile/app/lib/src/features/ledger/transaction_detail_screen.dart` | Turning capture on, SMS permission and import, the switches (AI reading, questions, samples), what waits for the user; the latest bank payments (`capture_overview_card.dart`), each opening its transaction, a payment saved without a known purpose marked «حدد التصنيف» and filed from the transaction with the purpose picker. Nothing opens on its own |
-| Admin alerts | `notifyAdmins`, kept under its name in `api/lib/capture/operations.ts` and now in `api/services/admin-alerts.ts` | The breaker and the stalled model queue tell the admins in the app, once an hour |
+| Admin alerts | `notifyAdmins`, kept under its name in `api/lib/capture/operations.ts` and now in `api/services/admin-alerts.ts` | The breaker, the stalled model queue (once an hour; one person's own allowance is not a stall) and the reading money at 70% (once a day) tell the admins |
 | Simulator | `api/lib/capture/simulator.ts#simulateCaptureMessage`, `captureAdmin.simulate`, the console tab «جرّب رسالة» (`admin/src/pages/bank/MessageTest.tsx`) | Sends a message's text (the sender is optional: it only names the bank) through the production path into the signed-in admin's own ledger, with a simulator device and that admin's consents, and shows what the user meets: the phone's notice, then the row as the app lists it, or why nothing was recorded; the steps behind it fold away |
 | Benchmark | `api/qa/capture-benchmark.ts` (`npm run bench:capture`), the frozen sets `api/qa/fixtures/capture-heldout-v9.json` and `api/qa/fixtures/capture-own-account-v1.json` (whose number is it) | Scores the production reading path with a real model on a case file, printing no message text |
 
@@ -66,6 +67,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    app stops it when someone else signs in (`SessionController`). When the app starts
    or comes back, it tells the native side the API's current address (`updateBaseUrl`), so a test server whose host
    changed is followed, and on Android it also fetches any notice not shown yet.
+   While the server is closed (503) or waits for a yes to a new consent text (403), Android goes on keeping what comes
+   and tries again every half hour (`CaptureScheduler.sendLater`): `/config` says so in `keep`, which is true as long as
+   the person's last word is yes, whichever text they read. After a no, nothing more is kept.
 2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an
    iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more), from a sender written
    in Arabic letters (a contact's name an iPhone passes) or from an e-mail address (an iMessage) is ignored; a sender is
@@ -81,7 +85,20 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    a masked tail ("****1234", "ending 1234", "المنتهية بـ 1234") says so itself; a bare long number counts only when its
    own words name it, on its line with no other number between, and never after a reference label
    (`endsWithReferenceLabel`). Which one is the person's is then the model's answer (step 5).
-   A one-time code (`looksLikeOneTimeCode`) is ignored and nothing of it is stored. Then the person's ignore rules
+   Dates and clock times are left alone. Only the number a reference word stands right before is the operation's
+   reference (`referenceOf`), whatever marker hides it: a hotline or the person's account number, the same in every
+   message, is never one.
+   A message that hands over a one-time code (`handsOverCode` in `api/lib/anonymizer.ts`) is ignored and nothing of it is
+   stored; `capture_drop_days` counts it for its bank (`api/lib/capture/drops.ts`), shown in the console's numbers. It
+   hands one over when a word that only names such a code points at a number ("OTP 482913", "482913 is your code"), or when
+   it speaks of a code, a PIN or not sharing, holds a number nothing else names (an amount, a balance, a hotline, a bill
+   a shop's, a branch's or a machine's number) and states no payment. A payment is stated by money that moved ("تم الخصم",
+   «حوالة واردة», "debited") or by a sentence that opens with the movement ("Withdrawal of EGP 2000", «سحب نقدي»), unless
+   the code word stands beside the number or the warning is about that number. A payment that ends with "never share your PIN" is a payment;
+   a number right after a code word in it is hidden from the model, and so is any number of four to eight digits that
+   nothing names (`hideUnnamedNumbers`): amounts, also one written without a currency (`mayBeTheAmount`), balances, hotlines, branches and a shop's own number stay. While no
+   money has moved, a number to approve something with ("482913 to authorize…", "approve … by entering 482913", «لتأكيد الدفع اكتب 482913») or one that
+   runs out in minutes is a code too, and a code split in two halves ("482 913") is read whole. Then the person's ignore rules
    (`ignoredAtIntake`, decision 0084): every message of an ignored sender, a message carrying an ignored phrase of its
    sender or of any bank, or one whose card and account numbers are all ignored cards of its sender is answered
    `ignored` (`user_ignored`), counted on its rule (`hits`, `last_hit_at`) and not kept. A message that also names a
@@ -97,21 +114,46 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
    What Free people's readings cost in a day is counted apart (`capture_ai_days.free_cost_usd`) and may take
    `ai_daily_free_share_percent` of the daily cap, 80 by default: past it their messages wait for the next day and paying
-   people's go on, and what paying people use never counts against it. The admins are told at half of the daily cap, at 80% and when it ends, and the same for the Free share. Capture devices carry the phone's `installation_id` and are revoked
+   people's go on, and what paying people use never counts against it. One person has a number of readings a Cairo day
+   (`capture_ai_daily_reads_free`, 40, and `capture_ai_daily_reads_paid`, 200); the rest wait for the next day
+   (`daily_share`). A message asked of two models is one of them (`capture_ai_reservations.signal_id`), and the past
+   messages of an inbox import are counted apart, up to the same number (`imported`), so a backlog never holds back
+   what the person pays today. Imports, and people past their plan's month, use at most half of the free share, so the
+   other half is for today's payments of those still inside it. The admins are told at half of
+   the daily cap, at 80% and when it ends, with what the day needs at that pace, and the same for the Free share
+   (`warnOfDailyCost`). Capture devices carry the phone's `installation_id` and are revoked
    alongside sessions and push registrations when a single device or other devices are signed out.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
-   and so on up to an hour, for a day; nothing is lost while it is down. A wait that is not the model's doing (the
+   and so on up to an hour, for as long as the message is kept (`KEEP_TRYING_MS`, 28 of the 30 days). A message given up
+   shows who sent it and when in the person's list, and the console's «اقرا اللي مااتقراش تاني» puts such messages back in
+   the queue (`readGivenUpAgain`). A provider that answers with an error (a refused key,
+   overloaded, down) spends nothing; one that does not answer at all keeps its cost in the day's money, since it may bill
+   it, and never in the person's month (`settleCaptureCall`). While the person has not answered a new consent text, their
+   waiting messages stay unread (`consent`, `readingConsentOf`) and are read as soon as they agree (`resumeAfterConsent`);
+   a no erases them. A wait that is not the model's doing (the
    ledger upgrade, the admin's switch, the AI budget, a busy route, a route not configured or priced) gives back the
    attempt its claim counted, so only real tries count toward giving up (`attemptsAfterDefer`). When the person opens
    their list of messages (`capture.activity`) or a phone fetches notices, their jobs waiting for a later time are
-   brought forward, at most once a minute (`nudgeCaptureJobs`). Before placing, the worker compares the card or account
+   brought forward, at most once a minute (`nudgeCaptureJobs`); the ones waiting for tomorrow only as far as today has
+   room now, after an upgrade or a higher number (`bringWithinDay`). Before placing, the worker compares the card or account
    the money moved on (the paying side for money out, the receiving side for money in) with the ignored cards of that
    sender (`ignoredCardOf`): an ignored one deletes the signal, ends the job `user_ignored` and records nothing.
-6. **Placing** (`placeSignal`). The reading is matched with the user's recent events; a new payment counts against
+6. **Placing** (`placeSignal`). The reading is matched with the user's recent events (`matchSignal`). InstaPay is a way
+   to pay, not a second bank: its message and the bank's are one payment when they share the reference, or within five
+   minutes the account's digits or the person, with the same amount (InstaPay's fee apart) and direction; the payment
+   then sits on the account the bank names (`adoptBankAccount`). When only the money (InstaPay's fee apart) and fifteen
+   minutes agree, the second one waits as a possible duplicate. A bank that writes the network as the shop ("FAWRY") names
+   no shop. A channel that says its payment again in other words with the same reference adds nothing. The same words again from one channel are one message when they carry a
+   balance, or a clock time and minutes have passed; an app's notification without either is asked about within a day,
+   an SMS within five minutes. Nothing is joined when the person, the shop or the balance differs. A new payment counts against
    the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
-   waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
-   balance still moves the wallet it names, when the user said that wallet holds their money. The account is chosen
+   waits in the app's list for the user: a tap on its row (`openPendingCapture` in
+   `mobile/app/lib/src/features/capture/pending_capture_sheet.dart`) records it, with the pounds of a foreign charge and
+   the direction of a transfer that gave none (`capture.answer` refuses to record without them), dismisses it, or ignores
+   its card. Declined, on hold, codes, offers, statements and balances record nothing; a
+   balance still moves the wallet it names, when the user said that wallet holds their money, and an account made or a
+  balance moved tells the app to load again on the next return, as a recorded payment does (`afterLedgerWrite`). The account is chosen
    by its key and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decisions 0063 and 0069). The key is
    the catalog source, or the sender id as the phone gave it when the catalog does not know it (folded, `wallet_sender`).
    In order: the one account whose own word (its mark, `wallet_mark`, decision 0068) the message carried, found at
@@ -139,14 +181,20 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    same words; a message with nothing to record, or the second run of the automations on one SMS, makes no
    notification. A local notification needs no push service and no paid Apple account.
 8. **Where it stands.** `captureJobOutcome` names the state of a message that has no payment yet: `reading`,
-   `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`), `failed` (`unreadable`,
+   `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`, `needs_consent`), `failed` (`unreadable`,
    `expired`: it will not finish by itself) or `nothing` (`not_transaction`, `declined`, `on_hold`). The app's list
    (`capture.activity`) shows queued and running jobs as `processing`, put-back ones as `delayed` and given-up ones as
-   `failed`; builds before these states show both as waiting. Each recorded row carries the `walletId` its payment landed on.
+   `failed`; builds before these states show both as waiting. It holds the newest messages and, whatever their age, the
+   payments waiting for an answer (the newest `PENDING_MAX`), the same ones `capture.pending` describes. Each recorded row carries the `walletId` its payment landed on.
    The app shows this list on the bank messages page only (reached from More and from each card's page, decision
    0067): the record tab shows a recorded message that arrives while the app is open as a six-second notice that
    opens its card (or the transaction, while it needs an answer or has no card), and one line only while the newest
    message is `failed` or `delayed`. Once capture runs in automatic mode, More shows one row to that page.
+   While that page or the record tab is in front, `CaptureActivityWatcher` looks at the phone every 15 seconds without
+   the network and asks for the list when the phone caught a message, again after 20 seconds and twice as long each time
+   while it is being read, and otherwise every five minutes; another tab, or the app behind, asks nothing. A message
+   recorded since the last answer reloads the ledger; the first answer does not (`recordedSince`). The list reads its
+   newest payments and the jobs still open by an index each, however many messages the person has had (decision 0098).
 
 ## The reading (sms-v6)
 The code labels every amount-shaped number of the redacted message (`labelAmounts`: `{N1:1,250.00}`, with the
@@ -194,8 +242,11 @@ An outgoing and an incoming transfer of one principal at two sources within an h
 (`api/lib/capture/own-pairs.ts`, `capture.answerOwnPair`, `needsOwnPair`): "yes" makes both `own_transfer` with each
 other's wallet and keeps the name's keyed hash as the user's own (`capture_markers` kind `self_identity`), so later
 transfers with that name are moves between accounts on their own; "no" is kept for that pair. A row the user wrote
-(typed, spoken, photographed or a commitment's «دفعته») of the same amount and direction within three days is asked
-about once (`api/lib/capture/same-payment.ts`, `capture.answerSamePayment`, `needsSameCheck`, decision 0064): "yes"
+(typed, spoken, photographed or a commitment's «دفعته») of the same amount and direction within three days, before or
+after the bank's, is asked about once (`proposeSamePayments`, called by `insertLedgerEntriesInTx`; among several of that
+amount, the nearest in time of the same Cairo day). For a message given up and then read again (`readAgain`) any day
+since counts, because the person was told to type it and dated it that day. The app asks right after saving, and both rows keep the question
+(`capture.answerSamePayment`, `needsSameCheck`, decision 0064). Deleting one of the two closes it. "Yes"
 keeps the bank's row, moves to it the typed row's commitment settlements, purpose and person, and deletes the typed row. Everything else is spending or
 income (the owner's rule): money sent to anyone is spending, money received is income. The user's own money changing
 pockets (own accounts, ATM, cash deposit, card repayment) keeps its direction and stays out of the totals
@@ -248,12 +299,15 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   on, and shows the battery step and the maker's list until they are done. `purpose_questions` and `message_samples` are the user's own switches.
 - `capture_questions_enabled` (on unless set to `false`) lets users turn questions on.
 - `capture_paused_sources`: those banks' payments are read and wait for the user instead of being recorded; the
-  breaker (`runCaptureBreaker`) adds a bank when too many of its recordings are undone.
+  breaker (`runCaptureBreaker`) adds a bank when, in a day, more than 5% of at least twenty recordings were taken back by
+  at least three people. A person counts for five recordings at most, in the share they took back, and a recording whose
+  same amount still stands in their ledger within a day was a repeat and does not count. «رجّعه يسجّل لوحده» in the console's
+  numbers (`resumeSource`) lets the bank go; it is then judged on what it records from there (`capture_breaker_since`).
 - `capture_financial_version` must be `cashflow-v1` before anything is recorded. The `cashflow-cutover` job
   (`api/jobs/cashflow-cutover-job.ts`) runs at boot and every ten minutes until it is: it migrates the ledger in
   batches and turns the flag on when no legacy row is left; with rows it cannot resolve it tells the admins and waits
   (`npm run ledger:cashflow` then shows them).
-- Costs: `capture_ai_daily_cost_cap_usd` (with `ai_daily_free_share_percent` on the Operations page), `capture_ai_tokens_free`, `capture_ai_tokens_free_new_account` (a smaller allowance in a new Free account's first days, 0 for none), `capture_ai_concurrency`, `sms_ai_enabled`.
+- Costs: `capture_ai_daily_cost_cap_usd` (with `ai_daily_free_share_percent` on the Operations page), `capture_ai_tokens_free`, `capture_ai_tokens_free_new_account` (a smaller allowance in a new Free account's first days, 0 for none), `capture_ai_daily_reads_free`, `capture_ai_daily_reads_paid`, `capture_ai_concurrency`, `sms_ai_enabled`.
 
 ## Data
 - `capture_sources` and `subscription_catalog`: the catalog, shared by all users (`0029_capture_sources.sql`). An entry's
@@ -291,8 +345,10 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 - `capture_memory` and `capture_user_pairs`: `0035_capture_memory.sql`. Pairs are no longer written: everything
   complete is recorded on its own.
 - `capture_ai_jobs` (one row per signal: status, attempts, lease, outcome, the event and the notice), kept 7 days, a
-  waiting one 30: `0036_capture_ai_jobs.sql`; `capture_ai_days`, `capture_ai_accounts`, `capture_ai_reservations`
-  (cost and token reservations): `0044_fantastic_unus.sql`.
+  waiting one or one nobody could read 30: `0036_capture_ai_jobs.sql`; `capture_ai_days`, `capture_ai_accounts`, `capture_ai_reservations`
+  (cost and token reservations, with the message each one read): `0044_fantastic_unus.sql`, `0076_capture_reads.sql`.
+- `capture_drop_days` (messages dropped as one-time codes, a count per Cairo day and catalog source, kept 90 days):
+  `0076_capture_reads.sql`.
 - `capture_questions`: `0046_sour_valkyrie.sql`. `capture_samples` (redacted text, the facts and the posting, with the
   admin switch and the user's consent, 365 days): `0047_round_shriek.sql`.
 
@@ -301,6 +357,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 | --- | --- | --- |
 | Whose messages leave the phone | `SenderGate.kt`, `sourcesForPhones` in `api/lib/capture/catalog.ts`, `contracts/capture-fixtures/phone-senders.json` | `SenderGateTest`, `api/lib/capture/phone-gate-fixtures.test.ts`, `mobile/app/test/ai_consent_test.dart` |
 | What the phone sends | `CAPTURE_KEYWORDS` in `api/lib/capture/intake.ts`, `CaptureGate.DEFAULT_KEYWORDS`, `contracts/capture-fixtures/phone-gate.json` (all three equal) | `api/lib/capture/phone-gate-fixtures.test.ts`, `CaptureGateTest` |
+| What counts as a one-time code | `handsOverCode` in `api/lib/anonymizer.ts` | `api/lib/capture/privacy.test.ts` |
 | Who is admitted, and what is kept | `admitSignal`, `ingestSignals` in `api/lib/capture/intake.ts`; `api/lib/capture/privacy.ts` | `api/lib/capture/intake.test.ts`, `api/lib/capture/privacy.test.ts`, `tests/capture-intake.test.ts` |
 | What a person ignores, and «مش بتاعي» | `api/lib/capture/markers.ts`, `api/lib/capture/account-removal.ts`, `not_mine_sheet.dart` and `capture_settings_screen.dart` in the app | `api/lib/capture/markers.test.ts`, `tests/capture-automatic.test.ts` (a card that is not mine), `mobile/app/test/capture_test.dart`, `mobile/app/test/wallets_screen_test.dart` |
 | What the model is asked and accepted back | `api/lib/capture/model-contract.ts`; change `CAPTURE_PROMPT_VERSION` with the prompt | `api/lib/capture/model-contract.test.ts`, then `npm run bench:capture` on the frozen set and real messages |
@@ -335,11 +392,12 @@ sent to or received from it kept, the person's card of another bank or other dig
 whole sender and a phrase of one bank.
 `api/lib/capture/events.test.ts` checks every merge rule. `tests/capture-intake.test.ts` and
 `tests/capture-automatic.test.ts` (`npm run test:db`) run the routes, the worker and the ledger on MySQL with a stub
-model: any bank recorded on its own, a code stored nowhere, an outage then recording, the SMS and the app's
-notification recorded once, the same words twice asked about, a foreign charge finished by the user once, a deleted
+model: any bank recorded on its own, a code stored nowhere, an outage then recording, a message given up then read again, the SMS and the app's
+notification recorded once, InstaPay's message and the bank's recorded once, two payments with one hotline or date kept
+apart, the same words twice asked about, a payment typed before or after its message, a foreign charge finished by the user once, a deleted
 payment not brought back, a refund in its purchase's category, the wallet and its balance, the limit and the upgrade,
 the memory, undo, the breaker and the bulk undo, access, consent, fees, own transfers, questions and samples.
-`tests/cashflow-cutover-job.test.ts` checks the automatic cutover. `CaptureGateTest` runs the phone's cases in Kotlin;
+`tests/cashflow-cutover-job.test.ts` checks the automatic cutover. `CaptureGateTest` runs the phone's cases in Kotlin, `CaptureConfigTest` whether the phone keeps a message;
 `mobile/app/test/capture_test.dart` the app's screens and switches, and when the app asks the native side to send.
 `tests/knowledge/release-version.test.ts` keeps the app's version and both release workflows at or above
 `CAPTURE_MIN_CLIENT_VERSION`, so a store build's messages are never refused as too old.
@@ -353,7 +411,7 @@ Checked against the code; each one names where it lives.
    account or merchant, or the same balance (`matchSignal`); if neither message names any of them, two rows appear.
 4. **Gap.** No export of `capture_samples` exists yet (`api/lib/capture/samples.ts`).
 5. **Debt.** The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server,
-   which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
+   which drops it before storing (`handsOverCode`); a code the rule misses would reach the model.
 6. **Gap.** Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key
    and prices in the console.
 7. **Gap.** Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check

@@ -69,7 +69,9 @@ flowchart LR
   sys_billing --> sys_expense_capture
   sys_billing --> sys_voice_calls
   sys_expense_capture --> sys_accounts
+  sys_expense_capture --> sys_ai_center
   sys_expense_capture --> sys_ai_platform
+  sys_expense_capture --> sys_bank_messages
   sys_expense_capture --> sys_billing
   sys_expense_capture --> sys_insights
   sys_expense_capture --> sys_money
@@ -94,6 +96,7 @@ flowchart LR
   sys_voice_calls --> sys_accounts
   sys_voice_calls --> sys_ai_center
   sys_voice_calls --> sys_ai_platform
+  sys_voice_calls --> sys_bank_messages
   sys_voice_calls --> sys_expense_capture
   sys_voice_calls --> sys_insights
   sys_voice_calls --> sys_money

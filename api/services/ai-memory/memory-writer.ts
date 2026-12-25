@@ -11,6 +11,7 @@ import { enforceMemoryCaps } from "./caps";
 import { sectionOf } from "./sections";
 import { withMemoryOwnerLock } from "./slot-store";
 import { createLogger } from "../../lib/log";
+import { withoutDistress } from "../voice/brain/distress";
 const log = createLogger("memory-writer");
 import { MemoryEmbeddingClient } from "./embedding-client";
 import { loadEmbeddingConfig } from "./embedding-settings";
@@ -634,8 +635,9 @@ export async function writeConversationMemory(
       )
       .orderBy(chatMessages.id)
       .limit(100);
-    const fresh = rows.filter(
-      (row) => row.role === "user" || row.role === "assistant",
+    const fresh = withoutDistress(
+      rows.filter((row) => row.role === "user" || row.role === "assistant"),
+      (row) => row.content,
     ) as MemoryMessage[];
     const hasNewUser = fresh.some((row) => row.role === "user");
     const context: MemoryMessage[] = [];
@@ -658,7 +660,7 @@ export async function writeConversationMemory(
           ),
         )
         .limit(1);
-      if (previous?.role === "assistant")
+      if (previous?.role === "assistant" && withoutDistress([previous], (row) => row.content).length)
         context.push({ ...previous, role: "assistant" });
     }
     const drafted = hasNewUser

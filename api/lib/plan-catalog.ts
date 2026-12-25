@@ -36,7 +36,7 @@ export interface PlanCosts {
   recordingTokens: number;
   /** Null while calls cost no money, so the dollar caps end none. */
   callMinuteUsd: number | null;
-  chatMessage: { tokens: number; egp: number };
+  chatMessageEgp: number;
 }
 
 type Noun = { one: string; two: string; few: string; many: string };
@@ -95,6 +95,15 @@ function callMinutes(settings: Record<string, string>, plan: PlanId, minuteUsd: 
   return month.about ? `حوالي ${monthly} في الشهر، وبالكتير ${daily} في اليوم` : `${monthly} في الشهر، وبالكتير ${daily} في اليوم`;
 }
 
+/** The monthly AI credit next to the free plan's: the setting counts tokens, a unit no reader of this screen knows. */
+function creditValue(limit: number, free: number): boolean | string {
+  if (limit <= 0) return false;
+  if (limit === NO_LIMIT || limit >= NO_LIMIT * 1_000) return "بدون حد";
+  const times = free > 0 ? Math.round(limit / free) : 0;
+  if (times < 3) return "رصيد شهري";
+  return times <= 10 ? `${times} أضعاف المجاني` : `${times} ضعف المجاني`;
+}
+
 export function buildPlanCatalogEntry(
   stored: Record<string, string>,
   plan: PlanId,
@@ -117,6 +126,11 @@ export function buildPlanCatalogEntry(
     label: "تسجيل ذكي بالكلام",
     value: parseOn && dayAndMonth(intSetting(settings, `${plan}_daily_limit`), recordings),
   });
+  rows.push({
+    key: "ai_tokens",
+    label: "رصيد الذكاء للإيصالات والأهداف والتقارير",
+    value: creditValue(intSetting(settings, `${plan}_token_limit`), intSetting(settings, "free_token_limit")),
+  });
 
   const voiceMinutes = Math.floor(intSetting(settings, `voice_limit_${plan}`) / 60);
   const canRecord = parseOn && recordings.value > 0;
@@ -127,17 +141,13 @@ export function buildPlanCatalogEntry(
   });
 
   const chatMoney = planNumber(settings, plan, "agent_monthly_budget_egp");
-  const generalTokens = intSetting(settings, `${plan}_token_limit`);
-  const chatOn = settings[`chatbot_enabled_${plan}`] !== "false" && generalTokens > 0;
+  const chatOn = settings[`chatbot_enabled_${plan}`] !== "false";
   rows.push({
     key: "chat",
     label: "الشات مع المساعد",
     value: chatOn && dayAndMonth(
       planNumber(settings, plan, "chatbot_daily_limit"),
-      tightest([
-        chatMoney > 0 ? { value: Math.max(1, chatMoney / costs.chatMessage.egp), about: true } : null,
-        { value: Math.max(1, generalTokens / costs.chatMessage.tokens), about: true },
-      ]),
+      chatMoney > 0 ? tightest([{ value: Math.max(1, chatMoney / costs.chatMessageEgp), about: true }]) : null,
       MESSAGES,
     ),
   });

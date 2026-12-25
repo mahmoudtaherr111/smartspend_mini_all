@@ -1,6 +1,6 @@
 /** User-visible progress without exposing raw signals, private token maps, or pretending unresolved money was saved. */
-import { and, desc, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm";
-import { captureAiJobs, captureEvents, expenses } from "../../../db/schema";
+import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { captureAiJobs, captureEvents, captureSignals, expenses } from "../../../db/schema";
 import { ledgerBundle, selectLedgerBundles } from "../../services/ledger-bundles";
 import { getDb } from "../../queries/connection";
 import type { CaptureOutcome } from "../../../contracts/capture-intake";
@@ -10,10 +10,12 @@ import type { CaptureOwner } from "./devices";
 const DELAYS: Record<string, string> = {
   financial_upgrade: "server_upgrade",
   disabled: "paused",
+  consent: "needs_consent",
   configuration: "paused",
   unpriced: "paused",
   monthly_budget: "over_budget",
   daily_cap: "over_budget",
+  daily_share: "over_budget",
   capacity: "retrying",
   failed: "retrying",
   error: "retrying",
@@ -39,38 +41,52 @@ export function captureJobOutcome(job: { status: string; outcome: string | null 
   return delay ? { state: "delayed", reason: delay } : { state: "reading" };
 }
 
+/** A message's sender in both languages: its bank's name, or the sender id as the phone gave it. */
+function senderNames(name: unknown, sender: string | null): { ar: string; en: string } | null {
+  const named = (typeof name === "string" ? JSON.parse(name) : name) as { ar?: string; en?: string } | null;
+  if (named?.ar && named.en) return { ar: named.ar, en: named.en };
+  return sender && sender !== "null" ? { ar: sender, en: sender } : null;
+}
+
+/** Payments waiting for the person that the app lists and `capture.pending` describes, newest first. */
+export const PENDING_MAX = 50;
+
+/** The newest messages, and every payment still waiting for the person's answer however old it is. */
 export async function captureActivity(owner: CaptureOwner, limit = 30) {
   const size = Math.min(50, Math.max(1, limit));
-  const [events, jobs] = await Promise.all([
-    getDb()
-      .select({
-        id: captureEvents.id,
-        expenseId: captureEvents.expenseId,
-        status: captureEvents.status,
-        autoRecorded: captureEvents.autoRecorded,
-        kind: captureEvents.kind,
-        source: captureEvents.sourceSlug,
-        amountEgp: captureEvents.amountEgp,
-        at: captureEvents.createdAt,
-      })
-      .from(captureEvents)
-      .where(
-        and(
-          eq(captureEvents.userId, owner.userId),
-          eq(captureEvents.userType, owner.userType),
-          or(ne(captureEvents.kind, "fee"), isNull(captureEvents.linkedEventId)),
-        ),
-      )
-      .orderBy(desc(captureEvents.id))
-      .limit(size),
+  const mine = and(eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType));
+  const columns = {
+    id: captureEvents.id,
+    expenseId: captureEvents.expenseId,
+    status: captureEvents.status,
+    autoRecorded: captureEvents.autoRecorded,
+    kind: captureEvents.kind,
+    source: captureEvents.sourceSlug,
+    amountEgp: captureEvents.amountEgp,
+    at: captureEvents.createdAt,
+  };
+  // Each of these reads what it shows by an index of its own, however many messages the person has had.
+  const [newest, unanswered, jobs] = await Promise.all([
+    getDb().select(columns).from(captureEvents, { forceIndex: "capture_events_user_idx" })
+      .where(and(mine, or(ne(captureEvents.kind, "fee"), isNull(captureEvents.linkedEventId))))
+      .orderBy(desc(captureEvents.id)).limit(size),
+    getDb().select(columns).from(captureEvents)
+      .where(and(mine, eq(captureEvents.status, "review")))
+      .orderBy(desc(captureEvents.createdAt)).limit(PENDING_MAX),
     getDb()
       .select({
         id: captureAiJobs.id,
         status: captureAiJobs.status,
         outcome: captureAiJobs.outcome,
         at: captureAiJobs.createdAt,
+        // When the phone received it and who sent it: what a person needs to find a message nobody could read.
+        receivedAt: captureSignals.receivedAt,
+        source: captureSignals.sourceSlug,
+        sourceName: sql<unknown>`JSON_EXTRACT(${captureSignals.reading}, '$.sourceName')`,
+        sender: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${captureSignals.reading}, '$.sender'))`,
       })
-      .from(captureAiJobs)
+      .from(captureAiJobs, { forceIndex: "capture_ai_jobs_user_outcome_idx" })
+      .leftJoin(captureSignals, and(eq(captureSignals.id, captureAiJobs.signalId), eq(captureSignals.userId, captureAiJobs.userId), eq(captureSignals.userType, captureAiJobs.userType)))
       .where(
         and(
           eq(captureAiJobs.userId, owner.userId),
@@ -90,11 +106,13 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       .orderBy(desc(captureAiJobs.id))
       .limit(size),
   ]);
+  const listed = new Set(newest.map((event) => event.id));
+  const events = [...newest, ...unanswered.filter((event) => !listed.has(event.id))];
   const ids = events.filter((event) => event.status === "recorded" && event.expenseId !== null).map((event) => event.expenseId!);
   const entries = ids.length ? await selectLedgerBundles(getDb())
     .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), inArray(expenses.id, ids))) : [];
   const current = new Map(entries.map(({ entry, fee }) => [entry.id, ledgerBundle(entry, fee)]));
-  return [
+  const items = [
     ...events.map((event) => ({
       key: `event:${event.id}`,
       eventId: event.id,
@@ -121,6 +139,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
                 : ("review" as const),
       reason: event.status === "waiting" ? "duplicate_evidence" : null,
       source: event.source,
+      sourceName: null as { ar: string; en: string } | null,
       kind: event.kind,
       amountEgp: current.has(event.expenseId ?? 0) ? Math.abs(Number(current.get(event.expenseId!)!.bundle?.totalAmount ?? current.get(event.expenseId!)!.amount)) : event.amountEgp === null ? null : Number(event.amountEgp),
       at: event.at,
@@ -144,13 +163,14 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         // waiting.
         state: outcome.state === "reading" ? ("processing" as const) : outcome.state === "delayed" ? ("delayed" as const) : ("failed" as const),
         reason: outcome.reason ?? null,
-        source: null,
+        source: job.source,
+        sourceName: senderNames(job.sourceName, job.sender),
         kind: null,
         amountEgp: null,
-        at: job.at,
+        at: job.receivedAt ?? job.at,
       };
       }),
   ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, size);
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+  return items.filter((item, index) => index < size || item.state === "review");
 }

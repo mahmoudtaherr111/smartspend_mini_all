@@ -223,16 +223,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureDeleted => 'Bank message data deleted.';
 
   @override
-  String get captureWalletOfferBody =>
-      'Its payments will be recorded on it, and its balance will follow the bank messages.';
-
-  @override
-  String get captureWalletAdd => 'Add it';
-
-  @override
-  String get captureWalletNo => 'No';
-
-  @override
   String captureIgnoredCard(String digits) {
     return 'Card ending $digits';
   }
@@ -245,16 +235,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String captureHeldUntil(String date) {
     return 'The first of them is kept until $date.';
-  }
-
-  @override
-  String captureWalletOffer(String bank, String digits) {
-    return 'We found a $bank card ending $digits. Add it to your wallets?';
-  }
-
-  @override
-  String captureWalletOfferBare(String bank) {
-    return 'You get messages from $bank. Add it to your wallets so its payments land there?';
   }
 
   @override
@@ -280,9 +260,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureReviewTitle => 'Bank transactions';
 
   @override
-  String get captureReviewEmpty => 'No transactions waiting for you.';
-
-  @override
   String get captureReviewFailed =>
       'We can\'t load the transactions right now. Try again.';
 
@@ -306,21 +283,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureMaybeDuplicate =>
       'This may be the same payment as the one before. If you paid twice, tap \"Record\"; if it is the same one, tap \"Not mine\".';
-
-  @override
-  String captureAutoOffer(String source) {
-    return 'Record these «$source» transactions on their own from now on?';
-  }
-
-  @override
-  String get captureAutoOfferBody =>
-      'You confirmed the last 3 as they were read. If you agree, we record them without asking and send a notification with \"Undo\".';
-
-  @override
-  String get captureAutoYes => 'Yes';
-
-  @override
-  String get captureAutoNo => 'No, ask me';
 
   @override
   String captureUsage(int used, int limit) {
@@ -968,17 +930,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statsSameAsLastMonth => 'The same as last month.';
 
   @override
-  String statsLessThanLastWeek(String percent) {
-    return 'This week is $percent less than the same week last month.';
-  }
+  String get statsNoComparison =>
+      'Nothing recorded last month to compare with.';
 
   @override
-  String statsMoreThanLastWeek(String percent) {
-    return 'This week is $percent more than the same week last month.';
+  String statsNothingSameDays(String current, String total) {
+    return '$current spent so far. Nothing was recorded in the same days last month, which came to $total in all.';
   }
-
-  @override
-  String get statsNoComparison => 'No earlier month to compare with yet.';
 
   @override
   String get statsDailyAverage => 'Daily average';
@@ -1478,6 +1436,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureNeedsSameCheck => 'Same payment?';
+
+  @override
+  String get captureNeedsConfirm => 'Waiting for your answer';
+
+  @override
+  String get captureDirectionNeeded => 'Did this money come in or go out?';
+
+  @override
+  String get captureDirectionIn => 'It came in';
+
+  @override
+  String get captureDirectionOut => 'It went out';
+
+  @override
+  String savedSamePayment(String amount) {
+    return 'Your bank message had already recorded $amount. Same payment?';
+  }
 
   @override
   String get transactionSameQuestion =>
@@ -2045,11 +2020,62 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get calLeftUntilPayday => 'Left until payday';
+  String get calDueUntilPayday => 'Due until payday';
 
   @override
-  String get calNoWalletsYetSoThe =>
-      'No wallets yet, so the count starts from zero.';
+  String calDaysToPaydayDues(String p0, String p1) {
+    return '$p0 days to payday (day $p1). Until then you owe:';
+  }
+
+  @override
+  String calDaysToMonthEndDues(String p0) {
+    return '$p0 days to the end of your financial month. Until then you owe:';
+  }
+
+  @override
+  String get calNoBalanceYet =>
+      'Add the balance of a wallet or card and we\'ll tell you what will be left.';
+
+  @override
+  String get calAddBalance => 'Add a balance';
+
+  @override
+  String calUnmarkedDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count older dates were never marked paid or not, so they aren\'t counted here.',
+      one: '1 older date was never marked paid or not, so it isn\'t counted here.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get calUnmarkedOpen => 'Review';
+
+  @override
+  String get calLastPlanSeen =>
+      'This is the last plan we received. Refresh when you\'re back online.';
+
+  @override
+  String get calMonthNotLoaded =>
+      'We can\'t load this month\'s spending and dates right now.';
+
+  @override
+  String get cfItemPaidLocked =>
+      'It has a payment. Unlink it to change this date.';
+
+  @override
+  String get cfPersonStays =>
+      'The person can\'t be changed after adding. If it\'s wrong, end this commitment and add it again.';
+
+  @override
+  String get cfTurnStays =>
+      'Your turn and who runs the gam3eya can\'t be changed after adding.';
+
+  @override
+  String get calLeftUntilPayday => 'Left until payday';
 
   @override
   String get calOneBalanceHasNoKnown =>
@@ -2810,34 +2836,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Record more this month to see your pattern clearly.';
 
   @override
-  String get monYourSpendingJumpsOnCertain =>
-      'Your spending jumps on certain days instead of spreading evenly.';
-
-  @override
-  String get monYourSpendingRisesOnWeekends =>
-      'Your spending rises on weekends or special occasions.';
-
-  @override
-  String get monMostOfYourSpendingGoes =>
-      'Most of your spending goes to one category.';
-
-  @override
-  String get monFrequentPurchasesWithoutPlanning =>
-      'Frequent purchases without planning.';
-
-  @override
-  String get monYouSpendCautiouslyAndKeep =>
-      'You spend cautiously and keep a safety margin.';
-
-  @override
-  String get monYouStickToYourBudget =>
-      'You stick to your budget and spend in an organized way.';
-
-  @override
-  String get monYourSpendingIsBalancedWith =>
-      'Your spending is balanced with no sudden jumps.';
-
-  @override
   String monYourBiggestSpendingDayP0(String p0, String p1) {
     return 'Your biggest spending day: $p0 ($p1)';
   }
@@ -3560,7 +3558,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiYouReInTheWork =>
-      'You\'re in the work account. New transactions go to it.';
+      'You\'re in the work account. What you record goes to it. Loans, transfers and entries from bank messages stay in your personal account. When you record with the assistant, tell it the entry is for work.';
 
   @override
   String get aiYouReInPersonalMode =>
@@ -4416,6 +4414,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Reading limit reached · we\'ll finish later';
 
   @override
+  String get captureStateDelayedConsent =>
+      'Waiting for your OK on the new consent text';
+
+  @override
   String get captureStateFailed => 'Couldn\'t read it · add it yourself';
 
   @override
@@ -4668,7 +4670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmPastBody =>
-      'These dates passed before you added this. Tick the ones that were paid; the rest stay open.';
+      'These dates have passed. Tick the ones that were paid; the rest stay open.';
 
   @override
   String get cmPastAll => 'All of them';
@@ -5088,7 +5090,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmDueChecksBody =>
-      'If you tap «Skip» they count as not paid yet and stay open.';
+      'If you tap «Skip» we won\'t ask about them again; they stay open.';
 
   @override
   String get cmSkip => 'Skip';
@@ -6653,6 +6655,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clarifyAmountHint => 'Enter the amount';
 
   @override
+  String get clarifyCorrectLabel =>
+      'Something wrong? Write the whole transaction';
+
+  @override
+  String get clarifyAnswerNoEntry =>
+      'That answer had no complete transaction with an amount.';
+
+  @override
   String get outboxEditSentence => 'Edit sentence';
 
   @override
@@ -6820,7 +6830,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get changePasswordTitle => 'Change password';
 
   @override
-  String get changePasswordBody => 'This signs out all your other devices.';
+  String get changePasswordBody =>
+      'This signs out all your other devices and removes a linked Google account.';
 
   @override
   String get changePasswordCurrent => 'Current password';
@@ -7325,6 +7336,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiptWarnWordsMismatch =>
       'The digits don\'t match the written-out total — double-check before saving.';
+
+  @override
+  String get receiptWarnLinesMissing =>
+      'Some lines on this receipt weren\'t read. Check the total before saving.';
+
+  @override
+  String get receiptRest => 'Rest of the receipt';
 
   @override
   String receiptExtrasIncluded(String p0) {
@@ -7917,4 +7935,92 @@ class AppLocalizationsEn extends AppLocalizations {
   String leftPercent(String left) {
     return '$left% left';
   }
+
+  @override
+  String get googleNewAccountTitle => 'No account for this Google yet';
+
+  @override
+  String get googleNewAccountBody =>
+      'If you signed up with your phone number before, sign in with it to find your records. You can then add Google from Profile.';
+
+  @override
+  String get googleNewAccountHavePhone => 'I have a phone account';
+
+  @override
+  String get supportCannotSignIn =>
+      'Can\'t get into your account? Write to us.';
+
+  @override
+  String supportWhatsapp(String number) {
+    return 'WhatsApp $number';
+  }
+
+  @override
+  String get supportOpenFailed =>
+      'We couldn\'t open it. Type the address yourself.';
+
+  @override
+  String get googleLinkTitle => 'Add Google sign-in';
+
+  @override
+  String get googleLinkBody =>
+      'You\'ll be able to sign in to the same account and records with your number or with Google. Type your password first.';
+
+  @override
+  String get googleLinkDone => 'Google was added to your account.';
+
+  @override
+  String get googleUnlinkTitle => 'Remove Google sign-in';
+
+  @override
+  String get googleUnlinkBody =>
+      'You\'ll sign in with your number and password only. Your records stay.';
+
+  @override
+  String get googleUnlinkDone => 'Google sign-in was removed.';
+
+  @override
+  String get googleLinkPasswordNeeded => 'Type your password.';
+
+  @override
+  String statsLessSoFar(String current, String percent, String previous) {
+    return '$current spent so far, $percent less than the $previous of the same days last month.';
+  }
+
+  @override
+  String statsMoreSoFar(String current, String percent, String previous) {
+    return '$current spent so far, $percent more than the $previous of the same days last month.';
+  }
+
+  @override
+  String statsSameSoFar(String current, String previous) {
+    return '$current spent so far, the same as the $previous of the same days last month.';
+  }
+
+  @override
+  String statsCategoryShare(String category, String percent) {
+    return '$category took $percent of the month\'s spending.';
+  }
+
+  @override
+  String goalSavedOf(String saved, String target) {
+    return '$saved saved of $target';
+  }
+
+  @override
+  String goalMonthlyNeeded(String amount) {
+    return '$amount a month gets you there by your date.';
+  }
+
+  @override
+  String get goalContributionLabel => 'How much did you put aside?';
+
+  @override
+  String get goalContributionAdd => 'Add to goal';
+
+  @override
+  String get goalContributionAmount => 'Enter the amount.';
+
+  @override
+  String get goalContributionRemove => 'Remove this amount';
 }

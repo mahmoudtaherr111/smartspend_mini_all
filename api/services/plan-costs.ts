@@ -3,14 +3,14 @@ import { PLAN_IDS, type PlanId } from "../../contracts/plan-features";
 import { recordingOutputCap } from "../lib/ai-usage-policy";
 import type { PlanCosts } from "../lib/plan-catalog";
 import { ordinaryReadingReserve } from "./recording/read-sentence";
-import { callMinuteUsd, chatMessageCost, everyoneRecordingTokens } from "./usual-costs";
+import { callMinuteUsd, chatMessageEgp, everyoneRecordingTokens } from "./usual-costs";
 import { dollarCapsHold } from "./voice/gateway/start-call";
 
 export async function loadPlanCosts(settings: Record<string, string>): Promise<PlanCosts> {
-  const [recordingTokens, minuteUsd, chatMessage, capsHold] = await Promise.all([
+  const [recordingTokens, minuteUsd, messageEgp, capsHold] = await Promise.all([
     everyoneRecordingTokens(),
     callMinuteUsd(),
-    chatMessageCost(),
+    chatMessageEgp(),
     dollarCapsHold().catch(() => true),
   ]);
   return {
@@ -19,6 +19,6 @@ export async function loadPlanCosts(settings: Record<string, string>): Promise<P
     ) as Record<PlanId, number>,
     recordingTokens,
     callMinuteUsd: capsHold ? minuteUsd : null,
-    chatMessage,
+    chatMessageEgp: messageEgp,
   };
 }

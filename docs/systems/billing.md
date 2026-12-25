@@ -37,7 +37,8 @@ codes ([decision 0042](../decisions/0042-no-codes-until-store-offers.md)).
   `pro.myPlan`'s `voiceCall` feature and in the call's own entitlements), and the mobile (`mobile/app/lib/src/features/plans/plan_screen.dart`) and web plans screens render
   it instead of fixed text.
 
-The labels and values of `included` and `pro.planCatalog` follow the app's language (`x-app-language`, decision 0088).
+The plan's monthly AI credit for receipts, goals and reports is shown next to the Free plan's («10 أضعاف المجاني»), never
+in tokens. The labels and values of `included` and `pro.planCatalog` follow the app's language (`x-app-language`, decision 0088).
 
 ## The pieces
 | Piece | Where | What it does |
@@ -160,7 +161,7 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   product the app cannot describe is not shown.
 - `userPlanProvider` keeps the last plan the server gave this account on the phone. When the server does not answer, the app
   gates from that and the plans page says it is not confirmed; with none kept, the page says it cannot check. It asks again
-  within a minute, when another call gets through, and when the app comes back. A person whose plan is unknown is never
+  within a minute, when another call gets through, and when the app comes back after an hour or on a new day. A person whose plan is unknown is never
   offered Pro.
 - The upgrade sheet (`mobile/packages/smartspend_ui/lib/src/upgrade_prompt.dart`) names the limit that was met and lists what
   Pro includes in the server's own lines (`proHighlights` over `pro.planCatalog`); it holds no figure of its own.

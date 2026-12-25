@@ -9,6 +9,7 @@ import '../plans/plan_providers.dart';
 import 'goal_detail_sheet.dart';
 import 'goal_form_sheet.dart';
 import 'goal_models.dart';
+import 'goal_savings.dart';
 import 'goals_providers.dart';
 
 /// The screen displaying the person's financial saving goals (`MON-04`).
@@ -277,14 +278,7 @@ class _GoalCard extends StatelessWidget {
                             color: colors.foreground,
                           ),
                         ),
-                        Text(
-                          AppLocalizations.of(
-                            context,
-                          ).monTargetP0(moneyText(context, goal.targetAmount)),
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
+                        GoalProgress(goal: goal),
                         if (goal.aiPlan != null) ...[
                           const SizedBox(height: SmartSpendSpacing.xs),
                           StatusTag(

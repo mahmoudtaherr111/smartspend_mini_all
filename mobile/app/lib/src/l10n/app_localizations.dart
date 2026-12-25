@@ -452,24 +452,6 @@ abstract class AppLocalizations {
   /// **'اتمسحت بيانات رسايل البنك.'**
   String get captureDeleted;
 
-  /// No description provided for @captureWalletOfferBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'هنسجّل عملياته عليها، ورصيدها هيتحدّث من رسايل البنك.'**
-  String get captureWalletOfferBody;
-
-  /// No description provided for @captureWalletAdd.
-  ///
-  /// In ar, this message translates to:
-  /// **'ضيفها'**
-  String get captureWalletAdd;
-
-  /// No description provided for @captureWalletNo.
-  ///
-  /// In ar, this message translates to:
-  /// **'لا'**
-  String get captureWalletNo;
-
   /// No description provided for @captureIgnoredCard.
   ///
   /// In ar, this message translates to:
@@ -487,18 +469,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'أول عملية منهم محفوظة لحد {date}.'**
   String captureHeldUntil(String date);
-
-  /// No description provided for @captureWalletOffer.
-  ///
-  /// In ar, this message translates to:
-  /// **'لقينا كارت {bank} آخره {digits}. نضيفه لمحافظك؟'**
-  String captureWalletOffer(String bank, String digits);
-
-  /// No description provided for @captureWalletOfferBare.
-  ///
-  /// In ar, this message translates to:
-  /// **'بتوصلك رسايل من {bank}. نضيفه لمحافظك عشان عملياته تتسجل عليه؟'**
-  String captureWalletOfferBare(String bank);
 
   /// No description provided for @captureOffline.
   ///
@@ -523,12 +493,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'عمليات البنك'**
   String get captureReviewTitle;
-
-  /// No description provided for @captureReviewEmpty.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفيش عمليات مستنية ردك.'**
-  String get captureReviewEmpty;
 
   /// No description provided for @captureReviewFailed.
   ///
@@ -571,30 +535,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ممكن تكون نفس العملية اللي قبلها. لو دفعت مرتين دوس «سجّل»، ولو هي نفسها دوس «مش مصروف».'**
   String get captureMaybeDuplicate;
-
-  /// Offer to record a bank's transactions of one kind without asking, after three confirmations.
-  ///
-  /// In ar, this message translates to:
-  /// **'نسجّل عمليات «{source}» دي لوحدها بعد كده؟'**
-  String captureAutoOffer(String source);
-
-  /// No description provided for @captureAutoOfferBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'أكّدت آخر 3 عمليات زي ما اتقرت. لو وافقت، بنسجّلها من غير ما نسألك، ويجيلك إشعار فيه «تراجع».'**
-  String get captureAutoOfferBody;
-
-  /// No description provided for @captureAutoYes.
-  ///
-  /// In ar, this message translates to:
-  /// **'أيوه'**
-  String get captureAutoYes;
-
-  /// No description provided for @captureAutoNo.
-  ///
-  /// In ar, this message translates to:
-  /// **'لا، اسألني'**
-  String get captureAutoNo;
 
   /// The month's captured transactions against the free plan's limit.
   ///
@@ -1634,23 +1574,17 @@ abstract class AppLocalizations {
   /// **'زي الشهر اللي فات بالظبط.'**
   String get statsSameAsLastMonth;
 
-  /// The percentage, already written with its sign (12%).
-  ///
-  /// In ar, this message translates to:
-  /// **'الأسبوع ده أقل من نفس الأسبوع الشهر اللي فات بـ {percent}.'**
-  String statsLessThanLastWeek(String percent);
-
-  /// The percentage, already written with its sign (12%).
-  ///
-  /// In ar, this message translates to:
-  /// **'الأسبوع ده أكتر من نفس الأسبوع الشهر اللي فات بـ {percent}.'**
-  String statsMoreThanLastWeek(String percent);
-
   /// No description provided for @statsNoComparison.
   ///
   /// In ar, this message translates to:
-  /// **'لسه مفيش شهر قبله نقارن بيه.'**
+  /// **'مفيش مصاريف متسجلة الشهر اللي فات نقارن بيها.'**
   String get statsNoComparison;
+
+  /// No description provided for @statsNothingSameDays.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر. في نفس المدة الشهر اللي فات مفيش مصاريف متسجلة، والشهر كله كان {total}.'**
+  String statsNothingSameDays(String current, String total);
 
   /// No description provided for @statsDailyAverage.
   ///
@@ -2503,6 +2437,36 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'نفس العملية؟'**
   String get captureNeedsSameCheck;
+
+  /// No description provided for @captureNeedsConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية ردك'**
+  String get captureNeedsConfirm;
+
+  /// No description provided for @captureDirectionNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفلوس دي دخلت لك ولا خرجت منك؟'**
+  String get captureDirectionNeeded;
+
+  /// No description provided for @captureDirectionIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'دخلت لي'**
+  String get captureDirectionIn;
+
+  /// No description provided for @captureDirectionOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'خرجت مني'**
+  String get captureDirectionOut;
+
+  /// No description provided for @savedSamePayment.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسالة البنك كانت مسجلة {amount} قبلها. نفس العملية؟'**
+  String savedSamePayment(String amount);
 
   /// No description provided for @transactionSameQuestion.
   ///
@@ -3500,17 +3464,83 @@ abstract class AppLocalizations {
   /// **'الأيام الباقية في شهرك المالي: {p0}. بعد التزاماتك فاضل معاك:'**
   String calP0DaysToTheEnd(String p0);
 
+  /// No description provided for @calDueUntilPayday.
+  ///
+  /// In ar, this message translates to:
+  /// **'اللي عليك لحد القبض'**
+  String get calDueUntilPayday;
+
+  /// No description provided for @calDaysToPaydayDues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأيام الباقية على القبض (يوم {p1}): {p0}. اللي عليك لحد ساعتها:'**
+  String calDaysToPaydayDues(String p0, String p1);
+
+  /// No description provided for @calDaysToMonthEndDues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأيام الباقية في شهرك المالي: {p0}. اللي عليك لحد ساعتها:'**
+  String calDaysToMonthEndDues(String p0);
+
+  /// No description provided for @calNoBalanceYet.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.'**
+  String get calNoBalanceYet;
+
+  /// No description provided for @calAddBalance.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل رصيدك'**
+  String get calAddBalance;
+
+  /// No description provided for @calUnmarkedDates.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.} =2{فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.} few{فيه {count} مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.} other{فيه {count} ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.}}'**
+  String calUnmarkedDates(int count);
+
+  /// No description provided for @calUnmarkedOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'راجعهم'**
+  String get calUnmarkedOpen;
+
+  /// No description provided for @calLastPlanSeen.
+  ///
+  /// In ar, this message translates to:
+  /// **'دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.'**
+  String get calLastPlanSeen;
+
+  /// No description provided for @calMonthNotLoaded.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.'**
+  String get calMonthNotLoaded;
+
+  /// No description provided for @cfItemPaidLocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'عليها سداد. فكّ ربطه لو عايز تغيّرها.'**
+  String get cfItemPaidLocked;
+
+  /// No description provided for @cfPersonStays.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.'**
+  String get cfPersonStays;
+
+  /// No description provided for @cfTurnStays.
+  ///
+  /// In ar, this message translates to:
+  /// **'دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.'**
+  String get cfTurnStays;
+
   /// No description provided for @calLeftUntilPayday.
   ///
   /// In ar, this message translates to:
   /// **'المتاح لحد القبض'**
   String get calLeftUntilPayday;
-
-  /// No description provided for @calNoWalletsYetSoThe.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.'**
-  String get calNoWalletsYetSoThe;
 
   /// No description provided for @calOneBalanceHasNoKnown.
   ///
@@ -4886,48 +4916,6 @@ abstract class AppLocalizations {
   /// **'سجّل مصاريف أكتر الشهر ده علشان طريقتك تبان بوضوح.'**
   String get monRecordMoreThisMonthTo;
 
-  /// No description provided for @monYourSpendingJumpsOnCertain.
-  ///
-  /// In ar, this message translates to:
-  /// **'مصاريفك بتقفز في أيام معينة، مش متوزعة بالتساوي.'**
-  String get monYourSpendingJumpsOnCertain;
-
-  /// No description provided for @monYourSpendingRisesOnWeekends.
-  ///
-  /// In ar, this message translates to:
-  /// **'مصاريفك بتزيد في الويك إند والمناسبات.'**
-  String get monYourSpendingRisesOnWeekends;
-
-  /// No description provided for @monMostOfYourSpendingGoes.
-  ///
-  /// In ar, this message translates to:
-  /// **'معظم مصاريفك رايحة لفئة واحدة.'**
-  String get monMostOfYourSpendingGoes;
-
-  /// No description provided for @monFrequentPurchasesWithoutPlanning.
-  ///
-  /// In ar, this message translates to:
-  /// **'مشتريات متكررة من غير تخطيط.'**
-  String get monFrequentPurchasesWithoutPlanning;
-
-  /// No description provided for @monYouSpendCautiouslyAndKeep.
-  ///
-  /// In ar, this message translates to:
-  /// **'بتصرف بحرص ومحافظ على مبلغ أمان.'**
-  String get monYouSpendCautiouslyAndKeep;
-
-  /// No description provided for @monYouStickToYourBudget.
-  ///
-  /// In ar, this message translates to:
-  /// **'ملتزم بميزانيتك ومصاريفك منظمة.'**
-  String get monYouStickToYourBudget;
-
-  /// No description provided for @monYourSpendingIsBalancedWith.
-  ///
-  /// In ar, this message translates to:
-  /// **'مصاريفك متوازنة ومفيهاش قفزات.'**
-  String get monYourSpendingIsBalancedWith;
-
   /// No description provided for @monYourBiggestSpendingDayP0.
   ///
   /// In ar, this message translates to:
@@ -6131,7 +6119,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiYouReInTheWork.
   ///
   /// In ar, this message translates to:
-  /// **'إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.'**
+  /// **'إنت دلوقتي في حساب الشغل. المصاريف والدخل اللي بتسجّلهم هيروحوا له، والسلف والتحويلات والعمليات اللي بتيجي من رسايل البنك بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.'**
   String get aiYouReInTheWork;
 
   /// No description provided for @aiYouReInPersonalMode.
@@ -7568,6 +7556,12 @@ abstract class AppLocalizations {
   /// **'قراية الرسايل وصلت حدها · هنكمّل بعدين'**
   String get captureStateDelayedBudget;
 
+  /// No description provided for @captureStateDelayedConsent.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية موافقتك على نص الموافقة الجديد'**
+  String get captureStateDelayedConsent;
+
   /// No description provided for @captureStateFailed.
   ///
   /// In ar, this message translates to:
@@ -8015,7 +8009,7 @@ abstract class AppLocalizations {
   /// No description provided for @cmPastBody.
   ///
   /// In ar, this message translates to:
-  /// **'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
+  /// **'المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
   String get cmPastBody;
 
   /// No description provided for @cmPastAll.
@@ -8687,7 +8681,7 @@ abstract class AppLocalizations {
   /// No description provided for @cmDueChecksBody.
   ///
   /// In ar, this message translates to:
-  /// **'لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.'**
+  /// **'لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.'**
   String get cmDueChecksBody;
 
   /// No description provided for @cmSkip.
@@ -11456,6 +11450,18 @@ abstract class AppLocalizations {
   /// **'اكتب المبلغ'**
   String get clarifyAmountHint;
 
+  /// No description provided for @clarifyCorrectLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه غلط؟ اكتب العملية كاملة'**
+  String get clarifyCorrectLabel;
+
+  /// No description provided for @clarifyAnswerNoEntry.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرد ده مفيهوش عملية كاملة بمبلغها.'**
+  String get clarifyAnswerNoEntry;
+
   /// No description provided for @outboxEditSentence.
   ///
   /// In ar, this message translates to:
@@ -11717,7 +11723,7 @@ abstract class AppLocalizations {
   /// No description provided for @changePasswordBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنخرّج كل الأجهزة التانية من حسابك.'**
+  /// **'هنخرّج كل الأجهزة التانية من حسابك، ولو رابط حساب Google هيتفك.'**
   String get changePasswordBody;
 
   /// No description provided for @changePasswordCurrent.
@@ -12607,6 +12613,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.'**
   String get receiptWarnWordsMismatch;
+
+  /// No description provided for @receiptWarnLinesMissing.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه بنود في الفاتورة ماقريناهاش. راجع الإجمالي قبل الحفظ.'**
+  String get receiptWarnLinesMissing;
+
+  /// No description provided for @receiptRest.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي الفاتورة'**
+  String get receiptRest;
 
   /// No description provided for @receiptExtrasIncluded.
   ///
@@ -13537,6 +13555,144 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'باقي {left}%'**
   String leftPercent(String left);
+
+  /// No description provided for @googleNewAccountTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفيش حساب بـ Google ده هنا'**
+  String get googleNewAccountTitle;
+
+  /// No description provided for @googleNewAccountBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو سجّلت قبل كده برقم تليفونك، ادخل بيه وهتلاقي مصاريفك. وبعدين تقدر تربط Google من «الملف الشخصي».'**
+  String get googleNewAccountBody;
+
+  /// No description provided for @googleNewAccountHavePhone.
+  ///
+  /// In ar, this message translates to:
+  /// **'عندي حساب برقمي'**
+  String get googleNewAccountHavePhone;
+
+  /// No description provided for @supportCannotSignIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش عارف تدخل حسابك؟ كلّمنا.'**
+  String get supportCannotSignIn;
+
+  /// No description provided for @supportWhatsapp.
+  ///
+  /// In ar, this message translates to:
+  /// **'واتساب {number}'**
+  String supportWhatsapp(String number);
+
+  /// No description provided for @supportOpenFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نفتحه. اكتب العنوان بنفسك.'**
+  String get supportOpenFailed;
+
+  /// No description provided for @googleLinkTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اربط حساب Google'**
+  String get googleLinkTitle;
+
+  /// No description provided for @googleLinkBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتقدر تدخل على نفس الحساب ونفس المصاريف برقمك أو بـ Google. اكتب الباسورد الأول.'**
+  String get googleLinkBody;
+
+  /// No description provided for @googleLinkDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'ربطنا حساب Google بحسابك.'**
+  String get googleLinkDone;
+
+  /// No description provided for @googleUnlinkTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'فك ربط Google'**
+  String get googleUnlinkTitle;
+
+  /// No description provided for @googleUnlinkBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتدخل برقمك والباسورد بس. مصاريفك زي ما هي.'**
+  String get googleUnlinkBody;
+
+  /// No description provided for @googleUnlinkDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'فكينا ربط Google.'**
+  String get googleUnlinkDone;
+
+  /// No description provided for @googleLinkPasswordNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب الباسورد.'**
+  String get googleLinkPasswordNeeded;
+
+  /// No description provided for @statsLessSoFar.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر، أقل {percent} من {previous} في نفس المدة الشهر اللي فات.'**
+  String statsLessSoFar(String current, String percent, String previous);
+
+  /// No description provided for @statsMoreSoFar.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر، أكتر {percent} من {previous} في نفس المدة الشهر اللي فات.'**
+  String statsMoreSoFar(String current, String percent, String previous);
+
+  /// No description provided for @statsSameSoFar.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر، زي {previous} في نفس المدة الشهر اللي فات.'**
+  String statsSameSoFar(String current, String previous);
+
+  /// No description provided for @statsCategoryShare.
+  ///
+  /// In ar, this message translates to:
+  /// **'«{category}» خدت {percent} من مصاريف الشهر.'**
+  String statsCategoryShare(String category, String percent);
+
+  /// No description provided for @goalSavedOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'حوّشت {saved} من {target}'**
+  String goalSavedOf(String saved, String target);
+
+  /// No description provided for @goalMonthlyNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاج {amount} في الشهر عشان توصل في ميعادك.'**
+  String goalMonthlyNeeded(String amount);
+
+  /// No description provided for @goalContributionLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'حوّشت كام؟'**
+  String get goalContributionLabel;
+
+  /// No description provided for @goalContributionAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف للهدف'**
+  String get goalContributionAdd;
+
+  /// No description provided for @goalContributionAmount.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب المبلغ.'**
+  String get goalContributionAmount;
+
+  /// No description provided for @goalContributionRemove.
+  ///
+  /// In ar, this message translates to:
+  /// **'امسح المبلغ ده'**
+  String get goalContributionRemove;
 }
 
 class _AppLocalizationsDelegate

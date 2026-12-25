@@ -62,7 +62,7 @@ internal object SmsCapture {
         val token = settings.token ?: return false
         if (!settings.connected) return false
         val config = settings.config ?: return false
-        if (!config.enabled || !config.consented) return false
+        if (!config.keep) return false
         if (!config.gate.keeps(null, text)) return false
         val verdict = settings.senderGate(config).judge(sender)
         if (verdict == SenderVerdict.DROP) return false

@@ -1,7 +1,8 @@
 # 0095. What an entry is lives in columns, and totals are read by index
 
 Status: accepted (2026-12-24). Second step of the ledger's layout (0094). Extends 0027 and replaces the storage half of
-0045: the meaning of kinds, directions and exclusion is unchanged, where they are kept is not.
+0045: the meaning of kinds, directions and exclusion is unchanged, where they are kept is not. A balance given long ago
+keeps its older part since 0098.
 
 ## Context
 

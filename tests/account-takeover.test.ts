@@ -202,6 +202,24 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("who a phone number opens
     });
   });
 
+  it.each(["changed", "reset by code"])("takes off an added Google account when the password is %s", async (way) => {
+        const owner = await register(phone);
+    const id = owner.user.id;
+    await db.update(localUsers).set({ googleUnionId: `takeover-google-${id}` }).where(eq(localUsers.id, id));
+
+    if (way === "changed") {
+      await (await app({ token: owner.token })).localAuth.changePassword({ currentPassword: "first-password", newPassword: "owner-password" });
+    } else {
+      // Signed out first, so that no signed-in phone has to be asked.
+      await (await app({ token: owner.token })).localAuth.logout();
+      await (await app()).localAuth.resetPassword({ verificationTicket: await proved(phone), newPassword: "owner-password" });
+    }
+
+    expect((await account(id)).googleUnionId).toBeNull();
+    const notices = await db.select().from(inAppNotifications).where(eq(inAppNotifications.userId, id));
+    expect(notices.map((notice) => translateNotice(notice, "en").body)).toContainEqual(expect.stringContaining("removed the linked Google account"));
+  });
+
   it("refuses the right password too after five tries from one session, and leaves the owner's own phone alone", async () => {
     const owner = await register(phone);
     const stolen = await signIn(phone, "first-password");

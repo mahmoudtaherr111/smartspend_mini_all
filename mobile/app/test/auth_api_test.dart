@@ -74,7 +74,7 @@ void main() {
       'idToken': 'id-token',
       'nonce': 'the-sign-in-nonce',
     });
-    expect(answer.user.kind, AccountKind.google);
+    expect(answer!.user.kind, AccountKind.google);
     expect(answer.user.avatarUrl, 'https://lh3.googleusercontent.com/a/photo');
     expect(answer.user.plan, 'pro');
   });

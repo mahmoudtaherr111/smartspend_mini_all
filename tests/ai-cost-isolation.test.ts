@@ -89,6 +89,13 @@ describe("the daily AI cost ceiling", () => {
     expect(state.alerts.find((a) => a.key.startsWith("ai-daily-high"))?.title).toContain("80%");
   });
 
+  it("says what the day needs at this pace", async () => {
+    featureSwitches.forgetDailyCostReading();
+    // Noon in Cairo: 6 dollars of 10 in half a day.
+    featureSwitches.warnOfDailyCost("capture", 10, 6, new Date("2026-12-25T10:00:00Z"));
+    await vi.waitFor(() => expect(state.alerts.find((a) => a.key.startsWith("ai-daily-half:capture"))?.body).toContain("محتاج حوالي 12 دولار"));
+  });
+
   it("lets calls sent together take no more than what is left of the day", async () => {
     state.planUsd = { free: 0, all: 49 };
     const results = await Promise.allSettled(Array.from({ length: 30 }, () => featureSwitches.reserveDailyAiCost(settings, "pro", 0.3)));

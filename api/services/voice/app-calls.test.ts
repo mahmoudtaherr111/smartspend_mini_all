@@ -53,6 +53,9 @@ describe("createVoiceAppCalls", () => {
     });
 
     const parsed = await app.parseExpense(identity, "رجعت القميص لأحمد وخدت تلتمية");
+    // A call waits for a yes, so its readings are no automatic saves; a chat's are.
+    await app.parseExpense(identity, "قهوة 40", { channel: "chat" });
+    expect((parseExpense.mock.calls as unknown as Array<[Record<string, unknown>]>).map(([input]) => input.asksBeforeSaving)).toEqual([true, undefined]);
     // An expense paid out carries no direction, exactly as the expense form saves it (contracts/expense-save.ts).
     expect(parsed.items.map((item) => ({ direction: item.direction, personName: item.personName }))).toEqual([
       { direction: "incoming", personName: "أحمد" },

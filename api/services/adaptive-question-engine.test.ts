@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADAPTIVE_ONBOARDING_QUESTIONS,
   applyOnboardingAnswer,
+  readOnboardingAnswer,
   getNextOnboardingQuestion,
 } from "./adaptive-question-engine";
 import { PROFILE_FIELDS } from "../../contracts/profile-fields";
@@ -103,5 +104,21 @@ describe("people named in onboarding", () => {
   it("names nobody for a question that is not about people", async () => {
     const { namedPeopleOfAnswer } = await import("./adaptive-question-engine");
     expect(namedPeopleOfAnswer("smoking", "yes")).toEqual([]);
+  });
+});
+
+describe("an answer typed as a phone types it", () => {
+  it("reads Arabic digits and separators, and keeps the question open for what does not fit", () => {
+    let current = applyOnboardingAnswer(profile(), "salary_day", "٢٥");
+    expect(current.financialInfo).toMatchObject({ salaryDay: 25, hasFixedSalary: true });
+    current = applyOnboardingAnswer(current, "income_level", "١٥٬٠٠٠");
+    expect(current.financialInfo.averageMonthlyIncome).toBe(15_000);
+    for (const typed of ["15.000", "١٥٫٠٠٠", "15,000"]) expect(readOnboardingAnswer("income_level", typed)).toBe(15_000);
+    expect(readOnboardingAnswer("income_level", "1500.50")).toBe(1500.5);
+
+    for (const [key, typed] of [["salary_day", "45"], ["salary_day", "كل أول شهر"], ["income_level", "abc"], ["income_level", ""]]) {
+      expect(readOnboardingAnswer(key!, typed)).toBeNull();
+      expect(applyOnboardingAnswer(profile(), key!, typed).onboardingAnswers[key!]).toBeUndefined();
+    }
   });
 });

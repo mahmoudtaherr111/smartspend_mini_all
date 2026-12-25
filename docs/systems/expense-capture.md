@@ -29,7 +29,9 @@ when it is unsure, and the writes that put items in the ledger.
   printed currency with no foreign signal), rejects foreign-currency receipts with a clear Egyptian Arabic message,
   cross-checks Arabic written totals (`تفقيط`), reconciles tax/service/delivery/discount math, and allocates extras
   across category groups or line items with `Decimal.js` Largest Remainder so split totals match the final paid total
-  to the exact piastre. The reply preserves legacy fields and adds `receiptV2` (`contracts/receipts.ts`). Old OCR hints
+  to the exact piastre. When tax, service and discount do not explain the difference, lines are missing or misread: the
+  single total is proposed, the lines keep their printed prices, and what is left of the total is a line of its own
+  (`RECEIPT_REST_ID`); lines that add up to more than the total offer no split. The reply preserves legacy fields and adds `receiptV2` (`contracts/receipts.ts`). Old OCR hints
   are accepted on the wire.
 - The bank reader owns the event identity, amount and direction. A free-text answer about purpose uses
   Understanding to classify that owned payment. A deliberate category selection bypasses model inference.
@@ -67,7 +69,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   that the sentence never writes (the two of «سندوتشين») is passed over, not doubted.
 - `api/lib/understanding/policy.ts#decide`: save, show or ask, with no confidence number. A clean ordinary event is
   saved. A large amount in a category the user never saved or an entry dated on another day is shown first when the
-  evidence still supports the proposed movement. A loan or a transfer to a person (`person_needed`) is shown first only
+  evidence still supports the proposed movement. So is a wording models often read wrong with a right amount
+  (`api/lib/understanding/traps.ts`): a purchase on instalments, a wallet top-up read as anything but own money going
+  out, and money to a relative read as a transfer to a stranger. A loan or a transfer to a person (`person_needed`) is shown first only
   when nobody is named, when the sentence was spoken (`UnderstandInput.spoken`: the phone's recording, the live call, a
   WhatsApp voice note) and the person is not one of the user's, or when a typed name may be one of the user's people
   written in the other script («a7med» beside a saved «أحمد», `personLookalike` in
@@ -86,7 +90,7 @@ the reading. The accounting movement and the spending purpose are independent fi
   part bounded and filtered on the user: their contacts, active commitments with what is due next and a reference
   (`c1`…) for each, wallets with references, the words they taught (correction rules and dictionary, translated to
   v2 ids by `api/lib/understanding/bridge.ts#v2OfStored`), the stored pairs they saved at least twice, and the
-  business's categories in business mode. A part whose query fails is left empty. The pure half
+  business's categories in business mode (then every item of the sentence but a transfer carries the business). A part whose query fails is left empty. The pure half
   (`api/lib/understanding/reading-context.ts#assembleContext`) has no database, so the engine imports only that.
   `toPromptContext` writes it into the prompt; with `understanding_context_focus` on (off until measured, decision
   0065) it keeps only the commitments and taught words the sentence names, by name in any spelling
@@ -94,6 +98,11 @@ the reading. The accounting movement and the spending purpose are independent fi
 - `api/lib/understanding/routes.ts#resolveUnderstandingRoutes`: the admin's `classification` models for the plan, in
   the console's order (Free's own once the admin gave it some, else Pro's), then the built-in providers that have a
   key, with up to three Gemini keys (`ai_api_key`, `ai_api_key_2`, `ai_api_key_3`). A voice note's length is measured from its own frames (`api/lib/audio-length.ts`: m4a, Ogg Opus, AAC, MP3 and WAV; a file whose length cannot be read is refused, and what follows the last readable frame counts as sound), held to the plan's seconds (`api/lib/voice-intake-gate.ts`), and only then transcribed by the console's speech settings (`api/services/recording/speech.ts`, `api/lib/speech-routes.ts#resolveSpeechRoutes`); the phone's own figure is not used.
+- `api/lib/understanding/pace.ts#pacedChain`: keeps recordings inside what each provider's project takes a minute, as the
+  admin wrote it in `understanding_tokens_per_minute` ("gemini=4000000, openai=2000000"). A recording takes its tokens
+  from the first provider in the console's order with room in the last minute (counted in Redis for all servers), waits
+  up to five seconds for room, then goes to a provider with no written number. With no number for the first provider the
+  chain runs as it is. «إعدادات الفهم» shows each allowance beside the last minute's use (`adminConsole.readingPace`).
 - `api/lib/understanding/engine.ts#understand`: one chain call with the static prompt and the schema, `parseReply`,
   the guard, the policy, and the references resolved to ids. An unreadable reply is asked again on the routes that
   remain; when nothing answers it throws `UnderstandingUnavailableError` and never falls back to a local guess.
@@ -133,7 +142,7 @@ the reading. The accounting movement and the spending purpose are independent fi
   proposed commitment can trigger a question when its amount fits. Automatic linking needs independent
   evidence from the payment and the checks in decision 0051. A multi-item reading contributes evidence from
   the matched item only.
-- `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A supported review lists the entries and requires explicit «احفظ». A contradiction asks for a fresh statement, and the answer replaces the original words. Older flagged proposals that contradict financial evidence also require a new reading.
+- `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A supported review lists the entries and waits for a yes: any plain agreement («احفظ», «تمام», «نعم», "save": `api/services/recording/agreement.ts`) saves the stored entries without a second reading, and the Flutter sheet shows them with a save button. A reply that holds no entry changes nothing: the sentence, its entries and the question stay (`noEntryInAnswer`), and what the reader asked about that reply, such as the amount in pounds, is shown with them (`answerQuestion`). A contradiction asks for a fresh statement, and the answer replaces the original words. Older flagged proposals that contradict financial evidence also require a new reading.
 - An answer to a clarification opened by the former reader goes through the same service, preserving prior
   relationship answers. A historical classification log without a reading stays a historical filing.
 
@@ -153,7 +162,9 @@ Tests: `api/lib/understanding/understanding-core.test.ts`, `api/lib/understandin
 `api/services/coach/matcher.test.ts`, and on MySQL `tests/recording-reading.test.ts`. The labelled development sentences are
 `api/qa/understanding/dev-set.json`; `npm run eval:understand` reads them through one named model at a
 requests-per-minute limit and writes a report (the share of automatic saves that are wrong, questions, field
-accuracy, tokens and time). The harness also runs on the locked set. Reports separate provider coverage, wrong automatic saves, errors across all labelled fields, and latency. For receipt images, `npm run eval:receipts` (`api/qa/receipts/run.ts`) evaluates any local folder of receipt photos for parsing success, warnings, latency, tokens, and USD/EGP cost.
+accuracy, tokens and time). `api/qa/understanding/replay.test.ts` sends a real model's recorded answers through the parser,
+guard, policy, bridge and items against a frozen baseline, with no key or cost, and CI runs it
+([decision 0099](../decisions/0099-recording-is-replayed-paced-and-watched.md)). The harness also runs on the locked set. Reports separate provider coverage, wrong automatic saves, errors across all labelled fields, and latency. For receipt images, `npm run eval:receipts` (`api/qa/receipts/run.ts`) evaluates any local folder of receipt photos for parsing success, warnings, latency, tokens, and USD/EGP cost.
 
 ## Known issues
 Checked against the code; each one names where it lives.
@@ -202,6 +213,16 @@ Both prompt profiles classify a supermarket bill with one total and unrelated pr
 
 The understanding reader gives each complete item its own server-issued id. The review card and Flutter outbox carry that id when saving, including after a retry. Saves match the owner's recorded items before applying their wallet, commitment or purpose. Clients that only send amounts still use the original unambiguous-match rule.
 
+### What people change after an automatic save
+
+An edit of the amount, type, direction, filing or day, or a deletion, within a day of an automatic save marks its reading once
+(`noteAutoSavedChange` in `api/services/recording/auto-save-watch.ts`, called by `expense.update`, `expense.delete` and the
+chat's undo). A reading whose caller asks for a yes whatever the decision (a live call, a chat message that asks to review:
+`asksBeforeSaving` in the reading's trace) and the admin's trial are no automatic saves and are not counted. «الجودة» in the console counts the marked readings. The hourly `auto-save-watch` job compares the last 24
+hours, from 100 automatic saves up, with two settings: at `understanding_auto_save_alert_percent` (6) the admins are told
+once a day, and at `understanding_auto_save_stop_percent` (0, never) `understanding_auto_save` is turned off. Once an admin
+turns it on again, the job counts only what was read since then.
+
 When a compatible client requests partial booking, automatic saving is enabled and the only missing information is the price of independent purchases, the reader stores a plan in the owner's reading log. Overlapping quotes, missing context, other financial uncertainty or a shared commitment keep the reading together for review. The client persists the log id before requesting `expense.commitPartialReading`. Its transaction books the complete items, opens separate questions for the unpriced clauses and stores the result for replay. An answer continues with the pending clause. A global mismatch or a foreign currency requires a fresh statement for the whole reading.
 
 A long entry with explicit sentence boundaries can be read in bounded pieces. The service budgets for each piece before calling the provider, retains the usage of earlier attempts on a failure, and checks the combined numbers and amounts. A complete combined proposal is shown for review. An unresolved part returns the whole entry to the user for clarification.
@@ -241,7 +262,7 @@ clarifications unify into at most one compact card on the home screen (collapsin
 with undoable dismissal: a waiting sentence leaves the outbox at once, so nothing sends it while the undo shows, and
 `expense.dismissClarification` is sent when the undo ends, even after the app was closed (`RemovalQueue`). Receipt Engine v2 verifies the printed total,
 tax/service/discount breakdown, and written Arabic total (`تفقيط`) deterministically; when items do not reconcile
-cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
+cleanly with the final total, it still returns the verified total for review with a warning, and the app says when lines were not read, while explicitly
 foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the
 prompt, taxonomy and model contract in each new reading.
 

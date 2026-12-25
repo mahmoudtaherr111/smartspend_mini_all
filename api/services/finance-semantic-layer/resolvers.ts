@@ -6,6 +6,7 @@ import { walletBalancesNow } from "../wallet-balance-now";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { ledgerBucketSql } from "../ledger-semantics";
 import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { goalFigures, savedByGoal } from "../goal-savings";
 import { classificationLogs, financialGoals, expenses, userContacts, userProfiles, userWallets } from "../../../db/schema";
 import { db } from "../../queries/connection";
 import type { Artifact, DataNeed, DataNeedKind, ResolvedFact } from "../ai-kernel/types";
@@ -626,23 +627,30 @@ export async function loadGoals(ctx: FinanceContext): Promise<GoalRow[]> {
 
 export async function getGoalProgress(ctx: FinanceContext): Promise<FinanceGoalProgress> {
   const dayKey = ctx.referenceDate ? businessDateKey(ctx.referenceDate) : "today";
-  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "goals_active_v3"), dayKey);
+  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "goals_active_v4"), dayKey);
 
   return withFinanceCache(key, 5 * 60, async () => {
     // What a month leaves, never what is left of the running one so far; a deficit stays negative.
     const [goals, capacity] = await Promise.all([loadGoals(ctx), getMonthlyCapacity(ctx).catch(() => null)]);
 
+    const saved = await savedByGoal(ctx.userId, ctx.userType, goals.map((goal) => goal.id));
+
     return {
       goals: goals.map((goal) => {
         const targetAmount = numeric(goal.targetAmount);
+        const figures = goalFigures(goal, saved.get(goal.id) ?? 0);
+        const left = figures.remainingAmount ?? 0;
         return {
+          savedAmount: figures.savedAmount,
+          remainingAmount: figures.remainingAmount,
+          monthlyNeeded: figures.monthlyNeeded,
           id: goal.id,
           title: goal.title,
           status: goal.status,
           targetAmount,
           targetDate: goal.targetDate ? dateString(goal.targetDate) : null,
           estimatedMonthlyCapacity: capacity,
-          estimatedMonthsNeeded: capacity !== null && capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null,
+          estimatedMonthsNeeded: capacity !== null && capacity > 0 && targetAmount > 0 ? Math.ceil(left / capacity) : null,
         };
       }),
     };

@@ -7,6 +7,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../business/business_screen.dart';
 import '../wallets/wallet_providers.dart';
 import 'category_names.dart';
 import 'category_style.dart';
@@ -489,6 +490,18 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
               ),
 
               const SizedBox(height: SmartSpendSpacing.xs),
+
+              // In work mode, where this entry goes; money moved between people or accounts stays personal.
+              if (_type != 'transfer')
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    SmartSpendSpacing.lg,
+                    0,
+                    SmartSpendSpacing.lg,
+                    SmartSpendSpacing.xs,
+                  ),
+                  child: ActiveBusinessBanner(),
+                ),
 
               // Type Toggle (Expense / Income / Transfer / Investment / Refund)
               Padding(

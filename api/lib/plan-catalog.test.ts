@@ -7,7 +7,7 @@ const costs: PlanCosts = {
   readingReserve: { free: 13_911, pro: 13_911, ultra: 14_423 },
   recordingTokens: 1_600,
   callMinuteUsd: 0.074,
-  chatMessage: { tokens: 15_000, egp: 0.2 },
+  chatMessageEgp: 0.2,
 };
 const value = (plan: PlanId, key: string, stored: Record<string, string> = {}, with_: Partial<PlanCosts> = {}, language: "ar" | "en" = "ar") =>
   buildPlanCatalogEntry(stored, plan, { ...costs, ...with_ }, language).find((row) => row.key === key)?.value;
@@ -47,9 +47,18 @@ describe("the plans page says the limit a person meets first", () => {
   });
 
   it("gives the assistant's messages by what its budget pays for", () => {
-    expect(value("free", "chat")).toBe("20 رسالة في اليوم، وحوالي 3 رسايل في الشهر");
-    expect(value("ultra", "chat")).toBe("حوالي 133 رسالة في الشهر");
-    expect(value("free", "chat", { free_token_limit: "0" })).toBe(false);
+    expect(value("free", "chat")).toBe("20 رسالة في اليوم، وحوالي 15 رسالة في الشهر");
+    expect(value("ultra", "chat")).toBe("حوالي 350 رسالة في الشهر");
+    // The assistant has its own money: the general credit says nothing of it.
+    expect(value("free", "chat", { free_token_limit: "0" })).toBe("20 رسالة في اليوم، وحوالي 15 رسالة في الشهر");
+    expect(value("free", "chat", { chatbot_enabled_free: "false" })).toBe(false);
+  });
+
+  it("says the credit of receipts, goals and reports next to the free plan's", () => {
+    expect(value("free", "ai_tokens")).toBe("رصيد شهري");
+    expect(value("pro", "ai_tokens")).toBe("10 أضعاف المجاني");
+    expect(value("ultra", "ai_tokens")).toBe("40 ضعف المجاني");
+    expect(value("free", "ai_tokens", { free_token_limit: "0" })).toBe(false);
   });
 
   it("never says there is no limit on what has one", () => {
@@ -69,6 +78,6 @@ describe("the plans page says the limit a person meets first", () => {
       for (const plan of PLAN_IDS) for (const row of catalog[plan]) expect(`${row.label} ${row.value}`).not.toMatch(/[\u0600-\u06FF]/);
     }
     expect(value("free", "voice_call", {}, {}, "en")).toBe("About 6 minutes a month, at most 1 minute a day");
-    expect(value("free", "chat", {}, {}, "en")).toBe("20 messages a day, about 3 messages a month");
+    expect(value("free", "chat", {}, {}, "en")).toBe("20 messages a day, about 15 messages a month");
   });
 });

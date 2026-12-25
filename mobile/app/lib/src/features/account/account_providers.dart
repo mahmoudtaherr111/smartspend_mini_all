@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
+import 'smart_profile.dart';
 
 /// Active device session metadata returned by the server.
 final class UserSession {
@@ -144,14 +145,6 @@ final class AccountRepository {
   const AccountRepository(this._client);
 
   final TrpcClient _client;
-
-  Future<UserProfile> getMyProfile() async {
-    final data = await _client.query(Procedures.profile.getSmartProfile);
-    if (data is Map<String, Object?>) {
-      return UserProfile.fromJson(data);
-    }
-    return const UserProfile();
-  }
 
   Future<void> updateUserInfo({String? name, String? avatar}) async {
     await _client.mutate(
@@ -329,10 +322,12 @@ final nextPersonalQuestionProvider =
       (ref) => ref.watch(accountRepositoryProvider).getNextOnboardingQuestion(),
     );
 
+/// The profile for a page that edits it: asked for each time one opens, so a save never puts back an older answer.
 final userProfileProvider = FutureProvider.autoDispose<UserProfile>((
   ref,
 ) async {
-  return ref.watch(accountRepositoryProvider).getMyProfile();
+  final data = await ref.read(smartProfileProvider.notifier).ask();
+  return data.isEmpty ? const UserProfile() : UserProfile.fromJson(data);
 });
 
 final passwordResetWaitingProvider = FutureProvider.autoDispose<bool>(
