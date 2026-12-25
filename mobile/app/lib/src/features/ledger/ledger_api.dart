@@ -245,6 +245,19 @@ class LedgerApi {
     );
   }
 
+  /// Of the rows just saved, the first one the bank's message had recorded already (decision 0064), or null.
+  Future<({int expenseId, num amount})?> samePaymentOf(List<int> ids) async {
+    final data = await _client.query(
+      Procedures.capture.samePayments,
+      input: {'ids': ids.take(100).toList()},
+    );
+    final first = data is List<Object?> ? data.firstOrNull : null;
+    if (first is! Map<String, Object?>) return null;
+    final id = first['expenseId'];
+    final amount = first['amount'];
+    return id is int && amount is num ? (expenseId: id, amount: amount) : null;
+  }
+
   Future<void> update({
     required int id,
     num? amount,

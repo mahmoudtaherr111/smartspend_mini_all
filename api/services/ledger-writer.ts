@@ -39,6 +39,7 @@ import { getCaptureCatalog } from "../lib/capture/catalog";
 import { isModelPromptVersion } from "../lib/capture/model-contract";
 import { getSystemSettings } from "../lib/settings-cache";
 import { rememberIdentityContact } from "../lib/capture/identity-links";
+import { closeSamePaymentOf, proposeSamePayments } from "../lib/capture/same-payment-question";
 import { CATEGORIES } from "../../contracts/categories";
 import { ExpenseInputLimits } from "../../contracts/constants";
 
@@ -317,6 +318,8 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   }
 
   await applyPurposeCountDeltasInTx(tx, owner, values.map((value) => ({ row: value, delta: 1 as const })));
+  // The bank's message, or the person, may have written this very payment already: ask once whether it is the same.
+  await proposeSamePayments(tx, owner, ids);
 
   return ids;
 }
@@ -794,6 +797,7 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "المصروف غير موجود" });
 
   await tx.delete(expenses).where(ledgerRowKey(row));
+  await closeSamePaymentOf(tx, owner, row);
   // A row recorded from a bank message leaves its event as a tombstone, so a late signal of the same payment does
   // not bring it back (decision 0029).
   const captured = (row.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;

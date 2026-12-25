@@ -26,7 +26,8 @@ import {
   subscriptionInput,
   syncCaptureSeed,
 } from "./lib/capture/catalog";
-import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, captureTimeline, previewBulkUndo } from "./lib/capture/operations";
+import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, captureTimeline, previewBulkUndo, resumeSource } from "./lib/capture/operations";
+import { READ_AGAIN_MAX, readGivenUpAgain } from "./lib/capture/ai-queue";
 import { db } from "./queries/connection";
 import { simulateCaptureMessage } from "./lib/capture/simulator";
 
@@ -243,6 +244,22 @@ export const captureAdminRouter = router({
   funnel: adminProcedure
     .input(z.object({ days: z.number().int().min(1).max(30).default(7) }))
     .query(async ({ input }) => captureFunnel(input.days)),
+
+  /** Lets a bank the breaker or an admin stopped record on its own again. */
+  resumeSource: adminProcedure
+    .input(z.object({ sourceSlug: z.string().trim().min(1).max(64) }))
+    .mutation(async ({ input, ctx }) => {
+      const resumed = await resumeSource(input.sourceSlug);
+      if (resumed) await logAdminAction(ctx, { action: "RESUME_CAPTURE_SOURCE", targetType: "capture_source", targetId: input.sourceSlug });
+      return { resumed };
+    }),
+
+  /** Reads again the messages that were given up, once the model answers. */
+  readAgain: adminProcedure.mutation(async ({ ctx }) => {
+    const queued = await readGivenUpAgain();
+    await logAdminAction(ctx, { action: "READ_CAPTURE_AGAIN", targetType: "capture_ai_jobs", targetId: "given_up", details: { queued } });
+    return { queued, more: queued >= READ_AGAIN_MAX };
+  }),
 
   /**
    * Takes back the ledger rows one bank's messages recorded in a period (a reader version that read them wrong):

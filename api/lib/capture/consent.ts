@@ -31,6 +31,17 @@ export async function captureConsentsOf(owner: CaptureOwner, reader: Pick<Return
   return { capture: scopes.has("capture"), aiReading: scopes.has("ai_reading"), samples: scopes.has("message_samples"), questions: scopes.has("purpose_questions") };
 }
 
+/**
+ * What may happen to a message already kept: read it (`yes`, to today's text), keep it unread until the person answers
+ * a new text (`waiting`, their last word is yes to an earlier one), or erase it (`no`).
+ */
+export async function readingConsentOf(owner: CaptureOwner, reader?: Pick<ReturnType<typeof getDb>, "select">): Promise<"yes" | "waiting" | "no"> {
+  const now = await captureConsentsOf(owner, reader, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
+  if (now.capture && now.aiReading) return "yes";
+  const ever = await captureConsentsOf(owner, reader);
+  return ever.capture && ever.aiReading ? "waiting" : "no";
+}
+
 /** Gives or takes back one consent. Giving it twice keeps the first grant. */
 export async function setCaptureConsent(owner: CaptureOwner, scope: CaptureConsentScope, granted: boolean, textVersion: string): Promise<void> {
   await getDb().transaction(async (db) => {

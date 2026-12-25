@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { resolveAdminRoutes } from "../ai-gateway";
+import { planNumber } from "../../../contracts/plan-features";
 import { recordAiLedger } from "../ai-ledger";
 import { costAtRates, ratesFor } from "../ai-pricing";
 import { asPlan, estimateTokensFromText } from "../ai-usage-policy";
@@ -31,14 +32,33 @@ import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./con
 /** The models used when the admin configured none for "sms": both answer on the server's Gemini key. */
 export const CAPTURE_DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 
-export interface CaptureModelUser { userId: number; userType: "oauth" | "local"; plan?: string | null; sender?: string | null }
+export interface CaptureModelUser { userId: number; userType: "oauth" | "local"; plan?: string | null; sender?: string | null; signalId?: number; imported?: boolean }
 export type CaptureModelRead =
   | { outcome: "read"; check: Extract<CaptureReplyCheck, { ok: true }>; proposal: CapturePostingProposal; model: string; provider: string }
-  | { outcome: "disabled" | "unpriced" | "configuration" | "capacity" | "daily_cap" | "monthly_budget" | "gone" | "failed" | "invalid_reply" };
+  | { outcome: "disabled" | "unpriced" | "configuration" | "capacity" | "daily_cap" | "daily_share" | "monthly_budget" | "gone" | "failed" | "invalid_reply" };
 const positive = (value: string | undefined, fallback: number, max: number) => {
   if (value === undefined) return fallback;
   const number = Number(value); return Number.isFinite(number) && number > 0 && number <= max ? number : null;
 };
+
+/** Messages of one person read in a Cairo day when the admin set no other number. */
+export const CAPTURE_DAILY_READS = { free: 40, paid: 200 } as const;
+/** A whole number of zero (no limit) or more; the default when the setting is empty or not one. */
+const wholeOr = (value: string | undefined, fallback: number) => (/^\d{1,5}$/.test(value?.trim() ?? "") ? Number(value) : fallback);
+
+/** How many messages of one person are read in a Cairo day (0 = no limit); as many again of an import of past ones. */
+export function captureDailyReads(settings: Record<string, string>, plan: string | null | undefined): number {
+  return asPlan(plan ?? undefined) === "free" ? wholeOr(settings.capture_ai_daily_reads_free, CAPTURE_DAILY_READS.free) : wholeOr(settings.capture_ai_daily_reads_paid, CAPTURE_DAILY_READS.paid);
+}
+
+/** What reading may cost a day, in all and for free people; null when the setting is not a usable amount. */
+export function captureDailyCaps(settings: Record<string, string>): { all: number; free: number } | null {
+  const all = positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
+  return all === null ? null : { all, free: all * freePlanShare(settings) };
+}
+
+/** The provider answered every try with an error (a key, a quota, overloaded, down): nothing was read or billed. */
+const refused = (attempts: LlmAttempt[]) => attempts.length > 0 && attempts.every((attempt) => !attempt.ok && (attempt.status ?? 0) >= 400);
 
 /** The routes capture asks, in order: the admin's for "sms", else the server's own Gemini key. */
 export async function captureRoutes(plan: ReturnType<typeof asPlan>): Promise<LlmRoute[]> {
@@ -64,7 +84,7 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
   const settings = await getSystemSettings();
   if (settings.sms_ai_enabled === "false") return { outcome: "disabled" };
   const plan = asPlan(user.plan ?? undefined);
-  const dailyCap = positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
+  const caps = captureDailyCaps(settings);
   let tokenCap = plan === "free" ? positive(settings.capture_ai_tokens_free, 2_000_000, 2_000_000_000) : 0;
   if (plan === "free" && tokenCap !== null && tokenCap > 0) {
     const newDays = Number.parseInt(settings.free_new_account_days ?? "3", 10) || 0;
@@ -86,7 +106,7 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
     }
   }
   const capacity = positive(settings.capture_ai_concurrency, 64, 1000);
-  if (dailyCap === null || tokenCap === null || capacity === null) return { outcome: "configuration" };
+  if (caps === null || tokenCap === null || capacity === null) return { outcome: "configuration" };
   const routes = await captureRoutes(plan);
   if (!routes.length) return { outcome: "configuration" };
   const maxOutput = 600;
@@ -100,7 +120,10 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
     const worstCost = costAtRates(rates, { promptTokens: inputTokens, completionTokens: maxOutput });
     const reservation = await reserveCaptureCall({
       userId: user.userId, userType: user.userType, tokens: inputTokens + maxOutput, costUsd: Math.max(worstCost, 0.00000001),
-      dailyCapUsd: dailyCap, ...(plan === "free" ? { freeDailyCapUsd: dailyCap * freePlanShare(settings) } : {}), monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
+      dailyCapUsd: caps.all,
+      ...(plan === "free" ? { freeDailyCapUsd: caps.free, monthlyPayments: planNumber(settings, plan, "capture_monthly_limit") } : {}),
+      dailyReads: captureDailyReads(settings, plan), signalId: user.signalId, imported: user.imported,
+      monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
     });
     if (!reservation.ok) return { outcome: reservation.reason };
     let attempts: LlmAttempt[] = [];
@@ -134,7 +157,7 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
           promptTokens, completionTokens, cachedTokens: attempt.cachedTokens, costUsd: cost,
           latencyMs: attempt.latencyMs, httpStatus: attempt.ok ? 200 : attempt.status ?? 0, metadata: { promptVersion: CAPTURE_PROMPT_VERSION } });
       }
-      await settleCaptureCall(reservation.reservation, tokens > 0 ? { tokens, costUsd } : sent ? null : { tokens: 0, costUsd: 0 });
+      await settleCaptureCall(reservation.reservation, tokens > 0 ? { tokens, costUsd } : sent && !refused(attempts) ? null : { tokens: 0, costUsd: 0 });
     }
   }
   return { outcome: priced ? outcome : "unpriced" };

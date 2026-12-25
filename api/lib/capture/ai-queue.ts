@@ -5,14 +5,14 @@
  * complete, kept for the user's answer when something is missing, nothing at all when no money moved. The notice it
  * leaves is fetched by the phone (`GET /api/capture/v1/notices`) and acknowledged once shown.
  *
- * A provider that fails is tried again with a growing pause for a day; nothing is lost while it is down. A wait that
+ * A provider that fails is tried again with a growing pause, up to an hour, for as long as the message is kept. A wait that
  * is not the model's doing (the ledger upgrade, the admin's switch, a budget, a busy route) gives back the attempt it
  * did not use, so only real model tries count toward giving up. The request that queued a job wakes the worker in its
  * own process, and a batch of one signal is read before its answer (`readSignalNow`); the person opening the app
  * brings their waiting messages forward (`nudgeCaptureJobs`); a protected job every minute picks up what a restart or
  * a lost lease left (`api/boot.ts`).
  */
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
 import { captureAiJobs, captureEvents, captureSignals, localUsers, users } from "../../../db/schema";
 import { planNumber } from "../../../contracts/plan-features";
 import { CAPTURE_INLINE_READ_MS, type CaptureNotice, type CaptureNoticesResponse, type CaptureSignalResult } from "../../../contracts/capture-intake";
@@ -22,13 +22,15 @@ import { createLogger } from "../log";
 import { createRateLimiter } from "../rate-limit";
 import { asciiDigits } from "../anonymizer";
 import { getSystemSettings } from "../settings-cache";
-import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
+import { secondsToNextBusinessDay } from "./access";
+import { readingConsentOf } from "./consent";
+import { readsOfDay } from "./admission";
 import { keepCaptureSample } from "./samples";
 import type { CaptureDevice } from "./devices";
 import { autoPolicyOf, headOfMessage, lockCaptureUser, noteWalletBalance, placeSignal, startIntakeRun, type SignalReading } from "./intake";
 import { ignoredCardOf, noteIgnoreHit } from "./markers";
 import { openCaptureText } from "./vault";
-import { readCaptureWithModel } from "./model-reader";
+import { captureDailyReads, readCaptureWithModel } from "./model-reader";
 import { captureHmac, merchantKey } from "./memory";
 import type { PreparedCaptureText } from "./privacy";
 import { CAPTURE_PROMPT_VERSION, ledgerKindOf, type CaptureFacts, type CapturePostingProposal } from "./model-contract";
@@ -196,26 +198,60 @@ async function finish(job: Job, outcome: string): Promise<void> {
     .where(and(eq(captureAiJobs.id, job.id), eq(captureAiJobs.attempts, job.attempts)));
 }
 
+/** Finished without a reading though the message may still be read. */
+const givenUp = and(eq(captureAiJobs.status, "done"), or(like(captureAiJobs.outcome, "expired\\_%"), eq(captureAiJobs.outcome, "invalid_reply")));
+
 /** 30 s, 1 min, 2 min … up to an hour. */
 function backoff(job: Job): number {
   return Math.min(3600_000, 30_000 * Math.pow(2, Math.min(Math.max(job.attempts - 1, 0), 7)));
 }
 
 /** Waits that are not a try of the model: the attempt the claim counted is given back. */
-const NOT_A_TRY = new Set(["disabled", "financial_upgrade", "capacity", "daily_cap", "monthly_budget", "configuration", "unpriced"]);
+const NOT_A_TRY = new Set(["consent", "disabled", "financial_upgrade", "capacity", "daily_cap", "daily_share", "monthly_budget", "configuration", "unpriced"]);
 
 /** The attempts a job keeps when it is put back for `reason`. */
 export function attemptsAfterDefer(attempts: number, reason: string): number {
   return NOT_A_TRY.has(reason) ? Math.max(attempts - 1, 0) : attempts;
 }
 
-/** Waits and tries again; a provider outage expires a job after a day, a switch turned off after 30 days. */
+/**
+ * How long a message is tried, whatever held it back. Its sealed text is kept 30 days (`data-retention-job.ts`): the
+ * last two are for the person to see who sent it and when, and for the admin to have it read again.
+ */
+const KEEP_TRYING_MS = 28 * 24 * 3600_000;
+
+/** Waits and tries again, until the message is too old to be kept. */
 async function defer(job: Job, reason: string, waitMs: number): Promise<void> {
-  const maximumAge = reason === "failed" || reason === "error" ? 24 * 3600_000 : 30 * 24 * 3600_000;
-  if (Date.now() - job.createdAt.getTime() >= maximumAge) return finish(job, `expired_${reason}`);
-  await getDb().update(captureAiJobs).set({ status: "queued", outcome: reason.slice(0, 32), attempts: attemptsAfterDefer(job.attempts, reason),
+  if (Date.now() - job.createdAt.getTime() >= KEEP_TRYING_MS) return finish(job, `expired_${reason}`);
+  await putBack(getDb(), job, reason, waitMs);
+}
+
+async function putBack(db: Pick<LedgerTx, "update">, job: Job, reason: string, waitMs: number): Promise<void> {
+  await db.update(captureAiJobs).set({ status: "queued", outcome: reason.slice(0, 32), attempts: attemptsAfterDefer(job.attempts, reason),
     nextAt: new Date(Date.now() + waitMs), leaseUntil: null })
     .where(and(eq(captureAiJobs.id, job.id), eq(captureAiJobs.attempts, job.attempts), eq(captureAiJobs.status, "running")));
+}
+
+/** Messages one press of "read again" puts back. */
+export const READ_AGAIN_MAX = 2000;
+
+/**
+ * Puts the messages that were given up (nobody answered in time, or no reply passed its checks) back in the queue,
+ * while their sealed text is still here. Each is marked `readAgain`: the person was told to type it, so its row may
+ * repeat one dated any day since (`same-payment-question.ts`). Returns how many.
+ */
+export async function readGivenUpAgain(limit = READ_AGAIN_MAX): Promise<number> {
+  const rows = await getDb().select({ id: captureAiJobs.id, signalId: captureAiJobs.signalId }).from(captureAiJobs)
+    .innerJoin(captureSignals, and(eq(captureSignals.id, captureAiJobs.signalId), eq(captureSignals.userId, captureAiJobs.userId), eq(captureSignals.userType, captureAiJobs.userType)))
+    .where(and(givenUp, isNull(captureAiJobs.eventId)))
+    .orderBy(desc(captureAiJobs.id)).limit(limit);
+  if (!rows.length) return 0;
+  await getDb().update(captureSignals).set({ reading: sql`JSON_SET(${captureSignals.reading}, '$.readAgain', TRUE)` })
+    .where(inArray(captureSignals.id, rows.map((row) => row.signalId)));
+  const [result] = await getDb().update(captureAiJobs).set({ status: "queued", outcome: null, attempts: 0, nextAt: new Date(), leaseUntil: null })
+    .where(and(inArray(captureAiJobs.id, rows.map((row) => row.id)), givenUp));
+  wakeCaptureModel();
+  return Number((result as { affectedRows?: number }).affectedRows ?? 0);
 }
 
 /** Deletes the job and its signal: the user took back a consent or left. */
@@ -234,8 +270,10 @@ async function readJob(job: Job): Promise<void> {
   const stored = signal.reading as SignalReading;
   if (!stored.modelRead?.envelope) return finish(job, "nothing_to_read");
 
-  const consent = await captureConsentsOf(owner, undefined, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
-  if (!consent.capture || !consent.aiReading) {
+  const consent = await readingConsentOf(owner);
+  // A new text was published and the person has not answered it: the message waits for them, as it does on the phone.
+  if (consent === "waiting") return defer(job, "consent", 3600_000);
+  if (consent === "no") {
     await getDb().transaction(async (tx) => { await lockCaptureUser(tx, owner); await forget(tx, job, signal.id); });
     return;
   }
@@ -252,12 +290,15 @@ async function readJob(job: Job): Promise<void> {
   });
   if (!text) return finish(job, "redaction_failed");
 
-  const result = await readCaptureWithModel(text, { ...owner, userType: owner.userType as "oauth" | "local", plan: user.plan, sender: stored.sender ?? null });
+  const result = await readCaptureWithModel(text, { ...owner, userType: owner.userType as "oauth" | "local", plan: user.plan, sender: stored.sender ?? null,
+    signalId: signal.id, imported: stored.imported === true });
   if (result.outcome !== "read") {
     if (result.outcome === "gone") return finish(job, "gone");
     if (result.outcome === "invalid_reply") return job.attempts >= INVALID_ATTEMPTS ? finish(job, "invalid_reply") : defer(job, "invalid_reply", 60_000);
     if (result.outcome === "capacity") return defer(job, "capacity", 5000);
     if (result.outcome === "failed") return defer(job, "failed", backoff(job));
+    // The person's own day is used up: tomorrow's readings start over the first hour, not all at midnight.
+    if (result.outcome === "daily_share") return defer(job, "daily_share", secondsToNextBusinessDay() * 1000 + Math.floor(Math.random() * 3600_000));
     return defer(job, result.outcome, 3600_000);
   }
 
@@ -277,8 +318,8 @@ async function readJob(job: Job): Promise<void> {
       await lockCaptureUser(tx, owner);
       const [lease] = await tx.select().from(captureAiJobs).where(and(eq(captureAiJobs.id, job.id), eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType))).for("update");
       if (!lease || lease.status !== "running" || lease.attempts !== job.attempts) return;
-      const fresh = await captureConsentsOf(owner, tx, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
-      if (!fresh.capture || !fresh.aiReading) return forget(tx, job, signal.id);
+      const fresh = await readingConsentOf(owner, tx);
+      if (fresh !== "yes") return fresh === "no" ? forget(tx, job, signal.id) : putBack(tx, job, "consent", 3600_000);
       const kept: SignalReading = { ...stored, ...ownSuffixes(stored, facts, text), modelRead: { envelope: "", facts, posting: result.proposal, model: result.model, provider: result.provider } };
       if (facts.status === "not_transaction" && facts.balance && (kept.cardSuffix || kept.accountSuffix || kept.markedWalletId)) {
         await noteWalletBalance(run, { ...kept, balanceAfter: { value: facts.balance.value, currency: facts.balance.currency } }, tx);
@@ -299,14 +340,12 @@ async function readJob(job: Job): Promise<void> {
     const [lease] = await tx.select().from(captureAiJobs).where(and(eq(captureAiJobs.id, job.id), eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType))).for("update");
     if (!lease || lease.status !== "running" || lease.attempts !== job.attempts) return;
     const [stillAlive] = await tx.select({ id: account.id, plan: account.plan }).from(account).where(eq(account.id, owner.userId));
-    const freshConsent = await captureConsentsOf(owner, tx, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
-    if (!stillAlive || !freshConsent.capture || !freshConsent.aiReading) return forget(tx, job, signal.id);
+    const freshConsent = await readingConsentOf(owner, tx);
+    if (!stillAlive || freshConsent === "no") return forget(tx, job, signal.id);
+    if (freshConsent === "waiting") return putBack(tx, job, "consent", 3600_000);
     // The admin's switches are read again under a share lock: a pause set during the model call wins.
     const fresh = await getSystemSettings(tx, { keys: ["capture_enabled", "capture_paused_sources", "capture_daily_question_notices", "capture_monthly_limit_free", "capture_monthly_limit_pro", "capture_monthly_limit_ultra"], lock: true });
-    if (fresh.capture_enabled === "false") {
-      await tx.update(captureAiJobs).set({ status: "queued", outcome: "disabled", attempts: attemptsAfterDefer(job.attempts, "disabled"), nextAt: new Date(Date.now() + 3600_000), leaseUntil: null }).where(eq(captureAiJobs.id, job.id));
-      return;
-    }
+    if (fresh.capture_enabled === "false") return putBack(tx, job, "disabled", 3600_000);
     run.policy = autoPolicyOf(fresh);
     run.limit = planNumber(fresh, stillAlive.plan, "capture_monthly_limit");
     // A card the person said is not theirs (decision 0084), now that the side the money moved on is known: nothing
@@ -404,7 +443,8 @@ const nudges = createRateLimiter(1, 60_000);
 /**
  * The person is looking: their messages put back for later (a provider that was down, the ledger upgrade, the
  * admin's switch) are tried now instead of at their planned time, and the worker is woken. Cheap when nothing waits;
- * a job whose reason still holds is put back again without a model call.
+ * a job whose reason still holds is put back again without a model call. One waiting for the person's next day comes
+ * forward only when their day has room for it now (a bigger plan, or a number the admin raised).
  */
 export async function nudgeCaptureJobs(owner: { userId: number; userType: string }, now = new Date()): Promise<number> {
   try {
@@ -414,10 +454,39 @@ export async function nudgeCaptureJobs(owner: { userId: number; userType: string
   }
   const due = new Date(Math.floor(now.getTime() / 1000) * 1000);
   const mine = and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.status, "queued"));
-  await getDb().update(captureAiJobs).set({ nextAt: due }).where(and(mine, gt(captureAiJobs.nextAt, due)));
+  await bringWithinDay(owner, due);
+  await getDb().update(captureAiJobs).set({ nextAt: due }).where(and(mine, gt(captureAiJobs.nextAt, due), or(isNull(captureAiJobs.outcome), ne(captureAiJobs.outcome, "daily_share"))));
   const [{ waiting }] = await getDb().select({ waiting: count() }).from(captureAiJobs).where(mine);
   if (waiting > 0) wakeCaptureModel();
   return waiting;
+}
+
+/** Brings the person's newest messages waiting for tomorrow forward, as many as today still allows of each kind. */
+export async function bringWithinDay(owner: { userId: number; userType: string }, due: Date): Promise<void> {
+  const waiting = await getDb().select({ id: captureAiJobs.id, imported: sql<number>`COALESCE(JSON_CONTAINS(${captureSignals.reading}, 'true', '$.imported'), 0)` })
+    .from(captureAiJobs)
+    .innerJoin(captureSignals, and(eq(captureSignals.id, captureAiJobs.signalId), eq(captureSignals.userId, captureAiJobs.userId), eq(captureSignals.userType, captureAiJobs.userType)))
+    .where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.status, "queued"),
+      eq(captureAiJobs.outcome, "daily_share"), gt(captureAiJobs.nextAt, due)))
+    .orderBy(desc(captureAiJobs.id)).limit(1000);
+  if (!waiting.length) return;
+  const account = owner.userType === "oauth" ? users : localUsers;
+  const [user] = await getDb().select({ plan: account.plan }).from(account).where(eq(account.id, owner.userId));
+  if (!user) return;
+  const limit = captureDailyReads(await getSystemSettings(), user.plan);
+  for (const imported of [false, true]) {
+    const ids = waiting.filter((job) => Boolean(Number(job.imported)) === imported).map((job) => job.id);
+    const now = limit === 0 || !ids.length ? ids : ids.slice(0, Math.max(limit - await readsOfDay(owner, imported, due), 0));
+    if (now.length) await getDb().update(captureAiJobs).set({ nextAt: due }).where(and(inArray(captureAiJobs.id, now), eq(captureAiJobs.status, "queued")));
+  }
+}
+
+/** The person agreed to today's text: the messages that waited for their answer are read now. */
+export async function resumeAfterConsent(owner: { userId: number; userType: string }): Promise<void> {
+  if (await readingConsentOf(owner) !== "yes") return;
+  const [result] = await getDb().update(captureAiJobs).set({ nextAt: new Date(Math.floor(Date.now() / 1000) * 1000) })
+    .where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.status, "queued"), eq(captureAiJobs.outcome, "consent")));
+  if (Number((result as { affectedRows?: number }).affectedRows ?? 0) > 0) wakeCaptureModel();
 }
 
 /**

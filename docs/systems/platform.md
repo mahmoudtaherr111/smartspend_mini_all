@@ -117,7 +117,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   notification logs, token ledgers, voice
   usage and live-call incidents, and captured bank notifications (`capture_signals`, and a captured payment nobody answered); seven days for
   the model's queue of captured messages (`capture_ai_jobs`), thirty for a reading still waiting for missing evidence
-  (an `outcome` of `waiting_*`); a year for redacted message samples kept with consent (`capture_samples`, decision 0048); 90 days for WhatsApp messages we sent (`whatsapp_messages`,
+  (an `outcome` of `waiting_*`) or a message nobody could read (`expired_*`, `invalid_reply`); a year for redacted message samples kept with consent (`capture_samples`, decision 0048); 90 days for WhatsApp messages we sent (`whatsapp_messages`,
   whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
@@ -270,6 +270,9 @@ The settings accessor accepts an existing transaction for an uncached read on th
 
 Capture duplicate-evidence waiting events share the 30-day review retention policy. The settings accessor share-lock mode also gates post-provider writes against an operator stop or qualification change.
 
+
+Migration 0076 adds the reading each message took to `capture_ai_reservations`, and `capture_drop_days`, how many bank messages were dropped as one-time codes by Cairo day and
+catalog source, kept 90 days; it holds no person and no message.
 
 Migration 0046 adds only `capture_questions`, with owner/event uniqueness and owner/status/day plus retention indexes,
 relations in application code and storage class E. Optional-table checks in the existing purge transaction cover

@@ -14,6 +14,7 @@ import '../commitments/commitment_ui.dart';
 import '../privacy/ai_consent.dart';
 import 'category_names.dart';
 import 'category_style.dart';
+import 'ledger_api.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'offline/ledger_store.dart';
@@ -71,8 +72,60 @@ void announceSaved(
     undoLabel: ids.isEmpty ? null : l10n.undo,
     onUndo: ids.isEmpty ? null : () => _undo(context, ref, ids),
   );
-  // A payment of a commitment: says which one it counted for, or asks which one it is (decision 0051).
-  if (!partial) unawaited(announceCommitmentLinks(context, ref, ids));
+  unawaited(_afterSaved(context, ref, ids, partial: partial));
+}
+
+/// What the server knows about rows just saved: the bank's message had recorded one already (decision 0064), or one
+/// is a commitment's payment, which it names or asks about (decision 0051).
+Future<void> _afterSaved(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> ids, {
+  required bool partial,
+}) async {
+  if (ids.isEmpty) return;
+  final api = ref.read(ledgerApiProvider);
+  try {
+    final same = await api.samePaymentOf(ids);
+    if (same != null) {
+      if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context);
+      showSmartSpendNotice(
+        context,
+        l10n.savedSamePayment(moneyText(context, same.amount)),
+        undoLabel: l10n.transactionSameYes,
+        onUndo: () =>
+            unawaited(_mergeSamePayment(context, ref, api, same.expenseId)),
+      );
+      return;
+    }
+  } on Object {
+    // The question stays on both transactions.
+  }
+  if (!partial && context.mounted) {
+    await announceCommitmentLinks(context, ref, ids);
+  }
+}
+
+Future<void> _mergeSamePayment(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerApi api,
+  int expenseId,
+) async {
+  try {
+    await api.answerSamePayment(expenseId, same: true);
+    if (!context.mounted) return;
+    refreshLedger(ref);
+    showSmartSpendNotice(
+      context,
+      AppLocalizations.of(context).transactionSameYesDone,
+    );
+  } on Object {
+    if (context.mounted) {
+      showSmartSpendNotice(context, AppLocalizations.of(context).editFailed);
+    }
+  }
 }
 
 Future<void> _undo(BuildContext context, WidgetRef ref, List<int> ids) async {

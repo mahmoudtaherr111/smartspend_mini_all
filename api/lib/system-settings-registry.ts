@@ -380,8 +380,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "mobile_min_version_ios", default: "" },
   { key: "mobile_store_url_android", default: "" },
   { key: "mobile_store_url_ios", default: "" },
-  // Capture from phones (/api/capture/v1, decision 0028). "false" refuses every signal and tells phones to stop; off
-  // until the closed beta.
+  // Capture from phones (/api/capture/v1, decision 0028). "false" refuses every signal; phones keep
+  // what comes meanwhile and send it once it is open again.
   // Capture for everyone who installs the app and agrees (decision 0049); the admin can turn it off at once.
   { key: "capture_enabled", default: "true" },
   // Who capture is open to while capture_enabled is on (decision 0033): the platforms ("android,ios"), and when not
@@ -392,6 +392,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "capture_daily_signal_limit", default: "1000" },
   // Sources whose payments are never recorded on their own (a bank that changed its messages), comma separated slugs.
   { key: "capture_paused_sources", default: "" },
+  // Kept by the breaker (api/lib/capture/operations.ts): from when each stopped bank is judged again.
+  { key: "capture_breaker_since", default: "" },
   // The ready-made iPhone shortcuts, one per word a bank writes (decision 0061): a JSON list of
   // {word, url, version, common, sources}. An empty url means "not published yet": the app shows the manual setup.
   { key: "capture_ios_shortcuts", default: "" },
@@ -407,6 +409,9 @@ export const SETTINGS: SettingDef[] = [
   // USD a Cairo day across all users for reading bank messages, priced from the admin's model prices; past it the
   // messages wait for the next day. Must be above 0.
   { key: "capture_ai_daily_cost_cap_usd", default: "50" },
+  // Messages of one person read a Cairo day, on Free and on a paid plan; the rest wait for the next day. 0 means none.
+  { key: "capture_ai_daily_reads_free", default: "40" },
+  { key: "capture_ai_daily_reads_paid", default: "200" },
   { key: "capture_ai_tokens_free", default: "2000000" },
   // The same for bank messages in a free account's first days (`free_new_account_days`). 0 means the plan's own allowance.
   { key: "capture_ai_tokens_free_new_account", default: "0" },

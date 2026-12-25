@@ -1,6 +1,6 @@
 /** Capture's outbound boundary. Local token values are never request fields. */
 import { CAPTURE_TEXT_MAX } from "../../../contracts/capture-intake";
-import { asciiDigits, redactWithPrivateTokens, type NumberedRedactedText } from "../anonymizer";
+import { asciiDigits, redactWithPrivateTokens, withoutDates, type NumberedRedactedText } from "../anonymizer";
 import { z } from "zod";
 
 export type CapturePrivacyCode = "input_size" | "reserved_marker" | "otp" | "incomplete_name" | "residual_identifier" | "numeric_fragment";
@@ -16,13 +16,13 @@ export function capturePrivacyCodes(text: string, incompleteName = false): Captu
   if (incompleteName) codes.push("incomplete_name");
   if (/\[(?:CARD|ACCOUNT|REDACTED_CARD|REDACTED_ACCOUNT)(?:_\d+)?\][.,٫]\d/u.test(asciiDigits(text))) codes.push("numeric_fragment");
   if (/\[(?:OTP_\d+|REDACTED_OTP)\]/u.test(text)) codes.push("otp");
-  const visible = asciiDigits(text).replace(/\[(?:[A-Z]+_\d+|REDACTED_[A-Z]+)\]/gu, "");
+  const visible = withoutDates(text).replace(/\[(?:[A-Z]+_\d+|REDACTED_[A-Z]+)\]/gu, "");
   if (/(?:\d[\s-]*){10,}/u.test(visible) || /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/u.test(visible)
     || /\b[A-Z]{2}\d{2}(?:[A-Z0-9] ?){11,}\b/u.test(visible)) codes.push("residual_identifier");
   return codes;
 }
 
-/** Call once on raw input. A stored redacted message must be revalidated separately, not treated as raw input. */
+/** Call once on raw input; a message that hands over a one-time code comes back as `otp`. A stored redacted message must be revalidated separately, not treated as raw input. */
 export function prepareCaptureText(text: string): CapturePrivacyResult {
   if (typeof text !== "string" || !text || text.length > CAPTURE_TEXT_MAX) return { ok: false, codes: ["input_size"] };
   if (RESERVED.test(text)) return { ok: false, codes: ["reserved_marker"] };
@@ -39,17 +39,6 @@ export function prepareCaptureText(text: string): CapturePrivacyResult {
 export function preparedCaptureMessage(value: PreparedCaptureText): string {
   if (!value || !issued.has(value)) throw new Error("capture_text_not_prepared");
   return value.text;
-}
-
-/**
- * A one-time code never goes to a model or into storage, wherever the bank put the code (decision 0049): a code word
- * and a lone 4–8 digit number left after redaction. Run on redacted text, where references are already markers.
- */
-const CODE_WORDS = /\b(?:otp|one[\s-]?time|passcode|password|verification code|security code|activation code|do not share|don'?t share|never share)\b|(?:كود التحقق|رمز التحقق|كود التفعيل|رمز التفعيل|كلمة السر|كلمة المرور|الرقم السري المؤقت|لا تشارك|متشاركش)/iu;
-export function looksLikeOneTimeCode(redacted: string): boolean {
-  if (/\[OTP_\d+\]/u.test(redacted)) return true;
-  if (!CODE_WORDS.test(redacted)) return false;
-  return /(?<![\d.,*#])\d{4,8}(?!\d|[.,]\d)/u.test(asciiDigits(redacted).replace(/\[[A-Z]+_\d+\]/gu, ""));
 }
 
 const privateSnapshotSchema = z.strictObject({

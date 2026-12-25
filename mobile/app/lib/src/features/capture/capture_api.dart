@@ -70,6 +70,8 @@ final class PendingCapture {
     required this.subCategory,
     required this.certain,
     this.possibleDuplicate = false,
+    this.needsDirection = false,
+    this.sourceEn,
     this.card,
     this.sourceSlug,
   });
@@ -99,6 +101,19 @@ final class PendingCapture {
 
   /// It says exactly what an earlier one said minutes before: the person decides whether it is a second payment.
   final bool possibleDuplicate;
+
+  /// The message did not say whether the money came in or went out: the person says it first.
+  final bool needsDirection;
+
+  /// The bank or wallet, in English as the catalog names it.
+  final String? sourceEn;
+
+  String? sourceName({required bool arabic}) =>
+      arabic ? source : sourceEn ?? source;
+
+  /// The amount as the message wrote it, for one in another currency.
+  String get writtenAmount =>
+      '$currency ${amount.toStringAsFixed(amount % 1 == 0 ? 0 : 2)}';
 
   /// The last digits of the card or account the message named, so the person can ignore that card.
   final String? card;
@@ -137,67 +152,12 @@ final class PendingCapture {
       subCategory: suggestion['subCategory'] as String? ?? '',
       certain: reading['confidence'] == 'certain',
       possibleDuplicate: data['possibleDuplicate'] == true,
+      needsDirection: reading['direction'] == null,
+      sourceEn: source is Map<String, Object?> ? source['en'] as String? : null,
       card:
           reading['cardSuffix'] as String? ??
           reading['accountSuffix'] as String?,
       sourceSlug: reading['sourceSlug'] as String?,
-    );
-  }
-}
-
-/// A bank and kind of message the person recorded as read three times in a row: the app offers to record them on
-/// their own (`capture.autoOffers`, decision 0030).
-final class AutoOffer {
-  const AutoOffer({required this.sourceSlug, required this.kind, this.source});
-
-  final String sourceSlug;
-  final String kind;
-
-  /// The bank's Arabic name, as the catalog gives it.
-  final String? source;
-
-  static AutoOffer? fromJson(Object? data) {
-    if (data is! Map<String, Object?>) return null;
-    final slug = data['sourceSlug'];
-    final kind = data['kind'];
-    if (slug is! String || kind is! String) return null;
-    final name = data['sourceName'];
-    return AutoOffer(
-      sourceSlug: slug,
-      kind: kind,
-      source: name is Map<String, Object?> ? name['ar'] as String? : null,
-    );
-  }
-}
-
-/// A card or account seen in the person's messages with no wallet yet (`capture.walletOffers`, decision 0034).
-final class WalletOffer {
-  const WalletOffer({
-    required this.sourceSlug,
-    required this.suffix,
-    required this.source,
-  });
-
-  final String sourceSlug;
-
-  /// The last three digits.
-  final String suffix;
-
-  /// The bank's Arabic name.
-  final String source;
-
-  static WalletOffer? fromJson(Object? data) {
-    if (data is! Map<String, Object?>) return null;
-    final slug = data['sourceSlug'];
-    final suffix = data['suffix'];
-    final name = data['sourceName'];
-    if (slug is! String || suffix is! String || name is! Map<String, Object?>) {
-      return null;
-    }
-    return WalletOffer(
-      sourceSlug: slug,
-      suffix: suffix,
-      source: name['ar'] as String? ?? slug,
     );
   }
 }
@@ -540,44 +500,6 @@ class CaptureApi {
     ];
   }
 
-  Future<List<AutoOffer>> autoOffers() async {
-    final data = await _client.query(Procedures.capture.autoOffers);
-    return [
-      for (final item in data is List<Object?> ? data : const <Object?>[])
-        ?AutoOffer.fromJson(item),
-    ];
-  }
-
-  /// The person's answer to an offer: record this bank and kind on their own, or keep asking.
-  Future<void> setAuto(AutoOffer offer, {required bool enabled}) =>
-      _client.mutate(
-        Procedures.capture.setAuto,
-        input: {
-          'sourceSlug': offer.sourceSlug,
-          'kind': offer.kind,
-          'enabled': enabled,
-        },
-      );
-
-  Future<List<WalletOffer>> walletOffers() async {
-    final data = await _client.query(Procedures.capture.walletOffers);
-    return [
-      for (final item in data is List<Object?> ? data : const <Object?>[])
-        ?WalletOffer.fromJson(item),
-    ];
-  }
-
-  /// Adds the suggested wallet, or stops suggesting it.
-  Future<void> answerWalletOffer(WalletOffer offer, {required bool accept}) =>
-      _client.mutate(
-        Procedures.capture.answerWalletOffer,
-        input: {
-          'sourceSlug': offer.sourceSlug,
-          'suffix': offer.suffix,
-          'accept': accept,
-        },
-      );
-
   Future<List<IgnoredMarker>> ignored() async {
     final data = await _client.query(Procedures.capture.ignored);
     return [
@@ -637,14 +559,20 @@ class CaptureApi {
   Future<void> deleteMyData() =>
       _client.mutate(Procedures.capture.deleteMyData);
 
-  /// Records the transaction (with [amountEgp] when only a foreign amount was known) or dismisses it.
-  Future<void> answer(int eventId, {required bool record, double? amountEgp}) =>
-      _client.mutate(
-        Procedures.capture.answer,
-        input: {
-          'eventId': eventId,
-          'action': record ? 'record' : 'dismiss',
-          'amountEgp': ?amountEgp,
-        },
-      );
+  /// Records the transaction (with [amountEgp] when only a foreign amount was known, and [incoming] when the message
+  /// did not say which way the money went) or dismisses it.
+  Future<void> answer(
+    int eventId, {
+    required bool record,
+    double? amountEgp,
+    bool? incoming,
+  }) => _client.mutate(
+    Procedures.capture.answer,
+    input: {
+      'eventId': eventId,
+      'action': record ? 'record' : 'dismiss',
+      'amountEgp': ?amountEgp,
+      if (incoming != null) 'direction': incoming ? 'in' : 'out',
+    },
+  );
 }

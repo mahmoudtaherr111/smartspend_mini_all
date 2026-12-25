@@ -223,16 +223,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureDeleted => 'Bank message data deleted.';
 
   @override
-  String get captureWalletOfferBody =>
-      'Its payments will be recorded on it, and its balance will follow the bank messages.';
-
-  @override
-  String get captureWalletAdd => 'Add it';
-
-  @override
-  String get captureWalletNo => 'No';
-
-  @override
   String captureIgnoredCard(String digits) {
     return 'Card ending $digits';
   }
@@ -245,16 +235,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String captureHeldUntil(String date) {
     return 'The first of them is kept until $date.';
-  }
-
-  @override
-  String captureWalletOffer(String bank, String digits) {
-    return 'We found a $bank card ending $digits. Add it to your wallets?';
-  }
-
-  @override
-  String captureWalletOfferBare(String bank) {
-    return 'You get messages from $bank. Add it to your wallets so its payments land there?';
   }
 
   @override
@@ -280,9 +260,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureReviewTitle => 'Bank transactions';
 
   @override
-  String get captureReviewEmpty => 'No transactions waiting for you.';
-
-  @override
   String get captureReviewFailed =>
       'We can\'t load the transactions right now. Try again.';
 
@@ -306,21 +283,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureMaybeDuplicate =>
       'This may be the same payment as the one before. If you paid twice, tap \"Record\"; if it is the same one, tap \"Not mine\".';
-
-  @override
-  String captureAutoOffer(String source) {
-    return 'Record these «$source» transactions on their own from now on?';
-  }
-
-  @override
-  String get captureAutoOfferBody =>
-      'You confirmed the last 3 as they were read. If you agree, we record them without asking and send a notification with \"Undo\".';
-
-  @override
-  String get captureAutoYes => 'Yes';
-
-  @override
-  String get captureAutoNo => 'No, ask me';
 
   @override
   String captureUsage(int used, int limit) {
@@ -1478,6 +1440,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureNeedsSameCheck => 'Same payment?';
+
+  @override
+  String get captureNeedsConfirm => 'Waiting for your answer';
+
+  @override
+  String get captureDirectionNeeded => 'Did this money come in or go out?';
+
+  @override
+  String get captureDirectionIn => 'It came in';
+
+  @override
+  String get captureDirectionOut => 'It went out';
+
+  @override
+  String savedSamePayment(String amount) {
+    return 'Your bank message had already recorded $amount. Same payment?';
+  }
 
   @override
   String get transactionSameQuestion =>
@@ -4375,6 +4354,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureStateDelayedBudget =>
       'Reading limit reached · we\'ll finish later';
+
+  @override
+  String get captureStateDelayedConsent =>
+      'Waiting for your OK on the new consent text';
 
   @override
   String get captureStateFailed => 'Couldn\'t read it · add it yourself';

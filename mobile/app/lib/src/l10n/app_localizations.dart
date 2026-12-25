@@ -452,24 +452,6 @@ abstract class AppLocalizations {
   /// **'اتمسحت بيانات رسايل البنك.'**
   String get captureDeleted;
 
-  /// No description provided for @captureWalletOfferBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'هنسجّل عملياته عليها، ورصيدها هيتحدّث من رسايل البنك.'**
-  String get captureWalletOfferBody;
-
-  /// No description provided for @captureWalletAdd.
-  ///
-  /// In ar, this message translates to:
-  /// **'ضيفها'**
-  String get captureWalletAdd;
-
-  /// No description provided for @captureWalletNo.
-  ///
-  /// In ar, this message translates to:
-  /// **'لا'**
-  String get captureWalletNo;
-
   /// No description provided for @captureIgnoredCard.
   ///
   /// In ar, this message translates to:
@@ -487,18 +469,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'أول عملية منهم محفوظة لحد {date}.'**
   String captureHeldUntil(String date);
-
-  /// No description provided for @captureWalletOffer.
-  ///
-  /// In ar, this message translates to:
-  /// **'لقينا كارت {bank} آخره {digits}. نضيفه لمحافظك؟'**
-  String captureWalletOffer(String bank, String digits);
-
-  /// No description provided for @captureWalletOfferBare.
-  ///
-  /// In ar, this message translates to:
-  /// **'بتوصلك رسايل من {bank}. نضيفه لمحافظك عشان عملياته تتسجل عليه؟'**
-  String captureWalletOfferBare(String bank);
 
   /// No description provided for @captureOffline.
   ///
@@ -523,12 +493,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'عمليات البنك'**
   String get captureReviewTitle;
-
-  /// No description provided for @captureReviewEmpty.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفيش عمليات مستنية ردك.'**
-  String get captureReviewEmpty;
 
   /// No description provided for @captureReviewFailed.
   ///
@@ -571,30 +535,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ممكن تكون نفس العملية اللي قبلها. لو دفعت مرتين دوس «سجّل»، ولو هي نفسها دوس «مش مصروف».'**
   String get captureMaybeDuplicate;
-
-  /// Offer to record a bank's transactions of one kind without asking, after three confirmations.
-  ///
-  /// In ar, this message translates to:
-  /// **'نسجّل عمليات «{source}» دي لوحدها بعد كده؟'**
-  String captureAutoOffer(String source);
-
-  /// No description provided for @captureAutoOfferBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'أكّدت آخر 3 عمليات زي ما اتقرت. لو وافقت، بنسجّلها من غير ما نسألك، ويجيلك إشعار فيه «تراجع».'**
-  String get captureAutoOfferBody;
-
-  /// No description provided for @captureAutoYes.
-  ///
-  /// In ar, this message translates to:
-  /// **'أيوه'**
-  String get captureAutoYes;
-
-  /// No description provided for @captureAutoNo.
-  ///
-  /// In ar, this message translates to:
-  /// **'لا، اسألني'**
-  String get captureAutoNo;
 
   /// The month's captured transactions against the free plan's limit.
   ///
@@ -2503,6 +2443,36 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'نفس العملية؟'**
   String get captureNeedsSameCheck;
+
+  /// No description provided for @captureNeedsConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية ردك'**
+  String get captureNeedsConfirm;
+
+  /// No description provided for @captureDirectionNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفلوس دي دخلت لك ولا خرجت منك؟'**
+  String get captureDirectionNeeded;
+
+  /// No description provided for @captureDirectionIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'دخلت لي'**
+  String get captureDirectionIn;
+
+  /// No description provided for @captureDirectionOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'خرجت مني'**
+  String get captureDirectionOut;
+
+  /// No description provided for @savedSamePayment.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسالة البنك كانت مسجلة {amount} قبلها. نفس العملية؟'**
+  String savedSamePayment(String amount);
 
   /// No description provided for @transactionSameQuestion.
   ///
@@ -7507,6 +7477,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'قراية الرسايل وصلت حدها · هنكمّل بعدين'**
   String get captureStateDelayedBudget;
+
+  /// No description provided for @captureStateDelayedConsent.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية موافقتك على نص الموافقة الجديد'**
+  String get captureStateDelayedConsent;
 
   /// No description provided for @captureStateFailed.
   ///

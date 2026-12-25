@@ -82,8 +82,8 @@ export interface CaptureNotice {
  * which older builds keep reading; a build that does not know a state treats it as `reading`.
  * - recorded: in the ledger. review: waiting for the person's answer. held: over the month's limit.
  * - reading: the model is still reading it; the notice comes from `GET /notices`.
- * - delayed: waiting for the server, not the person; it goes on by itself (`reason`: server_upgrade, paused,
- *   over_budget, retrying).
+ * - delayed: waiting for the server; it goes on by itself (`reason`: server_upgrade, paused,
+ *   over_budget, retrying), or for the person's yes to a new consent text (needs_consent).
  * - failed: it will not finish by itself; the person can type it (`reason`: unreadable, expired).
  * - nothing: no money moved (`reason`: not_transaction, declined, on_hold, otp, user_ignored, same_message).
  */
@@ -173,8 +173,13 @@ export interface CaptureGateConfig {
 
 export interface CaptureConfig {
   apiVersion: number;
-  /** The admin's switch (`capture_enabled`): when false the phone stops capturing. */
+  /** Whether the server takes signals from this person now: the admin's switch and the consent to today's text. */
   enabled: boolean;
+  /**
+   * Whether the phone goes on keeping messages to send: the person's last word is yes, whichever text they read. It
+   * stays true while the server is closed or waits for a yes to a new text; the messages go once it takes them.
+   */
+  keep: boolean;
   consent: { capture: boolean; aiReading: boolean };
   /** Builds older than this stop and ask for an update. */
   minClientVersion: string;

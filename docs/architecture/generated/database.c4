@@ -189,7 +189,7 @@ model {
     }
     capture_ai_reservations = table 'capture_ai_reservations' {
       #classD #dualOwner
-      description '10 columns, 3 indexes, storage class D.'
+      description '12 columns, 3 indexes, storage class D.'
       metadata {
         export 'captureAiReservations'
         storageClass 'D'
@@ -209,6 +209,14 @@ model {
       metadata {
         export 'captureDevices'
         storageClass 'A'
+      }
+    }
+    capture_drop_days = table 'capture_drop_days' {
+      #classE
+      description '5 columns, 2 indexes, storage class E.'
+      metadata {
+        export 'captureDropDays'
+        storageClass 'E'
       }
     }
     capture_events = table 'capture_events' {

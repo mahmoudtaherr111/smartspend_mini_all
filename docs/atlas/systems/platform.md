@@ -56,6 +56,7 @@ flowchart LR
     tbl_capture_ai_days[("capture_ai_days")]
     tbl_capture_ai_jobs[("capture_ai_jobs")]
     tbl_capture_ai_reservations[("capture_ai_reservations")]
+    tbl_capture_drop_days[("capture_drop_days")]
     tbl_capture_events[("capture_events")]
     tbl_capture_markers[("capture_markers")]
     tbl_capture_questions[("capture_questions")]
@@ -254,6 +255,7 @@ flowchart LR
   mod_jobs ==> tbl_capture_ai_days
   mod_jobs ==> tbl_capture_ai_jobs
   mod_jobs ==> tbl_capture_ai_reservations
+  mod_jobs ==> tbl_capture_drop_days
   mod_jobs ==> tbl_capture_events
   mod_jobs ==> tbl_capture_questions
   mod_jobs ==> tbl_capture_samples
@@ -369,6 +371,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_ai_jobs` | D | `jobs` | — |
 | `capture_ai_reservations` | D | `jobs` | — |
 | `capture_devices` | A | — | `api-routers` |
+| `capture_drop_days` | E | `jobs` | — |
 | `capture_events` | E | `api-routers`, `jobs` | `api-routers` |
 | `capture_markers` | A | `api-routers` | `api-routers` |
 | `capture_questions` | E | `jobs` | — |
