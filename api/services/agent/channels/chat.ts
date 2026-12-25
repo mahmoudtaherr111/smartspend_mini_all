@@ -207,7 +207,7 @@ async function assertAgentOn(user: ChatUser): Promise<Record<string, string>> {
  * The limits on what costs money, refused in the user's words before a model is called: the plan's messages a day and
  * pounds a month, the day's ceiling for everyone and the guard against a flood of requests.
  */
-async function assertModelAllowed(user: ChatUser, settings: Record<string, string>, alreadyCounted: number): Promise<void> {
+export async function assertModelAllowed(user: ChatUser, settings: Record<string, string>, alreadyCounted: number): Promise<void> {
   const plan = user.plan || "free";
   const daily = planNumber(settings, plan, "chatbot_daily_limit");
   if (daily > 0 && (await todayMessageCount(user)) - alreadyCounted >= daily) {

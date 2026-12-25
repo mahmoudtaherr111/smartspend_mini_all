@@ -6,7 +6,7 @@
 import { and, eq } from "drizzle-orm";
 import { captureUsage } from "../../db/schema";
 import { asPlanId, planNumber } from "../../contracts/plan-features";
-import { getAiBudget, recordingOutputCap } from "../lib/ai-usage-policy";
+import { recordingOutputCap } from "../lib/ai-usage-policy";
 import { capturePeriod } from "../lib/capture/intake";
 import { getSystemSettings } from "../lib/settings-cache";
 import { resolveVoiceLimits } from "../lib/voice-intake-gate";
@@ -65,12 +65,11 @@ export async function planAllowances(user: Person, now = new Date()): Promise<Pl
   const chatOn = settings[`chatbot_enabled_${plan}`] !== "false";
   const captureOn = settings.capture_enabled !== "false";
 
-  const [recordings, voiceSeconds, chatToday, chatSpent, general, call, captured] = await Promise.all([
+  const [recordings, voiceSeconds, chatToday, chatSpent, call, captured] = await Promise.all([
     recordingRoom(person, settings, ordinaryReadingReserve(settings, recordingOutputCap(settings, plan)), now),
     getVoiceSecondsThisMonth(user.id, user.type),
     chatOn ? todayMessageCount(person) : 0,
     chatOn ? agentSpendThisMonth(person) : 0,
-    chatOn ? getAiBudget(person, "parse", settings) : null,
     callEntitlements({ ...person, role: user.role }),
     captureOn
       ? db
@@ -88,14 +87,10 @@ export async function planAllowances(user: Person, now = new Date()): Promise<Pl
       limited("voice_month", "seconds", resolveVoiceLimits(settings, plan).monthly, voiceSeconds),
     );
   }
-  if (general) {
+  if (chatOn) {
     rows.push(limited("chat_day", "count", planNumber(settings, plan, "chatbot_daily_limit"), chatToday));
     const money = planNumber(settings, plan, "agent_monthly_budget_egp");
-    const shares = [
-      ...(money > 0 ? [share(money, chatSpent)] : []),
-      ...(general.limit > 0 ? [share(general.limit, general.used)] : [0]),
-    ];
-    rows.push({ key: "chat_month", unit: "percent", limit: 100, remaining: Math.min(...shares) });
+    if (money > 0) rows.push({ key: "chat_month", unit: "percent", limit: 100, remaining: share(money, chatSpent) });
   }
   rows.push(...callRows(call.entitlements));
   if (captureOn) rows.push(limited("bank_month", "count", planNumber(settings, plan, "capture_monthly_limit"), captured[0]?.reserved ?? 0));
