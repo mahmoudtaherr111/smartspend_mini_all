@@ -14,7 +14,13 @@ import { ACCOUNT, PLAN, ROLE, day, word } from "../ui/words";
 export function People() {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query.trim());
-  const people = trpc.adminConsole.searchPeople.useQuery({ query: deferred, limit: 50 });
+  const [role, setRole] = useState<"" | "staff" | "admin" | "moderator">("");
+  const [plan, setPlan] = useState<"" | "free" | "pro" | "ultra">("");
+  const people = trpc.adminConsole.searchPeople.useInfiniteQuery(
+    { query: deferred, limit: 50, ...(role ? { role } : {}), ...(plan ? { plan } : {}) },
+    { getNextPageParam: (last) => last.nextCursor },
+  );
+  const list = people.data?.pages.flatMap((page) => page.people) ?? [];
   const [exporting, setExporting] = useState(false);
   const exportAll = trpc.export.allUsers.useMutation({
     onSuccess: (file) => {
@@ -35,7 +41,8 @@ export function People() {
         onConfirm={() => exportAll.mutate({ format: "csv" })}>
         <p>ملف CSV فيه اسم كل مستخدم ورقمه وإيميله وباقته وآخر دخول. ده بيانات شخصية: احفظه في مكان آمن وامسحه لما تخلص. التنزيل بيتسجل في سجل الأدمن.</p>
       </Confirm>
-      <div className="relative mb-4 max-w-md">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="relative w-full max-w-md">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
           value={query}
@@ -45,14 +52,25 @@ export function People() {
           aria-label="دوّر على شخص"
         />
       </div>
+        <select aria-label="الصلاحية" className="h-9 rounded-md border bg-background px-2 text-sm" value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
+          <option value="">كل الصلاحيات</option>
+          <option value="staff">كل الفريق</option>
+          <option value="admin">{ROLE.admin}</option>
+          <option value="moderator">{ROLE.moderator}</option>
+        </select>
+        <select aria-label="الباقة" className="h-9 rounded-md border bg-background px-2 text-sm" value={plan} onChange={(e) => setPlan(e.target.value as typeof plan)}>
+          <option value="">كل الباقات</option>
+          {Object.entries(PLAN).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
 
       {people.isLoading ? (
         <Loading />
       ) : !people.data ? (
         <LoadError message="ماقدرناش نجيب القايمة." onRetry={() => people.refetch()} />
-      ) : people.data.length === 0 ? (
+      ) : list.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {deferred ? `مفيش حد بالاسم أو الرقم «${deferred}».` : "لسه مفيش حد سجّل."}
+          {deferred ? `مفيش حد بالاسم أو الرقم «${deferred}».` : role || plan ? "مفيش حد بالاختيار ده." : "لسه مفيش حد سجّل."}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-background">
@@ -67,7 +85,7 @@ export function People() {
               </tr>
             </thead>
             <tbody>
-              {people.data.map((person) => (
+              {list.map((person) => (
                 <tr key={`${person.type}-${person.id}`} className="border-t hover:bg-muted/40">
                   <td className="px-4 py-2.5">
                     <Link to={`/people/${person.type}/${person.id}`} className="font-semibold text-emerald-800 hover:underline dark:text-emerald-300">
@@ -91,6 +109,9 @@ export function People() {
             </tbody>
           </table>
         </div>
+      )}
+      {people.hasNextPage && (
+        <Button className="mt-3" variant="outline" disabled={people.isFetchingNextPage} onClick={() => void people.fetchNextPage()}>هات كمان</Button>
       )}
     </div>
   );

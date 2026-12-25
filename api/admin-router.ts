@@ -4,6 +4,8 @@ import { router, adminProcedure } from "./middleware";
 import { db } from "./queries/connection";
 import { getSystemSettings, invalidateSettingsCache } from "./lib/settings-cache";
 import { businessDateKey } from "./lib/app-time";
+import { APP_VERSION, MIN_VERSION_SETTINGS, compareVersions } from "../contracts/app-version";
+import { minVersionImpact } from "./lib/client-platform";
 import { invalidatePrincipal, revokeSession, setPlan, setRole } from "./lib/access-control";
 import {
   users,
@@ -11,6 +13,7 @@ import {
   systemSettings,
   classificationLogs,
   proSubscriptions,
+  userCorrectionRules,
   userDictionaries,
   pendingClarifications,
   notificationTemplates,
@@ -33,6 +36,7 @@ import {
   count,
   and,
   gte,
+  lt,
   lte,
   inArray,
 } from "drizzle-orm";
@@ -41,8 +45,8 @@ import {
   resolveApiKeyError as resolveError,
   classifyApiError,
 } from "./lib/error-logger";
-import { env } from "./lib/env";
 import {
+  SECRET_KEYS,
   SETTING_KEYS,
   isMaskedValue,
   maskSettingsForClient,
@@ -265,6 +269,28 @@ export const adminRouter = router({
       const allowedKeys = SETTING_KEYS;
       const before = await getSystemSettings();
 
+      // A wrong "oldest version allowed" locks people out of an app they cannot update, so it is checked before
+      // anything is written.
+      for (const [platform, key] of Object.entries(MIN_VERSION_SETTINGS) as ["android" | "ios", string][]) {
+        const value = input[key];
+        if (!value || value === before[key]) continue;
+        if (!APP_VERSION.test(value)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "رقم الإصدار لازم يبقى بالشكل 1.2.3" });
+        }
+        const { newest } = await minVersionImpact(platform, value);
+        if (newest && compareVersions(value, newest) > 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `أحدث إصدار ${platform === "ios" ? "آيفون" : "أندرويد"} شوفناه عند الناس ${newest}. لو طلبت ${value} محدش هيعرف يفتح التطبيق.`,
+          });
+        }
+      }
+
+      // What the audit log keeps: from what to what. A secret is only named, never either of its values.
+      const defaults = settingDefaults();
+      const changes: Record<string, { from: string; to: string }> = {};
+      const secretsChanged: string[] = [];
+
       for (const [key, value] of Object.entries(input)) {
         if (!allowedKeys.has(key)) {
           console.warn(`[Admin] Rejected unknown setting key: ${key}`);
@@ -282,6 +308,11 @@ export const adminRouter = router({
             .insert(systemSettings)
             .values({ key, value })
             .onDuplicateKeyUpdate({ set: { value } });
+          const previous = before[key] ?? defaults[key] ?? "";
+          if (value !== previous) {
+            if (SECRET_KEYS.has(key)) secretsChanged.push(key);
+            else changes[key] = { from: previous, to: value };
+          }
         }
       }
       invalidateSettingsCache();
@@ -294,11 +325,7 @@ export const adminRouter = router({
         action: "UPDATE_SYSTEM_SETTINGS",
         targetType: "system_settings",
         targetId: "global",
-        details: {
-          updatedKeys: Object.keys(input).filter(
-            (k) => allowedKeys.has(k) && !isMaskedValue(input[k]),
-          ),
-        },
+        details: { changes, secretsChanged },
       });
       return { success: true, message: "تم تحديث الإعدادات بنجاح" };
     }),
@@ -406,221 +433,6 @@ export const adminRouter = router({
       return { success: true, message: "تم إعادة تعيين التوكنز" };
     }),
 
-  getAvailableModels: adminProcedure.query(async () => {
-    // 1. Fetch configured API key from database or env
-    let apiKey = env.GEMINI_API_KEY || "";
-    try {
-      const cfg = await getSystemSettings();
-      if (cfg.ai_api_key && cfg.ai_api_key !== "YOUR_GEMINI_API_KEY") {
-        apiKey = cfg.ai_api_key;
-      } else if (cfg.ai_api_key_2) {
-        apiKey = cfg.ai_api_key_2;
-      }
-    } catch (err) {
-      console.warn("Failed to load api key from DB, using env fallback:", err);
-    }
-
-    const fallbackGeminiModels = [
-      {
-        id: "gemini-3.5-flash",
-        name: "Gemini 3.5 Flash",
-        provider: "gemini",
-        tier: "free",
-        pricing: "مجاني / Free Tier",
-        description: "أحدث الموديلات السريعة الفائقة لتحويل الصوت والتصنيف والتحليل السريع",
-      },
-      {
-        id: "gemini-3.1-flash-lite",
-        name: "Gemini 3.1 Flash-Lite",
-        provider: "gemini",
-        tier: "free",
-        pricing: "مجاني / Free Tier",
-        description: "سريع واقتصادي للغاية - مثالي للمهام السريعة وتحويل الصوت",
-      },
-      {
-        id: "gemini-3.5-pro",
-        name: "Gemini 3.5 Pro",
-        provider: "gemini",
-        tier: "pro",
-        pricing: "ذكي للغاية ودقيق جداً",
-        description: "النموذج الاحترافي الأحدث عالي الذكاء والدقة للمهام المركبة والتقارير",
-      },
-      {
-        id: "gemini-2.0-flash-lite",
-        name: "Gemini 2.0 Flash-Lite",
-        provider: "gemini",
-        tier: "free",
-        pricing: "خفيف وسريع",
-        description: "موديل خفيف وسريع جداً",
-      },
-      {
-        id: "gemini-2.0-flash",
-        name: "Gemini 2.0 Flash",
-        provider: "gemini",
-        tier: "free",
-        pricing: "$0.10/$0.40 /1M",
-        description: "سريع وقوي",
-      },
-    ];
-
-    const fallbackGroqModels = [
-      {
-        id: "whisper-large-v3",
-        name: "Whisper Large V3 (Groq)",
-        provider: "groq",
-        tier: "free",
-        pricing: "مجاني / Free",
-        description: "المحرك الصوتي الفائق لتحويل الصوت لنص",
-      },
-      {
-        id: "whisper-large-v3-turbo",
-        name: "Whisper V3 Turbo (Groq)",
-        provider: "groq",
-        tier: "free",
-        pricing: "مجاني / Free",
-        description: "المحرك الصوتي الأسرع لتحويل الصوت لنص",
-      },
-      {
-        id: "llama-3.1-8b-instant",
-        name: "Llama 3.1 8B Instant",
-        provider: "groq",
-        tier: "free",
-        pricing: "$0.05/$0.08 /1M",
-        description: "الأسرع والأرخص - ينصح لأول نطاق Free",
-      },
-      {
-        id: "openai/gpt-oss-120b",
-        name: "GPT-OSS 120B (Groq)",
-        provider: "groq",
-        tier: "pro",
-        pricing: "حسب أسعار Groq",
-        description: "بديل Gemini لما يقع - محتاج مفتاح Groq مدفوع (Dev tier) عشان يقرا التسجيلات",
-      },
-      {
-        id: "deepseek-r1-distill-llama-70b",
-        name: "DeepSeek R1 Distill (Groq)",
-        provider: "groq",
-        tier: "free",
-        pricing: "مجاني / Free",
-        description: "موديل تفكير قوي وسريع للتحليل المعقد",
-      },
-      {
-        id: "qwen/qwen3-32b",
-        name: "Qwen3 32B (Groq)",
-        provider: "groq",
-        tier: "pro",
-        pricing: "$0.29/$0.59 /1M",
-        description: "قوي وأرخص من 70B",
-      },
-      {
-        id: "gemma2-9b-it",
-        name: "Gemma2 9B (Groq)",
-        provider: "groq",
-        tier: "free",
-        pricing: "$0.20/$0.20 /1M",
-        description: "مفتوح المصدر على Groq",
-      },
-      {
-        id: "openai/gpt-oss-120b",
-        name: "GPT-OSS 120B (Groq)",
-        provider: "groq",
-        tier: "ultra",
-        pricing: "مخصص",
-        description: "الأقوى على Groq - للحالات الصعبة",
-      },
-      {
-        id: "openai/gpt-oss-20b",
-        name: "GPT-OSS 20B (Groq)",
-        provider: "groq",
-        tier: "pro",
-        pricing: "$0.40/$0.60 /1M",
-        description: "موديل ممتاز للتصنيف مفتوح المصدر",
-      },
-    ];
-
-    let geminiModels = [...fallbackGeminiModels];
-
-    if (apiKey && apiKey !== "YOUR_GEMINI_API_KEY" && apiKey !== "your_api_key_here") {
-      try {
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
-        if (response.ok) {
-          const data = await response.json();
-          const apiModels = data.models || [];
-          const dynamicModels = apiModels
-            .filter((m: any) => {
-              const name = m.name || "";
-              const supportsGen = m.supportedGenerationMethods?.includes("generateContent") || false;
-              return supportsGen && 
-                     !name.includes("embedding") && 
-                     !name.includes("aqa") &&
-                     !name.includes("imagen") &&
-                     !name.includes("veo") &&
-                     !name.includes("1.5-preview") &&
-                     !name.includes("1.6-preview") &&
-                     !name.includes("robotics");
-            })
-            .map((m: any) => {
-              const id = m.name.replace("models/", "");
-              const isPro = id.includes("pro") || id.includes("ultra");
-              return {
-                id,
-                name: m.displayName || id,
-                provider: "gemini",
-                tier: isPro ? "pro" : "free",
-                pricing: isPro ? "Professional Tier" : "مجاني / Free Tier",
-                description: m.description || "نموذج مستخرج ديناميكياً من الـ API key الخاص بك",
-              };
-            });
-            
-          if (dynamicModels.length > 0) {
-            const seen = new Set<string>();
-            const merged: typeof fallbackGeminiModels = [];
-            dynamicModels.forEach((m: any) => {
-              if (!seen.has(m.id)) {
-                seen.add(m.id);
-                merged.push(m);
-              }
-            });
-            fallbackGeminiModels.forEach((m) => {
-              if (!seen.has(m.id)) {
-                seen.add(m.id);
-                merged.push(m);
-              }
-            });
-            geminiModels = merged;
-          }
-        }
-      } catch (err) {
-        console.warn("Failed to fetch dynamic models list from Google API:", err);
-      }
-    }
-
-    const fallbackFireworksModels = [
-      {
-        id: "accounts/fireworks/models/deepseek-v4-flash",
-        name: "DeepSeek V4 Flash (Fireworks)",
-        provider: "fireworks",
-        tier: "free",
-        pricing: "سريع واقتصادي / Fast",
-        description: "موديل تفكير خفيف وسريع جداً مع ذاكرة 1M توكن",
-      },
-      {
-        id: "accounts/fireworks/models/deepseek-v4-pro",
-        name: "DeepSeek V4 Pro (Fireworks)",
-        provider: "fireworks",
-        tier: "pro",
-        pricing: "ذكي للغاية / Smart",
-        description: "موديل تفكير متطور للمهام المعقدة والتحليل المتقدم مع ذاكرة 1M توكن",
-      }
-    ];
-
-    return {
-      models: [...geminiModels, ...fallbackGroqModels, ...fallbackFireworksModels],
-    };
-  }),
-
-  // ─── Classification quality, as users lived it ───
-  // Decisions, corrections and model use over the last days, current and previous period.
   getClassificationQuality: adminProcedure
     .input(z.object({ days: z.number().int().min(1).max(90).default(30) }).optional())
     .query(async ({ input }) => {
@@ -887,85 +699,116 @@ export const adminRouter = router({
   }),
 
 
-  // ─── Get Learned Rules (Muscle Memory / Auto-Learning) ───
+  // ─── What the app learned from people ───
+  // Both lists the reader takes a person's own answers from (api/lib/understanding/context.ts): the rules their
+  // corrections left (`user_correction_rules`, the active ones) and the words they taught (`user_dictionaries`).
+  // Rules first, then words, newest first; the cursor is "rule:<id>" or "word:<id>", the last one shown.
   getLearnedRules: adminProcedure
     .input(
       z
         .object({
-          page: z.number().default(1),
-          limit: z.number().default(50),
+          person: z.object({ type: z.enum(["oauth", "local"]), id: z.number().int().positive() }).optional(),
+          cursor: z.string().regex(/^(rule|word):\d+$/).nullish(),
+          limit: z.number().int().min(1).max(100).default(50),
         })
         .optional(),
     )
     .query(async ({ input }) => {
-      const { page = 1, limit = 50 } = input ?? {};
-      const offset = (page - 1) * limit;
+      const { person, cursor, limit = 50 } = input ?? {};
+      const [from, last] = cursor ? [cursor.split(":")[0], Number(cursor.split(":")[1])] : ["rule", 0];
+      const items: {
+        kind: "rule" | "word";
+        id: number;
+        userId: number;
+        userType: string;
+        text: string;
+        category: string;
+        subCategory: string | null;
+        createdAt: Date;
+        timesApplied: number | null;
+      }[] = [];
 
-      const rules = await db
-        .select()
-        .from(userDictionaries)
-        .orderBy(desc(userDictionaries.createdAt))
-        .limit(limit)
-        .offset(offset);
+      if (from === "rule") {
+        const rules = await db
+          .select()
+          .from(userCorrectionRules)
+          .where(and(
+            eq(userCorrectionRules.isActive, true),
+            person ? eq(userCorrectionRules.userId, person.id) : undefined,
+            person ? eq(userCorrectionRules.userType, person.type) : undefined,
+            last ? lt(userCorrectionRules.id, last) : undefined,
+          ))
+          .orderBy(desc(userCorrectionRules.id))
+          .limit(limit + 1);
+        items.push(...rules.map((rule) => ({
+          kind: "rule" as const,
+          id: rule.id,
+          userId: rule.userId,
+          userType: rule.userType,
+          text: rule.pattern,
+          category: rule.purpose?.category ?? rule.category,
+          subCategory: rule.purpose?.sub ?? rule.subCategory,
+          createdAt: rule.createdAt,
+          timesApplied: rule.timesApplied,
+        })));
+      }
+      if (items.length <= limit) {
+        const words = await db
+          .select()
+          .from(userDictionaries)
+          .where(and(
+            person ? eq(userDictionaries.userId, person.id) : undefined,
+            person ? eq(userDictionaries.userType, person.type) : undefined,
+            from === "word" ? lt(userDictionaries.id, last) : undefined,
+          ))
+          .orderBy(desc(userDictionaries.id))
+          .limit(limit + 1 - items.length);
+        items.push(...words.map((row) => ({
+          kind: "word" as const,
+          id: row.id,
+          userId: row.userId,
+          userType: row.userType,
+          text: row.word,
+          category: row.category,
+          subCategory: row.subCategory,
+          createdAt: row.createdAt,
+          timesApplied: null,
+        })));
+      }
 
-      const total = await db.select({ count: count() }).from(userDictionaries);
-
-      const oauthIds = [
-        ...new Set(
-          rules.filter((r) => r.userType === "oauth").map((r) => r.userId),
-        ),
-      ];
-      const localIds = [
-        ...new Set(
-          rules.filter((r) => r.userType === "local").map((r) => r.userId),
-        ),
-      ];
-
-      const oauthNameRows =
-        oauthIds.length > 0
-          ? await db
-              .select({ id: users.id, name: users.name })
-              .from(users)
-              .where(inArray(users.id, oauthIds))
-          : [];
-      const localNameRows =
-        localIds.length > 0
-          ? await db
-              .select({ id: localUsers.id, name: localUsers.name })
-              .from(localUsers)
-              .where(inArray(localUsers.id, localIds))
-          : [];
-
+      const shown = items.slice(0, limit);
+      const idsOf = (type: string) => [...new Set(shown.filter((r) => r.userType === type).map((r) => r.userId))];
+      const [oauthNameRows, localNameRows] = await Promise.all([
+        idsOf("oauth").length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, idsOf("oauth"))) : [],
+        idsOf("local").length ? db.select({ id: localUsers.id, name: localUsers.name }).from(localUsers).where(inArray(localUsers.id, idsOf("local"))) : [],
+      ]);
       const userMap = new Map<string, string>();
       for (const r of oauthNameRows) userMap.set(`oauth:${r.id}`, r.name);
       for (const r of localNameRows) userMap.set(`local:${r.id}`, r.name);
 
-      const enriched = rules.map((r) => ({
-        ...r,
-        userName: userMap.get(`${r.userType}:${r.userId}`) || "مجهول",
-      }));
-
+      const final = shown.at(-1);
       return {
-        rules: enriched,
-        total: total[0]?.count ?? 0,
-        page,
-        limit,
+        rules: shown.map((r) => ({ ...r, userName: userMap.get(`${r.userType}:${r.userId}`) || "مجهول" })),
+        nextCursor: items.length > limit && final ? `${final.kind}:${final.id}` : null,
       };
     }),
 
   // ─── Delete Learned Rule ───
   deleteLearnedRule: adminProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ kind: z.enum(["rule", "word"]), id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      await db
-        .delete(userDictionaries)
-        .where(eq(userDictionaries.id, input.id));
-      await logAdminAction(ctx, {
-        action: "DELETE_LEARNED_RULE",
-        targetType: "user_dictionary",
-        targetId: input.id,
-        details: { id: input.id },
-      });
+      const table = input.kind === "rule" ? userCorrectionRules : userDictionaries;
+      const [row] = await db.select({ userId: table.userId, userType: table.userType }).from(table).where(eq(table.id, input.id)).limit(1);
+      if (row) {
+        await db.delete(table).where(eq(table.id, input.id));
+        // Ids and whose it was: the words themselves are the person's and stay out of the log.
+        await logAdminAction(ctx, {
+          action: "DELETE_LEARNED_RULE",
+          targetType: input.kind === "rule" ? "user_correction_rule" : "user_dictionary",
+          targetId: input.id,
+          details: { id: input.id, userId: row.userId, userType: row.userType },
+        });
+      }
       return { success: true, message: "تم حذف القاعدة بنجاح" };
     }),
 

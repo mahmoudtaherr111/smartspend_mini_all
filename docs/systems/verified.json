@@ -69,21 +69,21 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "10a7b8cb130a",
-        "api/admin-router.ts": "6a19e6a1b60a",
+        "api/admin-console-router.ts": "fc7200e844c5",
+        "api/admin-router.ts": "1ecb53619322",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "6189dcd2b684",
         "api/analytics-router.ts": "d8becbef1947",
         "api/boot.ts#GET /admin": "ecbf724126aa",
-        "api/export-router.ts#export.allUsers": "3bfd5860a07e",
+        "api/export-router.ts#export.allUsers": "735e21e03ded",
         "api/export-router.ts#rest-of-file": "ec98b59f1b9c",
         "api/seo-router.ts": "34739ab2bc7e",
-        "api/support-router.ts": "2edae8dfe837",
+        "api/support-router.ts": "04257951bfee",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-25 dfa13fa7",
-      "arabic": "24dc5981d222",
-      "arabicChecked": "2026-12-25 b78c12e0"
+      "checked": "2026-12-25 9b34ac6f",
+      "arabic": "ccfeaa014736",
+      "arabicChecked": "2026-12-25 9b34ac6f"
     },
     "ai-center": {
       "files": {
@@ -592,7 +592,7 @@
         "api/lib/app-language-choice.ts": "6e1af9187742",
         "api/lib/app-time.ts": "6b3781b6fadd",
         "api/lib/cache-keys.ts": "89dc693d0c12",
-        "api/lib/client-platform.ts": "fe6ce60846a0",
+        "api/lib/client-platform.ts": "61f9ce889960",
         "api/lib/env.ts": "e9a0b890bba4",
         "api/lib/error-logger.ts": "46a236162924",
         "api/lib/error-reporting.ts": "f1540f2afeb9",
@@ -626,6 +626,7 @@
         "contracts/agent-blocks.ts": "99f0ffb5f83b",
         "contracts/ai-models.ts": "0255ab56cba2",
         "contracts/app-language.ts": "d758a6493c9b",
+        "contracts/app-version.ts": "6cac88985db5",
         "contracts/capture-intake.ts": "b2b3d1065df1",
         "contracts/capture.ts": "9e70536c76d2",
         "contracts/categories.ts": "9d45d59db95d",
@@ -654,9 +655,9 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "20c2755a3dbc"
       },
-      "checked": "2026-12-25 80cca48e",
-      "arabic": "27363f90499a",
-      "arabicChecked": "2026-12-25 b78c12e0"
+      "checked": "2026-12-25 9b34ac6f",
+      "arabic": "6c02094562f9",
+      "arabicChecked": "2026-12-25 9b34ac6f"
     },
     "voice-calls": {
       "files": {

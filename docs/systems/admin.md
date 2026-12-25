@@ -34,7 +34,10 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   and the oldest one's age, AI calls and failures in the last hour, unresolved key errors, and a real check of the
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action.
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
-  and phone accounts, and downloads everyone as CSV after a warning that it is personal data (`export.allUsers`, which
+  and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
+  and plan. A number typed in Arabic digits, with spaces or dashes, or with the country code finds the same account
+  (`phoneSearchText`). It downloads everyone as CSV, the same columns on every row, after a warning that it is personal
+  data (`export.allUsers`, which
   now writes `EXPORT_ALL_USERS` to the audit log). A person's page (`admin/src/pages/Person.tsx`, `adminConsole.person`) shows their numbers this
   month, their general AI tokens this Cairo month against the plan's or their own limit (`used / limit`, read from the
   ledger by `getMonthlyGeneralUsage`, recordings, bank messages and the live call left out), their AI use this Cairo
@@ -88,18 +91,24 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - The retention and activation queries name the outer table in full inside their subqueries: a bare column there
   resolved to the subquery's own row, which made «رجعوا بعد أسبوع» and the activation counts wrong.
 - «الدعم» (`admin/src/pages/Support.tsx`): the oldest waiting ticket first, how long each has waited, the person's
-  message and any reply, and the reply box; `support.listAll` and `support.respond` take `moderatorProcedure`, so
+  message and any reply, and the reply box, 50 at a time with «هات كمان»; `support.listAll` orders the waiting ones from
+  the oldest and every other view from the newest, and filters «اللي معايا» itself, so both reach every ticket; `support.listAll` and `support.respond` take `moderatorProcedure`, so
   support moderators answer tickets and land on this page, while every other page stays with admins. An admin also
   closes a ticket (`support.close`, which refuses anyone but the ticket's owner or an admin).
 - «التشغيل» (`admin/src/pages/Operations.tsx`): the AI switches, the daily cost cap with what the active accounts would need of it (`adminConsole.aiCeilings`, kept ten minutes), and the mobile versions and store
   links, saved through `admin.updateSettings` from a bar that appears with the count of unsaved changes (and a
-  warning before leaving the page with them); the background jobs (`adminConsole.jobs`, `admin/src/pages/Jobs.tsx`):
+  warning before leaving the page with them). The oldest version allowed (`mobile_min_version_android`, `_ios`) must be
+  three numbers and no newer than the newest version anyone used in the last 7 days (with nobody seen yet, any version
+  is taken), and before saving one the console asks, saying how many of those phones it stops
+  (`adminConsole.minVersionImpact`, `admin/src/ui/VersionGuard.tsx`); the background jobs (`adminConsole.jobs`, `admin/src/pages/Jobs.tsx`):
   each job in words with how often it runs, its last run and how long it took or the error's class, its last success,
   its runs and failures in the last day, the late and failing ones first ([platform](platform.md#jobs)); and the last
-  30 entries of the audit log in plain words.
+  30 entries of the audit log in plain words. A settings change is logged and shown with each key's value before and
+  after; a secret is only named as changed.
 - «الفلوس» (`admin/src/pages/Money.tsx`, `adminConsole.money`): a monthly revenue estimate from the list
-  prices in `contracts/plans.ts` (yearly divided by 12) over store subscriptions that are active, cancelled but still paid,
-  or in grace (`in_grace_period`), before the store's share; active subscriptions by store plus active manual grants; subscriptions started this month and those
+  prices in `contracts/plans.ts` (yearly divided by 12) over the store subscriptions a person is paying in now (active or
+  in grace within 48 hours of their end date, or cancelled and not yet ended: the states and margin of `grantsAccess`, the
+  same count «النهارده» shows), before the store's share; active subscriptions by store plus active manual grants; subscriptions started this month and those
   that expired or were refunded this month; switches for the Google Play (`store_google_play_enabled`) and App Store (`store_app_store_enabled`) mobile billing gateways alongside their server credential readiness (`gateways`) and `usd_to_egp_rate`; the latest 40 store subscriptions, the latest 20 manual/web `pro_subscriptions` rows, and the latest 20 store webhook events (`store_events`).
 - «الباقات والحدود» (`admin/src/pages/plans/`): one table per kind of setting, a row per setting and a column per plan
   (`PlanMatrix`), saved with the save bar through `admin.updateSettings`. «المميزات»: AI parsing and the monthly analysis
@@ -128,8 +137,10 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   wallets and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits
   (`captureAdmin.*`, `admin.updateSettings`, [bank messages](bank-messages.md)). Admins also get in-app alerts when the
   breaker stops a bank, the model's queue waits more than five minutes, or 70% of the day's reading money is used.
-- «القاموس والأسئلة» (`admin/src/pages/rules/Rules.tsx`): the words people taught the app (`admin.getLearnedRules`, 50 a
-  page, with the owner and a delete that makes the app classify the word afresh, `admin.deleteLearnedRule`), and the
+- «القاموس والأسئلة» (`admin/src/pages/rules/Rules.tsx`): what the app learned from people (`admin.getLearnedRules`:
+  the active rules their corrections left in `user_correction_rules`, then the words in `user_dictionaries`, 50 at a
+  time), with the owner and a delete that makes the app read such a sentence afresh (`admin.deleteLearnedRule`; the
+  words themselves stay out of the audit log); the same list for one person is on their page. And the
   questions the app asked about an unfinished sentence (`admin.getPendingClarifications`), closed as solved or left
   (`admin.resolveClarification`).
 - «التواصل والإعلانات» (`admin/src/pages/comms/`): push notifications — send one now to everyone, a plan, one person

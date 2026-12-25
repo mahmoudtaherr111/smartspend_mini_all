@@ -140,7 +140,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   REORDER_AI_MODELS: "غيّر ترتيب الموديلات",
   RESOLVE_API_KEY_ERROR: "قفل خطأ مفتاح",
   CLEAR_ALL_API_KEY_ERRORS: "قفل كل أخطاء المفاتيح",
-  DELETE_LEARNED_RULE: "شال كلمة من القاموس",
+  DELETE_LEARNED_RULE: "شال حاجة التطبيق اتعلمها",
   RESOLVE_CLARIFICATION: "قفل سؤال",
   CREATE_NOTIFICATION_TEMPLATE: "عمل إشعار",
   UPDATE_NOTIFICATION_TEMPLATE: "عدّل إشعار",

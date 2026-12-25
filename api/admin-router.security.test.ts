@@ -198,9 +198,9 @@ describe("administrator response data minimization", () => {
       const result = await adminConsoleRouter
         .createCaller(context("admin", type))
         .searchPeople({ query: "Test", limit: 20 });
-      expect(result).toHaveLength(2);
-      expect(result.map((person) => person.type).sort()).toEqual(["local", "oauth"]);
-      for (const person of result) {
+      expect(result.people).toHaveLength(2);
+      expect(result.people.map((person) => person.type).sort()).toEqual(["local", "oauth"]);
+      for (const person of result.people) {
         expect(person).toMatchObject({ id: 42, name: account.name, role: "admin" });
         expect(person).not.toHaveProperty("password");
         expect(person).not.toHaveProperty("unionId");

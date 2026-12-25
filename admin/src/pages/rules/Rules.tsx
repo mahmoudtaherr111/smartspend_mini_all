@@ -15,63 +15,64 @@ const categoryName = (categoryId: string, subId?: string | null) => {
   return [category?.name_ar ?? categoryId, sub?.name_ar ?? subId].filter(Boolean).join(" / ");
 };
 
-const PAGE = 50;
-
-/** Words people taught the app: "this word means this category", one per person. Removing one makes the app ask again. */
-function Learned() {
+/**
+ * What the app learned from people: what their corrections left and the words they taught it. Of everyone, or of one
+ * person on their page. Removing one makes the app read such a sentence afresh.
+ */
+export function Learned({ person }: { person?: { type: "oauth" | "local"; id: number } }) {
   const utils = trpc.useUtils();
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [removing, setRemoving] = useState<{ id: number; word: string } | null>(null);
-  const rules = trpc.admin.getLearnedRules.useQuery({ page, limit: PAGE });
+  const [removing, setRemoving] = useState<{ kind: "rule" | "word"; id: number; text: string } | null>(null);
+  const learned = trpc.admin.getLearnedRules.useInfiniteQuery(
+    { person, limit: 50 },
+    { getNextPageParam: (last) => last.nextCursor },
+  );
   const remove = trpc.admin.deleteLearnedRule.useMutation({
     onSuccess: () => { toast.success("اتشالت"); setRemoving(null); void utils.admin.getLearnedRules.invalidate(); },
     onError: (error) => toast.error(error.message),
   });
   const rows = useMemo(() => {
     const q = search.trim();
-    return (rules.data?.rules ?? []).filter((row) => !q || row.word.includes(q) || row.userName.includes(q) || categoryName(row.category, row.subCategory).includes(q));
-  }, [rules.data, search]);
-  if (rules.isLoading) return <Loading />;
-  if (!rules.data) return <LoadError message="ماقدرناش نجيب القاموس." onRetry={() => rules.refetch()} />;
-  const pages = Math.max(1, Math.ceil(Number(rules.data.total) / PAGE));
+    return (learned.data?.pages.flatMap((page) => page.rules) ?? [])
+      .filter((row) => !q || row.text.includes(q) || row.userName.includes(q) || categoryName(row.category, row.subCategory).includes(q));
+  }, [learned.data, search]);
+  if (learned.isLoading) return <Loading />;
+  if (!learned.data) return <LoadError message="ماقدرناش نجيب اللي التطبيق اتعلمه." onRetry={() => learned.refetch()} />;
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input className="max-w-xs" placeholder="دوّر في الصفحة دي" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <span className="text-sm text-muted-foreground">{Number(rules.data.total).toLocaleString("ar-EG")} كلمة اتعلمها التطبيق من الناس</span>
-      </div>
+      {!person && <Input className="max-w-xs" placeholder="دوّر في اللي ظاهر" value={search} onChange={(e) => setSearch(e.target.value)} />}
       {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">مفيش كلمات هنا.</p>
+        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+          {person ? "التطبيق لسه ما اتعلمش منه حاجة." : "مفيش حاجة هنا."}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
-            <thead><tr className="border-b bg-muted/40"><th className="p-3 text-start">الكلمة</th><th className="p-3 text-start">بقت</th><th className="p-3 text-start">علّمها</th><th className="p-3 text-start">إمتى</th><th className="p-3" /></tr></thead>
+            <thead><tr className="border-b bg-muted/40"><th className="p-3 text-start">لما يكتب</th><th className="p-3 text-start">بتتسجل</th>{!person && <th className="p-3 text-start">مين</th>}<th className="p-3 text-start">إمتى</th><th className="p-3" /></tr></thead>
             <tbody className="divide-y">
               {rows.map((row) => (
-                <tr key={row.id}>
-                  <td className="p-3 font-semibold">{row.word}</td>
+                <tr key={`${row.kind}-${row.id}`}>
+                  <td className="p-3">
+                    <span className="font-semibold">{row.text}</span>
+                    <div className="text-xs text-muted-foreground">{row.kind === "rule" ? `من تصحيحه · اتطبقت ${row.timesApplied ?? 0} مرة` : "كلمة علّمها للتطبيق"}</div>
+                  </td>
                   <td className="p-3">{categoryName(row.category, row.subCategory)}</td>
-                  <td className="p-3"><Link className="underline" to={`/people/${row.userType}/${row.userId}`}>{row.userName}</Link></td>
+                  {!person && <td className="p-3"><Link className="underline" to={`/people/${row.userType}/${row.userId}`}>{row.userName}</Link></td>}
                   <td className="p-3 text-muted-foreground">{dayTime(row.createdAt)}</td>
-                  <td className="p-3 text-end"><Button size="sm" variant="ghost" className="text-red-700" onClick={() => setRemoving({ id: row.id, word: row.word })}>شيل</Button></td>
+                  <td className="p-3 text-end"><Button size="sm" variant="ghost" className="text-red-700" onClick={() => setRemoving({ kind: row.kind, id: row.id, text: row.text })}>شيل</Button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {pages > 1 && (
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>الأحدث</Button>
-          <span className="text-sm">صفحة {page} من {pages}</span>
-          <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>الأقدم</Button>
-        </div>
+      {learned.hasNextPage && (
+        <Button size="sm" variant="outline" disabled={learned.isFetchingNextPage} onClick={() => void learned.fetchNextPage()}>هات كمان</Button>
       )}
-      <Confirm open={!!removing} onOpenChange={(open) => !open && setRemoving(null)} title="شيل الكلمة" confirmLabel="شيل" danger busy={remove.isPending}
-        onConfirm={() => removing && remove.mutate({ id: removing.id })}>
-        <p>«{removing?.word}» هتتشال من قاموس الشخص ده بس. المرة الجاية اللي يكتبها، التطبيق هيصنّفها من الأول أو يسأله.</p>
+      <Confirm open={!!removing} onOpenChange={(open) => !open && setRemoving(null)} title="شيل اللي اتعلمه" confirmLabel="شيل" danger busy={remove.isPending}
+        onConfirm={() => removing && remove.mutate({ kind: removing.kind, id: removing.id })}>
+        <p>«{removing?.text}» هتتشال من عند الشخص ده بس. المرة الجاية، التطبيق هيصنّف الجملة من الأول أو يسأله.</p>
       </Confirm>
     </div>
   );
@@ -135,7 +136,7 @@ export function Rules() {
   const [open, setOpen] = useState<(typeof TABS)[number]["id"]>("learned");
   return (
     <div>
-      <PageHeader title="القاموس والأسئلة" description="الكلمات اللي الناس علّموها للتطبيق، والأسئلة اللي التطبيق سألها لما ماقدرش يكمّل جملة." />
+      <PageHeader title="القاموس والأسئلة" description="اللي التطبيق اتعلمه من تصحيحات الناس وكلماتهم، والأسئلة اللي التطبيق سألها لما ماقدرش يكمّل جملة." />
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
         {TABS.map((tab) => (
           <Button key={tab.id} size="sm" role="tab" aria-selected={open === tab.id} variant={open === tab.id ? "default" : "outline"} onClick={() => setOpen(tab.id)}>{tab.label}</Button>

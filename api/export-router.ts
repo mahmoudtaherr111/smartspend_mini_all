@@ -310,10 +310,12 @@ export const exportRouter = router({
         .from(localUsers)
         .limit(5000);
 
+      // Every row carries every column, in this order: the file's headings are read off the first row.
       const formatted = [
         ...oauthUsers.map((u) => ({
           النوع: "OAuth",
           الاسم: u.name,
+          التليفون: "",
           الايميل: u.email || "",
           الدور: u.role,
           الخطة: u.plan,

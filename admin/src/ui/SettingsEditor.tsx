@@ -3,8 +3,7 @@ import { toast } from "sonner";
 import { trpc } from "@admin/lib/trpc";
 import { SaveBar } from "./SaveBar";
 import { LoadError, Loading } from "./states";
-
-type Models = { id: string; name: string; provider: string; type: string }[];
+import { useVersionGuard } from "./VersionGuard";
 
 /**
  * Edits system settings with the save bar: the form shows the saved values with the admin's changes on top, only the
@@ -17,12 +16,10 @@ export function SettingsEditor({
   children: (props: {
     formData: Record<string, string>;
     updateField: (key: string, value: string) => void;
-    models: Models;
   }) => ReactNode;
 }) {
   const utils = trpc.useUtils();
   const settings = trpc.admin.getSettings.useQuery();
-  const models = trpc.admin.getAvailableModels.useQuery();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const save = trpc.admin.updateSettings.useMutation({
     onSuccess: () => {
@@ -34,6 +31,7 @@ export function SettingsEditor({
     },
     onError: (error) => toast.error(error.message),
   });
+  const guard = useVersionGuard((changed) => save.mutate(changed));
   const saved = (settings.data ?? {}) as Record<string, string>;
   const formData = useMemo(() => ({ ...saved, ...draft }), [saved, draft]);
   const changes = useMemo(
@@ -59,13 +57,12 @@ export function SettingsEditor({
         formData,
         updateField: (key, value) =>
           setDraft((current) => ({ ...current, [key]: value })),
-        models: ((models.data as { models?: Models } | undefined)?.models ??
-          []) as Models,
       })}
+      {guard.dialog}
       <SaveBar
         changes={changes.length}
         busy={save.isPending}
-        onSave={() => save.mutate(Object.fromEntries(changes))}
+        onSave={() => guard.submit(Object.fromEntries(changes))}
         onDiscard={() => setDraft({})}
       />
     </>

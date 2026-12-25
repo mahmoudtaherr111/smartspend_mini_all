@@ -4,7 +4,7 @@
 model {
   extend smartspend.api.trpc {
     admin = router 'admin' {
-      description 'api/admin-router.ts — 33 procedures.'
+      description 'api/admin-router.ts — 32 procedures.'
       metadata {
         file 'api/admin-router.ts'
       }
@@ -109,16 +109,6 @@ model {
         }
       }
       getAuditLogs = procedure 'admin.getAuditLogs' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getAvailableModels = procedure 'admin.getAvailableModels' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -356,7 +346,7 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 20 procedures.'
+      description 'api/admin-console-router.ts — 21 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
@@ -428,6 +418,16 @@ model {
           file 'api/admin-console-router.ts'
           builder 'adminProcedure'
           procedureKind 'mutation'
+        }
+      }
+      minVersionImpact = procedure 'adminConsole.minVersionImpact' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
         }
       }
       money = procedure 'adminConsole.money' {

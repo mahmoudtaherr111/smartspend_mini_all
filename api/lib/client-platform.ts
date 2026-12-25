@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+import { APP_VERSION, compareVersions } from "../../contracts/app-version";
 import { userAnalytics } from "../../db/schema";
 import { db } from "../queries/connection";
 import { businessDateKey } from "./app-time";
@@ -45,4 +47,36 @@ export function noteAppSeen(user: { id: number; type: string }, userAgent: strin
       log.warn({ err: error, event: "client_platform.note_failed" }, "Could not note the app as seen");
     }
   })();
+}
+
+/**
+ * The app versions in use on a platform: each person seen in the last seven days, counted once at the version they
+ * last used.
+ */
+export async function versionsInUse(platform: "android" | "ios"): Promise<{ version: string; people: number }[]> {
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const result = await db.execute(sql`
+    SELECT version, COUNT(*) AS people FROM (
+      SELECT SUBSTRING_INDEX(GROUP_CONCAT(JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.version')) ORDER BY ${userAnalytics.id} DESC), ',', 1) AS version
+      FROM ${userAnalytics}
+      WHERE ${userAnalytics.event} = 'app_seen' AND ${userAnalytics.createdAt} >= ${since}
+        AND JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.platform')) = ${platform}
+      GROUP BY ${userAnalytics.userType}, ${userAnalytics.userId}
+    ) latest GROUP BY version`);
+  const rows = ((Array.isArray(result) ? result[0] : result) ?? []) as unknown as { version: string | null; people: number }[];
+  return rows
+    .filter((row) => APP_VERSION.test(row.version ?? ""))
+    .map((row) => ({ version: row.version!, people: Number(row.people) }));
+}
+
+/** What requiring `minimum` on a platform does to the people using it now: how many it stops, of how many. */
+export async function minVersionImpact(platform: "android" | "ios", minimum: string) {
+  const inUse = await versionsInUse(platform);
+  const sum = (rows: typeof inUse) => rows.reduce((total, row) => total + row.people, 0);
+  return {
+    platform,
+    newest: inUse.map((row) => row.version).sort(compareVersions).at(-1) ?? null,
+    total: sum(inUse),
+    stopped: sum(inUse.filter((row) => compareVersions(row.version, minimum) < 0)),
+  };
 }
