@@ -104,7 +104,7 @@
         "api/services/agent/amend-receipt.ts": "ee8624581002",
         "api/services/agent/app.ts": "29dcc2b50114",
         "api/services/agent/channels/chat-stream.ts": "2bd09ea3c8d4",
-        "api/services/agent/channels/chat.ts": "914cd3b60759",
+        "api/services/agent/channels/chat.ts": "1fc1f78ea151",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
         "api/services/agent/channels/whatsapp.ts": "a41358ac5a63",
         "api/services/agent/chat-memory.ts": "eba1a16b5ac5",
@@ -116,10 +116,10 @@
         "api/services/agent/starters/answers/basics.ts": "a68190713bf6",
         "api/services/agent/starters/answers/index.ts": "49bd6ba1edb5",
         "api/services/agent/starters/answers/insight.ts": "5d1f704704c2",
-        "api/services/agent/starters/answers/plan.ts": "a0599bbd39b2",
+        "api/services/agent/starters/answers/plan.ts": "3ddfcb1d8e5b",
         "api/services/agent/starters/answers/shared.ts": "c8afbe84d8ca",
         "api/services/agent/starters/answers/status.ts": "0b56797d1a8d",
-        "api/services/agent/starters/catalog.ts": "c59b284ff5f6",
+        "api/services/agent/starters/catalog.ts": "8d1b7bc2b4dd",
         "api/services/agent/starters/context.ts": "f40d71b47180",
         "api/services/agent/starters/figures.ts": "c7072d9047a9",
         "api/services/agent/starters/next.ts": "97b410ac284b",
@@ -158,7 +158,7 @@
         "api/services/finance-semantic-layer/chart-artifacts.ts": "3592cb1c5709",
         "api/services/finance-semantic-layer/index.ts": "10527dc60a3c",
         "api/services/finance-semantic-layer/ledger-explore.ts": "aa600049b4a0",
-        "api/services/finance-semantic-layer/money-picture.ts": "5278dae6acdf",
+        "api/services/finance-semantic-layer/money-picture.ts": "defb3ccc78a6",
         "api/services/finance-semantic-layer/monthly-report-facts.ts": "3f971c8a47ab",
         "api/services/finance-semantic-layer/period-resolver.ts": "f39cef75b98a",
         "api/services/finance-semantic-layer/proactive-insights.ts": "4673f997eb5c",
@@ -179,9 +179,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-25 998fc1c5",
-      "arabic": "65f5fb383398",
-      "arabicChecked": "2026-12-25 998fc1c5"
+      "checked": "2026-12-25 a4b20ebf",
+      "arabic": "e30d2f56c088",
+      "arabicChecked": "2026-12-25 a4b20ebf"
     },
     "ai-platform": {
       "files": {
@@ -291,11 +291,11 @@
         "api/lib/store-billing/store-sync.ts": "827b8ab4c2fa",
         "api/lib/subscription-service.ts": "46f3fba98110",
         "api/pro-router.ts": "1da67f690713",
-        "api/services/plan-allowances.ts": "49e9c055dc79",
+        "api/services/plan-allowances.ts": "33bbe825d743",
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-12-24 c42d33d9",
+      "checked": "2026-12-25 a4b20ebf",
       "arabic": "3da40aa940fa",
       "arabicChecked": "2026-12-24 00d43a6f"
     },
@@ -531,8 +531,8 @@
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
       "checked": "2026-12-25 998fc1c5",
-      "arabic": "8aa72f4a04ea",
-      "arabicChecked": "2026-12-25 998fc1c5"
+      "arabic": "a4473f0e1899",
+      "arabicChecked": "2026-12-25 a4b20ebf"
     },
     "notifications": {
       "files": {
@@ -588,7 +588,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "5b3793439c61",
+        "api/lib/messages/english.ts": "ff7e5cf336c5",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -637,14 +637,14 @@
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/app-stop.ts": "a05deed98c06",
         "db/relations.ts": "819430789d36",
-        "db/schema.ts": "a4b0c746ff31",
+        "db/schema.ts": "e9f2648ff246",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
-        "db/table-classes.ts": "a9e9b706c042"
+        "db/table-classes.ts": "af5b5f39f97c"
       },
-      "checked": "2026-12-25 998fc1c5",
-      "arabic": "8c8a8ab6041a",
-      "arabicChecked": "2026-12-24 d22fa156"
+      "checked": "2026-12-25 a4b20ebf",
+      "arabic": "8e2a6fee0691",
+      "arabicChecked": "2026-12-25 a4b20ebf"
     },
     "voice-calls": {
       "files": {
@@ -693,7 +693,7 @@
         "api/services/voice/brain/tools/coach.ts": "99a5d82d8ed2",
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
-        "api/services/voice/brain/tools/money-query.ts": "a91050edbdb8",
+        "api/services/voice/brain/tools/money-query.ts": "1ccd55e06979",
         "api/services/voice/brain/tools/record.ts": "04a73b690aaa",
         "api/services/voice/brain/tools/reports.ts": "f03a25c09d80",
         "api/services/voice/brain/tools/types.ts": "a779e48fe235",
@@ -721,7 +721,7 @@
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-25 998fc1c5",
+      "checked": "2026-12-25 a4b20ebf",
       "arabic": "38238450c009",
       "arabicChecked": "2026-12-24 d22fa156"
     },
