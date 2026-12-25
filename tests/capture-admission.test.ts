@@ -68,7 +68,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
   it("leaves half of the free share to today's payments when past messages are imported", async () => {
     const imported = { ...request, costUsd: 0.6, freeDailyCapUsd: 2, imported: true };
     expect((await reserveCaptureCall(imported, NOW)).ok).toBe(true);
-    expect(await reserveCaptureCall(imported, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect(await reserveCaptureCall(imported, NOW)).toEqual({ ok: false, reason: "daily_cap", ended: "waiting" });
     expect((await reserveCaptureCall({ ...imported, imported: false }, NOW)).ok).toBe(true);
   });
   it("gives a person's month back when nobody answered, and keeps the money of the day", async () => {
@@ -84,7 +84,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     await getDb().insert(captureUsage).values({ userId: ids[0], userType: "local", period: DAY.slice(0, 7), reserved: 50 });
     const past = { ...request, costUsd: 0.6, freeDailyCapUsd: 2, monthlyPayments: 50 };
     expect((await reserveCaptureCall(past, NOW)).ok).toBe(true);
-    expect(await reserveCaptureCall(past, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect(await reserveCaptureCall(past, NOW)).toEqual({ ok: false, reason: "daily_cap", ended: "waiting" });
     expect((await reserveCaptureCall({ ...past, userType: "oauth" }, NOW)).ok).toBe(true);
   });
   it("shares capacity across independent callers and frees it on settlement", async () => {
