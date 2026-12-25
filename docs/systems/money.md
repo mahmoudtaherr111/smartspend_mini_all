@@ -211,13 +211,15 @@ spending and outgoing transfers are money out, incoming transfers are money in, 
 mobile wallet screen both show this sum, over every row of the month rather than a page of them. The [AI Center](ai-center.md) can also create and
 change wallets through confirmed actions. The last known balance is what the user entered or a bank message said:
 each one given is stamped with when and by what (`balance_observed_at`, `balance_source`: `user` from these procedures,
-`assistant` from a confirmed action, `bank_message` when a captured payment on the wallet is recorded and its message is
-newer, [bank and wallet messages](bank-messages.md)). The balance shown is that one moved by every confirmed transaction
+`assistant` from a confirmed action, `bank_message` when a captured payment on the wallet is recorded and its message was
+received later, [bank and wallet messages](bank-messages.md)). The balance shown is that one moved by every confirmed transaction
 on the wallet after its time, the receiving side of a move between own accounts included
 (`api/services/wallet-balance-now.ts`, decision 0067): for an entry dated on the same Cairo day with a noon-UTC
 day-only stamp (times are bound as the columns store them, whatever zone the server runs in), the recording timestamp (`created_at`,
 written by the ledger writer) decides
-whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. Personal spending recorded without naming a wallet and
+whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. A captured payment dated by the
+earlier day its late message states keeps when that message was received (`capture.receivedAt` in `parsed_metadata`), and that
+is compared with the balance's time; it is left out when the person typed the balance after that day. Personal spending recorded without naming a wallet and
 without card or bank evidence defaults to the person's hand-cash account when one exists (`defaultsToHandCash` in
 `api/services/ledger-writer.ts`), shown on the entry and changeable on edit. The evidence
 (`api/services/payment-evidence.ts`) is the way of paying the entry carries (a receipt's printed method, or the

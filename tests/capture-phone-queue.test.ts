@@ -6,7 +6,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { captureAiJobs, captureConsents, captureDevices, captureEvents, captureSignals, captureUsage, expenseDailyRollups, expenses, inAppNotifications, ledgerCommitmentJobs, localUsers, systemSettings, userWallets } from "../db/schema";
+import { captureAiJobs, captureConsents, captureDevices, captureEvents, captureMarkers, captureSignals, captureUsage, expenseDailyRollups, expenses, inAppNotifications, ledgerCommitmentJobs, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { registerCaptureRoutes } from "../api/capture-v1-routes";
 import { businessDateKey, parseBusinessInstant } from "../api/lib/app-time";
@@ -17,6 +17,8 @@ import { registerCaptureDevice } from "../api/lib/capture/devices";
 import { captureUsageOf, ingestSignals } from "../api/lib/capture/intake";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
+import { deleteLedgerEntry } from "../api/services/ledger-writer";
+import { walletBalancesNow } from "../api/services/wallet-balance-now";
 
 const model = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("../api/lib/capture/model-reader", async (original) => ({
@@ -24,9 +26,13 @@ vi.mock("../api/lib/capture/model-reader", async (original) => ({
   readCaptureWithModel: vi.fn(async ({ text }: { text: string }) => {
     model.calls++;
     const labelled = labelAmounts(text);
-    const reply: CaptureModelReply = { status: "completed", kind: /استرداد/.test(text) ? "refund" : "purchase", direction: /استرداد/.test(text) ? "in" : "out",
-      amount: labelled.amounts[0]?.label ?? null, amountEgp: null, fee: null, feeIncluded: null, balance: null,
-      party: /عند ([A-Z][A-Z0-9 ]+?)(?: يوم|\.|$)/u.exec(text)?.[1] ?? null, partyType: "merchant", method: "card", category: null, subcategory: null, recurring: false };
+    const labelOf = (words: RegExp) => { const value = words.exec(text)?.[1]; return value ? labelled.amounts.find((item) => item.value === Number(value))?.label ?? null : null; };
+    const kind = /استرداد/.test(text) ? "refund" : /تحويل/.test(text) ? "transfer" : /^رسوم/.test(text) ? "fee" : "purchase";
+    const fee = labelOf(/شامل رسوم EGP ([\d.]+)/u);
+    const reply: CaptureModelReply = { status: "completed", kind, direction: /استرداد|تحويل وارد/.test(text) ? "in" : "out",
+      amount: labelled.amounts[0]?.label ?? null, amountEgp: null, fee, feeIncluded: fee ? true : null, balance: labelOf(/الرصيد EGP ([\d.]+)/u),
+      party: kind === "transfer" ? "Mona Adel" : kind === "fee" ? null : /عند ([A-Z][A-Z0-9 ]+?)(?: يوم|\.|$)/u.exec(text)?.[1] ?? null,
+      partyType: kind === "transfer" ? "person" : kind === "fee" ? "bank" : "merchant", method: "card", category: null, subcategory: null, recurring: false };
     const check = checkCaptureReply(reply, labelled);
     if (!check.ok) return { outcome: "invalid_reply" };
     return { outcome: "read", check, proposal: proposeCapturePosting(check), model: "stub-model", provider: "stub" };
@@ -68,7 +74,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("the phone's queue on the
     invalidateSettingsCache();
   };
   const cleanUp = async () => {
-    for (const table of [captureAiJobs, captureSignals, captureEvents, captureUsage, captureConsents, captureDevices, inAppNotifications, userWallets, ledgerCommitmentJobs, expenseDailyRollups, expenses]) {
+    for (const table of [captureAiJobs, captureMarkers, captureSignals, captureEvents, captureUsage, captureConsents, captureDevices, inAppNotifications, userWallets, ledgerCommitmentJobs, expenseDailyRollups, expenses]) {
       await db.delete(table).where(mine(table as never));
     }
     await db.delete(captureAiJobs).where(eq(captureAiJobs.userId, crowd));
@@ -151,6 +157,66 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("the phone's queue on the
     // The refund's message names the purchase's day, not its own.
     await take(sms("signal-refund-1", `تم استرداد EGP 77.00 على بطاقتك رقم 1234 عند ZED MARKET يوم ${written}`, received));
     expect(businessDateKey((await ledger())[1].date)).toBe(businessDateKey(received));
+  });
+
+  /** A Cairo clock time of a day [daysAgo], and that day as a bank writes it. */
+  const clock = (daysAgo: number, time: string) => parseBusinessInstant(`${businessDateKey(new Date(Date.now() - daysAgo * 86_400_000))}T${time}`);
+  const written = (daysAgo: number) => businessDateKey(new Date(Date.now() - daysAgo * 86_400_000)).split("-").reverse().join("-");
+  const balances = async () => {
+    const wallets = await db.select().from(userWallets).where(mine(userWallets));
+    const now = await walletBalancesNow(owner, wallets);
+    return wallets.map((wallet) => now.get(wallet.id)!.now);
+  };
+  const buy = (amount: string, end: string) => `تم خصم EGP ${amount} من بطاقة الخصم المباشر رقم 1234 عند ZED MARKET${end}`;
+
+  it("takes the balance of the message that came last, though it states only the day before", async () => {
+    await take(sms("signal-noon-01", buy("50.00", ". الرصيد EGP 1000.00"), clock(3, "15:00")));
+    await take(sms("signal-night-1", buy("300.00", ` يوم ${written(3)}. الرصيد EGP 700.00`), clock(2, "00:03")));
+    expect(await balances()).toEqual([700]);
+    expect((await ledger()).map((row) => businessDateKey(row.date))).toEqual([businessDateKey(clock(3, "15:00")), businessDateKey(clock(3, "15:00"))]);
+    // Two that state the same day: the last one received holds.
+    await take(sms("signal-night-2", buy("100.00", ` يوم ${written(3)}. الرصيد EGP 600.00`), clock(2, "00:04")));
+    expect(await balances()).toEqual([600]);
+  });
+
+  it("subtracts a late payment that states no balance, and gives it back when it is deleted", async () => {
+    await take(sms("signal-base-01", buy("50.00", ". الرصيد EGP 1000.00"), clock(3, "15:00")));
+    await take(sms("signal-plain-1", buy("300.00", ` يوم ${written(3)}`), clock(2, "00:03")));
+    expect(await balances()).toEqual([700]);
+    // Older than the balance by the day it states, yet received after the message that gave it.
+    await take(sms("signal-plain-2", buy("40.00", ` يوم ${written(4)} 14:05`), clock(2, "00:05")));
+    expect(await balances()).toEqual([660]);
+    await deleteLedgerEntry(owner, (await ledger())[2].id);
+    expect(await balances()).toEqual([700]);
+    await take(sms("signal-next-01", buy("60.00", ". الرصيد EGP 640.00"), clock(1, "10:00")));
+    expect(await balances()).toEqual([640]);
+  });
+
+  it("does not subtract a late payment from a balance the person typed after its day", async () => {
+    await take(sms("signal-first-9", buy("50.00", ". الرصيد EGP 1000.00"), clock(6, "15:00")));
+    await db.update(userWallets).set({ balance: "500.00", balanceSource: "manual", balanceObservedAt: clock(3, "12:00") }).where(mine(userWallets));
+    await take(sms("signal-late-09", buy("300.00", ` يوم ${written(5)}`), clock(2, "10:00")));
+    expect(await balances()).toEqual([500]);
+  });
+
+  it("joins a fee told apart to its late payment, whichever arrives first", async () => {
+    const pay = (reference: string) => buy("100.00", ` يوم ${written(5)}. شامل رسوم EGP 5.00 رقم مرجعي ${reference}`);
+    const fee = (reference: string) => `رسوم EGP 5.00 من بطاقتك رقم 1234 رقم مرجعي ${reference}`;
+    const at = Date.now() - 60_000;
+    await take(sms("signal-paid-01", pay("812345678901"), new Date(at)));
+    await take(sms("signal-fee-001", fee("812345678901"), new Date(at + 1000)));
+    expect((await ledger()).map((row) => row.amount).sort()).toEqual(["5.00", "95.00"]);
+    await take(sms("signal-fee-002", fee("899945678902"), new Date(at + 20_000)));
+    await take(sms("signal-paid-02", pay("899945678902"), new Date(at + 21_000)));
+    expect((await ledger()).map((row) => row.amount).sort()).toEqual(["5.00", "5.00", "95.00", "95.00"]);
+  });
+
+  it("asks about a move between two accounts received minutes apart around midnight", async () => {
+    await take(sms("signal-in-0001", "تحويل وارد EGP 2000.00 الى حسابك رقم 5678 من Mona Adel", clock(3, "23:58"), { sender: "NBE", title: "NBE" }));
+    await take(sms("signal-out-001", `تم تحويل EGP 2000.00 من حسابك رقم 1234 الى Mona Adel يوم ${written(3)}`, clock(2, "00:03")));
+    const rows = await ledger();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => (row.parsedMetadata as { capture: { details: { ownPairPending?: boolean } } }).capture.details.ownPairPending)).toEqual([true, true]);
   });
 
   it("holds every payment over the month's limit, however many", async () => {

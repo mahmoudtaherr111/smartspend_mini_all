@@ -335,7 +335,7 @@ async function readJob(job: Job): Promise<void> {
       if (fresh !== "yes") return fresh === "no" ? forget(tx, job, signal.id) : putBack(tx, job, "consent", 3600_000);
       const kept: SignalReading = { ...stored, ...ownSuffixes(stored, facts, text), modelRead: { envelope: "", facts, posting: result.proposal, model: result.model, provider: result.provider } };
       if (facts.status === "not_transaction" && facts.balance && (kept.cardSuffix || kept.accountSuffix || kept.markedWalletId)) {
-        await noteWalletBalance(run, { ...kept, balanceAfter: { value: facts.balance.value, currency: facts.balance.currency } }, tx);
+        await noteWalletBalance(run, { ...kept, balanceAfter: { value: facts.balance.value, currency: facts.balance.currency } }, signal.receivedAt, tx);
       }
       await tx.update(captureSignals).set({ reading: kept })
         .where(and(eq(captureSignals.id, signal.id), eq(captureSignals.userId, owner.userId), eq(captureSignals.userType, owner.userType)));

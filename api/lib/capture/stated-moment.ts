@@ -20,7 +20,10 @@ function keyOf(year: number, month: number, day: number): string | null {
  * The moment the text states, when it is an earlier day than the one the phone received it on and within the days a
  * signal is taken. Null when it states no date, more than one day, the day of receipt, a later or a much older one: the
  * time of receipt then stands. A date like 12/11 whose month-first reading is the day of receipt or the day before it is
- * that day, so it moves nothing. Without a clock time beside it, the moment is noon.
+ * that day, so it moves nothing. Without a clock time beside it, the moment is noon UTC: how the ledger marks an entry whose
+ * day alone is known (`entriesSinceBalance` in `api/services/wallet-balance-now.ts`).
+ *
+ * It dates the payment. Which message came first, for a balance or to match two messages, is told by the time of receipt.
  */
 export function statedMoment(text: string, receivedAt: Date): { at: Date; withTime: boolean } | null {
   const received = businessDateKey(receivedAt);
@@ -36,7 +39,7 @@ export function statedMoment(text: string, receivedAt: Date): { at: Date; withTi
   if (days.size !== 1) return null;
   const [[key, date]] = days;
   if (key >= received) return null;
-  const at = parseBusinessInstant(`${key}T${date.time ?? "12:00"}`);
+  const at = date.time ? parseBusinessInstant(`${key}T${date.time}`) : new Date(`${key}T12:00:00.000Z`);
   if (Number.isNaN(at.getTime()) || receivedAt.getTime() - at.getTime() > CAPTURE_SIGNAL_MAX_AGE_DAYS * DAY_MS) return null;
   return { at, withTime: date.time !== null };
 }

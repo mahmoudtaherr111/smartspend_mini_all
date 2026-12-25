@@ -9,9 +9,9 @@ describe("the moment a late bank message states", () => {
     expect(at("تم خصم 250 جنيه في 28-12-2026 14:05 عند ZED")).toBe("2026-12-28T12:05:00.000Z");
     expect(at("تم خصم ٢٥٠ جنيه يوم ٢٨/١٢/٢٠٢٦ ١٤:٠٥")).toBe("2026-12-28T12:05:00.000Z");
     expect(at("Purchase EGP 250 on 28 Dec 2026, 02:05 PM at ZED")).toBe("2026-12-28T12:05:00.000Z");
-    expect(at("Purchase EGP 250 on 2026-12-28 at ZED")).toBe("2026-12-28T10:00:00.000Z");
-    expect(at("Purchase EGP 250 on 28/12/26 at ZED")).toBe("2026-12-28T10:00:00.000Z");
-    expect(at("سحب 500 جنيه 28 ديسمبر 2026")).toBe("2026-12-28T10:00:00.000Z");
+    expect(at("Purchase EGP 250 on 2026-12-28 at ZED")).toBe("2026-12-28T12:00:00.000Z");
+    expect(at("Purchase EGP 250 on 28/12/26 at ZED")).toBe("2026-12-28T12:00:00.000Z");
+    expect(at("سحب 500 جنيه 28 ديسمبر 2026")).toBe("2026-12-28T12:00:00.000Z");
     expect(statedMoment("on 28-12-2026 14:05", received)?.withTime).toBe(true);
     expect(statedMoment("on 28-12-2026", received)?.withTime).toBe(false);
   });
@@ -26,7 +26,7 @@ describe("the moment a late bank message states", () => {
     // 11 December, written 12/11/2026 and received that day or the next: not 12 November.
     expect(at("on 12/11/2026", new Date("2026-12-11T10:00:00Z"))).toBeNull();
     expect(at("on 12/11/2026", new Date("2026-12-12T10:00:00Z"))).toBeNull();
-    expect(at("on 12/11/2026", new Date("2026-11-20T10:00:00Z"))).toBe("2026-11-12T10:00:00.000Z");
+    expect(at("on 12/11/2026", new Date("2026-11-20T10:00:00Z"))).toBe("2026-11-12T12:00:00.000Z");
   });
 
   it("goes by Cairo's day: a payment before midnight told after it is yesterday's", () => {

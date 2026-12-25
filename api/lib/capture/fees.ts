@@ -1,4 +1,7 @@
-/** Fee signals link only on an issuer-scoped bank reference and the exact declared EGP fee. Caller holds the owner lock. */
+/**
+ * Fee signals link only on an issuer-scoped bank reference and the exact declared EGP fee, within a day by the time the
+ * phone received them: a late payment is dated by the day it states, its fee by receipt. Caller holds the owner lock.
+ */
 import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { captureEvents, expenses } from "../../../db/schema";
 import { financialBucket } from "../../../contracts/ledger-movement";
@@ -20,7 +23,7 @@ function referenceScope(
   owner: CaptureOwner,
   reference: string,
   source: string,
-  at: Date,
+  receivedAt: Date,
 ) {
   return and(
     eq(captureEvents.userId, owner.userId),
@@ -28,8 +31,8 @@ function referenceScope(
     eq(captureEvents.referenceHmac, reference),
     eq(captureEvents.sourceSlug, source),
     eq(captureEvents.status, "recorded"),
-    gte(captureEvents.occurredAt, new Date(at.getTime() - WINDOW)),
-    lte(captureEvents.occurredAt, new Date(at.getTime() + WINDOW)),
+    gte(captureEvents.firstReceivedAt, new Date(receivedAt.getTime() - WINDOW)),
+    lte(captureEvents.firstReceivedAt, new Date(receivedAt.getTime() + WINDOW)),
   );
 }
 
@@ -38,6 +41,7 @@ export async function declaredFeeParent(
   tx: LedgerTx,
   owner: CaptureOwner,
   reading: SignalReading,
+  receivedAt: Date,
 ): Promise<Event | null> {
   const posting = reading.modelRead?.posting;
   if (
@@ -65,7 +69,7 @@ export async function declaredFeeParent(
           owner,
           reading.referenceHmac,
           reading.sourceSlug,
-          new Date(reading.occurredAt),
+          receivedAt,
         ),
         ne(captureEvents.kind, "fee"),
       ),
@@ -116,7 +120,7 @@ export async function adoptEarlierFee(
           owner,
           parent.referenceHmac,
           parent.sourceSlug,
-          parent.occurredAt,
+          parent.firstReceivedAt,
         ),
         eq(captureEvents.kind, "fee"),
         isNull(captureEvents.linkedEventId),

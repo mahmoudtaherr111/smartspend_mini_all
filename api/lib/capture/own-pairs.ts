@@ -3,7 +3,7 @@
  * knows its own side: CIB says "sent 2,000 to Mahmoud", Vodafone Cash says "received 2,000 from Mahmoud". Read
  * alone, that is spending plus income, and both totals grow. No model can know that "Mahmoud" is the person, so the
  * code pairs the two legs and asks once: an outgoing and an incoming transfer of the same amount, at two different
- * sources or on two different accounts of one source (decision 0069), within an hour, both recorded. The sending leg
+ * sources or on two different accounts of one source (decision 0069), received within an hour, both recorded. The sending leg
  * may be larger by an InstaPay fee the bank folded into it (0.1%, 0.5 to 20 pounds). "Yes" makes both one move left out of the totals, and remembers the name on
  * them as the person's own (`self_identity`), so the next one is filed so on its own. "No" is remembered too.
  *
@@ -46,13 +46,13 @@ async function setDetails(tx: LedgerTx, row: LedgerRow, patch: Details): Promise
 }
 
 /**
- * After a transfer is recorded: when exactly one opposite leg of the same amount at another source was recorded
- * within the hour, both rows carry the question (`ownPairPending`). Runs in the recording transaction.
+ * After a transfer is recorded: when exactly one opposite leg of the same amount at another source was received
+ * within the hour (whatever day each message states), both rows carry the question (`ownPairPending`). Runs in the recording transaction.
  */
 export async function proposeOwnPair(
   tx: LedgerTx,
   owner: CaptureOwner,
-  event: { id: number; kind: string; sourceSlug: string | null; walletId?: number | null; amount: string; amountEgp: string | null; occurredAt: Date },
+  event: { id: number; kind: string; sourceSlug: string | null; walletId?: number | null; amount: string; amountEgp: string | null; firstReceivedAt: Date },
   expenseId: number,
 ): Promise<void> {
   const opposite = OPPOSITE[event.kind];
@@ -65,7 +65,7 @@ export async function proposeOwnPair(
   const legs = await tx.select({ expenseId: captureEvents.expenseId, amount: captureEvents.amount, amountEgp: captureEvents.amountEgp }).from(captureEvents).where(and(
     eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType), eq(captureEvents.status, "recorded"),
     eq(captureEvents.kind, opposite), isNotNull(captureEvents.sourceSlug), elsewhere, isNotNull(captureEvents.expenseId),
-    gte(captureEvents.occurredAt, new Date(event.occurredAt.getTime() - PAIR_WINDOW_MS)), lte(captureEvents.occurredAt, new Date(event.occurredAt.getTime() + PAIR_WINDOW_MS)),
+    gte(captureEvents.firstReceivedAt, new Date(event.firstReceivedAt.getTime() - PAIR_WINDOW_MS)), lte(captureEvents.firstReceivedAt, new Date(event.firstReceivedAt.getTime() + PAIR_WINDOW_MS)),
   )).limit(10);
   const sending = event.kind === "transfer_out";
   const same = legs.filter((leg) => {

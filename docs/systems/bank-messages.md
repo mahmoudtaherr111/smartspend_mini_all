@@ -162,7 +162,10 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    an SMS within five minutes. Nothing is joined when the person, the shop or the balance differs. The payment is dated by the
    day its message states when that is an earlier day of the last 30 than the one the phone received it on (`statedMoment` in
    `api/lib/capture/stated-moment.ts`, from the digits of the one date it writes), else by the time of receipt; a refund, a bill, an
-   installment, a fee, interest or cashback may state another day and keeps the time of receipt. A new payment counts against
+   installment, a fee, interest or cashback may state another day and keeps the time of receipt.
+   A day without a clock time is kept as noon UTC, the ledger's sign for an entry whose day alone is known. The stated day
+   dates the entry only: matching, a fee and its payment (`api/lib/capture/fees.ts`), the two legs of an own move, and which balance came last
+   go by when the phone received the messages. A new payment counts against
    the month's limit; over it, it is held, every one of them for 60 days. A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user: a tap on its row (`openPendingCapture` in
@@ -255,7 +258,7 @@ first run, 13/14 after the redactor learned "Visa x1234"; qwen and 3.1 14/14. Th
 `recordEventInTx` writes through the ledger writer (decision 0027): source `sms`, `clientRequestId` `cap:e<event>`,
 the day the message states or the time it came, the wallet `chooseWallet` gave, no bank text. A reversal, like a refund, takes back its
 purchase (by the shop, or with no shop by the card and the very amount within 30 days) instead of being income.
-An outgoing and an incoming transfer of one principal at two sources within an hour are asked about once as one move
+An outgoing and an incoming transfer of one principal at two sources received within an hour are asked about once as one move
 (`api/lib/capture/own-pairs.ts`, `capture.answerOwnPair`, `needsOwnPair`): "yes" makes both `own_transfer` with each
 other's wallet and keeps the name's keyed hash as the user's own (`capture_markers` kind `self_identity`), so later
 transfers with that name are moves between accounts on their own; "no" is kept for that pair. A row the user wrote
@@ -382,7 +385,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 | When the phone sends what waits | `SendPlan.kt`, `CaptureScheduler` in `CaptureWork.kt`, `flushPendingSignals` in `BankCapturePlugin.swift` | `SendPlanTest` |
 | The day a payment is dated | `api/lib/capture/stated-moment.ts`, `datesIn` in `api/lib/anonymizer.ts` | `api/lib/capture/stated-moment.test.ts`, `tests/capture-phone-queue.test.ts` |
 | Retries, placing, notices | `api/lib/capture/ai-queue.ts` | `tests/capture-intake.test.ts`, `tests/capture-automatic.test.ts` |
-| When signals are one payment | `api/lib/capture/events.ts`, `api/lib/capture/fees.ts` | `api/lib/capture/events.test.ts`, `tests/capture-automatic.test.ts` |
+| When signals are one payment | `api/lib/capture/events.ts`, `api/lib/capture/fees.ts` | `api/lib/capture/events.test.ts`, `tests/capture-automatic.test.ts`, `tests/capture-phone-queue.test.ts` |
 | What is recorded alone, filing, the line | `mayRecordAlone`, `suggestLedgerEntry`, `ledgerDescription` in `api/lib/capture/intake.ts` | `api/lib/capture/intake.test.ts`, `tests/capture-intake.test.ts` |
 | Questions after saving | `api/lib/capture/questions.ts`, `_QuestionsSwitch` in `bank_capture_card.dart` | `tests/capture-automatic.test.ts`, `mobile/app/test/capture_test.dart` |
 | The ledger cutover | `api/jobs/cashflow-cutover-job.ts`, `api/services/financial-migration.ts` | `tests/cashflow-cutover-job.test.ts`, `tests/financial-migration.test.ts` |

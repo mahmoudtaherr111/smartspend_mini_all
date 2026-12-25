@@ -4,8 +4,8 @@
  *
  * Owner decision of 2026-12-08: a card that still read 100 after a 1,000 bill and a 50 transfer looked broken, and
  * nobody should have to retype a balance after each payment. A bank message that states the balance resets it
- * (`api/lib/capture/intake.ts` stores it with the message's time), so only what came after moves it; the message's
- * own payment, stamped with that same time, is not counted twice. A balance whose time is unknown (saved before times
+ * (`api/lib/capture/intake.ts` stores it with the time the phone received the message), so only what came after
+ * moves it; the message's own payment, dated no later than that, is not counted twice. A balance whose time is unknown (saved before times
  * were kept) is left as it is, since nothing tells which transactions came after it.
  *
  * A balance given once and never again is not added up from every entry since: what the entries up to some weeks ago
@@ -18,6 +18,7 @@
  * before payday), so the app and the assistants never tell two different numbers.
  */
 import { and, eq, gt, gte, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { CAPTURE_SIGNAL_MAX_AGE_DAYS } from "../../contracts/capture-intake";
 import { EXCLUDED_KINDS } from "../../contracts/ledger-movement";
 import { expenses, localUsers, userWallets, users } from "../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../lib/app-time";
@@ -38,19 +39,27 @@ export interface WalletBalanceNow {
 }
 
 const log = createLogger("wallets");
+const DAY = 24 * 3600 * 1000;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * The entries of one account ([column] says on which side of a move it is) that came after its balance was known. An
  * entry whose day alone is known is stored at noon UTC, so on the balance's own day the time it was recorded decides.
+ * A payment whose late message states an earlier day carries when that message was received
+ * (`parsed_metadata.capture.receivedAt`, `receiptAfterBalance` in `api/lib/capture/intake.ts`), and that decides.
  * The first bound is the range the index is read by.
  */
 export function entriesSinceBalance(column: Side, walletId: number, observedAt: Date): SQL {
   const noon = new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`);
   return and(
     eq(column, walletId),
-    gte(expenses.date, noon < observedAt ? noon : observedAt),
-    or(and(eq(expenses.date, noon), gt(expenses.createdAt, observedAt)), and(ne(expenses.date, noon), gt(expenses.date, observedAt))),
+    gte(expenses.date, new Date(observedAt.getTime() - CAPTURE_SIGNAL_MAX_AGE_DAYS * DAY)),
+    or(
+      and(eq(expenses.date, noon), gt(expenses.createdAt, observedAt)),
+      and(ne(expenses.date, noon), gt(expenses.date, observedAt)),
+      and(lt(expenses.date, observedAt), gt(expenses.createdAt, observedAt),
+        sql`JSON_UNQUOTE(JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.receivedAt')) > ${observedAt.toISOString()}`),
+    ),
   )!;
 }
 
@@ -58,7 +67,6 @@ type Owner = { userId: number; userType: string };
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Side = typeof expenses.walletId | typeof expenses.counterWalletId;
 
-const DAY = 24 * 3600 * 1000;
 /** Entries younger than this are always summed: nearly every write is of these days, and drops nothing. */
 export const SETTLED_AFTER_DAYS = 40;
 /** The kept part is worked out again once the entries after it cover this many days. */

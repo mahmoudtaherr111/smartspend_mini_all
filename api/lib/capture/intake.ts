@@ -871,7 +871,7 @@ async function adoptBankAccount(tx: LedgerTx, run: IntakeRun, input: SignalToPla
   await tx.update(captureEvents).set({ sourceSlug: input.sourceSlug }).where(eq(captureEvents.id, event.id));
   if (event.status === "dismissed" || event.status === "deleted") return;
   const { walletId } = await accountOf(tx, run, input.sourceSlug, input.reading, event.status !== "held");
-  await noteWalletBalance(run, input.reading, tx);
+  await noteWalletBalance(run, input.reading, input.receivedAt, tx);
   if (!walletId || walletId === event.walletId) return;
   await tx.update(captureEvents).set({ walletId }).where(eq(captureEvents.id, event.id));
   if (event.status !== "recorded" || !event.expenseId) return;
@@ -955,7 +955,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
       receivedAt: row.receivedAt,
     }));
 
-  const feeParent = await declaredFeeParent(tx, device, reading);
+  const feeParent = await declaredFeeParent(tx, device, reading, receivedAt);
   const match = feeParent ? { type: "merge" as const, eventId: feeParent.id, rule: "reference" as const } : matchSignal(keys, candidates, sameText, !!reading.modelRead);
 
   // A new payment counts against the month's limit; over it, it is held (no question, no ledger). A reading the
@@ -1095,9 +1095,9 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 
 /**
  * A message that only gives a balance moves the balance of the one wallet whose last digits (or mark) it names, when the message
- * is newer than what the wallet holds (decision 0033). Nothing of the message is kept.
+ * was received after what the wallet holds (decision 0033). Nothing of the message is kept.
  */
-export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, transaction?: LedgerTx): Promise<void> {
+export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, observedAt: Date, transaction?: LedgerTx): Promise<void> {
   const suffix = reading.cardSuffix ?? reading.accountSuffix;
   // Digits, or the wallet's own mark: a source alone is not enough to move a balance.
   if ((!suffix && !reading.markedWalletId) || !reading.balanceAfter || reading.balanceAfter.currency !== "EGP") return;
@@ -1108,7 +1108,6 @@ export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, 
   const kind = await walletBalanceKind(run.device, matches[0].id, reader);
   const balance = reading.modelRead ? balanceFromMessage(kind, (await walletLinksOf(run.device, reader)).get(matches[0].id), reading.balanceAfter.value) : String(reading.balanceAfter.value);
   if (balance === null) return;
-  const observedAt = new Date(reading.occurredAt);
   const [moved] = await reader
     .update(userWallets)
     .set({ balance, balanceObservedAt: observedAt, balanceSource: "bank_message" })
@@ -1314,6 +1313,19 @@ function ledgerDescription(reading: SignalReading, party: string | null): string
 }
 
 /**
+ * When the message of a payment dated by an earlier day was received, for the account's balance (`entriesSinceBalance`):
+ * the balance a bank's earlier message gave does not hold this payment, whatever its day. One the person typed after that
+ * day does.
+ */
+async function receiptAfterBalance(tx: LedgerTx, owner: CaptureOwner, event: typeof captureEvents.$inferSelect, date: Date): Promise<{ receivedAt?: string }> {
+  if (!event.walletId || date >= event.firstReceivedAt) return {};
+  const [wallet] = await tx.select({ source: userWallets.balanceSource, at: userWallets.balanceObservedAt }).from(userWallets)
+    .where(and(eq(userWallets.id, event.walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)));
+  const typedSince = !!wallet?.at && wallet.source !== "bank_message" && wallet.at >= date;
+  return typedSince ? {} : { receivedAt: event.firstReceivedAt.toISOString() };
+}
+
+/**
  * Writes an event's ledger row in the caller's transaction and marks the event recorded: source `sms`,
  * `clientRequestId` `cap:e<event>`, the amount in pounds, the date the message gives, the event's wallet, a description
  * made of the other side and the source's name, no `raw_text`. A refund whose purchase was recorded from a message in
@@ -1393,6 +1405,8 @@ async function recordEventInTx(
   const party = reading.counterparty?.name ?? (reading.counterparty?.phoneTail ? `••${reading.counterparty.phoneTail}` : null);
   const description = ledgerDescription(reading, party) || names.category;
   const refundPurpose = refundOf && purposeFromColumns(refundOf);
+  const date = new Date(reading.occurredAt);
+  const lateReceipt = await receiptAfterBalance(tx, owner, event, date);
 
   const [expenseId] = await insertLedgerEntriesInTx(tx, owner, [
     {
@@ -1407,7 +1421,7 @@ async function recordEventInTx(
       description,
       rawText: null,
       source: "sms",
-      date: new Date(reading.occurredAt),
+      date,
       walletId: event.walletId,
       contactId: reading.modelRead ? await contactFromIdentity(tx, owner, memoryKey, reading.counterparty?.identityKind) : null,
       clientRequestId: `cap:e${event.id}`,
@@ -1420,6 +1434,7 @@ async function recordEventInTx(
           source: reading.sourceSlug,
           kind: reading.kind,
           readerVersion: reading.readerVersion,
+          ...lateReceipt,
           ...(reading.modelRead ? { details: { feeEgp: fee, originalAmount: reading.amount, via: reading.modelRead.facts?.method,
             party: party, partyType: reading.modelRead.facts?.partyType, cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix,
             recurring: reading.modelRead.facts?.recurring ?? false, memoryKey, balanceAfter: reading.balanceAfter?.value ?? null,
@@ -1437,8 +1452,8 @@ async function recordEventInTx(
     if (!earlier.adopted) {
       const fees = taxonomyNames("installments", "bank_fees");
       await insertLedgerEntriesInTx(tx, owner, [{ type: "expense", amount: fee, category: fees.category, subCategory: fees.subCategory,
-        description: "رسوم بنكية", source: "sms", date: new Date(reading.occurredAt), walletId: event.walletId, parentExpenseId: expenseId, clientRequestId: `cap:e${event.id}:fee`,
-        parsedMetadata: { capture: { feeOfEventId: event.id, parentExpenseId: expenseId, source: reading.sourceSlug } } }]);
+        description: "رسوم بنكية", source: "sms", date, walletId: event.walletId, parentExpenseId: expenseId, clientRequestId: `cap:e${event.id}:fee`,
+        parsedMetadata: { capture: { feeOfEventId: event.id, parentExpenseId: expenseId, source: reading.sourceSlug, ...lateReceipt } } }]);
     }
   }
   if (categoryPending) await enqueuePurposeQuestion(tx, owner, event.id, expenseId, names.category, names.subCategory);
@@ -1452,21 +1467,22 @@ async function recordEventInTx(
       reading: reading.modelRead?.posting?.status === "ready" ? { capturePosting: reading.modelRead.posting } : null, resolvedAt: new Date() })
     .where(and(eq(captureEvents.id, event.id), mine));
 
-  // The wallet's balance follows the bank's message when the message is newer than what the wallet holds.
+  // The wallet's balance follows the bank's message when the message came after what the wallet holds. By the time of
+  // receipt: a message that writes only a day says nothing of the order inside it.
   if (event.walletId && event.balanceAfter !== null) {
     const kind = await walletBalanceKind(owner, event.walletId, tx);
     const balance = !reading.modelRead ? event.balanceAfter : balanceFromMessage(kind, (await walletLinksOf(owner, tx)).get(event.walletId), Number(event.balanceAfter));
     if (balance !== null) {
-      const occurredAt = new Date(reading.occurredAt);
+      const observedAt = event.firstReceivedAt;
       await tx
         .update(userWallets)
-        .set({ balance, balanceObservedAt: occurredAt, balanceSource: "bank_message" })
+        .set({ balance, balanceObservedAt: observedAt, balanceSource: "bank_message" })
         .where(
           and(
             eq(userWallets.id, event.walletId),
             eq(userWallets.userId, owner.userId),
             eq(userWallets.userType, owner.userType),
-            or(isNull(userWallets.balanceObservedAt), lt(userWallets.balanceObservedAt, occurredAt)),
+            or(isNull(userWallets.balanceObservedAt), lt(userWallets.balanceObservedAt, observedAt)),
           ),
         );
     }
