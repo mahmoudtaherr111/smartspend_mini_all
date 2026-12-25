@@ -756,12 +756,12 @@ export async function checkUserBudgetExceeded(userId: number, userType: string) 
 
     // The person's own month, as Home counts it: payday to payday, the personal ledger only.
     const { getFinanceSummary, getProfileSnapshot } = await import("./services/finance-semantic-layer");
-    const { incomeToCompare } = await import("./services/finance-semantic-layer/money-picture");
     const { monthlyIncome, salaryDay } = await getProfileSnapshot({ userId, userType });
     if (!monthlyIncome || monthlyIncome <= 0) return;
     const summary = await getFinanceSummary({ userId, userType, salaryDay }, { period: "salary_cycle" });
     const totalSpent = summary.totalExpense;
-    const budgetLimit = incomeToCompare({ recorded: summary.totalIncome, expected: monthlyIncome, spent: totalSpent })?.amount ?? monthlyIncome;
+    // The month is still running: what came in so far replaces the stated income only when it is more.
+    const budgetLimit = Math.max(summary.totalIncome, monthlyIncome);
 
     // Past the income, and not told yet this month
     if (totalSpent > budgetLimit) {

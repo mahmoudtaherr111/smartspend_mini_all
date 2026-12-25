@@ -14,6 +14,7 @@ import { db } from "../api/queries/connection";
 import { aiRouter } from "../api/ai-router";
 import { setAiConsent } from "../api/lib/ai-consent";
 import { exportRouter } from "../api/export-router";
+import { REPORT_DEADLINE_MS } from "../api/services/monthly-report";
 import { refreshMonthlyInferences } from "../api/profile-router";
 import {
   aiSummaries,
@@ -31,7 +32,7 @@ import { estimateTokensFromText } from "../api/lib/ai-usage-policy";
 
 // What the report's model answers, and nothing when a test leaves it empty: no real call is ever made.
 type Reply = string | { cut: true } | { json: Record<string, unknown> };
-const model = vi.hoisted(() => ({ replies: [] as unknown[], asked: [] as Array<{ systemPrompt: string; userPrompt: string; maxOutputTokens: number }> }));
+const model = vi.hoisted(() => ({ replies: [] as unknown[], asked: [] as Array<{ systemPrompt: string; userPrompt: string; maxOutputTokens: number; deadlineMs: number }>, takes: 0 }));
 vi.mock("../api/lib/ai-gateway", async (original) => {
   const real = await original<typeof import("../api/lib/ai-gateway")>();
   return { ...real, resolveAdminRoutes: (async (...args: Parameters<typeof real.resolveAdminRoutes>) =>
@@ -42,6 +43,7 @@ vi.mock("../api/lib/llm-router", async (original) => {
   return { ...real, executeLlmChain: (async (routes: unknown, request: (typeof model.asked)[number]) => {
     if (model.replies.length === 0) throw new real.LlmChainError("no model in this test", []);
     model.asked.push(request);
+    if (model.takes) vi.setSystemTime(Date.now() + model.takes);
     const reply = model.replies.shift() as Reply;
     const spent = { promptTokens: 100, completionTokens: 100, cachedTokens: 0, totalTokens: 200 };
     if (typeof reply === "object" && "cut" in reply) {
@@ -467,6 +469,48 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
     const limits = model.asked.map((asked) => Number(/بحد أقصى (\d+) كلمة/.exec(asked.systemPrompt)?.[1]));
     expect(limits[1]).toBeLessThan(limits[0]);
     expect(await stored()).toHaveLength(1);
+  });
+
+  itWithDatabase("gives both requests one deadline, and asks no second time when too little of it is left", async () => {
+    await addRow({ type: "expense", amount: 500, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      model.takes = 45_000;
+      const late = await report([{ cut: true }, "صرفت 500 جنيه في الشهر، كلها على الأكل."]);
+      expect(model.asked).toHaveLength(1);
+      expect(late.persisted).toBe(false);
+
+      model.takes = 20_000;
+      const second = await report([{ cut: true }, "صرفت 500 جنيه في الشهر، كلها على الأكل."]);
+      expect(second.persisted).toBe(true);
+      expect(model.asked[0].deadlineMs).toBeLessThanOrEqual(REPORT_DEADLINE_MS);
+      expect(model.asked[1].deadlineMs).toBeLessThanOrEqual(REPORT_DEADLINE_MS - 20_000);
+    } finally {
+      model.takes = 0;
+      vi.useRealTimers();
+    }
+  });
+
+  itWithDatabase("says the records changed when an entry only moved to another category", async () => {
+    await addRow({ type: "expense", amount: 4_000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await addRow({ type: "expense", amount: 1_000, category: "مواصلات", date: "2026-11-06T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    await report(["أكتر بند عندك الأكل بـ 4000 جنيه من 5000."], { plan: "pro" });
+    const opened = async () => JSON.parse((await makeAiCaller({ plan: "pro" }).getCachedMonthlyInsights({ month: "2026-11" })).insights!).written.changed;
+    expect(await opened()).toBe(false);
+    await db.update(expenses).set({ category: "تسوق" }).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), eq(expenses.category, "أكل وشرب")));
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    expect(await opened()).toBe(true);
+  });
+
+  itWithDatabase("names in the basic report only what was bought", async () => {
+    await addRow({ type: "expense", amount: 4_000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const text = (await report([])).content.response_text as string;
+    expect(text).toContain('نسبة كبيرة من صرفك على "أكل وشرب"');
+    expect(text).not.toMatch(/ترفيه|تسوق/);
+    expect((await report([], { language: "en" })).content.response_text).not.toMatch(/[\u0600-\u06FF]/);
   });
 
   itWithDatabase("never shows an alert or a table row the model wrote", async () => {

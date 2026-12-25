@@ -93,6 +93,22 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("a person's month", () =>
     expect(sent[0].body).not.toMatch(/\d/);
   });
 
+  it("does not take a one-off sum for the month's income while the salary is still to come", async () => {
+    await add(cycles[2].startDay, 5_600);
+    for (const cycle of [cycles[1], cycles[0]]) {
+      await add(cycle.startDay, 3_000, { type: "income", category: "هدية" });
+      await add(cycle.startDay, 3_100);
+    }
+    await checkUserBudgetExceeded(user.userId, user.userType);
+    expect(await warnings()).toEqual([]);
+    expect((await getProactiveInsights(user)).map((item) => item.id)).toEqual(["expense_improved"]);
+
+    // Everything that came in is near the stated income: it is the month's income.
+    await add(cycles[1].endDay, 1_000, { type: "income", category: "هدية" });
+    await add(cycles[1].endDay, 900);
+    expect((await getProactiveInsights(user)).map((item) => item.id)).toEqual(["expense_improved", "income_burn_rate"]);
+  });
+
   it("gives the goal analysis what Home shows for the month", async () => {
     await setAiConsent({ id: user.userId, type: user.userType }, true);
     await add(cycles[0].startDay, 1_000);

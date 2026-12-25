@@ -13,15 +13,15 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-25 dfa13fa7 | 2026-12-24 d22fa156 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 c42d33d9 | 2026-12-24 feb26804 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 dfa13fa7 | 2026-12-24 d22fa156 | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 dfa13fa7 | 2026-12-25 a4b20ebf | 14 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 dfa13fa7 | 2026-12-25 dfa13fa7 | 12 | — | — | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 dfa13fa7 | 2026-12-25 dfa13fa7 | 16 | — | — | 9 | — |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 5e0cf260 | 2026-12-25 a4b20ebf | 14 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 5e0cf260 | 2026-12-25 5e0cf260 | 12 | — | — | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 5e0cf260 | 2026-12-25 5e0cf260 | 16 | — | — | 9 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 dfa13fa7 | 2026-12-25 998fc1c5 | 17 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 dfa13fa7 | 2026-12-24 00d43a6f | 6 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 dfa13fa7 | 2026-12-25 dfa13fa7 | 5 | — | — | 8 | 1 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 5e0cf260 | 2026-12-25 5e0cf260 | 5 | — | — | 8 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 dfa13fa7 | 2026-12-24 feb26804 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-25 dfa13fa7 | 2026-12-25 dfa13fa7 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 dfa13fa7 | 2026-12-25 a4b20ebf | 11 | — | — | — | 6 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 5e0cf260 | 2026-12-25 a4b20ebf | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-24 550748ae | 2026-12-24 550748ae | 10 | — | — | 3 | 1 |
 
 

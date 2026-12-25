@@ -803,7 +803,7 @@ The smart profile and the contacts it reads from user_contacts, adaptive onboard
 | `api/lib/report-wait.ts` | — | — | — | — |
 | `api/services/adaptive-question-engine.ts` | `contracts` | — | — | — |
 | `api/services/lifestyle-inference-engine.ts` | `contracts`, `finance-semantic-layer`, `platform` | — | — | — |
-| `api/services/monthly-report.ts` | `ai-governance`, `ai-providers`, `database`, `finance-semantic-layer`, `platform` | — | — | `monthly_behavior_snapshots` |
+| `api/services/monthly-report.ts` | `ai-governance`, `ai-providers`, `contracts`, `database`, `finance-semantic-layer`, `platform` | — | — | `monthly_behavior_snapshots` |
 | `api/services/pro-report-engine.ts` | `platform` | — | — | — |
 | `api/services/report-language.ts` | `contracts` | — | — | — |
 | `api/services/user-profile-service.ts` | `arabic-nlp`, `classification`, `contracts`, `database`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_budgets`, `user_contacts`, `user_profiles` |

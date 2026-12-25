@@ -76,10 +76,35 @@ describe("what the report's model is told", () => {
     expect(reportFactLines(figures, null).join("\n")).toContain("ماتقارنش بأي شهر");
   });
 
+  it("says nothing rose when both months are the same", () => {
+    const same = [row("2026-10-02", 2_500, "أكل وشرب"), row("2026-10-04", 500, "صحة")];
+    const text = reportFactLines(buildMonthlyReportFigures(closed({ rows, previousRows: same })), null).join("\n");
+    expect(text).toContain("الشهر اللي قبله كان 3000 جنيه، يعني المصروف زي ما هو من غير تغيير.");
+    expect(text).not.toContain("زاد 0 جنيه");
+  });
+
   it("backs every figure it gives, so a text made of them is kept whole", () => {
     const lines = reportFactLines(buildMonthlyReportFigures(closed({ rows, previousRows })), null);
     const text = "صرفت 3,000 جنيه، أقل من الشهر اللي قبله بـ 4,200 جنيه (58%). الأكل زاد 1,500 جنيه.";
     expect(sanitizeReportTextAgainstFacts(text, { lines })).toMatchObject({ droppedSentences: 0, replaced: false });
     expect(sanitizeReportTextAgainstFacts(`${text} وفّر 777 جنيه.`, { lines }).text).toBe(text);
+  });
+});
+
+describe("the fingerprint of the figures a text was written on", () => {
+  const rows = [row("2026-11-02", 4_000, "أكل وشرب"), row("2026-11-03", 1_000, "مواصلات")];
+  const previousRows = [row("2026-10-02", 1_000, "أكل وشرب"), row("2026-10-20", 900, "تسوق")];
+  const print = (over: Partial<MonthlyReportInput>, elapsed = 10) => buildMonthlyReportFigures(running(elapsed, { rows, previousRows, ...over })).fingerprint;
+
+  it("moves with a category, an edit that keeps the total, and the month before", () => {
+    const before = print({});
+    expect(print({ rows: [row("2026-11-02", 4_000, "تسوق"), rows[1]] })).not.toBe(before);
+    expect(print({ rows: [row("2026-11-02", 3_500, "أكل وشرب"), row("2026-11-03", 1_500, "مواصلات")] })).not.toBe(before);
+    expect(print({ previousRows: [previousRows[0]] })).not.toBe(before);
+  });
+
+  it("stays when only the day or the order of the entries changed", () => {
+    expect(print({}, 25)).toBe(print({}));
+    expect(print({ rows: [...rows].reverse() })).toBe(print({}));
   });
 });

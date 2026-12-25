@@ -184,8 +184,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   `api/notification-engine.ts` runs. A user with budgets gets `budget_near_limit` once per cycle when a budget reaches
   its alert threshold and `budget_category_exceeded` once when it passes its limit (`checkBudgetAlerts`; the cycles
   already warned are kept in the budget's metadata). A user without budgets gets `budget_exceeded` once a month when
-  the personal spending of their own month (payday to payday when they have one) passes its income: what was recorded once
-  the salary is in, the monthly income in the profile until then (`incomeToCompare`).
+  the personal spending of their own month (payday to payday when they have one) passes its income: the monthly income in
+  the profile, or what was recorded so far when that is more.
 
 ## Wallets
 `wallet.getWallets`, `wallet.createWallet` (name, provider, last four digits, balance: an amount, Arabic digits and

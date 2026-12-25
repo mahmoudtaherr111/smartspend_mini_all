@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildProactiveInsights } from "./proactive-insights";
 
-const month = (key: string, totalIncome: number, totalExpense: number) => ({ month: key, totalIncome, totalExpense });
+const month = (key: string, totalIncome: number, totalExpense: number, salaryIn = true) => ({ month: key, totalIncome, totalExpense, salaryIn });
 const ids = (...args: Parameters<typeof buildProactiveInsights>) => buildProactiveInsights(...args).map((item) => item.id);
 
 describe("proactive insights", () => {
@@ -21,7 +21,8 @@ describe("proactive insights", () => {
   });
 
   it("does not take a gift for the month's income", () => {
-    expect(ids(month("2026-06", 200, 4_000), null, 15_000)).toEqual([]);
-    expect(ids(month("2026-06", 200, 4_000), null, null)).toEqual([]);
+    expect(ids(month("2026-06", 200, 4_000, false), null, 15_000)).toEqual([]);
+    expect(ids(month("2026-06", 200, 4_000, false), null, null)).toEqual([]);
+    expect(ids(month("2026-06", 5_500, 5_600, false), null, 10_000)).toEqual([]);
   });
 });

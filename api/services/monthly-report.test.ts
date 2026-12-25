@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { reportInstructions } from "./monthly-report";
+import { REPORT_DEADLINE_MS, reportInstructions } from "./monthly-report";
+
+it("answers before the proxy in front of the server gives up", () => {
+  const general = readFileSync("docker/nginx/templates/default.conf.template", "utf8").split("location / {")[1];
+  const proxySeconds = Number(/proxy_read_timeout (\d+)s/.exec(general)?.[1]);
+  expect(REPORT_DEADLINE_MS / 1_000 + 10).toBeLessThanOrEqual(proxySeconds);
+});
 
 describe("the monthly report's instructions", () => {
   it("keep the console's voice, focus, shape and extra instructions", () => {

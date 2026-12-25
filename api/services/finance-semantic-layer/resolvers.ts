@@ -131,6 +131,7 @@ export const ROW_LIMIT = 10_000;
 export async function loadRowsForPeriod(
   ctx: FinanceContext,
   period: ResolvedFinancePeriod,
+  bucket?: "income" | "expense",
 ): Promise<ExpenseRow[]> {
   return db
     .select(ROW_COLUMNS)
@@ -143,6 +144,7 @@ export async function loadRowsForPeriod(
         confirmedLedgerRow,
         gte(expenses.date, period.startDate),
         lte(expenses.date, period.endDate),
+        bucket && eq(ledgerBucketSql, bucket),
       ),
     )
     .orderBy(desc(expenses.date))

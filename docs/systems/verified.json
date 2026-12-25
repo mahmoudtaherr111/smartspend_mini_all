@@ -158,11 +158,11 @@
         "api/services/finance-semantic-layer/chart-artifacts.ts": "3592cb1c5709",
         "api/services/finance-semantic-layer/index.ts": "7ab91330161b",
         "api/services/finance-semantic-layer/ledger-explore.ts": "aa600049b4a0",
-        "api/services/finance-semantic-layer/money-picture.ts": "a49e65704cfc",
-        "api/services/finance-semantic-layer/monthly-report-facts.ts": "83d9c99f7622",
+        "api/services/finance-semantic-layer/money-picture.ts": "122bfad76146",
+        "api/services/finance-semantic-layer/monthly-report-facts.ts": "1f86f3883d2b",
         "api/services/finance-semantic-layer/period-resolver.ts": "f39cef75b98a",
-        "api/services/finance-semantic-layer/proactive-insights.ts": "4933137d9d47",
-        "api/services/finance-semantic-layer/resolvers.ts": "8e096d7f2159",
+        "api/services/finance-semantic-layer/proactive-insights.ts": "50334e5f7d01",
+        "api/services/finance-semantic-layer/resolvers.ts": "a1cb901441c4",
         "api/services/finance-semantic-layer/row-aggregators.ts": "cd688ce55453",
         "api/services/finance-semantic-layer/types.ts": "7844ccdf037f",
         "api/services/personas/choice.ts": "7d696c778aa7",
@@ -179,7 +179,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-25 dfa13fa7",
+      "checked": "2026-12-25 5e0cf260",
       "arabic": "e30d2f56c088",
       "arabicChecked": "2026-12-25 a4b20ebf"
     },
@@ -430,15 +430,15 @@
         "api/profile-router.ts#rest-of-file": "783dbc0f3b40",
         "api/services/adaptive-question-engine.ts": "814d52fa8e4f",
         "api/services/lifestyle-inference-engine.ts": "7a5f615f630e",
-        "api/services/monthly-report.ts": "3d7dc875358b",
+        "api/services/monthly-report.ts": "9d7cc5c41d60",
         "api/services/pro-report-engine.ts": "94f3fe302805",
         "api/services/report-language.ts": "5b9a811bb8ab",
         "api/services/user-profile-service.ts": "65f812b3f15a",
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
-      "checked": "2026-12-25 dfa13fa7",
-      "arabic": "48a091bb2986",
-      "arabicChecked": "2026-12-25 dfa13fa7"
+      "checked": "2026-12-25 5e0cf260",
+      "arabic": "a743c33941bf",
+      "arabicChecked": "2026-12-25 5e0cf260"
     },
     "money": {
       "files": {
@@ -528,9 +528,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-25 dfa13fa7",
-      "arabic": "c286f98a2435",
-      "arabicChecked": "2026-12-25 dfa13fa7"
+      "checked": "2026-12-25 5e0cf260",
+      "arabic": "7eb7b5b124db",
+      "arabicChecked": "2026-12-25 5e0cf260"
     },
     "notifications": {
       "files": {
@@ -547,7 +547,7 @@
         "api/lib/whatsapp/outbox.ts": "95b7c8e3fad4",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "3a30f159d1dc",
-        "api/notification-engine.ts": "e1466fd8006b",
+        "api/notification-engine.ts": "bee985d68029",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
@@ -557,9 +557,9 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-25 dfa13fa7",
-      "arabic": "84ce464b243d",
-      "arabicChecked": "2026-12-25 dfa13fa7"
+      "checked": "2026-12-25 5e0cf260",
+      "arabic": "3629e57c9e34",
+      "arabicChecked": "2026-12-25 5e0cf260"
     },
     "platform": {
       "files": {
@@ -586,7 +586,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "be9e55f6a957",
+        "api/lib/messages/english.ts": "049b35ad7448",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -640,7 +640,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "af5b5f39f97c"
       },
-      "checked": "2026-12-25 dfa13fa7",
+      "checked": "2026-12-25 5e0cf260",
       "arabic": "8e2a6fee0691",
       "arabicChecked": "2026-12-25 a4b20ebf"
     },

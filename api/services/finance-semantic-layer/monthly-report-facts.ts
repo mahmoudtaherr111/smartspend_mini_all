@@ -3,6 +3,7 @@
  * read, in the person's own month (payday to payday when they have one). The alerts and the category table are written
  * here, never by a model; `reportFactLines` is what the model may word, and the only figures it may repeat.
  */
+import { createHash } from "node:crypto";
 import type { AppLanguage } from "../../../contracts/app-language";
 import { DISCRETIONARY_CATEGORIES } from "../../../contracts/categories";
 import { financialBucket } from "../../../contracts/ledger-movement";
@@ -66,6 +67,24 @@ export interface MonthlyReportFigures {
   missingCharges: Array<{ label: string; amount: number }>;
   biggest: Array<{ label: string; category: string; amount: number }>;
   personality: "balanced" | "impulsive" | "conservative" | "stressed";
+  /** Another value as soon as anything a text about this month may name changed in the records. */
+  fingerprint: string;
+}
+
+/**
+ * What the report may name, as one short value: the totals, both months by category, and the entries told by name. The
+ * day the month has reached is left out, so a text does not look older than the records only because a day passed.
+ */
+function fingerprintOf(input: MonthlyReportInput, whole: boolean, figures: Omit<MonthlyReportFigures, "fingerprint">): string {
+  const byCategory = (rows: ExpenseRow[]) =>
+    grouped(rows.filter((row) => financialBucket(row) === "expense"), null, 0, (row) => `${row.category} > ${row.subCategory ?? ""}`)
+      .map((item) => `${item.name}: ${item.amount}`)
+      .sort();
+  const told = [
+    figures.totalExpense, figures.totalIncome, figures.spentOfIncome, input.statedIncome, byCategory(input.rows), whole ? byCategory(input.previousRows) : null,
+    figures.newCharges, figures.repeatedCharges, figures.missingCharges, figures.biggest,
+  ];
+  return createHash("sha256").update(JSON.stringify(told)).digest("hex").slice(0, 16);
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -127,7 +146,7 @@ export function buildMonthlyReportFigures(input: MonthlyReportInput): MonthlyRep
   const fixed = (rows: ExpenseRow[]) => rows.filter((row) => isFixedCategory(financeRowCategoryId(row)));
   const flexible = share(categories.filter((item) => DISCRETIONARY_CATEGORIES.includes(item.name)).reduce((total, item) => total + item.amount, 0), totalExpense);
 
-  return {
+  const figures: Omit<MonthlyReportFigures, "fingerprint"> = {
     month: input.month,
     period,
     totalExpense,
@@ -149,6 +168,7 @@ export function buildMonthlyReportFigures(input: MonthlyReportInput): MonthlyRep
     personality:
       previous && previous.changePercent > 30 ? "stressed" : flexible > 45 ? "impulsive" : flexible < 15 && totalExpense > 0 ? "conservative" : "balanced",
   };
+  return { ...figures, fingerprint: fingerprintOf(input, whole, figures) };
 }
 
 /** Reads one month of the personal ledger, with the period before it. The rows come back for the behaviour snapshot. */
@@ -238,7 +258,8 @@ export function reportTable(figures: MonthlyReportFigures, language: AppLanguage
 
 const pounds = (value: number) => `${round(value)} جنيه`;
 const safe = (text: string) => redactSensitiveData(text).slice(0, 60);
-const difference = (now: number, then: number) => (now >= then ? `زاد ${pounds(now - then)}` : `قل ${pounds(then - now)}`);
+const difference = (now: number, then: number) =>
+  round(now - then) === 0 ? "زي ما هو من غير تغيير" : now > then ? `زاد ${pounds(now - then)}` : `قل ${pounds(then - now)}`;
 
 /** The month in lines a model can word: every figure already worked out, with what may be said about it. */
 export function reportFactLines(figures: MonthlyReportFigures, outlook: MoneyPicture | null, options: { subCategories?: number; biggest?: number } = {}): string[] {
@@ -259,7 +280,7 @@ export function reportFactLines(figures: MonthlyReportFigures, outlook: MoneyPic
   }
   lines.push(
     previous
-      ? `المقارنة: ${running ? `أول ${period.elapsed} يوم من الشهر اللي قبله` : "الشهر اللي قبله"} كان ${pounds(previous.totalExpense)}، يعني المصروف ${difference(figures.totalExpense, previous.totalExpense)} (${Math.abs(previous.changePercent)}%).`
+      ? `المقارنة: ${running ? `أول ${period.elapsed} يوم من الشهر اللي قبله` : "الشهر اللي قبله"} كان ${pounds(previous.totalExpense)}، يعني المصروف ${difference(figures.totalExpense, previous.totalExpense)}${figures.totalExpense === previous.totalExpense ? "" : ` (${Math.abs(previous.changePercent)}%)`}.`
       : "مفيش شهر كامل قبله متسجّل: ماتقارنش بأي شهر.",
   );
   if (figures.moved.length) lines.push(`أكتر بنود اتغيرت: ${figures.moved.map((item) => `${item.name} كان ${pounds(item.before!)} وبقى ${pounds(item.amount)} (${difference(item.amount, item.before!)})`).join(" | ")}`);

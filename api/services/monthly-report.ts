@@ -5,6 +5,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import type { AppLanguage } from "../../contracts/app-language";
+import { DISCRETIONARY_CATEGORIES } from "../../contracts/categories";
 import { env } from "../lib/env";
 import { resolveAdminRoutes } from "../lib/ai-gateway";
 import { recordModelCalls } from "../lib/ai-ledger";
@@ -49,6 +50,15 @@ type Settings = Record<string, string>;
 const LONGEST_WORDS: Record<string, number> = { short: 130, medium: 200, detailed: 250 };
 /** What a reply that was cut, or could not be read, is asked for the second time. */
 const RETRY_WORDS = 110;
+/**
+ * For everything the models do for one report, the second request included: the proxy in front of the server gives up on
+ * an answer after 60 seconds, and the figures are read before the first request.
+ */
+export const REPORT_DEADLINE_MS = 50_000;
+/** One model's longest answer; the rest of the time is the next model's, or the shorter request's. */
+const MODEL_TIMEOUT_MS = 35_000;
+/** With less than this left, a second request would only be paid for and cut off. */
+const RETRY_NEEDS_MS = 8_000;
 
 const PERSONA =
   "[Persona] مستشار مالي مصري ذكي ومتعاطف. لغتك عامية مصرية راقية ومبسطة، وتتحدث وكأنك إنسان حقيقي.";
@@ -150,7 +160,7 @@ export interface WrittenText {
 }
 
 /** Asks the models for the text, and once more for a shorter one when the reply was cut or cannot be read. */
-async function askForText(owner: ReportOwner, routes: LlmRoute[], settings: Settings, facts: string, language: AppLanguage): Promise<WrittenText | null> {
+async function askForText(owner: ReportOwner, routes: LlmRoute[], settings: Settings, facts: string, language: AppLanguage, deadline: number): Promise<WrittenText | null> {
   const plan = asPlan(owner.plan);
   const words = Math.min(LONGEST_WORDS[settings.ai_response_length] ?? LONGEST_WORDS.medium, numberSetting(settings[`report_words_${plan}`], LONGEST_WORDS.detailed));
   // The admin's room for the whole reply: the text needs under half of it, the rest is there for a model that thinks.
@@ -161,6 +171,8 @@ async function askForText(owner: ReportOwner, routes: LlmRoute[], settings: Sett
   let totalTokens = 0;
 
   for (const limit of [words, Math.min(words, RETRY_WORDS)]) {
+    const left = deadline - Date.now();
+    if (calls > 0 && left < RETRY_NEEDS_MS) break;
     const systemPrompt = reportInstructions(settings, limit, language);
     const inputTokens = estimateTokensFromText(`${systemPrompt}\n${facts}`);
     await assertAiBudget({ ...user, plan: owner.plan }, "report", inputTokens, settings);
@@ -174,8 +186,8 @@ async function askForText(owner: ReportOwner, routes: LlmRoute[], settings: Sett
         lowThinking: true,
         temperature: 0.5,
         maxOutputTokens: room,
-        timeoutMs: 45_000,
-        deadlineMs: 60_000,
+        timeoutMs: Math.min(MODEL_TIMEOUT_MS, left),
+        deadlineMs: left,
       });
     } catch (err) {
       if (!(err instanceof LlmChainError)) throw err;
@@ -222,7 +234,15 @@ function basicText(figures: MonthlyReportFigures, note: keyof typeof NOTES, lang
     parts.push(translateText(`أكبر زيادة كانت في "${rise.name}": من ${rise.before} لـ ${rise.amount} ج.م.`, language));
   }
   parts.push(translateText(`متوسط صرفك اليومي ${figures.dailyAverage} ج.م (${figures.totalExpense} ج.م إجمالي الشهر).`, language));
-  if (figures.personality === "impulsive") parts.push(translateText("لاحظ إن نسبة كبيرة من صرفك على حاجات مرنة (ترفيه/تسوق). حاول تحط ليها حد شهري.", language));
+  if (figures.personality === "impulsive") {
+    const [first, second] = figures.categories.filter((item) => DISCRETIONARY_CATEGORIES.includes(item.name));
+    parts.push(translateText(
+      second
+        ? `لاحظ إن نسبة كبيرة من صرفك على حاجات تقدر تتحكم فيها، أكبرها "${first.name}" و"${second.name}". حاول تحط ليها حد شهري.`
+        : `لاحظ إن نسبة كبيرة من صرفك على "${first.name}". حاول تحط ليه حد شهري.`,
+      language,
+    ));
+  }
   return parts.join("\n\n");
 }
 
@@ -232,10 +252,10 @@ const NOTES = {
   unbacked: "💡 (ملاحظة: التقرير المكتوب كان فيه أرقام مش من سجلاتك فمعرضناهوش، وده التحليل الأساسي من أرقامك. جرّب تاني.)",
 };
 
-/** What is kept of a report, as JSON in `ai_summaries.content`: the text, and the totals it was written on. */
+/** What is kept of a report, as JSON in `ai_summaries.content`: the text, and the fingerprint of the figures it was written on. */
 export interface StoredReport {
   response_text: string;
-  written_on?: { totalExpense: number; totalIncome: number };
+  written_on?: string;
   ai_trace?: { plan?: string } & Record<string, unknown>;
 }
 
@@ -254,7 +274,8 @@ export async function writeMonthlyReport(input: {
 }): Promise<MadeReport> {
   const { owner, figures, settings, language } = input;
   const plan = asPlan(owner.plan);
-  const written_on = { totalExpense: figures.totalExpense, totalIncome: figures.totalIncome };
+  const written_on = figures.fingerprint;
+  const deadline = Date.now() + REPORT_DEADLINE_MS;
   let note: keyof typeof NOTES = "unavailable";
   try {
     const routes = await reportRoutes(plan, settings);
@@ -267,7 +288,7 @@ export async function writeMonthlyReport(input: {
         }),
         ...personLines(input.profile, owner.name),
       ];
-      const answer = await askForText(owner, routes, settings, `الحقايق:\n${lines.map((line) => `- ${line}`).join("\n")}`, language);
+      const answer = await askForText(owner, routes, settings, `الحقايق:\n${lines.map((line) => `- ${line}`).join("\n")}`, language, deadline);
       if (answer) {
         const checked = sanitizeReportTextAgainstFacts(answer.text, { lines });
         if (!checked.replaced) {
@@ -314,15 +335,13 @@ export interface PresentedReport {
 }
 
 export function presentReport(stored: StoredReport, figures: MonthlyReportFigures, language: AppLanguage, writtenAt: Date): PresentedReport {
-  const on = stored.written_on;
-  const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
   return {
     response_text: stored.response_text,
     alerts: reportAlerts(figures, language),
     data_table: reportTable(figures, language),
     personality_flag: figures.personality,
     figures: { totalExpense: figures.totalExpense, totalIncome: figures.totalIncome, netFlow: figures.netFlow, transactionCount: figures.transactionCount },
-    written: { day: businessDateKey(writtenAt), changed: !on || !same(on.totalExpense, figures.totalExpense) || !same(on.totalIncome, figures.totalIncome) },
+    written: { day: businessDateKey(writtenAt), changed: stored.written_on !== figures.fingerprint },
   };
 }
 

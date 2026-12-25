@@ -5,7 +5,7 @@
  */
 import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
 import type { Artifact, ResolvedFact } from "../ai-kernel/types";
-import { firstRecordedDay, incomeToCompare } from "./money-picture";
+import { firstRecordedDay, incomeToCompare, salaryInMonth } from "./money-picture";
 import { getFinanceSummary, getProfileSnapshot } from "./resolvers";
 
 export interface ClosedMonth {
@@ -61,7 +61,8 @@ function insightArtifact(insight: Omit<ProactiveInsight, "artifact">): Artifact 
   };
 }
 
-export function buildProactiveInsights(last: ClosedMonth, previous: ClosedMonth | null, expectedIncome: number | null): ProactiveInsight[] {
+/** `salaryIn`: whether the salary is among the last month's incomes, not only a gift or a one-off sum. */
+export function buildProactiveInsights(last: ClosedMonth & { salaryIn: boolean }, previous: ClosedMonth | null, expectedIncome: number | null): ProactiveInsight[] {
   const currentExpense = money(last.totalExpense);
   const currentNet = money(last.totalIncome - last.totalExpense);
   const previousExpense = previous ? money(previous.totalExpense) : 0;
@@ -96,7 +97,7 @@ export function buildProactiveInsights(last: ClosedMonth, previous: ClosedMonth 
     });
   }
 
-  const income = incomeToCompare({ recorded: last.totalIncome, expected: expectedIncome, spent: last.totalExpense });
+  const income = incomeToCompare({ recorded: last.totalIncome, expected: expectedIncome, salaryIn: last.salaryIn, spent: last.totalExpense });
   if (income) {
     const currentIncome = money(income.amount);
     const burnRate = Math.round((currentExpense / currentIncome) * 100);
@@ -149,5 +150,6 @@ export async function getProactiveInsights(user: { userId: number; userType: str
   const before = await getFinanceSummary(ctx, { period: "current_month", month: shiftMonthKey(month, -1) });
   const beforeStart = businessDateKey(new Date(before.period.startDate));
   const closed = (key: string, summary: typeof last): ClosedMonth => ({ month: key, totalIncome: summary.totalIncome, totalExpense: summary.totalExpense });
-  return buildProactiveInsights(closed(month, last), first <= beforeStart ? closed(beforeStart.slice(0, 7), before) : null, profile.monthlyIncome);
+  const salaryIn = await salaryInMonth(ctx, { period: "previous_month" }, last.totalIncome, profile.monthlyIncome);
+  return buildProactiveInsights({ ...closed(month, last), salaryIn }, first <= beforeStart ? closed(beforeStart.slice(0, 7), before) : null, profile.monthlyIncome);
 }

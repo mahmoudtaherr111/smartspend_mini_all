@@ -32,7 +32,7 @@ import {
   loadGoals,
   loadRowsForPeriod,
 } from "./resolvers";
-import type { FinanceContext } from "./types";
+import type { FinanceContext, FinancePeriodInput } from "./types";
 
 /** Paid once a month whatever the days: never projected per day. Legacy registry ids and taxonomy ids. */
 const FIXED_CATEGORIES = new Set([
@@ -186,16 +186,32 @@ export function monthIncome(input: MoneyPictureInput["income"]): { amount: numbe
  * The income a month's spending may be measured against («صرفت 80% من دخلك»), by the same rule as `monthIncome`. Null
  * when the records cannot tell: no income was stated, and what came in is not a salary and is less than what was spent.
  */
-export function incomeToCompare(input: { recorded: number; expected: number | null; salaryIn?: boolean; spent: number }): { amount: number; source: "recorded" | "expected" } | null {
+export function incomeToCompare(input: { recorded: number; expected: number | null; salaryIn: boolean; spent: number }): { amount: number; source: "recorded" | "expected" } | null {
   const expected = (input.expected ?? 0) > 0 ? input.expected : null;
   if (expected === null && !input.salaryIn && input.recorded < input.spent) return null;
-  const { amount, source } = monthIncome({ recorded: input.recorded, expected, ...(expected !== null && input.salaryIn !== undefined ? { salaryIn: input.salaryIn } : {}) });
+  const { amount, source } = monthIncome({ recorded: input.recorded, expected, ...(expected !== null ? { salaryIn: input.salaryIn } : {}) });
   return source === "none" ? null : { amount, source };
 }
 
 /** Whether the salary is among a month's incomes: near the one the person stated, or anything filed as salary without one. */
 export function salaryAmong(incomes: Purchase[], expected: number | null): boolean {
   return (expected ?? 0) > 0 ? salaryRecorded(incomes, expected!) : incomes.some((item) => item.amount > 0 && canonicalCategoryId(item.category) === "salary");
+}
+
+/**
+ * `salaryAmong` for one month of the personal ledger. Its incomes are read one by one only when the total cannot answer:
+ * under half of the stated income no salary is in, and from three quarters of it one is.
+ */
+export async function salaryInMonth(ctx: FinanceContext, input: FinancePeriodInput, recorded: number, expected: number | null): Promise<boolean> {
+  const stated = expected ?? 0;
+  if (recorded <= 0 || recorded < stated / 2) return false;
+  if (stated > 0 && recorded >= stated * 0.75) return true;
+  const period = resolveFinancePeriod(input, ctx);
+  const key = financeCacheKey(ctx.userId, ctx.userType, `salary_in:${ctx.businessId ?? 0}:${stated}`, period.key);
+  return withFinanceCache(key, 5 * 60, async () => {
+    const incomes = await loadRowsForPeriod(ctx, period, "income");
+    return salaryAmong(incomes.map((row) => ({ category: financeRowCategoryId(row), amount: Math.abs(Number(row.amount) || 0) })), expected);
+  });
 }
 
 export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
@@ -347,9 +363,12 @@ async function wholeMonthsLeft(ctx: FinanceContext, start: string, expectedIncom
   if (!first) return [];
   const inputs = Array.from({ length: WHOLE_MONTHS }, (_, index) => ({ period: "current_month" as const, month: shiftMonthKey(start.slice(0, 7), -1 - index) }))
     .filter((input) => businessDateKey(resolveFinancePeriod(input, ctx).startDate) >= first);
-  const months = await Promise.all(inputs.map((input) => getFinanceSummary(ctx, input)));
+  const months = await Promise.all(inputs.map(async (input) => {
+    const summary = await getFinanceSummary(ctx, input);
+    return { ...summary, salaryIn: expectedIncome === null || (await salaryInMonth(ctx, input, summary.totalIncome, expectedIncome)) };
+  }));
   return months.flatMap((month) => {
-    const { amount: income, source } = monthIncome({ recorded: month.totalIncome, expected: expectedIncome });
+    const { amount: income, source } = monthIncome({ recorded: month.totalIncome, expected: expectedIncome, salaryIn: month.salaryIn });
     if (source === "expected" && month.expenseCount < 10) return [];
     return income > 0 && month.totalExpense > 0 ? [round(income - month.totalExpense)] : [];
   });

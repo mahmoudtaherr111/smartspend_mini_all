@@ -45,9 +45,10 @@ spending, and the people they deal with.
    when recording began inside that period (`firstRecordedDay`) nothing is compared. A month without rows returns a fixed
    "nothing recorded yet" answer that is not saved.
 4. **The income.** Spending is measured against an income only once the month is over, and by one rule
-   (`incomeToCompare` in `api/services/finance-semantic-layer/money-picture.ts`, shared with the behaviour snapshot, the
-   opening remark and the warning that spending passed the income): what was recorded once the salary is in, the income
-   stated in the profile until then, and no percentage when neither is known. The alert names which one it used.
+   (`incomeToCompare` in `api/services/finance-semantic-layer/money-picture.ts`, shared with the behaviour snapshot and
+   the opening remark): what was recorded once the salary is among it (`salaryAmong`: filed as salary, or everything
+   that came in is near the stated income), the income stated in the profile otherwise, and no percentage when neither
+   is known. The alert names which one it used.
 5. **Alerts and table.** `reportAlerts` and `reportTable` write both from the figures, in the app's language. A model's
    own alerts or table are never read.
 6. **What the model is told** (`reportFactLines`). The period and whether it is over, totals, the change from the period
@@ -64,7 +65,8 @@ spending, and the people they deal with.
    `report_max_tokens_<plan>`. The text is at most 200 words (130 or 250 by `ai_response_length`, fewer when
    `report_words_<plan>` is smaller), under half of the smallest room. `ai_system_prompt`, `ai_focus`,
    `ai_advanced_instructions` and `ai_report_structure_override` shape it. A reply that was cut or cannot be read is
-   asked for once more, shorter; the log says so without the text. `assertAiBudget` runs before each call, and every
+   asked for once more, shorter; the log says so without the text. Both requests share one deadline
+   (`REPORT_DEADLINE_MS`), under the 60 seconds the proxy waits, and the second is skipped when too little of it is left. `assertAiBudget` runs before each call, and every
    call goes to the [AI cost ledger](ai-platform.md#how-a-call-is-recorded).
 8. **Basic report.** When no model answered, the server writes the text itself from the same figures. Its note says why:
    the user's AI allowance ran out, the AI is not available right now, or the written text had figures that are not in
@@ -73,7 +75,7 @@ spending, and the people they deal with.
    (`sanitizeReportTextAgainstFacts` in `api/services/ai-cost-policy.ts`): list markers and small unitless
    counts pass, only sentences carrying unbacked figures are dropped, with a heading left with nothing under it, and a
    line at the end says sentences were left out. When headings alone or less than a fifth of the text remain, the basic
-   report is shown instead. `ai_summaries` keeps a model's text, the totals it was written on and the plan
+   report is shown instead. `ai_summaries` keeps a model's text, a fingerprint of the figures it was written on and the plan
    (`ai_trace`), never a basic report. A closed month's inferences go to the smart profile and
    `monthly_behavior_snapshots`, with a `report_generation` learning event; a running month teaches nothing yet.
 10. **Every time it is opened** (`presentReport`), the totals, alerts and table are read from the ledger again and the
