@@ -6131,7 +6131,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dataStoredSectionBankBody =>
-      'Off until you turn it on. On Android the phone itself chooses: it sends only messages of banks and wallets we know and of senders you pick. On iPhone we receive what the shortcut sends. We hide the phone, card and account numbers we recognise before AI reads a message; names of people and shops stay. You can undo any transaction, or stop recording and delete its data from the bank messages settings.';
+      'Off until you turn it on. The phone itself chooses: it sends only messages of banks and wallets we know and of senders you pick. On iPhone, a message is also sent when the shortcut does not say who wrote it. We hide the phone, card and account numbers we recognise before AI reads a message; names of people and shops stay. You can undo any transaction, or stop recording and delete its data from the bank messages settings.';
 
   @override
   String get dataStoredSectionBankTitle => 'Bank messages';
@@ -7760,7 +7760,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureConsentWhatIos =>
-      'The shortcut you set up hands the app every message holding the word you pick, and the app sends it to the SmartSpend server. One from a phone number, an email or a name in Arabic is not sent.';
+      'The shortcut you set up hands the app every message holding the word you pick, and the app sends to the SmartSpend server only those of banks and wallets we know and of senders you pick. A message is also sent when the shortcut does not say who wrote it.';
 
   @override
   String captureConsentWho(String companies) {

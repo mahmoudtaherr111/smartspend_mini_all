@@ -13,7 +13,7 @@ import '../capture/capture_review_screen.dart';
 import '../capture/ios_setup_screen.dart';
 
 /// The iPhone's bank messages in the More tab (decision 0069): one thing at a time. A card that starts the setup
-/// until it is started; then one row, which says what is next: finish a word, update a shortcut, wait for the first
+/// until it is started; then one row, which says what is next: answer about a new sender, finish a word, update a shortcut, wait for the first
 /// message, or (once a shortcut ran) open the bank messages page.
 class IosBankEntry extends ConsumerWidget {
   const IosBankEntry({super.key, required this.status});
@@ -57,7 +57,19 @@ class IosBankEntry extends ConsumerWidget {
       (latest, at) => latest == null || at > latest ? at : latest,
     );
     final colors = context.smartSpendColors;
-    final (dot, title, subtitle, target) = picked.isNotEmpty
+    final (
+      dot,
+      title,
+      subtitle,
+      target,
+    ) = status.newSenders?.isNotEmpty ?? false
+        ? (
+            colors.warning,
+            l10n.captureNewSendersTitle,
+            l10n.captureNewSendersRow,
+            CaptureReviewScreen.path,
+          )
+        : picked.isNotEmpty
         ? (
             colors.warning,
             l10n.iosEntryContinue(picked.first),

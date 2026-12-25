@@ -381,4 +381,53 @@ void main() {
     expect(find.text('مستنية ردك'), findsOneWidget);
     expect(find.text('شغّالة'), findsNothing);
   });
+
+  testWidgets('an iPhone asks who a new sender is, and takes the answer', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1080, 4800)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final api = FakeApi()
+      ..answer('localAuth.me', (_) => phoneUser())
+      ..answer(
+        'capture.status',
+        (_) => {
+          'enabled': true,
+          'mode': 'automatic',
+          'consent': {'capture': true, 'aiReading': true},
+          'consentTextVersion': '2026-12-25',
+        },
+      )
+      ..answer('capture.pending', (_) => <Object?>[])
+      ..answer('capture.activity', (_) => <Object?>[]);
+    final app = TestApp(token: 'stored-token', api: api);
+    app.bankCapture
+      ..method = CaptureMethod.shortcutsAutomation
+      ..access = CaptureAccess.unknown
+      ..setup = CaptureSetup(
+        baseUrl: 'https://api.example.test',
+        deviceToken: 'cap_x',
+        ownerKey: 'local:42',
+        language: 'ar',
+      )
+      ..lastCaptureAt = clock.now().millisecondsSinceEpoch
+      ..newSenders = [
+        CaptureSender(name: 'NewBank', messages: 2),
+        CaptureSender(name: 'Ahmed', messages: 1),
+      ];
+    await app.pump(tester);
+    await tester.tap(find.text('المزيد').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('مرسلين جداد: بنك ولا لأ؟'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بنك أو محفظة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('لأ'));
+    await tester.pumpAndSettle();
+    expect(app.bankCapture.pickedSenders, ['NewBank']);
+    expect(app.bankCapture.refusedSenders, ['Ahmed']);
+  });
 }

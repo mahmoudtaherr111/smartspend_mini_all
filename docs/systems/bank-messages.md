@@ -14,9 +14,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Lets through a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
-| Whose messages leave the phone | `SenderGate.kt` beside it, `senderNames` of `/config`, `capture_senders.dart` in the app | Sends a listed bank's or wallet's messages, drops a person's, and keeps an unknown sender's on the phone until the person says whether it is a bank ([decision 0096](../decisions/0096-ai-reads-only-after-a-yes.md)) |
+| Whose messages leave the phone | `SenderGate.kt` beside it, `SenderGate` in `CaptureRules.swift` with `CaptureSenders.swift` on the iPhone, `senderNames` of `/config`, `capture_senders.dart` in the app | Sends a listed bank's or wallet's messages, drops a person's, and keeps an unknown sender's on the phone until the person says whether it is a bank ([decision 0096](../decisions/0096-ai-reads-only-after-a-yes.md)) |
 | Keeping Android from putting the app to sleep | `BackgroundLimits.kt`, `CaptureHealth.kt`, `capture_background_steps.dart` in the app | Reads the battery setting, opens the maker's own list, and tells when the listener has been away |
-| Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
+| Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `SendPlan.kt` (when what waits goes), `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
 | Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, tells the person the result in a local notification and in its answer, notes which word's shortcut ran, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
 | Ready-made iPhone shortcuts | `api/lib/capture/ios-shortcuts.ts` (`capture.iosShortcuts`, setting `capture_ios_shortcuts`, default links in `contracts/capture.ts`), the console's «اختصارات الآيفون الجاهزة» (`admin/src/pages/bank/CaptureSettings.tsx`), `mobile/app/lib/src/features/capture/ios_setup_screen.dart` with `ios_setup_pictures.dart` and `ios_ui_labels.dart`, the More tab's `mobile/app/lib/src/features/more/ios_bank_entry.dart` | One shortcut per word a bank writes; each passes the message, its sender, its word and its version. The person sets them up one step at a time ([decision 0061](../decisions/0061-ready-made-iphone-shortcuts.md), [decision 0069](../decisions/0069-accounts-from-messages.md)) |
 | Accounts from messages | `api/lib/capture/accounts-from-messages.ts` (`createAccountFromMessage`, `cardKindOf`, `messageKeyOf`), `api/lib/capture/wallet-links.ts`, `api/lib/capture/atm-cash.ts`, `wallet.reviewWallet`, `wallet.mergeWallet`, `wallet.seenDigits`, the console's «مرسلين جداد» (`captureAdmin.unknownSenders`) | A completed movement that fits no account makes one, keyed by its catalog source or its sender id; extra digits, a credit card's limit and position, and whether withdrawals raise cash ([decision 0069](../decisions/0069-accounts-from-messages.md)). The console lists unknown senders at least two people got |
@@ -48,21 +48,30 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    the catalog lists (`senderNames`: the sender ids, slug, English name and aliases) or the person picked is sent; any
    other is kept encrypted on the phone (`held`, the latest 300 of each sender, 30 days) and never sent until the person
    answers in the card (`decideSender`), or the catalog learns it. The first such message asks in a notification that opens
-   the card, and one a week later asks again (`CaptureNotifier.askAboutSender`); the More tab's row says it waits. The iPhone's App Intent drops the same people's
-   messages (`CaptureSharedStore.isPerson`). Each notification is kept once, by its key, its own time and its text
+   the page that asks (`CaptureNewSenders`), and one a week later asks again (`CaptureNotifier.askAboutSender`); the More tab's row says it waits.
+   The iPhone judges by the same rules before anything leaves it (`SenderGate` in `CaptureRules.swift`): it reads the
+   listed names from `/config` every six hours (`CaptureSenders.refreshIfDue`), and once more before it holds a sender it does not
+   know; what is held sits apart from the queue (`CaptureSharedStore.hold`) until the answer or the catalog lets it go
+   (`settleHeld`). A message its shortcut passes without a sender is sent. An
+   iPhone names a saved contact by its saved name: the shortcut's reply says when a message was taken for a person's, and to
+   save a bank's name in Latin letters. Each notification is kept once, by its key, its own time and its text
    (`Sighting`), and when the system binds the listener (`onListenerConnected`) what is still on the screen since capture
    was turned on is read too, every message of a conversation with its own time. Signals wait encrypted in `CaptureQueue` and are sent
-   in batches of up to 20 with the device token; an SMS imported from the inbox is marked `imported`. On iOS a
+   in batches of up to 20 with the device token; an SMS imported from the inbox is marked `imported` and carries the network's
+   time, the one it had as it arrived (`Sighting.smsMoment`), so the phone knows it again. A run sends five batches, the
+   server's pace, and what is left goes a minute later (`SendPlan.run`). A failed send tries again after a growing pause, or
+   when the server's `Retry-After` says; opening the app sends at once instead of waiting for it, and so does a new message
+   when the pause left is over two minutes (`SendPlan.goesNow`). On iOS a
    Shortcuts automation runs `RecordBankMessageIntent` with the SMS (channel `shortcut`), which sends it at once.
    What the server did not take then (no network, capture closed, a server error) waits in `CaptureSharedStore`
    (`mobile/packages/bank_capture/ios/`): files excluded from iCloud and computer backups and readable after the first
-   unlock, never `UserDefaults`, and taken out as soon as the server has them; a message that arrives while capture
+   unlock, never `UserDefaults`, taken out as soon as the server has them and kept 30 days until then, however many they are; a message that arrives while capture
    is not connected (or after the server ended the connection) waits there too and goes out once it is. iOS runs
    nothing in the background,
    so the app sends it (`BankCapturePlugin.sendNow`) when it starts, comes back
    to the foreground (`SmartSpendApp` and the plugin's `didBecomeActive`) and after capture is connected. Both
-   platforms send their build's version in `X-Client-Version`, drop a batch the server refuses as a whole (400, 413)
-   instead of sending it forever, and forget the token and the queue when the person signs out. They also say which account the token belongs to
+   platforms send their build's version in `X-Client-Version`, send a batch the server refuses as a whole (400, 413) again one
+   message at a time, dropping only one it refuses alone, and forget the token and the queue when the person signs out. They also say which account the token belongs to
    (`CaptureStatus.ownerKey`): capture goes on through a session that expired, for the same person coming back, and the
    app stops it when someone else signs in (`SessionController`). When the app starts
    or comes back, it tells the native side the API's current address (`updateBaseUrl`), so a test server whose host
@@ -70,7 +79,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    While the server is closed (503) or waits for a yes to a new consent text (403), Android goes on keeping what comes
    and tries again every half hour (`CaptureScheduler.sendLater`): `/config` says so in `keep`, which is true as long as
    the person's last word is yes, whichever text they read. After a no, nothing more is kept.
-2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an
+2. **Admission** (`admitSignal`). Each signal of a batch is checked on its own: a sender, title or text longer than the
+   contract is cut, one of a wrong shape is answered `rejected` (`invalid_signal`) by its id, and the others are taken. The body may
+   hold twenty of the longest messages (`CAPTURE_BODY_MAX_BYTES`). An app notification must come from an app the catalog lists; an SMS, or one an
    iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more), from a sender written
    in Arabic letters (a contact's name an iPhone passes) or from an e-mail address (an iMessage) is ignored; a sender is
    kept with the reading only when the catalog knows it or it is shaped like a sender id (`looksLikeSenderId`); the server
@@ -106,11 +117,14 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 4. **Keeping.** A signal is kept once per phone id (a retry with other text is refused), redacted, with one
    `capture_ai_jobs` row. Two runs of the iPhone's automations on one SMS (channel `shortcut`, the same words from
    the same phone within two minutes) keep only the first: the second is answered with what became of the first,
-   reason `same_message`, and costs no reading. A batch of one signal that is not an import is read before the
+   reason `same_message`, and costs no reading. A message an import sends again (`imported`) is answered the same way when its
+   words are already kept with its time, or within thirty seconds of a message captured live (`sameMessageBefore`); the
+   same words at another time are another payment. A batch of one signal that is not an import is read before the
    answer (`readSignalNow`), for up to eight seconds (`CAPTURE_INLINE_READ_MS`): the answer then carries the result,
    its notice and where the message stands (`outcome`), and that notice is marked delivered. A slower reading goes on
    and the answer says `reading`; other batches are answered `queued`. The request wakes the worker.
-5. **Reading** (`readCaptureWithModel`). The model reads the labelled message ([below](#the-reading-sms-v6)) through
+5. **Reading** (`readCaptureWithModel`). A worker takes one job at a time (`takeDueJob`), one whose lease ran out first, then
+   the oldest due one, locking only the row it takes, so several workers empty a long queue together. The model reads the labelled message ([below](#the-reading-sms-v6)) through
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
    What Free people's readings cost in a day is counted apart (`capture_ai_days.free_cost_usd`) and may take
    `ai_daily_free_share_percent` of the daily cap, 80 by default: past it their messages wait for the next day and paying
@@ -145,8 +159,11 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    minutes agree, the second one waits as a possible duplicate. A bank that writes the network as the shop ("FAWRY") names
    no shop. A channel that says its payment again in other words with the same reference adds nothing. The same words again from one channel are one message when they carry a
    balance, or a clock time and minutes have passed; an app's notification without either is asked about within a day,
-   an SMS within five minutes. Nothing is joined when the person, the shop or the balance differs. A new payment counts against
-   the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
+   an SMS within five minutes. Nothing is joined when the person, the shop or the balance differs. The payment is dated by the
+   day its message states when that is an earlier day of the last 30 than the one the phone received it on (`statedMoment` in
+   `api/lib/capture/stated-moment.ts`, from the digits of the one date it writes), else by the time of receipt; a refund, a bill, an
+   installment, a fee, interest or cashback may state another day and keeps the time of receipt. A new payment counts against
+   the month's limit; over it, it is held, every one of them for 60 days. A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user: a tap on its row (`openPendingCapture` in
    `mobile/app/lib/src/features/capture/pending_capture_sheet.dart`) records it, with the pounds of a foreign charge and
@@ -236,7 +253,7 @@ first run, 13/14 after the redactor learned "Visa x1234"; qwen and 3.1 14/14. Th
 
 ## The ledger row
 `recordEventInTx` writes through the ledger writer (decision 0027): source `sms`, `clientRequestId` `cap:e<event>`,
-the date of the message, the wallet `chooseWallet` gave, no bank text. A reversal, like a refund, takes back its
+the day the message states or the time it came, the wallet `chooseWallet` gave, no bank text. A reversal, like a refund, takes back its
 purchase (by the shop, or with no shop by the card and the very amount within 30 days) instead of being income.
 An outgoing and an incoming transfer of one principal at two sources within an hour are asked about once as one move
 (`api/lib/capture/own-pairs.ts`, `capture.answerOwnPair`, `needsOwnPair`): "yes" makes both `own_transfer` with each
@@ -288,7 +305,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   explains (a plan's device limit, `FORBIDDEN`) is shown in its own words, with a way to the devices screen, on the
   capture card and in the iPhone setup; reconnecting on an iPhone resumes the shortcuts the person picked, or ends at
   "done" when one already runs.
-- The user's consent: `capture` and `ai_reading` at text version `2026-12-24` (`CAPTURE_CONSENT_TEXT_VERSION`); older
+- The user's consent: `capture` and `ai_reading` at text version `2026-12-25` (`CAPTURE_CONSENT_TEXT_VERSION`); older
   grants stop counting. Both phones show one text (`capture_consent_text.dart`), which names the AI companies that read
   (`companies` of `capture.status`), what is hidden and what is not, and for how long the text is kept.
 - An iPhone below iOS 27, or one with no published link, gives the same consent and is connected, then follows the steps
@@ -355,13 +372,15 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
-| Whose messages leave the phone | `SenderGate.kt`, `sourcesForPhones` in `api/lib/capture/catalog.ts`, `contracts/capture-fixtures/phone-senders.json` | `SenderGateTest`, `api/lib/capture/phone-gate-fixtures.test.ts`, `mobile/app/test/ai_consent_test.dart` |
+| Whose messages leave the phone | `SenderGate.kt`, `CaptureRules.swift`, `sourcesForPhones` in `api/lib/capture/catalog.ts`, `contracts/capture-fixtures/phone-senders.json` | `SenderGateTest`, `mobile/packages/bank_capture/ios/checks/main.swift` (CI), `api/lib/capture/phone-gate-fixtures.test.ts`, `mobile/app/test/ai_consent_test.dart` |
 | What the phone sends | `CAPTURE_KEYWORDS` in `api/lib/capture/intake.ts`, `CaptureGate.DEFAULT_KEYWORDS`, `contracts/capture-fixtures/phone-gate.json` (all three equal) | `api/lib/capture/phone-gate-fixtures.test.ts`, `CaptureGateTest` |
 | What counts as a one-time code | `handsOverCode` in `api/lib/anonymizer.ts` | `api/lib/capture/privacy.test.ts` |
 | Who is admitted, and what is kept | `admitSignal`, `ingestSignals` in `api/lib/capture/intake.ts`; `api/lib/capture/privacy.ts` | `api/lib/capture/intake.test.ts`, `api/lib/capture/privacy.test.ts`, `tests/capture-intake.test.ts` |
 | What a person ignores, and «مش بتاعي» | `api/lib/capture/markers.ts`, `api/lib/capture/account-removal.ts`, `not_mine_sheet.dart` and `capture_settings_screen.dart` in the app | `api/lib/capture/markers.test.ts`, `tests/capture-automatic.test.ts` (a card that is not mine), `mobile/app/test/capture_test.dart`, `mobile/app/test/wallets_screen_test.dart` |
 | What the model is asked and accepted back | `api/lib/capture/model-contract.ts`; change `CAPTURE_PROMPT_VERSION` with the prompt | `api/lib/capture/model-contract.test.ts`, then `npm run bench:capture` on the frozen set and real messages |
 | Which models read, and the costs | the AI providers screen, purpose `sms`; `api/lib/capture/model-reader.ts` | `api/lib/capture/model-reader.test.ts` |
+| When the phone sends what waits | `SendPlan.kt`, `CaptureScheduler` in `CaptureWork.kt`, `flushPendingSignals` in `BankCapturePlugin.swift` | `SendPlanTest` |
+| The day a payment is dated | `api/lib/capture/stated-moment.ts`, `datesIn` in `api/lib/anonymizer.ts` | `api/lib/capture/stated-moment.test.ts`, `tests/capture-phone-queue.test.ts` |
 | Retries, placing, notices | `api/lib/capture/ai-queue.ts` | `tests/capture-intake.test.ts`, `tests/capture-automatic.test.ts` |
 | When signals are one payment | `api/lib/capture/events.ts`, `api/lib/capture/fees.ts` | `api/lib/capture/events.test.ts`, `tests/capture-automatic.test.ts` |
 | What is recorded alone, filing, the line | `mayRecordAlone`, `suggestLedgerEntry`, `ledgerDescription` in `api/lib/capture/intake.ts` | `api/lib/capture/intake.test.ts`, `tests/capture-intake.test.ts` |
@@ -397,6 +416,9 @@ notification recorded once, InstaPay's message and the bank's recorded once, two
 apart, the same words twice asked about, a payment typed before or after its message, a foreign charge finished by the user once, a deleted
 payment not brought back, a refund in its purchase's category, the wallet and its balance, the limit and the upgrade,
 the memory, undo, the breaker and the bulk undo, access, consent, fees, own transfers, questions and samples.
+`tests/capture-phone-queue.test.ts` checks a batch with a bad message, a batch of the longest ones, an import run after the live
+messages and run twice, a late message's day, payments held past the month and given back, and two readers on a long queue.
+`SendPlanTest` checks the phone's runs, and `mobile/packages/bank_capture/ios/checks/main.swift` the iPhone's senders and what waits on it (run by `.github/workflows/mobile.yml` on a Mac).
 `tests/cashflow-cutover-job.test.ts` checks the automatic cutover. `CaptureGateTest` runs the phone's cases in Kotlin, `CaptureConfigTest` whether the phone keeps a message;
 `mobile/app/test/capture_test.dart` the app's screens and switches, and when the app asks the native side to send.
 `tests/knowledge/release-version.test.ts` keeps the app's version and both release workflows at or above
@@ -416,19 +438,16 @@ Checked against the code; each one names where it lives.
    and prices in the console.
 7. **Gap.** Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check
    step asks the person to turn it off when it is on (decision 0069).
-8. **Gap.** An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal
-   (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an
-   account under that name (`looksLikeSenderId`). To check on a device.
-9. **Gap.** The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them
+8. **Gap.** The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them
    (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
-10. **Debt.** Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer
+9. **Debt.** Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer
     teaches nothing new. The form asks for a word in that case only when the person opens it.
-11. **Gap.** A move the person once paired with a card as their own (`own_transfer`) stays an own move after that
+10. **Gap.** A move the person once paired with a card as their own (`own_transfer`) stays an own move after that
     card is ignored with its past: `deleteWalletInTx` removes only the link, so the money is still left out of the
     totals.
-12. **Debt.** An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped
+11. **Debt.** An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped
     after the reading is read again when the phone sends it again: nothing of it was kept to say it was seen.
-13. **Gap.** A phrase cannot find what was recorded before it: bank text never enters the ledger. «مش بتاعي» on the
+12. **Gap.** A phrase cannot find what was recorded before it: bank text never enters the ledger. «مش بتاعي» on the
     account removes that account's rows instead.
 
 ## Related systems

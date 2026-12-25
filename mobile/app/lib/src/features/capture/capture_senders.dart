@@ -6,7 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 
-/// The person's word on who is a bank (Android). A message from a sender the phone does not know stays on the phone
+/// The person's word on who is a bank. A message from a sender the phone does not know stays on the phone
 /// until it is answered here: "yes" sends what waits and what comes, "no" deletes it and keeps no more.
 class CaptureSenders extends ConsumerStatefulWidget {
   const CaptureSenders({super.key, required this.status});
@@ -15,6 +15,30 @@ class CaptureSenders extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<CaptureSenders> createState() => _CaptureSendersState();
+}
+
+/// The same question at the top of the bank messages page while a sender waits for it: the notification and the More
+/// tab's row that say so open that page.
+class CaptureNewSenders extends ConsumerWidget {
+  const CaptureNewSenders({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(captureStatusProvider).value;
+    if (status?.newSenders?.isEmpty ?? true) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: SmartSpendSpacing.md),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          SmartSpendSpacing.lg,
+          0,
+          SmartSpendSpacing.lg,
+          SmartSpendSpacing.lg,
+        ),
+        child: CaptureSenders(status: status!),
+      ),
+    );
+  }
 }
 
 class _CaptureSendersState extends ConsumerState<CaptureSenders> {

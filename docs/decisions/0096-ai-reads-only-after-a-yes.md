@@ -21,10 +21,11 @@ before data goes to an outside AI company.
    would be sent, and leaves what was typed where it is on "not now". The companies are the ones the server is set up with.
 3. **Public pages from the API.** `/privacy`, `/terms` and `/delete-account` are plain HTML without scripts. Deleting there
    goes through the app's own sign-in limits and `profile.deleteMyAccount`, or a Google sign-in that returns to the page.
-4. **The phone judges the sender.** On Android a message from a person (a number, an e-mail address, a name in Arabic
+4. **The phone judges the sender.** A message from a person (a number, an e-mail address, a name in Arabic
    letters) is dropped before it is stored. One from a listed bank or wallet is sent. Any other sender's messages stay on
    the phone, encrypted, until the person says whether it is a bank; a notification asks at the first
-   one and again a week later. An iPhone drops the same people's messages.
+   one and again a week later. Android and the iPhone follow the same rules (the iPhone since 2026-12-25); one an iPhone's
+   shortcut passes without a sender is sent.
 5. **One text for bank messages** on both phones, naming who reads.
 
 ## Consequences

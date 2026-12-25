@@ -469,8 +469,9 @@ export function buildNotice(
 
 // ─── The monthly limit (decision 0028) ───
 
-/** Held payments one user may have at a time; past it a new one is not kept. */
-export const HELD_MAX = 200;
+/** Held payments one request gives back after an upgrade; the next requests go on with the rest. */
+const RELEASED_AT_ONCE = 200;
+/** How long a held payment is kept (`data-retention-job.ts`), every one of them. */
 const HELD_DAYS = 60;
 
 /** The Cairo month a payment taken in now counts in ("2026-10"). */
@@ -527,7 +528,7 @@ export async function releaseHeldEvents(owner: CaptureOwner, now = new Date()): 
     .from(captureEvents)
     .where(and(mine, eq(captureEvents.status, "held"), gte(captureEvents.createdAt, new Date(now.getTime() - HELD_DAYS * 24 * 3600 * 1000))))
     .orderBy(captureEvents.id)
-    .limit(HELD_MAX);
+    .limit(RELEASED_AT_ONCE);
   if (held.length === 0) return { released: 0, recorded: 0 };
 
   const catalog = await getCaptureCatalog();
@@ -602,12 +603,12 @@ export function limitNotice(limit: number, lang: "ar" | "en"): CaptureNotice {
   return lang === "en"
     ? {
         title: "Free limit reached",
-        body: `You reached this month's ${limit} free transactions. We keep saving your bank payments without recording them; subscribe to Pro and they are all recorded.`,
+        body: `You reached this month's ${limit} free transactions. We keep your next bank payments for ${HELD_DAYS} days without recording them; subscribe to Pro in that time and they are all recorded.`,
         actions: [],
       }
     : {
         title: "وصلت لحد الشهر",
-        body: `وصلت لحد الـ ${limit} عملية المجانية الشهر ده. هنفضل نحفظ عمليات البنك من غير ما نسجّلها، ولو اشتركت في Pro بتتسجل كلها.`,
+        body: `وصلت لحد الـ ${limit} عملية المجانية الشهر ده. هنحفظ عمليات البنك الجاية ${HELD_DAYS} يوم من غير ما نسجّلها، ولو اشتركت في Pro خلالهم بتتسجل كلها.`,
         actions: [],
       };
 }
@@ -964,8 +965,6 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
   if (match.type !== "merge" && reading.confidence !== "unsure") {
     reservedNow = await reserveQuota(tx, device, run.period, run.limit);
     if (reservedNow === null) {
-      const [{ heldCount }] = await tx.select({ heldCount: count() }).from(captureEvents).where(and(mineEvents, eq(captureEvents.status, "held")));
-      if (heldCount >= HELD_MAX) return { id: input.clientSignalId, result: "ignored" as const, reason: "held_full" };
       held = true;
     }
   }
@@ -1155,6 +1154,33 @@ async function queueModelReading(tx: LedgerTx, device: CaptureDevice, input: Sig
 
 /** Two runs of the iPhone's automations on one SMS land this close together; a second payment with the same words does not. */
 const SAME_MESSAGE_MS = 2 * 60_000;
+/** How far the inbox's time of an SMS may be from the time it was captured with, on a phone that keeps no network time. */
+const SAME_SMS_MS = 30_000;
+/** Times are kept to the second. */
+const SAME_SECOND_MS = 1000;
+
+/**
+ * The signal that already brought this very message, under another phone id. One SMS caught by two of the iPhone's
+ * automations ("جم" and "EGP" both in it) arrives twice within seconds; one read again from the inbox by an import
+ * carries the time it was first captured with, whichever phone or install captured it. Two imported messages are one
+ * only at the same second: the same words a little later are a second payment.
+ */
+async function sameMessageBefore(tx: LedgerTx, device: CaptureDevice, signal: CaptureSignal, textHmac: string, receivedAt: Date) {
+  if (signal.channel !== "shortcut" && !signal.imported) return null;
+  const window = signal.imported ? SAME_SMS_MS : SAME_MESSAGE_MS;
+  const rows = await tx
+    .select({ id: captureSignals.id, eventId: captureSignals.eventId, receivedAt: captureSignals.receivedAt,
+      imported: sql<number>`COALESCE(JSON_CONTAINS(${captureSignals.reading}, 'true', '$.imported'), 0)` })
+    .from(captureSignals)
+    .where(and(
+      eq(captureSignals.userId, device.userId), eq(captureSignals.userType, device.userType), eq(captureSignals.textHmac, textHmac),
+      ...(signal.imported ? [] : [eq(captureSignals.deviceId, device.deviceId), eq(captureSignals.channel, "shortcut")]),
+      gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - window)), lte(captureSignals.receivedAt, new Date(receivedAt.getTime() + window)),
+    ))
+    .orderBy(captureSignals.id);
+  const apart = (row: { receivedAt: Date }) => Math.abs(row.receivedAt.getTime() - receivedAt.getTime());
+  return rows.find((row) => !signal.imported || apart(row) <= SAME_SECOND_MS) ?? rows.find((row) => !Number(row.imported)) ?? null;
+}
 
 /** What became of a signal the user's account already has: its payment, else its job. Null when it has neither. */
 async function resultOfKnownSignal(tx: LedgerTx, id: string, known: { id: number; eventId: number | null }): Promise<CaptureSignalResult | null> {
@@ -1236,20 +1262,11 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
           return (await resultOfKnownSignal(tx, signal.id, known)) ?? { id: signal.id, result: "rejected" as const, reason: "conflict" };
         }
 
-        // One SMS caught by two of the iPhone's automations ("جم" and "EGP" both in it) arrives twice within seconds
-        // under two ids: the second answers with what became of the first, and costs no second reading.
-        if (signal.channel === "shortcut") {
-          const [twin] = await tx
-            .select({ id: captureSignals.id, eventId: captureSignals.eventId, textHmac: captureSignals.textHmac })
-            .from(captureSignals)
-            .where(and(
-              mineSignals, eq(captureSignals.deviceId, device.deviceId), eq(captureSignals.channel, "shortcut"), eq(captureSignals.textHmac, textHmac),
-              gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - SAME_MESSAGE_MS)), lte(captureSignals.receivedAt, new Date(receivedAt.getTime() + SAME_MESSAGE_MS)),
-            ))
-            .orderBy(captureSignals.id)
-            .limit(1);
-          const joined = twin ? await resultOfKnownSignal(tx, signal.id, twin) : null;
-          if (joined) return { ...joined, reason: "same_message", notice: undefined, outcome: { state: "nothing" as const, reason: "same_message" } };
+        // Answered with what became of it: no second reading, and no second place in the month.
+        const before = await sameMessageBefore(tx, device, signal, textHmac, receivedAt);
+        if (before) {
+          const joined = (await resultOfKnownSignal(tx, signal.id, before)) ?? { id: signal.id, result: "ignored" as const };
+          return { ...joined, reason: "same_message", notice: undefined, outcome: { state: "nothing" as const, reason: "same_message" } };
         }
 
         await queueModelReading(tx, device, {

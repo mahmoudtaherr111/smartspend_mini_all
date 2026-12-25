@@ -8,6 +8,7 @@ import '../more/bank_capture_card.dart';
 import 'capture_activity_providers.dart';
 import 'capture_controller.dart';
 import 'capture_overview_card.dart';
+import 'capture_senders.dart';
 
 /// The bank messages page: what was recorded from them and what waits for the person, each opened on a tap
 /// (`CaptureOverviewCard`), or how to turn capture on.
@@ -74,7 +75,7 @@ class CaptureReviewScreen extends ConsumerWidget {
               },
               child: ListView(
                 padding: const EdgeInsets.all(SmartSpendSpacing.screen),
-                children: const [CaptureOverviewCard()],
+                children: const [CaptureNewSenders(), CaptureOverviewCard()],
               ),
             )
           : const SingleChildScrollView(

@@ -309,7 +309,7 @@ data class CaptureStatus (
   val shortcutVersions: Map<String, Long>? = null,
   /** iOS: the system's major version (27 can add a shortcut with its automation). Null on Android. */
   val iosMajorVersion: Long? = null,
-  /** Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused. */
+  /** Senders waiting for the person's word (is this a bank?), those they picked and those they refused. */
   val newSenders: List<CaptureSender>? = null,
   val pickedSenders: List<String>? = null,
   val refusedSenders: List<String>? = null,

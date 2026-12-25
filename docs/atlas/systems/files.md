@@ -98,6 +98,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/seed-sources.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/seed-subscriptions.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/simulator.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/stated-moment.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/vault.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/wallet-choice.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/wallet-links.ts` | [bank-messages](bank-messages.md) |

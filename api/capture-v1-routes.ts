@@ -8,6 +8,8 @@
  * A batch of one signal is read before its answer when the model is quick (`readSignalNow`), so the answer carries
  * the result, its notice and where the message stands (`outcome`).
  *
+ * Each signal of a batch is checked on its own: one of a wrong shape is refused by its id and the others are taken.
+ *
  * Every request must send `Content-Type: application/json`: the CSRF check refuses a POST without it. A phone sends its
  * build in `X-Client-Version`; one older than `CAPTURE_MIN_CLIENT_VERSION` is answered 426 (decision 0033).
  */
@@ -22,9 +24,12 @@ import {
   captureActionRequestSchema,
   captureHeartbeatSchema,
   captureNoticeAckSchema,
-  captureSignalsRequestSchema,
+  captureSignalSchema,
+  captureSignalsEnvelopeSchema,
   type CaptureConfig,
   type CaptureError,
+  type CaptureSignal,
+  type CaptureSignalResult,
 } from "../contracts/capture-intake";
 import { captureOpenFor, olderThan, secondsToNextBusinessDay, takeDailySignals } from "./lib/capture/access";
 import { acknowledgeCaptureNotices, nudgeCaptureJobs, readSignalNow, takeCaptureNotices, wakeCaptureModel } from "./lib/capture/ai-queue";
@@ -96,25 +101,33 @@ export function registerCaptureRoutes(app: Hono): void {
       c.header("Retry-After", "15");
       return fail(c, 429, "rate_limited");
     }
-    const parsed = captureSignalsRequestSchema.safeParse(await readJson(c));
+    const parsed = captureSignalsEnvelopeSchema.safeParse(await readJson(c));
     if (!parsed.success) return fail(c, 400, "invalid_request");
+    const signals: CaptureSignal[] = [];
+    const refused: CaptureSignalResult[] = [];
+    for (const item of parsed.data.signals) {
+      const signal = captureSignalSchema.safeParse(item);
+      if (signal.success) signals.push(signal.data);
+      else refused.push({ id: String((item as { id?: unknown } | null)?.id ?? ""), result: "rejected", reason: "invalid_signal" });
+    }
+    if (refused.length) log.warn({ event: "capture.signals.refused", deviceId: device.deviceId, count: refused.length }, "Signals of a wrong shape refused");
     const settings = await getSystemSettings();
     const consent = await captureConsentsOf(device, undefined, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
     if (!consent.capture || !consent.aiReading) return fail(c, 403, "consent_required");
     // The day's signals of all the user's phones: past the cap, the batch waits until Cairo midnight.
     const dailyLimit = Number.parseInt(settings.capture_daily_signal_limit ?? "1000", 10) || 0;
-    if (!(await takeDailySignals(device, parsed.data.signals.length, dailyLimit))) {
+    if (!(await takeDailySignals(device, signals.length, dailyLimit))) {
       c.header("Retry-After", String(secondsToNextBusinessDay()));
       return fail(c, 429, "rate_limited");
     }
 
-    const results = await ingestSignals(device, parsed.data);
+    const results = signals.length ? await ingestSignals(device, { signals, lang: parsed.data.lang }) : [];
     await touchCaptureDevice(device.deviceId, true);
     // A message sent alone, as it arrived, is read before the answer: the iPhone's Shortcut can only tell the person
     // what it hears now, and Android shows the notice without waiting for its next fetch. An import of past days is
     // left to the worker.
     const [single] = results;
-    if (results.length === 1 && single.result === "queued" && !single.outcome && !parsed.data.signals[0].imported) {
+    if (results.length === 1 && single.result === "queued" && !single.outcome && !signals[0].imported) {
       const read = await readSignalNow(device, single.id).catch((err) => {
         log.error({ err, event: "capture.inline_read.failed", deviceId: device.deviceId }, "Inline capture read failed");
         return null;
@@ -122,7 +135,7 @@ export function registerCaptureRoutes(app: Hono): void {
       if (read) results[0] = read;
     }
     if (results.some((result) => result.result === "queued")) wakeCaptureModel();
-    return c.json({ results });
+    return c.json({ results: [...results, ...refused] });
   });
 
   app.post("/api/capture/v1/heartbeat", limit, async (c) => {

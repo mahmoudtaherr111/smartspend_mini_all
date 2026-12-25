@@ -11,6 +11,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -32,21 +33,37 @@ internal object CaptureScheduler {
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Sends soon: expedited when the system allows it, as ordinary work when the quota is used up. */
-    fun sendSoon(context: Context) {
-        val request = OneTimeWorkRequestBuilder<UploadWorker>()
-            .setConstraints(online)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(UPLOAD, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    /**
+     * Sends soon: expedited when the system allows it, as ordinary work when the quota is used up. A send that failed
+     * and waits for its next try would hold this one behind it for as long: it gives its place ([SendPlan.goesNow]).
+     */
+    fun sendSoon(context: Context, opened: Boolean = false) {
+        val manager = WorkManager.getInstance(context)
+        val before = manager.getWorkInfosForUniqueWork(UPLOAD)
+        manager.enqueueUniqueWork(UPLOAD, ExistingWorkPolicy.APPEND_OR_REPLACE, uploadNow())
+        before.addListener(
+            {
+                val now = System.currentTimeMillis()
+                val waits = runCatching { before.get() }.getOrNull().orEmpty().any {
+                    it.state == WorkInfo.State.ENQUEUED && SendPlan.goesNow(it.runAttemptCount, it.nextScheduleTimeMillis - now, opened)
+                }
+                if (waits) manager.enqueueUniqueWork(UPLOAD, ExistingWorkPolicy.REPLACE, uploadNow())
+            },
+            { it.run() },
+        )
     }
 
-    /** Sends in half an hour: the server takes nothing now, and says nothing when it opens again. */
-    fun sendLater(context: Context) {
+    private fun uploadNow() = OneTimeWorkRequestBuilder<UploadWorker>()
+        .setConstraints(online)
+        .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .build()
+
+    /** Sends in [seconds]: what is left after a run, or when the server says to come back. Half an hour when it does not say. */
+    fun sendLater(context: Context, seconds: Long = LATER_DELAY_S) {
         val request = OneTimeWorkRequestBuilder<UploadWorker>()
             .setConstraints(online)
-            .setInitialDelay(LATER_DELAY_MIN, TimeUnit.MINUTES)
+            .setInitialDelay(seconds, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(LATER, ExistingWorkPolicy.REPLACE, request)
@@ -86,7 +103,7 @@ internal object CaptureScheduler {
     }
 
     private const val NOTICE_DELAY_S = 10L
-    private const val LATER_DELAY_MIN = 30L
+    private const val LATER_DELAY_S = 30L * 60
 }
 
 /** Shared by the two workers: the foreground notice expedited work needs on Android 11 and older. */
@@ -98,7 +115,8 @@ private fun foregroundInfo(context: Context): ForegroundInfo {
 
 /**
  * Sends the waiting signals, oldest first, in batches, and shows the server's notice for each one kept for review.
- * A signal with a result leaves the queue, whatever the result; one the server never answered stays for the next try.
+ * A signal with a result leaves the queue, whatever the result; one the server never answered stays for the next try,
+ * and what a run did not reach goes in the next one ([SendPlan.run]).
  */
 internal class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(applicationContext)
@@ -136,50 +154,59 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
             while (!BankNotificationListener.connected && waited++ < REBIND_TRIES && listenerGranted(context)) delay(REBIND_WAIT_MS)
             CaptureHealth.reportIfDue(context, api, settings, queue.count(), owner, token)
             val batchMax = settings.config?.batchMax ?: 20
-            repeat(MAX_BATCHES) {
-                val batch = synchronized(CaptureOwnerGuard.lock) {
-                    if (!CaptureOwnerGuard.matches(settings, owner, token)) return@withContext Result.success()
-                    queue.oldest(owner, batchMax)
-                }
-                if (batch.isEmpty()) {
-                    CaptureScheduler.fetchNotices(context)
-                    synchronized(CaptureOwnerGuard.lock) { if (CaptureOwnerGuard.matches(settings, owner, token)) settings.lastError = null }
-                    return@withContext Result.success()
-                }
-                val reply = api.signals(request(batch, settings.language))
-                if (reply.code == 403 || reply.code == 503) {
+            var ended = Result.success()
+            fun stop(result: Result = Result.success()): SendPlan.Answer {
+                ended = result
+                return SendPlan.Answer.STOP
+            }
+            val end = SendPlan.run(
+                batchMax,
+                next = { size ->
+                    synchronized(CaptureOwnerGuard.lock) { if (CaptureOwnerGuard.matches(settings, owner, token)) queue.oldest(owner, size) else null }
+                },
+                send = { batch ->
+                    val reply = api.signals(request(batch, settings.language))
                     // Closed for now, or waiting for a yes to a new text: what waits stays, and what comes is kept
                     // with it as long as the server says the person agreed.
-                    val config = api.config()
+                    val closed = reply.code == 403 || reply.code == 503
+                    val config = if (closed) api.config() else null
                     synchronized(CaptureOwnerGuard.lock) {
-                        if (!CaptureOwnerGuard.matches(settings, owner, token)) return@withContext Result.success()
-                        settings.lastError = reply.error ?: "capture_disabled"
-                        if (config.code == 200 && config.body != null) settings.config = CaptureConfig.parse(config.body) else settings.readConfigAgain()
-                        if (settings.config?.keep != false) CaptureScheduler.sendLater(context)
-                    }
-                    return@withContext Result.success()
-                }
-                synchronized(CaptureOwnerGuard.lock) {
-                    if (!CaptureOwnerGuard.matches(settings, owner, token)) return@withContext Result.success()
-                    when (reply.code) {
-                        200 -> handle(reply.body, batch, queue, settings)
-                        401 -> return@withContext stopForDevice(settings, queue)
-                        426 -> {
-                            // This build is too old: keep the queue for the updated app, and say so on the card.
-                            settings.lastError = "update_required"
-                            return@withContext Result.success()
+                        when {
+                            !CaptureOwnerGuard.matches(settings, owner, token) -> stop()
+                            closed -> {
+                                settings.lastError = reply.error ?: "capture_disabled"
+                                if (config?.code == 200 && config.body != null) settings.config = CaptureConfig.parse(config.body) else settings.readConfigAgain()
+                                if (settings.config?.keep != false) CaptureScheduler.sendLater(context)
+                                stop()
+                            }
+                            reply.code == 200 -> if (handle(reply.body, batch, queue, settings)) SendPlan.Answer.TAKEN else stop(Result.retry())
+                            reply.code == 401 -> stop(stopForDevice(settings, queue))
+                            reply.code == 426 -> {
+                                // This build is too old: keep the queue for the updated app, and say so on the card.
+                                settings.lastError = "update_required"
+                                stop()
+                            }
+                            reply.code == 400 || reply.code == 413 -> SendPlan.Answer.REFUSED
+                            reply.code == 429 || reply.code >= 500 -> stop(retry(reply))
+                            else -> stop()
                         }
-                        400, 413 -> {
-                            // The batch as a whole is not acceptable: drop it rather than send it forever.
-                            queue.remove(batch.map { it.id })
-                            settings.lastError = "invalid_request"
-                        }
-                        429 -> return@withContext Result.retry()
-                        else -> return@withContext if (reply.code >= 500) Result.retry() else Result.success()
                     }
+                },
+                drop = { signal ->
+                    // Refused on its own: sending it again would never end.
+                    queue.remove(listOf(signal.id))
+                    settings.lastError = "invalid_request"
+                },
+            )
+            when (end) {
+                SendPlan.End.EMPTY -> {
+                    CaptureScheduler.fetchNotices(context)
+                    synchronized(CaptureOwnerGuard.lock) { if (CaptureOwnerGuard.matches(settings, owner, token)) settings.lastError = null }
                 }
+                SendPlan.End.MORE -> CaptureScheduler.sendLater(context, SendPlan.NEXT_RUN_S)
+                SendPlan.End.STOPPED -> Unit
             }
-            Result.success()
+            ended
         } catch (_: IOException) {
             synchronized(CaptureOwnerGuard.lock) { if (CaptureOwnerGuard.matches(settings, owner, token)) settings.lastError = "offline" }
             Result.retry()
@@ -196,8 +223,8 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
                     .put("id", signal.id)
                     .put("channel", signal.channel)
                     .put("app", signal.app ?: JSONObject.NULL)
-                    .put("sender", signal.sender ?: JSONObject.NULL)
-                    .put("title", signal.title ?: JSONObject.NULL)
+                    .put("sender", signal.sender?.take(SENDER_MAX) ?: JSONObject.NULL)
+                    .put("title", signal.title?.take(TITLE_MAX) ?: JSONObject.NULL)
                     .put("text", signal.text.take(TEXT_MAX))
                     .put("postedAt", isoInstant(signal.postedAt))
                     .apply { if (signal.imported) put("imported", true) },
@@ -206,8 +233,9 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
         return JSONObject().put("signals", signals).put("lang", if (language == "en") "en" else "ar")
     }
 
-    private fun handle(body: JSONObject?, batch: List<QueuedSignal>, queue: CaptureQueue, settings: CaptureSettings) {
-        val results = body?.optJSONArray("results") ?: return
+    /** Takes the answered signals out of the queue. False when the answer named none of them: it was not the server's. */
+    private fun handle(body: JSONObject?, batch: List<QueuedSignal>, queue: CaptureQueue, settings: CaptureSettings): Boolean {
+        val results = body?.optJSONArray("results") ?: return false
         val answered = mutableListOf<String>()
         var queued = false
         for (i in 0 until results.length()) {
@@ -223,8 +251,17 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
         // The server's model reads these next; their questions come from the notices route.
         if (queued) CaptureScheduler.fetchNotices(applicationContext)
         queue.remove(answered)
+        if (answered.isEmpty()) return false
         settings.lastUploadAt = System.currentTimeMillis()
         settings.lastError = null
+        return true
+    }
+
+    /** Tries again when the server says to come back, else after the growing pause of a failed send. */
+    private fun retry(reply: CaptureReply): Result {
+        val seconds = SendPlan.waitSeconds(reply.retryAfter) ?: return Result.retry()
+        CaptureScheduler.sendLater(applicationContext, seconds)
+        return Result.success()
     }
 
     private fun stopForDevice(settings: CaptureSettings, queue: CaptureQueue): Result {
@@ -236,10 +273,12 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
     }
 
     private companion object {
-        const val MAX_BATCHES = 5
         const val REBIND_TRIES = 10
         const val REBIND_WAIT_MS = 300L
+        // The server's own sizes (contracts/capture-intake.ts); it cuts what is longer too.
         const val TEXT_MAX = 2_000
+        const val SENDER_MAX = 64
+        const val TITLE_MAX = 200
         const val CONFIG_MAX_AGE_MS = 6L * 3600 * 1000
     }
 }

@@ -91,7 +91,7 @@ class CaptureStatus {
   /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
   int? iosMajorVersion;
 
-  /// Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused.
+  /// Senders waiting for the person's word (is this a bank?), those they picked and those they refused.
   List<CaptureSender>? newSenders;
   List<String>? pickedSenders;
   List<String>? refusedSenders;

@@ -265,6 +265,7 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
               ),
             const SizedBox(height: SmartSpendSpacing.sm),
             Text(l10n.captureWaiting(status.waiting), style: muted),
+            CaptureSenders(status: status),
             const _UsageLines(),
             const _AiReadingSwitch(),
             const _QuestionsSwitch(),

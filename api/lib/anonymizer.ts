@@ -146,6 +146,42 @@ export function withoutDates(text: string): string {
   return asciiDigits(text).replace(DATE_TIME, (match) => " ".repeat(match.length));
 }
 
+/** A calendar date as a message writes it, the day before the month unless the year comes first. */
+export interface WrittenDate {
+  year: number;
+  month: number;
+  day: number;
+  /** "HH:MM" written beside it, by a 24-hour clock. */
+  time: string | null;
+  /** Written in digits, day and month each 12 or less: another country's bank may mean the month first. */
+  monthMayComeFirst: boolean;
+}
+
+const MONTH_NAMES: string[][] = [["jan", "يناير"], ["feb", "فبراير"], ["mar", "مارس"], ["apr", "ابريل"], ["may", "مايو"], ["jun", "يونيو"], ["jul", "يوليو"],
+  ["aug", "اغسطس"], ["sep", "سبتمبر"], ["oct", "اكتوبر"], ["nov", "نوفمبر"], ["dec", "ديسمبر"]];
+const monthNamed = (word: string) => MONTH_NAMES.findIndex((names) => names.some((name) => word.toLowerCase().replace(/أ/gu, "ا").startsWith(name))) + 1;
+
+/** The dates a message writes, each with the clock time right after it. */
+export function datesIn(text: string): WrittenDate[] {
+  const plain = asciiDigits(text);
+  return [...plain.matchAll(new RegExp(DATE, "giu"))].flatMap((match) => {
+    const numbers = /^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})/u.exec(match[0]);
+    const named = /^(\d{1,2})[\s-]?(\p{L}+)[\s,-]*(\d{2,4})/u.exec(match[0]);
+    if (!numbers && !named) return [];
+    const yearFirst = numbers?.[1].length === 4;
+    const [year, month, day] = numbers ? (yearFirst ? [numbers[1], numbers[2], numbers[3]] : [numbers[3], numbers[2], numbers[1]]).map(Number)
+      : [Number(named![3]), monthNamed(named![2]), Number(named![1])];
+    const clock = /(\d{1,2}):(\d{2})(?::\d{2})?$/u.exec(match[0]);
+    const half = clock ? /^\s*(?:(am|ص(?!\p{L}))|(pm|م(?!\p{L})))/iu.exec(plain.slice(match.index + match[0].length)) : null;
+    const hour = clock ? (half ? (Number(clock[1]) % 12) + (half[2] ? 12 : 0) : Number(clock[1])) : 0;
+    return [{
+      year: year < 100 ? 2000 + year : year, month, day,
+      time: clock && hour < 24 && Number(clock[2]) < 60 ? `${String(hour).padStart(2, "0")}:${clock[2]}` : null,
+      monthMayComeFirst: !!numbers && !yearFirst && day <= 12,
+    }];
+  });
+}
+
 /** Whether a message writes a clock time ("14:05", "2:05 PM"). */
 export function statesClockTime(text: string): boolean {
   return /(?<!\d)\d{1,2}:\d{2}(?!\d)/u.test(asciiDigits(text));

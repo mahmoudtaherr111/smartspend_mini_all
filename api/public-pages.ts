@@ -21,7 +21,7 @@ import { translateText } from "./lib/messages/translate";
 const log = createLogger("public-pages");
 
 /** When the policy or the terms last changed. */
-export const POLICY_DATE = "2026-12-24";
+export const POLICY_DATE = "2026-12-25";
 export const DELETE_ACCOUNT_PATH = "/delete-account";
 
 type Section = { heading: string; points: string[] };
@@ -80,7 +80,7 @@ function privacySections(ar: boolean, companies: string[]): Section[] {
         { heading: "رسايل البنوك", points: [
           "مقفولة لحد ما تشغّلها وتوافق عليها لوحدها.",
           "على أندرويد، التطبيق بيبص على الإشعارات والرسايل على الموبايل نفسه، ومابيبعتش غير رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.",
-          "على الآيفون، بيوصلنا اللي الاختصار اللي عملته بيبعته.",
+          "على الآيفون، الاختصار اللي عملته بيدّي التطبيق الرسالة، والتطبيق بيختار بنفس الطريقة. لو الاختصار ماقالش مين اللي باعت، الرسالة بتتبعت.",
           "قبل ما الذكاء الاصطناعي يقرا الرسالة بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها. أسماء الناس والمحلات بتفضل.",
           "نص الرسالة بعد الإخفاء بيتمسح بعد 30 يوم، واللي مستني بسبب حد الباقة بعد 60 يوم.",
         ] },
@@ -119,7 +119,7 @@ function privacySections(ar: boolean, companies: string[]): Section[] {
         { heading: "Bank messages", points: [
           "Off until you turn them on and agree to them separately.",
           "On Android, the app looks at notifications and messages on the phone itself, and sends only those of banks and wallets we know and of senders you choose.",
-          "On iPhone, we receive what the shortcut you set up sends.",
+          "On iPhone, the shortcut you set up hands the app a message and the app chooses the same way. A message is also sent when the shortcut does not say who wrote it.",
           "Before AI reads a message we hide the phone, card and account numbers we recognise. People's and shops' names stay.",
           "The message's text, after hiding, is deleted after 30 days; one waiting because of the plan's limit, after 60.",
         ] },

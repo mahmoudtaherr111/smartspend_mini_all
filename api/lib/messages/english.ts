@@ -127,7 +127,7 @@ export const ENGLISH: Record<string, string> = {
   "سجلنا {} عملية من رسايل البنك فاتتك{}.": "We recorded {} missed transactions from bank messages{}.",
   "{} عملية من رسايل البنك فاتتك مستنية ردك.": "{} missed transactions from bank messages are waiting for your answer.",
   "وصلت لحد الشهر": "You've reached this month's limit",
-  "وصلت لحد الـ {} عملية المجانية الشهر ده. هنفضل نحفظ عمليات البنك من غير ما نسجّلها، ولو اشتركت في Pro بتتسجل كلها.": "You've used this month's {} free transactions. We'll keep saving bank transactions without recording them; subscribe to Pro and they're all recorded.",
+  "وصلت لحد الـ {} عملية المجانية الشهر ده. هنحفظ عمليات البنك الجاية {} يوم من غير ما نسجّلها، ولو اشتركت في Pro خلالهم بتتسجل كلها.": "You've used this month's {} free transactions. We'll keep the next bank transactions for {} days without recording them; subscribe to Pro in that time and they're all recorded.",
   "الحساب مش متاح. ادخل تاني.": "This account isn't available. Sign in again.",
   "اكتب المبلغ بالجنيه الأول": "Write the amount in pounds first",
   "قولنا الأول: الفلوس دخلت لك ولا خرجت منك؟": "Tell us first: did the money come in or go out?",

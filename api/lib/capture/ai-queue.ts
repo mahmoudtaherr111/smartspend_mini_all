@@ -35,6 +35,7 @@ import { captureHmac, merchantKey } from "./memory";
 import type { PreparedCaptureText } from "./privacy";
 import { CAPTURE_PROMPT_VERSION, ledgerKindOf, type CaptureFacts, type CapturePostingProposal } from "./model-contract";
 import { ownInstrument } from "./instruments";
+import { statedMoment } from "./stated-moment";
 import { matchCapturedNow } from "../../services/coach/reminders";
 import { captureJobOutcome } from "./activity";
 
@@ -61,9 +62,13 @@ function ownSuffixes(stored: SignalReading, facts: CaptureFacts, text: PreparedC
   };
 }
 
+/** Kinds whose message may state another payment's day (the purchase given back) or a due day, not when the money moved. */
+const NAMES_ANOTHER_DAY = new Set<string>(["refund", "reversal", "installment", "bill_payment", "fee", "interest", "cashback"]);
+
 /**
  * The model's facts as the reading the intake places. Kind, direction, amounts, party and category come from the
- * model; the card or account that paid, and the person's identity, from the private markers kept on the server.
+ * model; the card or account that paid, and the person's identity, from the private markers kept on the server; the day from the
+ * date the message states, when it came late.
  */
 export function readingFromModel(stored: SignalReading, facts: CaptureFacts, posting: CapturePostingProposal, text: PreparedCaptureText): SignalReading | null {
   if (facts.status !== "completed" || !facts.amount || !stored.modelRead) return null;
@@ -78,8 +83,10 @@ export function readingFromModel(stored: SignalReading, facts: CaptureFacts, pos
   const identityKey = isPhone ? (phone?.length === 11 && !/[*xX•]/u.test(identity ?? "") ? phone : null) : name;
   const partyType = facts.partyType === "own_account" ? "own_account" : facts.partyType;
   const ready = posting.status === "ready";
+  const stated = NAMES_ANOTHER_DAY.has(kind) ? null : statedMoment(text.text, new Date(stored.occurredAt));
   return {
     ...stored,
+    ...(stated ? { occurredAt: stated.at.toISOString(), timeFromMessage: stated.withTime } : {}),
     readBy: "model",
     readerVersion: `model:${CAPTURE_PROMPT_VERSION}`,
     kind,
@@ -155,7 +162,7 @@ function lockConflict(err: unknown): boolean {
 async function claimJob(now: Date, jobId?: number): Promise<Job | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await claimJobOnce(now, jobId);
+      return await getDb().transaction((tx) => takeDueJob(tx, now, jobId));
     } catch (err) {
       if (!lockConflict(err)) throw err;
       await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 80 * (attempt + 1)));
@@ -165,30 +172,36 @@ async function claimJob(now: Date, jobId?: number): Promise<Job | null> {
 }
 
 /**
- * The oldest due job, or one whose lease ran out, taken with a lease so no other process reads it. With `jobId`, only
- * that job, and only while it is due.
+ * A job whose lease ran out, else the oldest due one, taken with a lease so no other process reads it. With `jobId`,
+ * only that job, and only while it is due. Each step reads and locks the one row it takes, however long the queue is,
+ * so several readers take several jobs at once: the few running jobs are looked at without a lock, and the queue is
+ * walked in the order of its index.
  */
-async function claimJobOnce(now: Date, jobId?: number): Promise<Job | null> {
-  return getDb().transaction(async (tx) => {
-    const due = or(
-      and(eq(captureAiJobs.status, "queued"), lte(captureAiJobs.nextAt, now)),
-      and(eq(captureAiJobs.status, "running"), lt(captureAiJobs.leaseUntil, now)),
-    );
-    const [job] = await tx
-      .select()
-      .from(captureAiJobs)
-      .where(jobId === undefined ? due : and(eq(captureAiJobs.id, jobId), due))
-      .orderBy(asc(captureAiJobs.nextAt))
-      .limit(1)
-      .for("update", { skipLocked: true });
-    if (!job) return null;
-    const claimed = { ...job, status: "running", attempts: job.attempts + 1, leaseUntil: new Date(now.getTime() + LEASE_MS) };
-    await tx
-      .update(captureAiJobs)
-      .set({ status: claimed.status, attempts: claimed.attempts, leaseUntil: claimed.leaseUntil })
-      .where(eq(captureAiJobs.id, job.id));
-    return claimed;
-  });
+export async function takeDueJob(tx: LedgerTx, now: Date, jobId?: number): Promise<Job | null> {
+  const waiting = and(eq(captureAiJobs.status, "queued"), lte(captureAiJobs.nextAt, now));
+  const abandoned = and(eq(captureAiJobs.status, "running"), lt(captureAiJobs.leaseUntil, now));
+  const one = async (id: number, due: typeof waiting): Promise<Job | null> => {
+    const [row] = await tx.select().from(captureAiJobs).where(and(eq(captureAiJobs.id, id), due)).for("update", { skipLocked: true });
+    return row ?? null;
+  };
+  let job: Job | null = null;
+  if (jobId !== undefined) {
+    job = await one(jobId, or(waiting, abandoned));
+  } else {
+    const [left] = await tx.select({ id: captureAiJobs.id }).from(captureAiJobs, { forceIndex: "capture_ai_jobs_due_idx" }).where(abandoned).orderBy(asc(captureAiJobs.nextAt)).limit(1);
+    if (left) job = await one(left.id, abandoned);
+    if (!job) {
+      [job = null] = await tx.select().from(captureAiJobs, { forceIndex: "capture_ai_jobs_due_idx" })
+        .where(waiting).orderBy(asc(captureAiJobs.nextAt)).limit(1).for("update", { skipLocked: true });
+    }
+  }
+  if (!job) return null;
+  const claimed = { ...job, status: "running", attempts: job.attempts + 1, leaseUntil: new Date(now.getTime() + LEASE_MS) };
+  await tx
+    .update(captureAiJobs)
+    .set({ status: claimed.status, attempts: claimed.attempts, leaseUntil: claimed.leaseUntil })
+    .where(eq(captureAiJobs.id, job.id));
+  return claimed;
 }
 
 async function finish(job: Job, outcome: string): Promise<void> {

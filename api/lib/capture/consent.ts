@@ -17,8 +17,9 @@ import type { CaptureOwner } from "./devices";
  * 2026-12-09: the app's text no longer says names are hidden; it says which numbers are (decision 0069).
  * 2026-12-24: one text for both phones (`CaptureConsentText` in the app), naming the AI companies that read, what is
  * hidden and what is not, how the phone chooses a message, and for how long the text is kept.
+ * 2026-12-25: an iPhone chooses by the sender as Android does.
  */
-export const CAPTURE_CONSENT_TEXT_VERSION = "2026-12-24";
+export const CAPTURE_CONSENT_TEXT_VERSION = "2026-12-25";
 /** One text since decision 0049; the name stays for the callers that check the automatic grant. */
 export const CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION = CAPTURE_CONSENT_TEXT_VERSION;
 
