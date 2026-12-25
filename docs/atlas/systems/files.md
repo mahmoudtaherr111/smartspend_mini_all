@@ -75,6 +75,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/catalog.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/consent.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/devices.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/drops.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/events.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/fees.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/identity-links.ts` | [bank-messages](bank-messages.md) |
@@ -89,6 +90,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/own-pairs.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/privacy.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/questions.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/same-payment-question.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/same-payment.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/samples.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/schema-state.ts` | [bank-messages](bank-messages.md) |

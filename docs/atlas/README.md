@@ -24,20 +24,20 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 | Fact | Count |
 | --- | --- |
-| Tables | 102 |
+| Tables | 103 |
 | Tables with relations | 82 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 35 |
-| tRPC procedures | 335 |
-| — queries | 138 |
-| — mutations | 197 |
+| tRPC procedures | 338 |
+| — queries | 139 |
+| — mutations | 199 |
 | Procedure builders | 16 |
 | HTTP routes (outside tRPC) | 16 |
 | WebSocket upgrade prefixes | 2 |
 | Scheduled jobs | 30 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 638 |
+| Runtime source files | 640 |
 | Clusters | 49 |
 | External systems in use | 23 |
 | Validated server env vars | 71 |
