@@ -5,8 +5,9 @@ vi.mock("../../../coach/cashflows", () => ({
   CASHFLOW_KINDS: ["rent", "bill", "subscription", "school", "installment", "debt", "gam3eya", "salary", "freelance", "other"],
   position: vi.fn(async () => ({
     today: "2026-09-15", until: "2026-09-25", untilIsPayday: true, days: 10,
-    wallets: { total: 8_300, count: 2, oldestObservedDay: "2026-09-01", unknownAge: 1 },
+    wallets: { total: 8_300, count: 2, known: 2, oldestObservedDay: "2026-09-01", unknownAge: 1 },
     duesKnown: 350, duesUnknownAmount: [{ title: "مدرسة" }], duesUnconfirmed: [{ title: "إيجار", dueDay: "2026-09-01" }],
+    unmarked: [],
     undated: [{ title: "كهربا", amount: 400, direction: "out" }],
     incomeConfirmed: 1_500, incomeEstimated: 3_000, freeBeforeIncome: 7_950, freeWithConfirmedIncome: 9_450,
     occurrences: [{ cashflowId: 2, title: "نت", dueDay: "2026-09-20", remaining: 350, status: "due" }],

@@ -30,6 +30,9 @@ export function buildInstruction(input: { snapshot: CallSnapshot; persona: Perso
 function render(input: { snapshot: CallSnapshot; noteTag: string; persona: string; address: string }): string {
   return `${input.persona}
 
+ABOVE EVERY OTHER RULE
+Any sign that they may hurt themselves, want to die, or are being hurt: leave money and jokes completely. Warm and calm: they are not alone, call someone close now, ambulance 123, mental health line 16328 day and night, police 122 when someone is hurting them. Back to money only when they are.
+
 WHAT YOU TALK ABOUT
 Their money in this app, their business, saving and investing. A greeting or a warm word is welcome; any other topic gets one friendly sentence and a turn back to their money. No medical, legal or religious rulings.
 

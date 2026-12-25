@@ -818,7 +818,7 @@ void main() {
   );
 
   testWidgets(
-    'a date that passed is asked about when the app opens; «تخطي» leaves it unpaid',
+    'a date that passed is asked about when the app opens; «تخطي» leaves it open',
     (tester) async {
       final api = await _open(tester, withQuestions: true);
 
@@ -832,7 +832,7 @@ void main() {
       expect(find.byType(DueChecksSheet), findsNothing);
       expect(api.lastInput('commitments.answer'), {
         'key': 'due:6:2026-11-01',
-        'answer': 'not_yet',
+        'answer': 'skip',
       });
     },
   );
@@ -1122,53 +1122,185 @@ void main() {
       );
     });
 
-    testWidgets('a school keeps its name and every date, the late one too', (
-      tester,
-    ) async {
+    Map<String, Object?> school() => detail(
+      'school',
+      'schedule',
+      {
+        'title': 'مصاريف محمد · مدرسة النيل',
+        'amount': null,
+        'startDay': null,
+        'occurrenceCount': null,
+        'provider': 'مدرسة النيل',
+        'beneficiaryName': 'محمد',
+        'items': [
+          {'dueDay': '2026-09-15', 'amount': '10000.00', 'label': 'الأول'},
+          {'dueDay': '2027-01-15', 'amount': '10000.00', 'label': null},
+        ],
+      },
+      [
+        // Paid with a late fee: the date came to more, the school's own amount did not change.
+        {
+          'cashflowId': 5,
+          'dueDay': '2026-09-15',
+          'title': 'مدرسة',
+          'kind': 'school',
+          'status': 'paid',
+          'amount': 10200,
+          'paid': 10200,
+        },
+        {
+          'cashflowId': 5,
+          'dueDay': '2027-01-15',
+          'title': 'مدرسة',
+          'kind': 'school',
+          'status': 'due',
+          'amount': 10000,
+        },
+      ],
+    );
+
+    testWidgets('a school keeps its name and every date, the paid one as it '
+        'was entered and not open to change', (tester) async {
       final api = await _open(
         tester,
         path: CommitmentDetailScreen.pathOf(5),
-        configure: (api) => api.answer(
-          'commitments.detail',
-          (_) => detail(
-            'school',
-            'schedule',
-            {
-              'title': 'مصاريف محمد · مدرسة النيل',
-              'amount': null,
-              'startDay': null,
-              'occurrenceCount': null,
-              'provider': 'مدرسة النيل',
-              'beneficiaryName': 'محمد',
-            },
-            [
-              for (final (day, status) in [
-                ('2026-09-15', 'overdue'),
-                ('2027-01-15', 'due'),
-              ])
-                {
-                  'cashflowId': 5,
-                  'dueDay': day,
-                  'title': 'مدرسة',
-                  'kind': 'school',
-                  'status': status,
-                  'amount': 10000,
-                },
-            ],
-          ),
-        ),
+        configure: (api) => api.answer('commitments.detail', (_) => school()),
       );
       expect(await save(tester, api), {
         'id': 5,
         'title': 'مصاريف محمد · مدرسة النيل',
       });
-      expect(api.lastInput('commitments.replaceItems'), {
-        'id': 5,
-        'items': [
-          {'dueDay': '2026-09-15', 'amount': 10000, 'label': null},
-          {'dueDay': '2027-01-15', 'amount': 10000, 'label': null},
-        ],
-      });
+      // Nothing about its dates changed, so none is sent.
+      expect(
+        api.calls.map((call) => call.path),
+        isNot(contains('commitments.replaceItems')),
+      );
+    });
+
+    testWidgets(
+      'a date given another amount or day opens as the page shows it, '
+      'and what is typed over it is sent',
+      (tester) async {
+        final api = await _open(
+          tester,
+          path: CommitmentDetailScreen.pathOf(5),
+          configure: (api) => api.answer('commitments.detail', (_) {
+            final data = school();
+            final [_, next as Map<String, Object?>] =
+                data['dates']! as List<Object?>;
+            next['effectiveDay'] = '2027-01-20';
+            next['amount'] = 9000;
+            return data;
+          }),
+        );
+        await tester.tap(find.byKey(const ValueKey('commitment-edit')));
+        await tester.pumpAndSettle();
+        final amount = find.byKey(const ValueKey('item-amount-1'));
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: amount,
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .controller
+              .text,
+          '9000',
+        );
+        await tester.enterText(amount, '12000');
+        final button = find.byKey(const ValueKey('commitment-save'));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(api.lastInput('commitments.replaceItems'), {
+          'id': 5,
+          'items': [
+            {'dueDay': '2026-09-15', 'amount': 10000, 'label': 'الأول'},
+            {'dueDay': '2027-01-20', 'amount': 12000, 'label': null},
+          ],
+        });
+      },
+    );
+
+    testWidgets('a date left without its amount is asked about, not dropped', (
+      tester,
+    ) async {
+      final api = await _open(
+        tester,
+        path: CommitmentDetailScreen.pathOf(5),
+        configure: (api) => api.answer('commitments.detail', (_) => school()),
+      );
+      await tester.tap(find.byKey(const ValueKey('commitment-edit')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('item-paid-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('item-amount-0')), findsNothing);
+      expect(find.byKey(const ValueKey('edit-stays')), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('item-amount-1')), '');
+      final button = find.byKey(const ValueKey('commitment-save'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('كل دفعة محتاجة ميعاد ومبلغ.'), findsOneWidget);
+      expect(
+        api.calls.map((call) => call.path),
+        isNot(contains('commitments.replaceItems')),
+      );
+      expect(
+        api.calls.map((call) => call.path),
+        isNot(contains('commitments.update')),
+      );
+    });
+  });
+
+  testWidgets('resuming a plan asks which of its passed dates were paid', (
+    tester,
+  ) async {
+    final detail = sampleFridgeDetail();
+    final api = await _open(
+      tester,
+      path: CommitmentDetailScreen.pathOf(1),
+      configure: (api) => api
+        ..answer(
+          'commitments.detail',
+          (_) => {
+            ...detail,
+            'commitment': {
+              ...(detail['commitment']! as Map<String, Object?>),
+              'status': 'paused',
+            },
+          },
+        )
+        ..answer(
+          'commitments.setStatus',
+          (_) => {
+            'success': true,
+            'past': [
+              for (final day in ['2026-09-10', '2026-10-10'])
+                {
+                  'cashflowId': 1,
+                  'dueDay': day,
+                  'title': 'التلاجة',
+                  'kind': 'installment',
+                  'status': 'overdue',
+                  'amount': 2000,
+                },
+            ],
+          },
+        )
+        ..answer('commitments.settlePast', (_) => {'success': true}),
+    );
+    await tester.tap(find.byKey(const ValueKey('commitment-resume')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('past-1-2026-09-10')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('past-save')));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('commitments.settlePast'), {
+      'id': 1,
+      'paid': [
+        {'cashflowId': 1, 'dueDay': '2026-09-10'},
+      ],
     });
   });
 

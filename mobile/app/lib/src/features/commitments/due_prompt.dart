@@ -12,7 +12,7 @@ import 'commitment_models.dart';
 import 'commitment_ui.dart';
 
 /// Asks, when the app opens and when it comes back after a while, about dates that passed without a payment
-/// («اتدفع؟», with a skip that leaves them unpaid) and payments waiting for "which commitment is it?".
+/// («اتدفع؟», with a skip that leaves them open) and payments waiting for "which commitment is it?".
 class CommitmentPromptHost extends ConsumerStatefulWidget {
   const CommitmentPromptHost({super.key, required this.child});
 
@@ -95,7 +95,7 @@ class _CommitmentPromptHostState extends ConsumerState<CommitmentPromptHost>
   }
 }
 
-/// «المواعيد دي عدّت: اتدفعت؟» — each with «دفعته», «اتدفع بره التسجيل» and «لسه»; «تخطي» leaves them all unpaid.
+/// «المواعيد دي عدّت: اتدفعت؟» — each with «دفعته», «اتدفع بره التسجيل» and «لسه»; «تخطي» leaves them all open.
 class DueChecksSheet extends ConsumerStatefulWidget {
   const DueChecksSheet({super.key, required this.checks});
 
@@ -155,13 +155,13 @@ class _DueChecksSheetState extends ConsumerState<DueChecksSheet> {
     }
   }
 
-  /// «تخطي»: every date left here is not paid; it stays in the list as unpaid and is not asked again.
+  /// «تخطي»: nobody said whether the dates left here were paid; they stay in the list and are not asked about again.
   Future<void> _skipAll() async {
     setState(() => _skipping = true);
     final api = ref.read(commitmentApiProvider);
     for (final due in [..._open]) {
       try {
-        await api.answer(_keyOf(due), 'not_yet');
+        await api.answer(_keyOf(due), 'skip');
       } on Object {
         // Asked again next time.
       }

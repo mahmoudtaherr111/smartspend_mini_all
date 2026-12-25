@@ -37,18 +37,9 @@ final coachOverviewProvider = FutureProvider<CoachOverviewData>((ref) async {
     ref.read(networkStatusProvider.notifier).reached();
     return overview;
   } on ApiNetworkException {
+    // The screen keeps the last answer and says it is old, or says it has none: never figures nobody gave.
     ref.read(networkStatusProvider.notifier).unreachable();
-    return const CoachOverviewData(
-      position: CashPosition(
-        untilIsPayday: false,
-        until: '',
-        days: 0,
-        walletsTotal: 0,
-        walletsCount: 0,
-        duesKnown: 0,
-        freeBeforeIncome: 0,
-      ),
-    );
+    rethrow;
   }
 });
 
@@ -107,15 +98,9 @@ final calendarMonthStatsProvider = FutureProvider<MonthStats>((ref) async {
     ref.read(networkStatusProvider.notifier).reached();
     return stats;
   } on ApiNetworkException {
+    // The screen keeps the last answer and says it is old, or says it has none: never figures nobody gave.
     ref.read(networkStatusProvider.notifier).unreachable();
-    return const MonthStats(
-      expense: 0,
-      income: 0,
-      dailyAverage: 0,
-      count: 0,
-      previousExpense: 0,
-      categories: [],
-    );
+    rethrow;
   }
 });
 

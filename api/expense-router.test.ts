@@ -10,7 +10,6 @@ import {
   reviewedFiling,
 } from "./expense-router";
 import { encodeExpenseCursor, parseExpenseCursor } from "./services/ledger-bundles";
-import { expandArabicSearchVariants } from "./lib/unified-normalizer";
 import { db } from "./queries/connection";
 import { expenses } from "../db/schema";
 
@@ -107,6 +106,12 @@ describe("Expense Router", () => {
   it("bounds search to a date window by default and accepts explicit date filters", async () => {
     let where: SQL | undefined;
     let orderCols: SQL[] = [];
+    // The person's contacts and wallets are read first; the ledger page is the read that joins the fee.
+    const names = () => {
+      const chain: QueryChain = { from: vi.fn(() => chain), where: vi.fn(() => Promise.resolve([])) };
+      return chain;
+    };
+    dbMock.select.mockImplementationOnce(names).mockImplementationOnce(names);
     dbMock.select.mockImplementationOnce(() => {
       const chain: QueryChain = {
         from: vi.fn(() => chain),
@@ -138,7 +143,7 @@ describe("Expense Router", () => {
       };
       return chain;
     });
-    expect(await caller.searchTransactions({ query: "كارفور" })).toMatchObject({ items: [], nextCursor: null });
+    expect(await caller.searchTransactions({ query: "100" })).toMatchObject({ items: [], nextCursor: null });
 
     // and() does not parenthesize its arguments, so the alternatives need their own group:
     // `user = ? and a like ? or b like ?` matches every user's rows through b (api/AGENTS.md rule 3).
@@ -146,7 +151,7 @@ describe("Expense Router", () => {
     const query = dialect.sqlToQuery(where!);
     expect(query.sql).toContain("`expenses`.`user_id` = ? and `expenses`.`user_type` = ?");
     expect(query.sql).toContain("`expenses`.`date` >=");
-    expect(query.sql).toMatch(/and \([^)]+ or [^)]+\)/);
+    expect(query.sql).toMatch(/`date` >= \? and \(REPLACE\(/);
     expect(query.params.slice(0, 2)).toEqual([7, "local"]);
 
     const orderSql = orderCols.map((c) => dialect.sqlToQuery(c).sql).join(", ");
@@ -215,20 +220,6 @@ describe("Expense Router", () => {
     expect(financialMonthKeyForDay("2026-02-27", 31)).toBe("2026-01");
     expect(financialMonthKeyForDay("2026-03-05", 1)).toBe("2026-03");
     expect(financialMonthKeyForDay("2026-03-05", null)).toBe("2026-03");
-  });
-
-  it("expands Arabic letter variants so alternative spellings match", () => {
-    const variants = expandArabicSearchVariants("اوبر");
-    expect(variants).toContain("اوبر");
-    expect(variants).toContain("أوبر");
-
-    const haTaVariants = expandArabicSearchVariants("صيدليه");
-    expect(haTaVariants).toContain("صيدليه");
-    expect(haTaVariants).toContain("صيدلية");
-
-    const yaVariants = expandArabicSearchVariants("على");
-    expect(yaVariants).toContain("على");
-    expect(yaVariants).toContain("علي");
   });
 });
 

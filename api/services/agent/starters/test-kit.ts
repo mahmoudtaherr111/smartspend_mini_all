@@ -64,6 +64,8 @@ export function context(shape: Shape = {}): StarterContext {
     },
     income: { recorded: shape.income ?? 25_000, expected: null },
     totalExpense: spent,
+    purchases: entries,
+    earlierPurchases: shape.before ?? [],
     categories: entries.map((item) => ({ name: NAMES[item.category] ?? item.category, amount: item.amount })),
     dueTillPayday: shape.due ?? [],
     dueNextCycle: 0,
@@ -144,7 +146,12 @@ export function answerCases(): Case[] {
     return { name: `${id}: ${name}`, ctx, match: { id, ...match }, channel, missing };
   };
   const expected = rich({ income: 14_000 });
-  expected.picture = { ...expected.picture!, incomeSource: "expected" };
+  expected.picture = { ...expected.picture!, incomeSource: "expected", incomeRecorded: 0 };
+  const waiting = rich({ income: 14_000 });
+  waiting.picture = { ...waiting.picture!, incomeSource: "expected", incomeRecorded: 300 };
+  const phone = [...Array.from({ length: 10 }, () => entry("food", 110, "سوبر ماركت")), entry("shopping", 8000, "موبايل", "2026-12-07")];
+  const bought = context({ entries: phone, income: 12_000 });
+  const firstDays = [entry("food", 3000, "كارفور"), entry("food", 2900, "سبينيز"), entry("transport", 100, "أوبر"), entry("transport", 120, "أوبر"), entry("food", 90, "فطار")];
   const quiet = { repeated: [], due: [] };
   const goal = (target: number) => [{ title: "عربية", target }];
   const fixedOnly = [entry("subscriptions", 1300, "اشتراك كلود"), entry("subscriptions", 110, "Shahid"), entry("bills", 700, "كهربا"), entry("bills", 90, "نت"), entry("bills", 200, "غاز")];
@@ -160,6 +167,10 @@ export function answerCases(): Case[] {
     at("till_payday", "no, what is due is not covered", rich({ income: 10_600 })),
     at("till_payday", "no, spent over the income", rich({ income: 9_000 })),
     at("till_payday", "expected income", expected),
+    at("till_payday", "the salary is not in yet", waiting),
+    at("till_payday", "one big purchase", bought),
+    at("till_payday", "the first days", context({ entries: firstDays, income: 12_000, elapsed: 4 })),
+    at("month_check", "the first days", context({ entries: firstDays, income: 12_000, elapsed: 4 })),
     at("month_check", "steady, a repeated charge", rich({ income: 60_000 })),
     at("month_check", "steady, something due", rich({ income: 60_000, repeated: [] })),
     at("month_check", "steady, the biggest part", rich({ income: 60_000, ...quiet })),

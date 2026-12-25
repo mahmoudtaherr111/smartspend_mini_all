@@ -55,10 +55,10 @@ function page(c: HonoContext, language: AppLanguage, title: string, body: unknow
 const sectionsHtml = (sections: Section[]) =>
   sections.map((section) => html`<h2>${section.heading}</h2><ul>${section.points.map((point) => html`<li>${point}</li>`)}</ul>`);
 
-const contactLine = (ar: boolean) =>
-  env.SUPPORT_EMAIL
-    ? [ar ? `إيميل: ${env.SUPPORT_EMAIL}` : `Email: ${env.SUPPORT_EMAIL}`]
-    : [];
+const contactLine = (ar: boolean) => [
+  ...(env.SUPPORT_EMAIL ? [ar ? `إيميل: ${env.SUPPORT_EMAIL}` : `Email: ${env.SUPPORT_EMAIL}`] : []),
+  ...(env.SUPPORT_WHATSAPP ? [ar ? `واتساب: +${env.SUPPORT_WHATSAPP}` : `WhatsApp: +${env.SUPPORT_WHATSAPP}`] : []),
+];
 
 function privacySections(ar: boolean, companies: string[]): Section[] {
   const names = companies.join(ar ? "، " : ", ");

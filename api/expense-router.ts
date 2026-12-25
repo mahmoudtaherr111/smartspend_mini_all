@@ -15,6 +15,7 @@ import {
   classificationLogs,
   pendingClarifications,
   userContacts,
+  userWallets,
   userBusinesses,
   businessCategories as bizCategoriesTable,
   expenseDailyRollups,
@@ -38,12 +39,11 @@ import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecorde
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
-import { expandArabicSearchVariants } from "./lib/unified-normalizer";
+import { ledgerSearchCondition } from "./lib/ledger-search";
 import { SEASON_IDS, SEASON_LABELS, latestSeasonRange, seasonRange, type SeasonRange } from "./lib/seasons";
 import { assertEntityOwnership } from "./lib/ownership-guard";
-import { DISCRETIONARY_CATEGORIES } from "../contracts/categories";
 import { CATEGORIES, normalizeCategoryName, normalizeSubCategoryName } from "./lib/category-registry";
-import { calculateSpendingBehavior } from "./lib/spending-behavior";
+import { compareWithMonthBefore } from "./lib/month-comparison";
 import { createLogger } from "./lib/log";
 import {
   afterLedgerWrite,
@@ -1741,30 +1741,25 @@ export const expenseRouter = router({
       const { endExclusive } = window;
       const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql, ...ledgerScope(input.businessId));
 
-      // Search across category, subCategory, description, and rawText within a bounded date window
-      // over the owner's clustered (user_id, user_type, date, id) primary key. The words of a linked fee
-      // find the entry it belongs to.
-      //
-      // The text matches go through or(), which parenthesizes them. and() does not wrap a
-      // raw fragment, so the bare `a LIKE ? OR b LIKE ?` this used to pass bound tighter
-      // to the user filter than to the other matches and returned other users' rows.
-      const variants = expandArabicSearchVariants(input.query);
-      const textConditions = variants.flatMap((v) => {
-        const q = `%${v}%`;
-        return [expenses, linkedLedgerFee].flatMap((row) => [
-          like(row.category, q),
-          like(row.subCategory, q),
-          like(row.description, q),
-          like(row.rawText, q),
-        ]);
-      });
+      // A bounded date window over the owner's clustered (user_id, user_type, date, id) primary key. The words of a
+      // linked fee find the entry it belongs to.
+      const [contacts, wallets] = await Promise.all([
+        db
+          .select({ id: userContacts.id, name: userContacts.name })
+          .from(userContacts)
+          .where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType))),
+        db
+          .select({ id: userWallets.id, name: userWallets.name })
+          .from(userWallets)
+          .where(and(eq(userWallets.userId, userId), eq(userWallets.userType, userType))),
+      ]);
       const found = await selectLedgerBundles(db)
         .where(and(
           mine,
           gte(expenses.date, start),
           ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
           ...(cursor ? [beforeCursor(cursor)] : []),
-          or(...textConditions),
+          ledgerSearchCondition({ query: input.query, entry: expenses, fee: linkedLedgerFee, contacts, wallets }),
         ))
         .orderBy(desc(expenses.date), desc(expenses.id))
         .limit(SEARCH_PAGE + 1);
@@ -2586,89 +2581,29 @@ export const expenseRouter = router({
       const dailyAverage =
         totalExpense / dailyAverageDays(startDate, endDate, userStartDate, today);
       const previousNetFlow = previousTotalIncome - previousTotalExpense;
-      // Day-matched weekly vs monthly comparison logic
-      const getDayOfFinancialMonth = (d: Date, start: Date) => {
-        return Math.max(1, Math.ceil((d.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
-      };
-
-      const currentDayNumber = Math.max(1, getDayOfFinancialMonth(today, startDate));
-      let comparisonType: "weekly" | "monthly" = "monthly";
-      let weekNumber = 1;
-      let expenseChangePercent: number | null = null;
-
-      if (currentDayNumber > 24) {
-        comparisonType = "monthly";
-        expenseChangePercent =
-          previousTotalExpense > 0
-            ? Math.round(
-                ((totalExpense - previousTotalExpense) / previousTotalExpense) *
-                  100,
-              )
-            : null;
-      } else {
-        comparisonType = "weekly";
-        let startDay = 1;
-        let endDay = 7;
-
-        if (currentDayNumber > 21) {
-          weekNumber = 4;
-          startDay = 22;
-          endDay = 28;
-        } else if (currentDayNumber > 14) {
-          weekNumber = 3;
-          startDay = 15;
-          endDay = 21;
-        } else if (currentDayNumber > 7) {
-          weekNumber = 2;
-          startDay = 8;
-          endDay = 14;
-        } else {
-          weekNumber = 1;
-          startDay = 1;
-          endDay = 7;
-        }
-
-        const currWeekStart = new Date(startDate);
-        currWeekStart.setDate(currWeekStart.getDate() + (startDay - 1));
-        const currWeekEnd = new Date(startDate);
-        currWeekEnd.setDate(currWeekEnd.getDate() + (Math.min(endDay, currentDayNumber) - 1));
-        const currWeekStartDay = toDayString(currWeekStart);
-        const currWeekEndDay = toDayString(currWeekEnd);
-
-        const currentWeekSum = currentRollups
-          .filter((r) => {
-            const dayStr = toDayString(r.day);
-            return dayStr >= currWeekStartDay && dayStr <= currWeekEndDay;
-          })
-          .reduce((sum, r) => sum + Number(r.expense || 0), 0);
-
-        // Previous week sum from rollups
-        const prevWeekStart = new Date(prevStartDate);
-        prevWeekStart.setDate(prevWeekStart.getDate() + (startDay - 1));
-        const prevWeekEnd = new Date(prevStartDate);
-        prevWeekEnd.setDate(prevWeekEnd.getDate() + (Math.min(endDay, currentDayNumber) - 1));
-
-        const [prevWeekRollup] = await db
-          .select({
-            expense: sql<string>`COALESCE(SUM(${expenseDailyRollups.expense}), 0)`,
-          })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              eq(expenseDailyRollups.userId, userId),
-              eq(expenseDailyRollups.userType, userType),
-              bizFilter === null
-                ? eq(expenseDailyRollups.businessId, 0)
-                : eq(expenseDailyRollups.businessId, bizFilter),
-              gte(expenseDailyRollups.day, toDayString(prevWeekStart)),
-              lte(expenseDailyRollups.day, toDayString(prevWeekEnd)),
-            ),
-          );
-
-        const prevWeekSum = Number(prevWeekRollup?.expense || 0);
-
-        expenseChangePercent = prevWeekSum > 0 ? Math.round(((currentWeekSum - prevWeekSum) / prevWeekSum) * 100) : null;
-      }
+      // The previous month day by day, for a comparison over the same number of days.
+      const previousDays = await db
+        .select({ day: expenseDailyRollups.day, expense: expenseDailyRollups.expense })
+        .from(expenseDailyRollups)
+        .where(
+          and(
+            eq(expenseDailyRollups.userId, userId),
+            eq(expenseDailyRollups.userType, userType),
+            eq(expenseDailyRollups.businessId, bizFilter ?? 0),
+            gte(expenseDailyRollups.day, prevPeriod.startDay),
+            lte(expenseDailyRollups.day, prevPeriod.endDay),
+          ),
+        );
+      const dayTotals = (rows: Array<{ day: unknown; expense: unknown }>) =>
+        rows.map((row) => ({ day: toDayString(row.day as string), expense: Number(row.expense || 0) }));
+      const comparison = compareWithMonthBefore({
+        today: businessDateKey(today),
+        period: { startDay, endDay },
+        before: { startDay: prevPeriod.startDay, endDay: prevPeriod.endDay },
+        currentDays: dayTotals(currentRollups),
+        beforeDays: dayTotals(previousDays),
+      });
+      const expenseChangePercent = comparison.changePercent;
       const incomeChangePercent =
         previousTotalIncome > 0
           ? Math.round(
@@ -2789,27 +2724,6 @@ export const expenseRouter = router({
         }))
         .sort((a, b) => Math.abs(b.netBalance) - Math.abs(a.netBalance));
 
-      const flexCategories = new Set(DISCRETIONARY_CATEGORIES);
-      const flexSpend = sortedCategories
-        .filter((cat) => flexCategories.has(cat.name))
-        .reduce((sum, cat) => sum + cat.value, 0);
-      const flexPercent =
-        totalExpense > 0 ? (flexSpend / totalExpense) * 100 : 0;
-      const dailyAverageSpike =
-        dayTrend.length > 0 ? totalExpense / dayTrend.length : 0;
-      const hasSpike = dayTrend.some(
-        (d) => d.amount > Math.max(500, dailyAverageSpike * 2.5),
-      );
-
-      const behaviorResult = calculateSpendingBehavior({
-        totalExpense,
-        totalIncome,
-        flexPercent,
-        hasSpike,
-        categoryCount: sortedCategories.length,
-      });
-      const spendingBehavior = behaviorResult.behavior;
-
       return {
         structuredMonthlyBreakdown: {
           totalIncome,
@@ -2864,11 +2778,8 @@ export const expenseRouter = router({
           incomeChangePercent,
           spendingIncreased:
             expenseChangePercent === null ? null : expenseChangePercent > 0,
-          spendingBehavior,
-          spendingBehaviorLabelAr: behaviorResult.labelAr,
-          spendingBehaviorLabelEn: behaviorResult.labelEn,
-          comparisonType,
-          weekNumber,
+          /** What `expenseChangePercent` compares. */
+          comparison,
         },
         comparativeAnalysis: {
           previousMonth: {

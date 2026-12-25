@@ -96,8 +96,8 @@ describe("cashPosition", () => {
       today: "2026-09-15",
       salaryDay: 25,
       wallets: [
-        { balance: "1800.00", observedAt: new Date("2026-09-10T09:00:00Z") },
-        { balance: "6500.00", observedAt: null },
+        { balance: "1800.00", observedAt: new Date("2026-09-10T09:00:00Z"), given: true },
+        { balance: "6500.00", observedAt: null, given: true },
       ],
       rows,
       // The rent was already paid this month: it must not come off twice.
@@ -132,7 +132,7 @@ describe("cashPosition", () => {
     const position = cashPosition({
       today: "2026-09-15", salaryDay: null, wallets: [], rows: [row({ id: 1, startDay: "2026-09-05" })], settlements: [],
     });
-    expect(position).toMatchObject({ until: "2026-10-01", untilIsPayday: false, duesKnown: 4000, freeBeforeIncome: -4000 });
+    expect(position).toMatchObject({ until: "2026-10-01", untilIsPayday: false, duesKnown: 4000, wallets: { count: 0, known: 0 }, freeBeforeIncome: null });
   });
 });
 
@@ -200,13 +200,47 @@ describe("shapes (docs/decisions/0051-commitments-ecosystem.md)", () => {
     expect([first.amount, first.estimated]).toEqual([420, true]);
   });
 
-  it("does not subtract a skipped date, and keeps overdue dates owed as long as the caller asks", () => {
+  it("subtracts the latest date nobody marked and every date said to be unpaid, and lists the older ones apart", () => {
     const rent = row({ startDay: "2026-01-01", amount: "1000.00", overrides: [{ dueDay: "2026-10-01", action: "skip" }] });
-    const short = cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [], rows: [rent], settlements: [] });
-    const long = cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [], rows: [rent], settlements: [], overdueLookbackDays: 400 });
-    // 45 days back holds the skipped October only; 400 days back owes January to September too.
-    expect(short.duesKnown).toBe(0);
-    expect(long.duesKnown).toBe(9000);
+    const salary = row({ id: 2, kind: "salary", direction: "in", title: "المرتب", amount: "9000.00", startDay: "2026-01-25" });
+    const ask = (over: object = {}) => cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [{ balance: "5000.00", observedAt: null, given: true }], rows: [rent], settlements: [], ...over });
+    // 45 days back holds the skipped October only.
+    expect(ask()).toMatchObject({ duesKnown: 0, unmarked: [] });
+    const long = ask({ overdueLookbackDays: 400 });
+    expect(long).toMatchObject({ duesKnown: 1000, freeBeforeIncome: 4000 });
+    expect(long.unmarked.map((o) => o.dueDay)).toEqual(["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01"]);
+    expect(long.occurrences.map((o) => o.dueDay)).toEqual(["2026-09-01"]);
+    const said = ask({ overdueLookbackDays: 400, saidUnpaid: new Set(["1:2026-03-01"]) });
+    expect([said.duesKnown, said.unmarked.length]).toEqual([2000, 7]);
+    // A month partly paid is known to be owed; a salary nobody marked is not a year of salaries to come.
+    const partly = ask({ overdueLookbackDays: 400, rows: [rent, salary], settlements: [{ cashflowId: 1, dueDay: "2026-02-01", amount: "400.00", expenseId: 5 }] });
+    expect([partly.duesKnown, partly.incomeConfirmed]).toEqual([1600, 9000]);
+  });
+
+  it("leaves an old unmarked date alone once a later one was paid, and keeps one the person said is owed", () => {
+    const rent = row({ startDay: "2026-06-01", amount: "1000.00" });
+    const paid = ["2026-08-01", "2026-09-01", "2026-10-01"].map((dueDay) => ({ cashflowId: 1, dueDay, amount: "1000.00", expenseId: 5 }));
+    const ask = (over: object = {}) => cashPosition({ today: "2026-10-20", salaryDay: 25, wallets: [], rows: [rent], settlements: paid, overdueLookbackDays: 400, ...over });
+    expect(ask()).toMatchObject({ duesKnown: 0, unmarked: [{ dueDay: "2026-06-01" }, { dueDay: "2026-07-01" }] });
+    expect(ask({ saidUnpaid: new Set(["1:2026-07-01"]) })).toMatchObject({ duesKnown: 1000, unmarked: [{ dueDay: "2026-06-01" }] });
+    // Paid up to September: October is the latest and still counted.
+    expect(ask({ settlements: paid.slice(0, 2) })).toMatchObject({ duesKnown: 1000, occurrences: [{ dueDay: "2026-10-01" }] });
+  });
+
+  it("does not know what is free while no wallet has a balance anybody gave", () => {
+    const ask = (wallets: Array<{ balance: string | null; observedAt: Date | null; given: boolean }>) => cashPosition({ today: "2026-10-20", salaryDay: 25, wallets, rows: [row({ startDay: "2026-10-21" })], settlements: [] });
+    for (const wallets of [[], [{ balance: null, observedAt: null, given: true }], [{ balance: "2000.00", observedAt: new Date("2026-10-20T08:00:00Z"), given: false }]]) {
+      expect(ask(wallets)).toMatchObject({ duesKnown: 4000, freeBeforeIncome: null, freeWithConfirmedIncome: null });
+    }
+    // An empty wallet somebody counted is known to be empty.
+    expect(ask([{ balance: "0.00", observedAt: new Date("2026-10-20T08:00:00Z"), given: true }]).freeBeforeIncome).toBe(-4000);
+  });
+
+  it("counts no date of a stopped rent as late since it stopped, and keeps an installment owed", () => {
+    const stopped = { status: "paused", stoppedOn: "2026-09-10", startDay: "2026-08-01" };
+    const status = (over: Partial<ScheduleRow>) => wholeSchedule(row({ ...stopped, ...over }), [], "2026-11-15").filter((o) => o.dueDay < "2026-11-15").map((o) => o.status);
+    expect(status({})).toEqual(["overdue", "overdue", "skipped", "skipped"]);
+    expect(status({ shape: "fixed", occurrenceCount: 12 })).toEqual(["overdue", "overdue", "overdue", "overdue"]);
   });
 });
 

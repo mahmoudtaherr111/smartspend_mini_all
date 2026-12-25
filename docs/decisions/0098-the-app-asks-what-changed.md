@@ -37,7 +37,7 @@ the years an account has been in use.
    it out again under the owner's lock. So it cannot drift, and nearly every write does nothing for it. This is why 0095
    kept no total, and it still holds: a total that each write moves would be one more figure to repair.
 6. **An index for each question asked of a long list**: the newest bank messages, the messages still open, the payments of
-   the dates shown, the newest notifications, the last conversations (migration `0077_bounded_reads.sql`). It adds columns
+   the dates shown, the newest notifications, the last conversations (migration `0079_bounded_reads.sql`). It adds columns
    and indexes in place and can run while the server works. `expenses` is not touched.
 7. **The wait for the database is shared** (`fairTurns` in `api/queries/limits.ts`). When every connection is taken, finding
    out whose request it is goes first, then each account in a circle, and one account's reads hold at most a quarter of

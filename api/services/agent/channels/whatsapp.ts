@@ -48,6 +48,7 @@ import { sendPushToUser } from "../../../notification-engine";
 import { db } from "../../../queries/connection";
 import { ledgerEntriesByRequestId } from "../../ledger-writer";
 import { unifiedUser } from "../../voice/app-calls";
+import { distressIn } from "../../voice/brain/distress";
 import { agentCaller } from "../app";
 import type { AgentBlock } from "../../../../contracts/agent-blocks";
 import type { AppLanguage } from "../../../../contracts/app-language";
@@ -729,9 +730,11 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   }
   if (!content.length) return { outcome: "done", owner, sends };
 
+  // Someone in danger is answered over any cap: the reply is fixed words, not a model's.
+  const urgent = content.some((row) => row.kind === "text" && row.body !== null && distressIn(row.body) !== null);
   // Nothing is read, transcribed or answered by a model before the person's yes, which only the app takes. Said
   // again to whoever goes on writing, so nobody takes silence for "recorded".
-  if (!(await hasAiConsent(user))) {
+  if (!urgent && !(await hasAiConsent(user))) {
     if (await stateClaim(`wa:noconsent:${owner.userType}:${owner.userId}`, 600)) {
       tell(to, worded("الرسالة دي ماتسجلتش. عشان أقدر أقرا رسايلك، افتح التطبيق ووافق من «الإعدادات» ثم «البيانات والخصوصية». بعدها ابعتلي تاني كل اللي بعته هنا قبل الموافقة."));
     }
@@ -739,14 +742,14 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   }
 
   const todayKey = businessDateKey(new Date());
-  const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
+  const globalCap = urgent ? 0 : Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
     log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
     return { outcome: "done", owner, sends };
   }
 
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");
-  if (daily > 0 && (await messagesToday(owner)) > daily) {
+  if (!urgent && daily > 0 && (await messagesToday(owner)) > daily) {
     if (await stateClaim(`wa:daily:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
       tell(to, worded(`وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`));
     }

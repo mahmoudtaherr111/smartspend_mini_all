@@ -65,7 +65,8 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `SENTRY_TRACES_SAMPLE_RATE` | no | `0.1` | `api/lib/error-reporting.ts` |
 | `SERVE_WEB_APP` | no | `false` | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | no | `100` | `api/queries/connection.ts` |
-| `SUPPORT_EMAIL` | no | — | `api/public-pages.ts` |
+| `SUPPORT_EMAIL` | no | — | `api/app-config-router.ts`, `api/public-pages.ts` |
+| `SUPPORT_WHATSAPP` | no | — | `api/app-config-router.ts`, `api/public-pages.ts` |
 | `TRUSTED_PROXY_HEADER` | no | `x-forwarded-for` | `api/lib/get-client-ip.ts` |
 | `TRUSTED_PROXY_IPS` | no | — | `api/lib/get-client-ip.ts` |
 | `TRUST_PROXY` | no | — | `api/boot.ts`, `api/lib/get-client-ip.ts` |

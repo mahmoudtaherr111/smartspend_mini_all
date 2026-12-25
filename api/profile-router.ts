@@ -43,7 +43,9 @@ import {
   applyOnboardingAnswer,
   namedPeopleOfAnswer,
   getNextOnboardingQuestion,
+  readOnboardingAnswer,
 } from "./services/adaptive-question-engine";
+import { profileField } from "../contracts/profile-fields";
 import { buildBehaviorSnapshot } from "./services/lifestyle-inference-engine";
 import { bumpFinanceCacheGen } from "./services/finance-semantic-layer";
 import { cleanPhoneNumber, comparePassword, readInstallationId, validatePhone } from "./local-auth-utils";
@@ -63,6 +65,11 @@ import { validateBusinessOwnership } from "./lib/ownership-guard";
 import { assertSafePublicHttpsUrl, isBrowserPushHost } from "./lib/ssrf-guard";
 
 
+const UNFIT_ANSWER = {
+  egp: "اكتب المبلغ بالأرقام بس، زي 15000.",
+  day: "اكتب يوم من 1 لـ 31، أو اختار «مافيش يوم ثابت».",
+  text: "اكتب شغلك في كلمة أو اتنين.",
+} as const;
 const ONLY_PHONE_ACCOUNTS = "تغيير الرقم متاح لحسابات رقم التليفون بس.";
 const NUMBER_TAKEN = "الرقم ده مسجّل لحساب تاني.";
 /** Sent with PRECONDITION_FAILED, which is how the app knows to ask before moving the number. */
@@ -398,8 +405,22 @@ export const profileRouter = router({
       // Ignore lastAskedAt fetch errors
     }
 
+    // The question as the interface language words it, with what the app needs to draw its answers.
+    const field = nextQ ? profileField(nextQ.key) : undefined;
+    const lang = ctx.language ?? "ar";
     return {
-      question: nextQ,
+      question: nextQ && field
+        ? {
+            ...nextQ,
+            text: field.question[lang],
+            subtitle: field.why[lang],
+            unit: field.unit,
+            choices: [...field.quickChoices, ...(field.noneChoice ? [field.noneChoice] : [])].map((choice) => ({
+              value: choice.value,
+              label: choice.label[lang],
+            })),
+          }
+        : nextQ,
       profileCompleted: profile.profileCompleted && !nextQ,
       lastAskedAt,
     };
@@ -447,6 +468,11 @@ export const profileRouter = router({
             profile.onboardingAnswers[aKey] = aVal as any;
           }
         }
+      }
+
+      const field = profileField(input.key);
+      if (field && !input.skipped && readOnboardingAnswer(input.key, input.value) === null) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: UNFIT_ANSWER[field.unit] });
       }
 
       const nextProfile = applyOnboardingAnswer(

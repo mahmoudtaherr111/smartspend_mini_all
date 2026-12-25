@@ -74,10 +74,14 @@ class CalendarScreen extends ConsumerWidget {
       ref.invalidate(calendarMonthStatsProvider);
       ref.invalidate(smartProfileProvider);
       ref.invalidate(walletsProvider);
-      await Future.wait([
-        ref.read(coachOverviewProvider.future),
-        ref.read(calendarMonthStatsProvider.future),
-      ]);
+      try {
+        await Future.wait([
+          ref.read(coachOverviewProvider.future),
+          ref.read(calendarMonthStatsProvider.future),
+        ]);
+      } on Object {
+        // The screen says what could not be loaded.
+      }
     }
 
     return Scaffold(
@@ -145,7 +149,15 @@ class CalendarScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(SmartSpendSpacing.screen),
                 children: [
                   // Hero Section: Cash position until payday (CAL-02)
+                  if (overviewAsync.hasError && overviewAsync.hasValue) ...[
+                    InlineMessage(
+                      l10n.calLastPlanSeen,
+                      tone: MessageTone.warning,
+                    ),
+                    const SizedBox(height: SmartSpendSpacing.sm),
+                  ],
                   overviewAsync.when(
+                    skipError: true,
                     data: (overview) => _HeroPaydayPlan(
                       overview: overview,
                       salaryDay: salaryDay,
@@ -180,18 +192,24 @@ class CalendarScreen extends ConsumerWidget {
                         child: CircularProgressIndicator.adaptive(),
                       ),
                     ),
+                    // The days seen before keep their figures; the rest are unknown, not empty.
                     error: (_, _) => _CalendarSection(
                       year: targetDate.year,
                       month: targetDate.month,
-                      daySpendMap: const {},
+                      daySpendMap: {
+                        for (final p in [...?statsAsync.value?.dayTrend])
+                          p.date: p.amount,
+                      },
                       salaryDay: salaryDay,
                       dues: dues,
+                      failed: true,
                     ),
                   ),
                   const SizedBox(height: SmartSpendSpacing.xl),
 
                   // Commitments & Expected Income (CAL-03, CAL-04)
                   overviewAsync.when(
+                    skipError: true,
                     data: (overview) => _CommitmentsSection(due: overview.due),
                     loading: () => const SizedBox.shrink(),
                     error: (_, _) => const SizedBox.shrink(),
@@ -200,6 +218,7 @@ class CalendarScreen extends ConsumerWidget {
 
                   // Active Plan Steps & Reminders (CAL-05, CAL-06)
                   overviewAsync.when(
+                    skipError: true,
                     data: (overview) {
                       final plan = overview.plan;
                       if (plan == null) {
@@ -339,13 +358,22 @@ class _HeroPaydayPlan extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final pos = overview.position;
 
-    final isPositive = pos.freeBeforeIncome >= 0;
-    final heroColor = isPositive ? colors.accent : colors.danger;
+    final l10n = AppLocalizations.of(context);
+    // With no known balance the headline is what is due: what would be left is unknown.
+    final free = pos.freeBeforeIncome;
+    final heroColor = free == null
+        ? colors.foreground
+        : free >= 0
+        ? colors.accent
+        : colors.danger;
 
-    final explanationSentence = pos.untilIsPayday
-        ? AppLocalizations.of(context)
-              .calP0DaysToPaydayDay('${pos.days}', '${salaryDay ?? 1}')
-        : AppLocalizations.of(context).calP0DaysToTheEnd('${pos.days}');
+    final days = '${pos.days}';
+    final explanationSentence = switch ((pos.untilIsPayday, free)) {
+      (true, null) => l10n.calDaysToPaydayDues(days, '${salaryDay ?? 1}'),
+      (false, null) => l10n.calDaysToMonthEndDues(days),
+      (true, _) => l10n.calP0DaysToPaydayDay(days, '${salaryDay ?? 1}'),
+      (false, _) => l10n.calP0DaysToTheEnd(days),
+    };
 
     return Container(
       padding: const EdgeInsets.all(SmartSpendSpacing.screen),
@@ -366,7 +394,9 @@ class _HeroPaydayPlan extends StatelessWidget {
               const SizedBox(width: SmartSpendSpacing.xs),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context).calLeftUntilPayday,
+                  free == null
+                      ? l10n.calDueUntilPayday
+                      : l10n.calLeftUntilPayday,
                   style: textTheme.labelLarge?.copyWith(
                     color: colors.mutedForeground,
                   ),
@@ -384,7 +414,7 @@ class _HeroPaydayPlan extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
             child: Text(
-              moneyText(context, pos.freeBeforeIncome),
+              moneyText(context, free ?? pos.duesKnown),
               style: textTheme.displaySmall?.copyWith(color: heroColor),
             ),
           ),
@@ -394,9 +424,7 @@ class _HeroPaydayPlan extends StatelessWidget {
 
           // Honest status notes from server position (CAL-02)
           for (final note in [
-            if (pos.walletsCount == 0)
-              AppLocalizations.of(context).calNoWalletsYetSoThe,
-            if (pos.unknownBalanceAge)
+            if (free != null && pos.unknownBalanceAge)
               AppLocalizations.of(context).calOneBalanceHasNoKnown,
             if (pos.unknownAmounts.isNotEmpty)
               AppLocalizations.of(context)
@@ -426,18 +454,44 @@ class _HeroPaydayPlan extends StatelessWidget {
                 ],
               ),
             ),
-          if (pos.walletsCount == 0 ||
-              pos.unknownBalanceAge ||
+          if ((free != null && pos.unknownBalanceAge) ||
               pos.unknownAmounts.isNotEmpty ||
               pos.undatedItems.isNotEmpty)
             const SizedBox(height: SmartSpendSpacing.xs),
+
+          if (pos.unmarkedCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
+              child: InlineMessage(
+                l10n.calUnmarkedDates(pos.unmarkedCount),
+                tone: MessageTone.info,
+                action: TextButton(
+                  key: const ValueKey('calendar-unmarked'),
+                  onPressed: () => context.push(CommitmentsScreen.path),
+                  child: Text(l10n.calUnmarkedOpen),
+                ),
+              ),
+            ),
+          if (free == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
+              child: InlineMessage(
+                l10n.calNoBalanceYet,
+                tone: MessageTone.info,
+                action: TextButton(
+                  key: const ValueKey('calendar-add-balance'),
+                  onPressed: () => context.push(WalletsScreen.path),
+                  child: Text(l10n.calAddBalance),
+                ),
+              ),
+            ),
 
           // A plan on an old balance says so and offers a one-tap quick update sheet right on the calendar.
           Consumer(
             builder: (context, ref, _) {
               final wallets = ref.watch(walletsProvider).value ?? const [];
               final stale = staleWallets(wallets, clock.now());
-              if (stale.isEmpty) {
+              if (free == null || stale.isEmpty) {
                 return const SizedBox.shrink();
               }
               final l10n = AppLocalizations.of(context);
@@ -485,7 +539,7 @@ class _HeroPaydayPlan extends StatelessWidget {
                 constraints: const BoxConstraints(minWidth: 130),
                 child: _MetricItem(
                   label: AppLocalizations.of(context).calWalletBalances,
-                  value: pos.walletsCount > 0
+                  value: free != null
                       ? moneyText(context, pos.walletsTotal)
                       : AppLocalizations.of(context).calNotRecorded,
                   icon: Icons.payments_outlined,
@@ -575,8 +629,11 @@ class _CalendarSection extends StatelessWidget {
     required this.daySpendMap,
     this.salaryDay,
     this.dues = const {},
+    this.failed = false,
   });
 
+  /// The month's figures could not be loaded: days without one are unknown, not empty.
+  final bool failed;
   final int year;
   final int month;
   final Map<String, num> daySpendMap;
@@ -621,6 +678,13 @@ class _CalendarSection extends StatelessWidget {
             style: textTheme.bodySmall?.copyWith(color: colors.mutedForeground),
           ),
           const SizedBox(height: SmartSpendSpacing.md),
+          if (failed) ...[
+            InlineMessage(
+              AppLocalizations.of(context).calMonthNotLoaded,
+              tone: MessageTone.warning,
+            ),
+            const SizedBox(height: SmartSpendSpacing.md),
+          ],
           CalendarGrid(
             year: year,
             month: month,

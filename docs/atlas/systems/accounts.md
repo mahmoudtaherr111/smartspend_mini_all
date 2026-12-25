@@ -25,7 +25,7 @@ flowchart LR
   subgraph g_api["API, routes and jobs"]
     http__api_auth["HTTP /api/auth/… · 2 routes"]
     job_daily_auth_cleanup["Job · daily-auth-cleanup"]
-    router_auth["auth API · 5 procedures"]
+    router_auth["auth API · 7 procedures"]
     router_localAuth["localAuth API · 16 procedures"]
     router_privacy["privacy API · 2 procedures"]
     router_profile["profile API · 6 procedures"]
@@ -84,6 +84,7 @@ flowchart LR
     tbl_expense_daily_rollups[("expense_daily_rollups")]
     tbl_expenses[("expenses")]
     tbl_financial_goals[("financial_goals")]
+    tbl_goal_contributions[("goal_contributions")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
     tbl_ledger_commitment_jobs[("ledger_commitment_jobs")]
@@ -181,6 +182,7 @@ flowchart LR
   mod_accounts ==> tbl_expense_daily_rollups
   mod_accounts ==> tbl_expenses
   mod_accounts ==> tbl_financial_goals
+  mod_accounts ==> tbl_goal_contributions
   mod_accounts ==> tbl_in_app_notifications
   mod_accounts ==> tbl_installment_plans
   mod_accounts ==> tbl_ledger_commitment_jobs
@@ -258,6 +260,7 @@ flowchart LR
   page_Settings --> router_webauthn
   router_auth --> mod_auth
   router_auth --> sys_platform
+  router_auth ==> tbl_local_users
   router_auth ==> tbl_users
   router_localAuth --> mod_accounts
   router_localAuth --> mod_auth
@@ -314,11 +317,13 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `auth.googleCallback` | mutation | `strictPublicProcedure` | `users` | `users` | — |
+| `auth.googleCallback` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | — |
 | `auth.googleUrl` | query | `publicProcedure` | — | — | `Login` |
+| `auth.linkGoogle` | mutation | `authedProcedure` | `local_users`, `users` | `local_users` | — |
 | `auth.logout` | mutation | `authedProcedure` | — | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
 | `auth.me` | query | `publicProcedure` | `users` | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
-| `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `users` | `users` | — |
+| `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | — |
+| `auth.unlinkGoogle` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
 | `localAuth.answerPasswordReset` | mutation | `authedProcedure` | — | — | — |
 | `localAuth.changePassword` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
 | `localAuth.confirmVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
@@ -414,11 +419,12 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | `accounts` | — |
 | `expenses` | B | `accounts` | `localAuth.getStats`, `localAuth.listUsers` |
 | `financial_goals` | C | `accounts` | `security` |
+| `goal_contributions` | C | `accounts` | — |
 | `in_app_notifications` | D | `accounts`, `auth` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
 | `ledger_day_checks` | D | `accounts` | — |
-| `local_users` | A | `accounts`, `auth`, `localAuth.changePassword`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth`, `localAuth.changePassword`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
+| `local_users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.linkGoogle`, `auth.signInWithGoogle`, `auth.unlinkGoogle`, `localAuth.changePassword`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth`, `auth.googleCallback`, `auth.linkGoogle`, `auth.signInWithGoogle`, `auth.unlinkGoogle`, `localAuth.changePassword`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
@@ -445,7 +451,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_profiles` | A | `accounts`, `profile.updateProfile` | `profile.getMyProfile` |
 | `user_purpose_counts` | C | `accounts` | — |
 | `user_wallets` | A | `accounts` | `security` |
-| `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth.googleCallback`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
+| `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth.googleCallback`, `auth.linkGoogle`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |
 | `voice_calls` | E | `accounts` | — |
 | `voice_line_waiters` | D | `accounts` | — |
@@ -488,6 +494,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 | `PORT` | yes | `api/lib/origin-policy.ts` |
 | `RATE_LIMIT_KEY_SECRET` | yes | `api/lib/login-protection.ts` |
 | `SUPPORT_EMAIL` | yes | `api/public-pages.ts` |
+| `SUPPORT_WHATSAPP` | yes | `api/public-pages.ts` |
 | `TRUSTED_PROXY_HEADER` | yes | `api/lib/get-client-ip.ts` |
 | `TRUSTED_PROXY_IPS` | yes | `api/lib/get-client-ip.ts` |
 | `TRUST_PROXY` | yes | `api/lib/get-client-ip.ts` |

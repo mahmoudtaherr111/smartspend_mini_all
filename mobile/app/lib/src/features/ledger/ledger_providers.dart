@@ -9,6 +9,7 @@ import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
 import '../account/smart_profile.dart';
 import '../ai/ai_providers.dart' show quickQuestionsProvider;
+import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
 import '../business/business_providers.dart';
@@ -746,20 +747,28 @@ Future<SearchResult> _searchOfflineCache(
     if (seen.add(e.id)) unique.add(e);
   }
 
-  final normalizedQ = normalizeArabic(query);
+  // As the server searches: every word somewhere on the entry, a number also as its amount.
+  final words = normalizeArabic(normalizeArabicDigits(query))
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList();
   final matches = unique.where((entry) {
     if (startDate != null || endDate != null) {
       final dayKey = formatCairoIsoDate(cairoNow(entry.date));
       if (startDate != null && dayKey.compareTo(startDate) < 0) return false;
       if (endDate != null && dayKey.compareTo(endDate) > 0) return false;
     }
-    final desc = entry.description != null
-        ? normalizeArabic(entry.description!)
-        : '';
-    final raw = entry.rawText != null ? normalizeArabic(entry.rawText!) : '';
-    return filingMatches(entry.category, entry.subCategory, query) ||
-        desc.contains(normalizedQ) ||
-        raw.contains(normalizedQ);
+    final written = normalizeArabic(
+      normalizeArabicDigits(
+        '${entry.description ?? ''} ${entry.rawText ?? ''}',
+      ),
+    );
+    return words.every(
+      (word) =>
+          written.contains(word) ||
+          num.tryParse(word) == entry.amount.abs() ||
+          filingMatches(entry.category, entry.subCategory, word),
+    );
   }).toList();
 
   return SearchResult(query: query, entries: matches, isOffline: true);

@@ -1819,7 +1819,7 @@ ${personalizedSummaryForAI}
           if (
             err instanceof TRPCError &&
             err.code === "FORBIDDEN" &&
-            err.message.includes("استهلكت حد الذكاء الاصطناعي")
+            (err.cause as { limitKind?: string } | undefined)?.limitKind === "ai_tokens"
           ) {
             basicReportReason = "tokens";
           }

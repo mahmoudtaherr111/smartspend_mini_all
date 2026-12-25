@@ -42,6 +42,8 @@ export interface ScheduleRow {
    * whatever the start day says. Null: tracked from the start day.
    */
   trackedFrom?: string | null;
+  /** The Cairo day it was paused or ended; null while active. */
+  stoppedOn?: string | null;
   contactId?: number | null;
   contactName?: string | null;
   /** Null: recurring (rows from before shapes). */
@@ -432,7 +434,13 @@ export function wholeSchedule(row: ScheduleRow, settlements: SettlementRow[], to
   const firsts = [row.startDay, row.trackedFrom, ...(row.items ?? []).map((item) => item.dueDay), ...moved]
     .filter((day): day is string => !!day && isCalendarDay(day)).sort();
   if (!firsts.length) return [];
-  const datesTo = (to: string) => occurrences([{ ...row, status: "active" }], settlements, firsts[0], to, today);
+  const datesTo = (to: string) => {
+    const list = occurrences([{ ...row, status: "active" }], settlements, firsts[0], to, today);
+    // A stopped rent asks for nothing meanwhile. What is owed in all (a plan, a debt, a gam3eya) stays owed.
+    if (row.status === "active" || owedFromStart(row)) return list;
+    const stopped = new Set(passedWhileStopped(row, list, today));
+    return list.map((item) => (stopped.has(item) ? { ...item, status: "skipped" as const } : item));
+  };
   if (row.shape === "schedule" || row.recurrence === "once" || row.occurrenceCount != null) return datesTo(FURTHEST_DAY);
   if (hasEnd(row)) return datesTo(addDays(today, END_DAY_REACH));
   const furthest = addDays(today, OPEN_ENDED_DAYS);
@@ -444,6 +452,16 @@ export function wholeSchedule(row: ScheduleRow, settlements: SettlementRow[], to
   const list = datesTo(paidTo);
   const open = list.some((item) => item.status !== "paid" && item.status !== "skipped" && item.status !== "unconfirmed");
   return open ? list : datesTo(furthest);
+}
+
+/** The dates of [list] that passed since the commitment was stopped, with nothing paid toward them. */
+export function passedWhileStopped(row: Pick<ScheduleRow, "stoppedOn">, list: Occurrence[], today: string): Occurrence[] {
+  const since = row.stoppedOn;
+  if (!since) return [];
+  return list.filter((item) => {
+    const day = item.effectiveDay ?? item.dueDay;
+    return item.status === "overdue" && day >= since && day < today;
+  });
 }
 
 /**
@@ -464,20 +482,23 @@ export interface CashPosition {
   /** The day the window ends (exclusive): the next payday, or the first of next month when there is none. */
   until: string;
   untilIsPayday: boolean;
-  wallets: { total: number; count: number; oldestObservedDay: string | null; unknownAge: number };
+  /** `known`: those with a balance somebody gave. */
+  wallets: { total: number; count: number; known: number; oldestObservedDay: string | null; unknownAge: number };
   /** Payments due before `until` that are not paid yet (known amounts). */
   duesKnown: number;
   duesUnknownAmount: Occurrence[];
   /** Due dates from before the schedule was added, not known to be paid or not: to ask about, not subtracted. */
   duesUnconfirmed: Occurrence[];
+  /** Older dates nobody marked paid or unpaid, before the latest one of their commitment or a paid one: listed, not counted. */
+  unmarked: Occurrence[];
   /** Schedules with no known date: they may fall in the window; not subtracted. */
   undated: Array<{ title: string; amount: number | null; direction: "in" | "out" }>;
   incomeConfirmed: number;
   incomeEstimated: number;
-  /** Wallets minus what is due: what the records say is free, before any income. */
-  freeBeforeIncome: number;
+  /** Wallets minus what is due: what the records say is free, before any income. Null while no balance is known. */
+  freeBeforeIncome: number | null;
   /** Plus the income the user confirmed will come before `until`. */
-  freeWithConfirmedIncome: number;
+  freeWithConfirmedIncome: number | null;
   days: number;
   occurrences: Occurrence[];
 }
@@ -485,25 +506,39 @@ export interface CashPosition {
 /**
  * What is free to spend until the next payday, from what the records hold: the wallets as last recorded, minus
  * what is due and not yet paid; confirmed income apart, estimated income apart again. Nothing unknown is counted
- * as zero: an unknown amount or date is listed, not subtracted.
+ * as zero: an unknown amount or date is listed, not subtracted, and with no known balance nothing is said to be free.
+ *
+ * Of the dates that passed, a commitment owes the latest one, the ones partly paid and the ones the person said are not
+ * paid (`saidUnpaid`). Silence about an older one is no answer: many pay every month and never mark it. Neither is
+ * silence about the latest unpaid one once a later date was paid.
  */
 export function cashPosition(input: {
   today: string;
   salaryDay: number | null | undefined;
-  wallets: Array<{ balance: string | number | null; observedAt: Date | null }>;
+  /** `given`: whether somebody gave the balance; an account the app opened at zero has one nobody gave. */
+  wallets: Array<{ balance: string | number | null; observedAt: Date | null; given: boolean }>;
   rows: ScheduleRow[];
   settlements: SettlementRow[];
   /** How far back an unpaid date is still owed; 45 days unless the caller keeps them longer. */
   overdueLookbackDays?: number;
+  /** The dates the person said are not paid yet, as `<cashflowId>:<dueDay>`. */
+  saidUnpaid?: ReadonlySet<string>;
 }): CashPosition {
   const payday = nextPayday(input.today, input.salaryDay);
   const [y, m] = parts(input.today);
   const until = payday ?? (m === 12 ? key(y + 1, 1, 1) : key(y, m + 1, 1));
   const lookback = Math.max(1, Math.floor(input.overdueLookbackDays ?? 45));
+  const passed = occurrences(input.rows, input.settlements, addDays(input.today, -lookback), addDays(input.today, -1), input.today);
+  const latest = new Map(passed.filter((occurrence) => occurrence.status === "overdue").map((occurrence) => [occurrence.cashflowId, occurrence]));
+  const paidUpTo = new Map<number, string>();
+  for (const { cashflowId, dueDay } of input.settlements) {
+    if (dueDay > (paidUpTo.get(cashflowId) ?? "")) paidUpTo.set(cashflowId, dueDay);
+  }
+  const unmarked = passed.filter((occurrence) => occurrence.status === "overdue"
+    && (latest.get(occurrence.cashflowId) !== occurrence || (paidUpTo.get(occurrence.cashflowId) ?? "") > occurrence.dueDay)
+    && !input.saidUnpaid?.has(`${occurrence.cashflowId}:${occurrence.dueDay}`));
   const window = occurrences(input.rows, input.settlements, input.today, addDays(until, -1), input.today)
-    // Overdue ones before today are still owed; include them too.
-    .concat(occurrences(input.rows, input.settlements, addDays(input.today, -lookback), addDays(input.today, -1), input.today)
-      .filter((occurrence) => occurrence.status === "overdue" || occurrence.status === "partial" || occurrence.status === "unconfirmed"))
+    .concat(passed.filter((occurrence) => ["overdue", "partial", "unconfirmed"].includes(occurrence.status) && !unmarked.includes(occurrence)))
     // A debt with no date is not due in any window: it is listed with the undated ones.
     .filter((occurrence) => !occurrence.undated);
   const open = (occurrence: Occurrence) => occurrence.status !== "paid" && occurrence.status !== "unconfirmed" && occurrence.status !== "skipped";
@@ -515,7 +550,8 @@ export function cashPosition(input: {
   const dues = sum(out.filter((occurrence) => occurrence.remaining !== null));
   const confirmed = sum(incoming.filter((occurrence) => occurrence.certainty === "confirmed"));
   const estimated = sum(incoming.filter((occurrence) => occurrence.certainty === "estimated"));
-  const free = walletTotal.minus(dues);
+  const known = input.wallets.filter((wallet) => wallet.given && wallet.balance !== null).length;
+  const free = known ? walletTotal.minus(dues) : null;
   return {
     today: input.today,
     until,
@@ -523,19 +559,21 @@ export function cashPosition(input: {
     wallets: {
       total: walletTotal.toNumber(),
       count: input.wallets.length,
+      known,
       oldestObservedDay: observed[0] ?? null,
       unknownAge: input.wallets.filter((wallet) => !wallet.observedAt).length,
     },
     duesKnown: dues.toNumber(),
     duesUnknownAmount: out.filter((occurrence) => occurrence.remaining === null),
     duesUnconfirmed: window.filter((occurrence) => occurrence.status === "unconfirmed"),
+    unmarked,
     undated: input.rows
       .filter((row) => row.status === "active" && !row.startDay && !(row.shape === "schedule" && (row.items ?? []).length > 0))
       .map((row) => ({ title: row.title, amount: money(row.amount)?.toNumber() ?? null, direction: row.direction })),
     incomeConfirmed: confirmed.toNumber(),
     incomeEstimated: estimated.toNumber(),
-    freeBeforeIncome: free.toNumber(),
-    freeWithConfirmedIncome: free.plus(confirmed).toNumber(),
+    freeBeforeIncome: free?.toNumber() ?? null,
+    freeWithConfirmedIncome: free?.plus(confirmed).toNumber() ?? null,
     days: Math.max(1, daysBetween(input.today, until)),
     occurrences: window,
   };

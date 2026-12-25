@@ -349,7 +349,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
       text: text,
       createdAt: clock.now(),
       state: OutboxState.sending,
-      businessMode: ref.read(isBusinessModeActiveProvider),
+      businessMode: ref.read(activeBusinessIdProvider) != null,
     );
     await _change((items) => [...items, item]);
     // Older sentences go first.
@@ -385,7 +385,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
       createdAt: clock.now(),
       state: OutboxState.sending,
       isVoice: true,
-      businessMode: ref.read(isBusinessModeActiveProvider),
+      businessMode: ref.read(activeBusinessIdProvider) != null,
       voiceAudio: VoiceAudioMeta(
         mimeType: mimeType,
         durationSeconds: durationSeconds,
@@ -485,8 +485,10 @@ class Outbox extends AsyncNotifier<OutboxView> {
     int? businessId,
   }) async {
     final api = ref.read(ledgerApiProvider);
+    // Money lent, borrowed or moved stays personal in work mode, where people's balances are kept.
     final effectiveBusinessId =
-        businessId ?? ref.read(activeBusinessIdProvider);
+        businessId ??
+        (type == 'transfer' ? null : ref.read(activeBusinessIdProvider));
     final rawText = (description ?? '').trim().isNotEmpty
         ? description!.trim()
         : '$category ${amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2)}';
@@ -896,7 +898,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
     var pending = item;
     try {
       final bool isBiz =
-          item.businessMode ?? ref.read(isBusinessModeActiveProvider);
+          item.businessMode ?? ref.read(activeBusinessIdProvider) != null;
       final ParseResult rawParse;
       if (item.parse != null) {
         rawParse = item.parse!;

@@ -322,7 +322,7 @@ export function Person() {
                 احفظ
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">بيغلب حد الباقة للشخص ده بس.</p>
+            <p className="text-xs text-muted-foreground">بيغلب حد الباقة للشخص ده بس، للإيصالات والأهداف والتقارير. المساعد ليه رسايله في اليوم وسقف تكلفته في الشهر.</p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <Button variant="outline" onClick={() => setPending({ kind: "reset" })}>

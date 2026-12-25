@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "548e5629-6624-42ad-9965-e5ae5f86e1eb",
+  "id": "c686a993-dd2a-4e90-904e-8cbb2d3e00c5",
   "prevId": "3508b826-a1a1-451b-a258-d1fc12b33c3e",
   "tables": {
     "ad_clicks": {
@@ -2734,16 +2734,6 @@
           ],
           "isUnique": false
         },
-        "capture_ai_jobs_user_outcome_idx": {
-          "name": "capture_ai_jobs_user_outcome_idx",
-          "columns": [
-            "user_id",
-            "user_type",
-            "status",
-            "outcome"
-          ],
-          "isUnique": false
-        },
         "capture_ai_jobs_user_device_idx": {
           "name": "capture_ai_jobs_user_device_idx",
           "columns": [
@@ -3425,15 +3415,6 @@
         }
       },
       "indexes": {
-        "capture_events_user_idx": {
-          "name": "capture_events_user_idx",
-          "columns": [
-            "user_id",
-            "user_type",
-            "id"
-          ],
-          "isUnique": false
-        },
         "capture_events_user_status_idx": {
           "name": "capture_events_user_status_idx",
           "columns": [
@@ -4559,15 +4540,6 @@
           ],
           "isUnique": false
         },
-        "cashflow_settlements_user_due_idx": {
-          "name": "cashflow_settlements_user_due_idx",
-          "columns": [
-            "user_id",
-            "user_type",
-            "due_day"
-          ],
-          "isUnique": false
-        },
         "cashflow_settlements_expense_idx": {
           "name": "cashflow_settlements_expense_idx",
           "columns": [
@@ -4677,12 +4649,11 @@
         }
       },
       "indexes": {
-        "chat_conv_user_last_idx": {
-          "name": "chat_conv_user_last_idx",
+        "chat_conv_user_idx": {
+          "name": "chat_conv_user_idx",
           "columns": [
             "user_id",
-            "user_type",
-            "last_message_at"
+            "user_type"
           ],
           "isUnique": false
         },
@@ -6566,6 +6537,93 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+    "goal_contributions": {
+      "name": "goal_contributions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "goal_id": {
+          "name": "goal_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "decimal(12,2)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "client_request_id": {
+          "name": "client_request_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "goal_contributions_request_unique": {
+          "name": "goal_contributions_request_unique",
+          "columns": [
+            "user_id",
+            "user_type",
+            "client_request_id"
+          ],
+          "isUnique": true
+        },
+        "goal_contributions_goal_idx": {
+          "name": "goal_contributions_goal_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "goal_id",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "goal_contributions_id": {
+          "name": "goal_contributions_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
     "in_app_notifications": {
       "name": "in_app_notifications",
       "columns": {
@@ -6629,12 +6687,11 @@
         }
       },
       "indexes": {
-        "in_app_notif_user_created_idx": {
-          "name": "in_app_notif_user_created_idx",
+        "in_app_notif_user_idx": {
+          "name": "in_app_notif_user_idx",
           "columns": [
             "user_id",
-            "user_type",
-            "created_at"
+            "user_type"
           ],
           "isUnique": false
         },
@@ -6921,6 +6978,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "google_union_id": {
+          "name": "google_union_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "avatar": {
           "name": "avatar",
           "type": "varchar(500)",
@@ -7057,6 +7121,12 @@
           "name": "local_users_phone_unique",
           "columns": [
             "phone"
+          ]
+        },
+        "local_users_google_union_id_unique": {
+          "name": "local_users_google_union_id_unique",
+          "columns": [
+            "google_union_id"
           ]
         },
         "local_users_referral_code_unique": {
@@ -10910,27 +10980,6 @@
         "capture_source_slug": {
           "name": "capture_source_slug",
           "type": "varchar(60)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "settled_from": {
-          "name": "settled_from",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "settled_to": {
-          "name": "settled_to",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "settled_moved": {
-          "name": "settled_moved",
-          "type": "decimal(14,2)",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

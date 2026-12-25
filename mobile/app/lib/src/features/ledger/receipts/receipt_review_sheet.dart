@@ -7,6 +7,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../../core/cairo_time.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../business/business_screen.dart';
 import '../category_style.dart';
 import '../ledger_models.dart';
 import '../record_flow.dart';
@@ -271,6 +272,7 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const ActiveBusinessBanner(),
           Row(
             children: [
               Expanded(

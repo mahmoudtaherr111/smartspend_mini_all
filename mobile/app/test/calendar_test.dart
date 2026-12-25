@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_grid.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_models.dart';
+import 'package:smartspend_app/src/features/calendar/calendar_providers.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_screen.dart';
 import 'package:smartspend_app/src/features/calendar/day_transactions_sheet.dart';
 import 'package:smartspend_app/src/features/commitments/add_commitment_screen.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_ui.dart';
+import 'package:smartspend_app/src/features/commitments/commitments_screen.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/removals.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -451,6 +453,117 @@ void main() {
       expect(overviewCallsAfter, greaterThan(overviewCallsBefore));
     },
   );
+
+  Map<String, Object?> overviewWith(Map<String, Object?> position) {
+    final overview = sampleCoachOverview();
+    return {
+      ...overview,
+      'position': {
+        ...(overview['position']! as Map<String, Object?>),
+        ...position,
+      },
+    };
+  }
+
+  testWidgets('with no known balance the calendar says what is due, and never '
+      'a figure of what is left', (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final api = FakeApi();
+    final app = await _openCalendar(tester, api, salaryDay: 25);
+    api.answer(
+      'coach.overview',
+      (_) => overviewWith({
+        'wallets': {'total': 0, 'count': 0, 'known': 0, 'unknownAge': 0},
+        'duesKnown': 4000,
+        'freeBeforeIncome': null,
+        'freeWithConfirmedIncome': null,
+      }),
+    );
+    app.container.invalidate(coachOverviewProvider);
+    await tester.pumpAndSettle();
+
+    expect(find.text('اللي عليك لحد القبض'), findsOneWidget);
+    expect(find.text('المتاح لحد القبض'), findsNothing);
+    expect(find.text('4,000 ج.م'), findsWidgets);
+    expect(find.textContaining(RegExp('[-−]')), findsNothing);
+    expect(find.text('0 ج.م'), findsNothing);
+    expect(find.byKey(const ValueKey('calendar-add-balance')), findsOneWidget);
+    expect(find.text('رقم المتاح مبني على رصيد قديم.'), findsNothing);
+  });
+
+  testWidgets('older dates nobody marked are one line that opens them', (
+    tester,
+  ) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final api = FakeApi();
+    answerSampleCommitments(api);
+    final app = await _openCalendar(tester, api);
+    expect(find.byKey(const ValueKey('calendar-unmarked')), findsNothing);
+    api.answer(
+      'coach.overview',
+      (_) => overviewWith({
+        'unmarked': [
+          for (var i = 0; i < 11; i++) {'cashflowId': 101, 'title': 'إيجار'},
+        ],
+      }),
+    );
+    app.container.invalidate(coachOverviewProvider);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('فيه 11 ميعاد قديم'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('calendar-unmarked')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CommitmentsScreen), findsOneWidget);
+  });
+
+  testWidgets('without a network the calendar says it could not load, and '
+      'draws no plan of zeros', (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(800, 1400);
+    final api = FakeApi();
+    _answerCalendarData(api, salaryDay: 25);
+    api.offline = true;
+    await TestApp(token: 'stored-token', api: api).pump(tester);
+    await tester.tap(find.text('تقويم').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('مش قادرين نجيب خطتك دلوقتي.'), findsOneWidget);
+    expect(
+      find.text('مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('0 ج.م'), findsNothing);
+    expect(find.text('الالتزامات والدخل المتوقع'), findsNothing);
+  });
+
+  testWidgets('a plan seen before stays when the network goes, and says it is '
+      'old', (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final api = FakeApi();
+    final app = await _openCalendar(tester, api, salaryDay: 25);
+    const old = 'دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.';
+    expect(find.text(old), findsNothing);
+    api.offline = true;
+    app.container
+      ..invalidate(coachOverviewProvider)
+      ..invalidate(calendarMonthStatsProvider);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text(old), findsOneWidget);
+    expect(find.text('9,000 ج.م'), findsOneWidget);
+    expect(find.text('إيجار الشقة'), findsOneWidget);
+  });
 
   testWidgets('the payday line closes with its button and stays closed', (
     tester,

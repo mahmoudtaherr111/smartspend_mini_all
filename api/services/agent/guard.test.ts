@@ -48,6 +48,78 @@ describe("NumberGuard", () => {
     expect(result.stats.unknownRefs).toBe(1);
   });
 
+  it.each([
+    "صرفت 9 آلاف على الأكل.",
+    "عليك 2 مليون جنيه.",
+    "صرفت 7.5 ألف الشهر ده.",
+    "صرفت خمسة آلاف على الأكل.",
+    "عليك خمستاشر ألف وخمسمية.",
+    "صرفت ألفين جنيه.",
+    "فاضلك تلتمية جنيه.",
+    "دفعت التمنمية دول.",
+    "صرفت ٩ آلاف.",
+    "معاك ربع مليون.",
+    "صرفت 2 باكو.",
+    "You spent 8k on food.",
+    "You owe 2 million.",
+    "You spent nine thousand on food.",
+    "You spent a hundred and fifty pounds.",
+    "You spent two and a half thousand.",
+  ])("holds a figure nothing backs, however it is written: «%s»", (sentence) => {
+    expect(guarded(ledgerWith(1_111), [sentence])).toMatchObject({ text: "", stats: { blockedSentences: 1 } });
+  });
+
+  it.each([
+    "صرفت 9 آلاف على الأكل.",
+    "صرفت تسعة آلاف على الأكل.",
+    "You spent 9k on food.",
+    "You spent nine thousand on food.",
+  ])("lets the same figure through when the records hold it: «%s»", (sentence) => {
+    expect(guarded(ledgerWith(9_000), [sentence]).text).toBe(sentence);
+  });
+
+  it.each([
+    "ألف مبروك على الشغل الجديد!",
+    "تمام مية في المية.",
+    "سجلت تلات حاجات في يومين، وفاضل خمس أيام.",
+    "راجعها يوم خمستاشر.",
+    "كله على ست البيت.",
+    "ناس كتير بتصرف آلاف على القهوة.",
+    "اشتريت باكو بسكوت.",
+    "جرام الدهب عيار 21 أغلى.",
+    "اتصل بالإسعاف 123 أو بالخط الساخن 16328.",
+    "Two things matter here: rent and food.",
+    "A million thanks!",
+    "One of them is due in ten days.",
+    "حوّل نص الباقي على جنب.",
+    "ادفع المية والكهربا أول الشهر.",
+    "فاتورة الكهربا والمية عليك.",
+    "ادفع نور ومية أول الشهر.",
+    "راجعها كل عشر دقايق.",
+    "ماشي مية مية.",
+    "جرب تسجل كل يوم، عشر مرات.",
+    "عندي ليك عشر نصايح.",
+    "بنتكلم عن سنة ألفين وستة وعشرين.",
+    "قاعدة خمسين تلاتين عشرين بتقسم المرتب.",
+    "One in ten people does this.",
+    "It takes ten minutes.",
+  ])("leaves words that state no figure alone: «%s»", (sentence) => {
+    expect(guarded(new FactLedger(), [sentence]).text).toBe(sentence);
+  });
+
+  it("reads «المية» as the water beside the bill's own figure, and as a hundred when an amount goes on after it", () => {
+    const ledger = ledgerWith(180);
+    const ref = ledger.all()[0].ref;
+    expect(guarded(ledger, [`آه، دفعت المية {{${ref}}} الشهر ده.`]).text).toBe("آه، دفعت المية 180 جنيه الشهر ده.");
+    for (const sentence of ["دفعت المية وخمسين دول.", "دفعت المية جنيه.", "دفعت مية وخمسين.", "دفعت مية جنيه مية.", "صرفت على الأكل عشر مرات.", "عندك إحداشر عملية."])
+      expect(guarded(ledgerWith(180), [sentence]), sentence).toMatchObject({ text: "", stats: { blockedSentences: 1 } });
+    expect(guarded(ledgerWith(20), ["الأكل 20 في المية من مصروفك."]).text).toBe("الأكل 20 في المية من مصروفك.");
+  });
+
+  it("still holds an amount that only looks like a number to call", () => {
+    expect(guarded(new FactLedger(), ["صرفت 123 جنيه."]).stats.blockedSentences).toBe(1);
+  });
+
   it("lets the user's own numbers, dates, years and small counts through", () => {
     const ledger = new FactLedger();
     noteUserNumbers(ledger, "دفعت 120 مواصلات");

@@ -40,6 +40,15 @@ function intSetting(settings: Record<string, string>, key: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** The monthly AI credit next to the free plan's: the setting counts tokens, a unit no reader of this screen knows. */
+function creditValue(limit: number, free: number): boolean | string {
+  if (limit <= 0) return false;
+  if (limit === NO_LIMIT || limit >= NO_LIMIT * 1_000) return "بدون حد";
+  const times = free > 0 ? Math.round(limit / free) : 0;
+  if (times < 3) return "رصيد شهري";
+  return times <= 10 ? `${times} أضعاف المجاني` : `${times} ضعف المجاني`;
+}
+
 export function buildPlanCatalogEntry(
   stored: Record<string, string>,
   plan: PlanId,
@@ -57,8 +66,8 @@ export function buildPlanCatalogEntry(
   });
   rows.push({
     key: "ai_tokens",
-    label: "رصيد الذكاء الاصطناعي",
-    value: `${count(intSetting(settings, `${plan}_token_limit`), "توكن في الشهر")}`,
+    label: "رصيد الذكاء للإيصالات والأهداف والتقارير",
+    value: creditValue(intSetting(settings, `${plan}_token_limit`), intSetting(settings, "free_token_limit")),
   });
 
   const voiceMonthly = intSetting(settings, `voice_limit_${plan}`);

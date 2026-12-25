@@ -9,10 +9,11 @@
  */
 import { and, eq } from "drizzle-orm";
 import { aiActionMemory, userWallets } from "../../../../../db/schema";
+import { walletFactsOf } from "../../../../lib/capture/wallet-links";
 import { db } from "../../../../queries/connection";
 import type { RuntimeActionName } from "../../../action-runtime";
 import { spellAmount } from "../spoken";
-import type { ToolContext } from "./types";
+import type { ToolContext, WalletKindInput } from "./types";
 
 export interface AppActionResult {
   /** Said to the user: the write is done. */
@@ -27,6 +28,12 @@ export interface AppAction {
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 const money = (value: unknown) => (value === undefined || value === null || value === "" ? undefined : String(value));
+
+const kindInput = (payload: Record<string, unknown>): WalletKindInput => ({
+  balanceKind: payload.balanceKind as WalletKindInput["balanceKind"],
+  owed: money(payload.owed),
+  creditLimit: money(payload.creditLimit),
+});
 
 export const APP_ACTIONS: Partial<Record<RuntimeActionName, AppAction>> = {
   "budget.create": {
@@ -59,6 +66,7 @@ export const APP_ACTIONS: Partial<Record<RuntimeActionName, AppAction>> = {
         provider: text(payload.provider) ?? "other",
         lastFourDigits: text(payload.lastFourDigits),
         balance: money(payload.balance),
+        ...kindInput(payload),
       });
       return { receipt: `اتضاف ${name}`, memory: { walletId } };
     },
@@ -72,14 +80,16 @@ export const APP_ACTIONS: Partial<Record<RuntimeActionName, AppAction>> = {
         .from(userWallets)
         .where(and(eq(userWallets.id, walletId), eq(userWallets.userId, ctx.identity.userId), eq(userWallets.userType, ctx.identity.userType)))
         .limit(1);
+      const facts = before ? await walletFactsOf({ userId: ctx.identity.userId, userType: ctx.identity.userType }, walletId) : null;
       await ctx.app.updateWallet(ctx.identity, {
         id: walletId,
         name: text(payload.name),
         provider: text(payload.provider),
         lastFourDigits: text(payload.lastFourDigits),
         balance: money(payload.balance),
+        ...kindInput(payload),
       });
-      return { receipt: `اتعدل ${text(payload.name) ?? "الحساب"}`, memory: before ? { walletId, previous: before } : null };
+      return { receipt: `اتعدل ${text(payload.name) ?? "الحساب"}`, memory: before ? { walletId, previous: { ...before, facts } } : null };
     },
   },
 };

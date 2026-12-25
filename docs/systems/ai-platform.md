@@ -167,8 +167,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   answer, because the parser cannot tell a truncated JSON object from an invalid one.
 
 ## Budgets and limits
-- Before anything else `assertAiBudget` obeys the admin's stop for the channel (`ai_off_<name>`; the chat budgets under
-  `parse` but passes `switchName: "chat"`, so stopping recordings never stops the chat) and the daily AI cost
+- Before anything else `assertAiBudget` obeys the admin's stop for the channel (`ai_off_<name>`; the chat checks its own, `ai_off_chat`) and the daily AI cost
   ceiling of a Cairo day (`assertDailyAiCost` in `api/lib/feature-switches.ts`, read every 10 seconds per process). One
   number holds for everybody (`ai_daily_cost_cap_usd`, 50 USD by default): lowering it stops AI on every plan. A Free
   person's call is also held to the Free plan's share of it (`ai_daily_free_share_percent`, 80 by default), compared with
@@ -189,8 +188,8 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   `ai_token_ledgers` for the current Cairo billing month, so the limit starts again every month and counts what was
   billed. Channels with an allowance of their own are left out (`OWN_ALLOWANCE_CHANNELS`): recordings (`parse`, and
   `speech` for a voice note) have the monthly recording allowance ([recording spending](expense-capture.md)), bank
-  messages (`capture`, `sms`) the capture caps, and the live call (`voice`, `voice_*`) its voice entitlements. What
-  counts is the chat, receipts, goals, reports and business suggestions. An admin's reset
+  messages (`capture`, `sms`) the capture caps, the live call (`voice`, `voice_*`) its voice entitlements, and the assistant (`chat`, `whatsapp` and their `_*`
+  channels) its messages a day and pounds a month ([AI Center](ai-center.md)). What counts is receipts, goals, reports and business suggestions. An admin's reset
   (`admin.resetUserTokens`) stores `user_token_reset_<type>_<id>` as the month and the newest ledger id; for the rest
   of that month only later rows count. Ids, not times, mark it, since the ledger's clock and the server's may differ.
 - A chat reply's cap is the admin's `chatbot_max_tokens_<plan>` (350, 600 and 900 by default), under the chat's hard

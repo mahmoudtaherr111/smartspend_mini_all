@@ -70,6 +70,7 @@ flowchart LR
     tbl_commitment_reminders[("commitment_reminders")]
     tbl_expense_categories[("expense_categories")]
     tbl_financial_goals[("financial_goals")]
+    tbl_goal_contributions[("goal_contributions")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
     tbl_ledger_day_checks[("ledger_day_checks")]
@@ -195,6 +196,7 @@ flowchart LR
   mod_api_routers ==> tbl_classification_logs
   mod_api_routers ==> tbl_expense_categories
   mod_api_routers ==> tbl_financial_goals
+  mod_api_routers ==> tbl_goal_contributions
   mod_api_routers ==> tbl_in_app_notifications
   mod_api_routers ==> tbl_installment_plans
   mod_api_routers ==> tbl_local_users
@@ -388,6 +390,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | — | `api-routers` |
 | `expenses` | B | — | `api-routers`, `jobs` |
 | `financial_goals` | C | `api-routers` | `api-routers` |
+| `goal_contributions` | C | `api-routers` | `api-routers` |
 | `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `platform` |
 | `installment_plans` | C | `api-routers` | `api-routers` |
 | `ledger_day_checks` | D | `jobs` | `jobs` |
@@ -498,6 +501,8 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `SLOW_QUERY_THRESHOLD_MS` | yes | `api/queries/connection.ts` |
 | `STORAGE_DRIVER` | no | `api/services/storage/index.ts` |
 | `STORAGE_PUBLIC_URL` | no | `api/services/storage/s3-driver.ts` |
+| `SUPPORT_EMAIL` | yes | `api/app-config-router.ts` |
+| `SUPPORT_WHATSAPP` | yes | `api/app-config-router.ts` |
 | `TRUST_PROXY` | yes | `api/boot.ts` |
 | `TURNSTILE_SECRET_KEY` | yes | `api/services/server-status.ts` |
 | `WHATSAPP_CLOUD_APP_SECRET` | yes | `api/boot.ts` |

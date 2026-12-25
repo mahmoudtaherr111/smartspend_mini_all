@@ -155,6 +155,10 @@ class SessionController extends Notifier<SessionState> {
   /// Keeps the token of a session the server just opened.
   Future<void> signIn(SignedInAnswer answer) async {
     StaggeredReveal.resetSession();
+    // Before the token is kept: the app opens on a stored token without knowing whose it is, and takes the work mode it
+    // finds as theirs.
+    await _forgetWorkMode(keepFor: accountKeyOf(answer.user));
+    if (!ref.mounted) return;
     await ref.read(sessionStoreProvider).writeToken(answer.token);
     // An expired session leaves these on the phone for the same person coming back; nobody else gets them.
     await _keepCaptureTo(answer.user);
@@ -238,7 +242,7 @@ class SessionController extends Notifier<SessionState> {
     await ref.read(pendingVoiceStoreProvider).clearAll();
     // What was typed for the support team and never sent is the account's too.
     await _forgetSupportDraft();
-    await _forgetAiConsent();
+    await _forgetAccountMarks();
     try {
       await providers.read(appLockProvider.notifier).wipe();
     } on Object {
@@ -263,16 +267,31 @@ class SessionController extends Notifier<SessionState> {
     }
   }
 
-  /// The phone's note of the person's yes to AI reading; the yes itself stays with the account on the server.
-  Future<void> _forgetAiConsent() async {
+  /// Work mode left on by an account whose session expired, unless it is [keepFor]'s.
+  Future<void> _forgetWorkMode({required String keepFor}) async {
     final store = ref.read(preferencesStoreProvider);
     try {
       final stored = await store.read();
-      if (stored.aiConsent != null) {
-        await store.write(stored.withAiConsent(null));
+      if (stored.workMode == null || stored.workMode!.accountKey == keepFor) {
+        return;
+      }
+      await store.write(stored.withWorkMode(null));
+    } on Object {
+      // Once the server names the person, another account's mode is off.
+    }
+  }
+
+  /// The phone's notes about the account: the person's yes to AI reading (the yes itself stays on the server) and work
+  /// mode.
+  Future<void> _forgetAccountMarks() async {
+    final store = ref.read(preferencesStoreProvider);
+    try {
+      final stored = await store.read();
+      if (stored.aiConsent != null || stored.workMode != null) {
+        await store.write(stored.withAiConsent(null).withWorkMode(null));
       }
     } on Object {
-      // The note names its account, and the server is asked again.
+      // Both name their account, and no other one takes them.
     }
   }
 

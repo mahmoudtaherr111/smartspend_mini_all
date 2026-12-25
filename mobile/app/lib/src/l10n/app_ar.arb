@@ -501,27 +501,18 @@
     }
   },
   "statsSameAsLastMonth": "زي الشهر اللي فات بالظبط.",
-  "statsLessThanLastWeek": "الأسبوع ده أقل من نفس الأسبوع الشهر اللي فات بـ {percent}.",
-  "@statsLessThanLastWeek": {
-    "description": "The percentage, already written with its sign (12%).",
+  "statsNoComparison": "مفيش مصاريف متسجلة الشهر اللي فات نقارن بيها.",
+  "statsNothingSameDays": "صرفت {current} من أول الشهر. في نفس المدة الشهر اللي فات مفيش مصاريف متسجلة، والشهر كله كان {total}.",
+  "@statsNothingSameDays": {
     "placeholders": {
-      "percent": {
-        "type": "String",
-        "example": "8%"
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
       }
     }
   },
-  "statsMoreThanLastWeek": "الأسبوع ده أكتر من نفس الأسبوع الشهر اللي فات بـ {percent}.",
-  "@statsMoreThanLastWeek": {
-    "description": "The percentage, already written with its sign (12%).",
-    "placeholders": {
-      "percent": {
-        "type": "String",
-        "example": "8%"
-      }
-    }
-  },
-  "statsNoComparison": "لسه مفيش شهر قبله نقارن بيه.",
   "statsDailyAverage": "متوسط يومي",
   "statsByCategory": "صرفت على إيه",
   "statsOther": "حاجات تانية",
@@ -1054,8 +1045,22 @@
       }
     }
   },
+  "calDueUntilPayday": "اللي عليك لحد القبض",
+  "calDaysToPaydayDues": "الأيام الباقية على القبض (يوم {p1}): {p0}. اللي عليك لحد ساعتها:",
+  "@calDaysToPaydayDues": {"placeholders": {"p0": {"type": "String"}, "p1": {"type": "String"}}},
+  "calDaysToMonthEndDues": "الأيام الباقية في شهرك المالي: {p0}. اللي عليك لحد ساعتها:",
+  "@calDaysToMonthEndDues": {"placeholders": {"p0": {"type": "String"}}},
+  "calNoBalanceYet": "سجّل رصيد محفظة أو كارت، وهنقولك هيفضل معاك كام.",
+  "calAddBalance": "سجّل رصيدك",
+  "calUnmarkedDates": "{count, plural, =1{فيه ميعاد قديم مش متعلّم اتدفع ولا لأ، ومش محسوب هنا.} =2{فيه ميعادين من زمان مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.} few{فيه {count} مواعيد قديمة مش متعلّم اتدفعت ولا لأ، ومش محسوبة هنا.} other{فيه {count} ميعاد قديم مش متعلّم اتدفعوا ولا لأ، ومش محسوبين هنا.}}",
+  "@calUnmarkedDates": {"placeholders": {"count": {"type": "int"}}},
+  "calUnmarkedOpen": "راجعهم",
+  "calLastPlanSeen": "دي آخر خطة وصلتنا. حدّث الصفحة لما النت يرجع.",
+  "calMonthNotLoaded": "مش قادرين نجيب مصروف الشهر ده ومواعيده دلوقتي.",
+  "cfItemPaidLocked": "عليها سداد. فكّ ربطه لو عايز تغيّرها.",
+  "cfPersonStays": "الشخص مش بيتغيّر بعد الإضافة. لو غلط، وقّف الالتزام وضيفه من جديد.",
+  "cfTurnStays": "دورك في القبض وصاحب الجمعية مش بيتغيّروا بعد الإضافة.",
   "calLeftUntilPayday": "المتاح لحد القبض",
-  "calNoWalletsYetSoThe": "مفيش محافظ متسجلة، فالحساب بيبدأ من صفر.",
   "calOneBalanceHasNoKnown": "فيه رصيد مش معروف اتسجل امتى؛ حدّثه من المحافظ.",
   "calCommitmentsWithNoKnownAmount": "التزامات مبلغها مش معروف: {p0}.",
   "@calCommitmentsWithNoKnownAmount": {
@@ -1414,13 +1419,6 @@
   "monNotNow": "مش دلوقتي",
   "monHowYouSpend": "طريقة صرفك",
   "monRecordMoreThisMonthTo": "سجّل مصاريف أكتر الشهر ده علشان طريقتك تبان بوضوح.",
-  "monYourSpendingJumpsOnCertain": "مصاريفك بتقفز في أيام معينة، مش متوزعة بالتساوي.",
-  "monYourSpendingRisesOnWeekends": "مصاريفك بتزيد في الويك إند والمناسبات.",
-  "monMostOfYourSpendingGoes": "معظم مصاريفك رايحة لفئة واحدة.",
-  "monFrequentPurchasesWithoutPlanning": "مشتريات متكررة من غير تخطيط.",
-  "monYouSpendCautiouslyAndKeep": "بتصرف بحرص ومحافظ على مبلغ أمان.",
-  "monYouStickToYourBudget": "ملتزم بميزانيتك ومصاريفك منظمة.",
-  "monYourSpendingIsBalancedWith": "مصاريفك متوازنة ومفيهاش قفزات.",
   "monYourBiggestSpendingDayP0": "أكتر يوم بتصرف فيه: {p0} ({p1})",
   "@monYourBiggestSpendingDayP0": {
     "placeholders": {
@@ -1873,7 +1871,7 @@
   "aiCurrentWorkAccount": "حساب الشغل الحالي",
   "aiSwitchedToTheWorkAccount": "اتحولت لحساب الشغل",
   "aiSwitchedToPersonal": "اتحولت للشخصي",
-  "aiYouReInTheWork": "إنت دلوقتي في حساب الشغل. العمليات الجديدة هتتسجل فيه.",
+  "aiYouReInTheWork": "إنت دلوقتي في حساب الشغل. المصاريف والدخل اللي بتسجّلهم هيروحوا له، والسلف والتحويلات والعمليات اللي بتيجي من رسايل البنك بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.",
   "aiYouReInPersonalMode": "إنت في الوضع الشخصي. شغّل المفتاح علشان تسجل لشغلك.",
   "aiBusinessCategoriesP0": "فئات المشروع ({p0})",
   "@aiBusinessCategoriesP0": {
@@ -2552,7 +2550,7 @@
   "cmMoreConfirm": "أيوه، صح",
   "cmMoreFix": "أعدّل المبلغ",
   "cmPastTitle": "أنهي دول اتدفع؟",
-  "cmPastBody": "المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.",
+  "cmPastBody": "المواعيد دي عدّت. علّم على اللي اتدفع، والباقي هيفضل مفتوح.",
   "cmPastAll": "اتدفعوا كلهم",
   "cmShowMoreDates": "{count, plural, =1{كمان ميعاد} =2{كمان ميعادين} few{كمان {count} مواعيد} other{كمان {count} ميعاد}}",
   "@cmShowMoreDates": {
@@ -2850,7 +2848,7 @@
   "cmHowEarly": "قبلها بقد إيه؟",
   "cmAtHour": "الساعة",
   "cmDueChecksTitle": "المواعيد دي عدّت، اتدفعت؟",
-  "cmDueChecksBody": "لو دوست «تخطي» هنعتبرها لسه ما اتدفعتش وهتفضل في المواعيد المفتوحة.",
+  "cmDueChecksBody": "لو دوست «تخطي» مش هنسألك عليها تاني، وهتفضل في المواعيد المفتوحة.",
   "cmSkip": "تخطي",
   "cmWasDueOn": "كان ميعاده {p0}",
   "@cmWasDueOn": {
@@ -3584,7 +3582,7 @@
   "passwordResetApproved": "وافقت. قدامك ساعة تختار الباسورد الجديد من التليفون التاني.",
   "passwordResetRefused": "رفضنا الطلب. غيّر الباسورد دلوقتي عشان حسابك يبقى في أمان.",
   "changePasswordTitle": "غيّر الباسورد",
-  "changePasswordBody": "هنخرّج كل الأجهزة التانية من حسابك.",
+  "changePasswordBody": "هنخرّج كل الأجهزة التانية من حسابك، ولو رابط حساب Google هيتفك.",
   "changePasswordCurrent": "الباسورد الحالي",
   "changePasswordDone": "اتغيّر الباسورد، وخرجت من كل الأجهزة التانية.",
   "changePasswordFields": "اكتب الباسورد الحالي والجديد.",
@@ -4099,5 +4097,98 @@
         "type": "String"
       }
     }
-  }
+  },
+  "googleNewAccountTitle": "مفيش حساب بـ Google ده هنا",
+  "googleNewAccountBody": "لو سجّلت قبل كده برقم تليفونك، ادخل بيه وهتلاقي مصاريفك. وبعدين تقدر تربط Google من «الملف الشخصي».",
+  "googleNewAccountHavePhone": "عندي حساب برقمي",
+  "supportCannotSignIn": "مش عارف تدخل حسابك؟ كلّمنا.",
+  "supportWhatsapp": "واتساب {number}",
+  "@supportWhatsapp": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "supportOpenFailed": "ماقدرناش نفتحه. اكتب العنوان بنفسك.",
+  "googleLinkTitle": "اربط حساب Google",
+  "googleLinkBody": "هتقدر تدخل على نفس الحساب ونفس المصاريف برقمك أو بـ Google. اكتب الباسورد الأول.",
+  "googleLinkDone": "ربطنا حساب Google بحسابك.",
+  "googleUnlinkTitle": "فك ربط Google",
+  "googleUnlinkBody": "هتدخل برقمك والباسورد بس. مصاريفك زي ما هي.",
+  "googleUnlinkDone": "فكينا ربط Google.",
+  "googleLinkPasswordNeeded": "اكتب الباسورد.",
+  "statsLessSoFar": "صرفت {current} من أول الشهر، أقل {percent} من {previous} في نفس المدة الشهر اللي فات.",
+  "@statsLessSoFar": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      }
+    }
+  },
+  "statsMoreSoFar": "صرفت {current} من أول الشهر، أكتر {percent} من {previous} في نفس المدة الشهر اللي فات.",
+  "@statsMoreSoFar": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      }
+    }
+  },
+  "statsSameSoFar": "صرفت {current} من أول الشهر، زي {previous} في نفس المدة الشهر اللي فات.",
+  "@statsSameSoFar": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      }
+    }
+  },
+  "statsCategoryShare": "«{category}» خدت {percent} من مصاريف الشهر.",
+  "@statsCategoryShare": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "goalSavedOf": "حوّشت {saved} من {target}",
+  "@goalSavedOf": {
+    "placeholders": {
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "goalMonthlyNeeded": "محتاج {amount} في الشهر عشان توصل في ميعادك.",
+  "@goalMonthlyNeeded": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalContributionLabel": "حوّشت كام؟",
+  "goalContributionAdd": "ضيف للهدف",
+  "goalContributionAmount": "اكتب المبلغ.",
+  "goalContributionRemove": "امسح المبلغ ده"
 }

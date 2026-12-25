@@ -251,15 +251,53 @@ final class AuthApi {
 
   /// Exchanges the phone's Google sign-in for a session (`auth.signInWithGoogle`). [nonce] is the value made for
   /// this sign-in, whose hash Google put in [idToken].
-  Future<SignedInAnswer> signInWithGoogle({
+  ///
+  /// Null when the Google account opens nothing here yet: nothing was made, and the same token is sent again with
+  /// [createNew] once the person says a new account is what they meant.
+  Future<SignedInAnswer?> signInWithGoogle({
     required String idToken,
     required String nonce,
+    bool createNew = false,
   }) async {
     final data = await _client.mutate(
       Procedures.auth.signInWithGoogle,
-      input: {'idToken': idToken, 'nonce': nonce},
+      input: {
+        'idToken': idToken,
+        'nonce': nonce,
+        if (createNew) 'createNew': true,
+      },
     );
-    return _signedIn(data, AccountKind.google);
+    if (data case {'newAccount': true}) return null;
+    return _signedIn(data, switch (data) {
+      // A Google account added to a phone account opens the phone account.
+      {'accountType': 'local'} => AccountKind.phone,
+      _ => AccountKind.google,
+    });
+  }
+
+  /// Adds the phone's Google account as a second way into the signed-in phone account.
+  Future<void> linkGoogle({
+    required String idToken,
+    required String nonce,
+    required String password,
+  }) async {
+    await _client.mutate(
+      Procedures.auth.linkGoogle,
+      input: {'idToken': idToken, 'nonce': nonce, 'password': password},
+    );
+  }
+
+  Future<void> unlinkGoogle({required String password}) async {
+    await _client.mutate(
+      Procedures.auth.unlinkGoogle,
+      input: {'password': password},
+    );
+  }
+
+  /// Whether a Google account opens the signed-in phone account too.
+  Future<bool> googleLinked() async {
+    final data = await _client.query(Procedures.localAuth.me);
+    return data is Map<String, Object?> && data['googleLinked'] == true;
   }
 
   /// Who the stored token belongs to, or null when the server resolves it to nobody. Both kinds are asked, as the

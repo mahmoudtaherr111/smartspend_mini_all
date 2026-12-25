@@ -8,8 +8,9 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 
-/// What the server says about this app build, read at launch and compared on each return (`ReturnRefresh`): the oldest version it still works with, where to
-/// update, and which AI features an admin stopped.
+/// What the server says about this app build, read at launch and compared on each return (`ReturnRefresh`): the oldest
+/// version it still works with, where to update, which AI features an admin stopped, and where someone who cannot sign
+/// in writes to.
 final class RemoteConfig {
   const RemoteConfig({
     this.minVersion = '',
@@ -17,6 +18,8 @@ final class RemoteConfig {
     this.aiOff = const {},
     this.today = '',
     this.ledgerVersion,
+    this.supportEmail = '',
+    this.supportWhatsapp = '',
   });
 
   factory RemoteConfig.fromJson(Map<String, Object?> json, String platform) {
@@ -27,7 +30,13 @@ final class RemoteConfig {
           : '';
     }
 
+    final support = json['support'];
+    String contact(String key) =>
+        support is Map<String, Object?> ? support[key] as String? ?? '' : '';
+
     return RemoteConfig(
+      supportEmail: contact('email'),
+      supportWhatsapp: contact('whatsapp'),
       minVersion: read('minVersion'),
       storeUrl: read('storeUrl'),
       aiOff: {...(json['aiOff'] as List<Object?>? ?? const []).whereType()},
@@ -39,6 +48,12 @@ final class RemoteConfig {
   final String minVersion;
   final String storeUrl;
   final Set<String> aiOff;
+
+  /// Where someone who cannot sign in writes to; empty when the server names none.
+  final String supportEmail;
+
+  /// International digits without "+".
+  final String supportWhatsapp;
 
   /// The Cairo day as the server counts it, "2026-11-02"; empty when the server did not answer.
   final String today;
@@ -53,11 +68,13 @@ final class RemoteConfig {
       other.minVersion == minVersion &&
       other.storeUrl == storeUrl &&
       setEquals(other.aiOff, aiOff) &&
+      other.supportEmail == supportEmail &&
+      other.supportWhatsapp == supportWhatsapp &&
       other.today == today;
 
   @override
   int get hashCode =>
-      Object.hash(minVersion, storeUrl, Object.hashAllUnordered(aiOff), today);
+      Object.hash(minVersion, storeUrl, Object.hashAllUnordered(aiOff), supportEmail, supportWhatsapp, today);
 }
 
 /// Whether [installed] comes before [minimum], part by part: "1.9.0" before "1.10.0". An empty or unreadable minimum
