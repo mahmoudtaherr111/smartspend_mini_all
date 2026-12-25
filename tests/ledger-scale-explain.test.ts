@@ -23,8 +23,8 @@ import { businessDayRange } from "../api/lib/app-time";
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 const withDatabase = process.env.RUN_DB_INTEGRATION === "1";
 
-const TEN_YEAR_USER = 88_971;
-const BUSINESS_ONLY_USER = 88_972;
+const TEN_YEAR_USER = 88_965;
+const BUSINESS_ONLY_USER = 88_966;
 const TEN_YEAR_COUNT = 14_600;
 const WALLET = 889_710;
 const CONTACT = 889_711;

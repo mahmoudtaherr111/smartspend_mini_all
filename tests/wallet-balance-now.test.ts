@@ -19,8 +19,8 @@ import { captureMarkers, cashflowSettlements, expenseDailyRollups, expenses, loc
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 
-const owner = { userId: 88_971, userType: "local" as const };
-const stranger = { userId: 88_972, userType: "local" as const };
+const owner = { userId: 88_968, userType: "local" as const };
+const stranger = { userId: 88_969, userType: "local" as const };
 const CARD = 7_801;
 const WALLET = 7_802;
 const OBSERVED = new Date("2026-12-06T16:47:51Z");
