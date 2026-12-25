@@ -1189,7 +1189,7 @@ void main() {
             final [_, next as Map<String, Object?>] =
                 data['dates']! as List<Object?>;
             next['effectiveDay'] = '2027-01-20';
-          next['amount'] = 9000;
+            next['amount'] = 9000;
             return data;
           }),
         );
