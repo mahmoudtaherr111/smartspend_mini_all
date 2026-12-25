@@ -26,7 +26,8 @@ import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or, inArray } from 
 import { ADMIN_ALERT_URL } from "./services/admin-alerts";
 import { readClient } from "./lib/client-platform";
 import { getIncomingHeader } from "./lib/get-client-ip";
-import { businessDateKey, businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
+import { businessDateKey, shiftMonthKey } from "./lib/app-time";
+import { financialMonthKeyForDay, reportPeriod } from "./services/financial-month";
 import { firstRecordedDay } from "./services/finance-semantic-layer/money-picture";
 
 import {
@@ -154,14 +155,17 @@ export const smartProfilePatchSchema = z.object({
 });
 
 
+/** Reads one of the person's months, payday to payday when they have one; without `requested`, the last one that closed. */
 export async function refreshMonthlyInferences(
   userId: number,
   userType: string,
-  month: string,
+  requested?: string,
 ) {
   const profile = await getSmartProfile(userId, userType);
-  const currentRange = businessMonthKeyRange(month);
-  const previousRange = businessMonthKeyRange(shiftMonthKey(month, -1));
+  const salaryDay = Number((profile.financialInfo as { salaryDay?: unknown }).salaryDay) || 0;
+  const today = businessDateKey(new Date());
+  const month = requested ?? shiftMonthKey(financialMonthKeyForDay(today, salaryDay), -1);
+  const { current, previous } = reportPeriod(month, salaryDay);
 
   const [items, previousItems, firstDay] = await Promise.all([
     db
@@ -173,8 +177,8 @@ export async function refreshMonthlyInferences(
           eq(expenses.userType, userType),
           or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
           eq(expenses.status, "confirmed"),
-          gte(expenses.date, currentRange.start),
-          lt(expenses.date, currentRange.endExclusive),
+          gte(expenses.date, current.startUtc),
+          lt(expenses.date, current.endUtc),
         ),
       ),
     db
@@ -186,16 +190,15 @@ export async function refreshMonthlyInferences(
           eq(expenses.userType, userType),
           or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
           eq(expenses.status, "confirmed"),
-          gte(expenses.date, previousRange.start),
-          lt(expenses.date, previousRange.endExclusive),
+          gte(expenses.date, previous.startUtc),
+          lt(expenses.date, previous.endUtc),
         ),
       ),
     firstRecordedDay({ userId, userType }),
   ]);
 
-  const previousStartDay = businessDateKey(previousRange.start);
-  const comparePrevious = Boolean(firstDay && firstDay <= previousStartDay);
-  const snapshot = buildBehaviorSnapshot(items, previousItems, profile, { comparePrevious });
+  const comparePrevious = Boolean(firstDay && firstDay <= previous.startDay);
+  const snapshot = buildBehaviorSnapshot(items, previousItems, profile, { comparePrevious, finished: today > current.endDay });
   const previousAttributes = profile.aiInferredAttributes;
   const nextProfile = {
     ...profile,
@@ -514,15 +517,7 @@ export const profileRouter = router({
         .optional(),
     )
     .mutation(async ({ ctx, input }) => {
-      const now = new Date();
-      const month =
-        input?.month ||
-        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-      const result = await refreshMonthlyInferences(
-        ctx.user.id,
-        ctx.user.type,
-        month,
-      );
+      const result = await refreshMonthlyInferences(ctx.user.id, ctx.user.type, input?.month);
       return { success: true, ...result };
     }),
 

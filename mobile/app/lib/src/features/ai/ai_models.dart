@@ -366,6 +366,9 @@ final class MonthlyInsights {
     this.cached = false,
     this.persisted = true,
     this.isPreCloseDraft = false,
+    this.totals,
+    this.writtenDay,
+    this.changedSinceWritten = false,
   });
 
   factory MonthlyInsights.fromJson(
@@ -392,6 +395,7 @@ final class MonthlyInsights {
         text.contains('لسه مسجلتش') ||
         text.contains('بيانات غير كافية');
 
+    final written = json['written'];
     return MonthlyInsights(
       month: month,
       responseText: text,
@@ -402,6 +406,12 @@ final class MonthlyInsights {
       cached: json['cached'] == true,
       persisted: persisted,
       isPreCloseDraft: isPreCloseDraft,
+      totals: MonthTotals.fromJson(json['figures']),
+      writtenDay: written is Map<String, Object?>
+          ? written['day'] as String?
+          : null,
+      changedSinceWritten:
+          written is Map<String, Object?> && written['changed'] == true,
     );
   }
 
@@ -418,6 +428,15 @@ final class MonthlyInsights {
 
   /// True when a closed month's cached report was written before the cycle ended, so a final report is free.
   final bool isPreCloseDraft;
+
+  /// The month's figures from the ledger now, whenever the text was written.
+  final MonthTotals? totals;
+
+  /// The Cairo day the text was written on («2026-12-12»).
+  final String? writtenDay;
+
+  /// The ledger changed after the text was written, so a figure inside it may be older than [totals].
+  final bool changedSinceWritten;
 }
 
 /// One month's totals in a comparison (`ai.compareMonths`, `data.month1` / `data.month2`).

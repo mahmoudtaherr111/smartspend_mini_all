@@ -42,7 +42,6 @@ flowchart LR
     tbl_user_profiles[("user_profiles")]
     tbl_users[("users")]
   end
-  sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_ai_center[["AI Center (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
@@ -52,30 +51,30 @@ flowchart LR
   job_monthly_behavior_snapshots --> sys_platform
   job_monthly_report_generation --> sys_platform
   job_yearly_report --> sys_platform
+  mod_ai_insights --> sys_ai_center
+  mod_ai_insights --> sys_ai_platform
   mod_ai_insights --> sys_expense_capture
   mod_ai_insights --> sys_platform
-  mod_ai_insights -.-> tbl_expenses
   mod_ai_insights -.-> tbl_local_users
   mod_ai_insights -.-> tbl_users
+  mod_ai_insights ==> tbl_monthly_behavior_snapshots
   mod_ai_insights ==> tbl_profile_learning_events
   mod_ai_insights ==> tbl_user_budgets
   mod_ai_insights ==> tbl_user_contacts
   mod_ai_insights ==> tbl_user_profiles
   mod_web_insights --> sys_web_app
   router_ai --> mod_ai_insights
-  router_ai --> sys_accounts
   router_ai --> sys_ai_center
   router_ai --> sys_ai_platform
   router_ai --> sys_money
   router_ai --> sys_platform
-  router_ai -.-> tbl_expenses
   router_ai ==> tbl_ai_summaries
-  router_ai ==> tbl_monthly_behavior_snapshots
   router_export --> mod_ai_insights
   router_export --> sys_platform
   router_export -.-> tbl_ai_summaries
   router_profile --> mod_ai_insights
   router_profile --> sys_ai_center
+  router_profile --> sys_money
   router_profile --> sys_platform
   router_profile -.-> tbl_expenses
   router_profile -.-> tbl_onboarding_questions
@@ -92,7 +91,7 @@ flowchart LR
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `ai-insights` — AI insights and reports | The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, the personal context added to classification and report prompts, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in. | 8 |
+| `ai-insights` — AI insights and reports | The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, the personal context added to classification prompts, the monthly report a model words from the ledger's figures, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in. | 7 |
 | `web-insights` — Insights UI | The monthly AI insights view shown in the AI Center's analysis tab. | 1 |
 
 ## API procedures
@@ -100,7 +99,7 @@ flowchart LR
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
 | `ai.compareMonths` | mutation | `aiProcedure` | — | — | `AICenter` |
-| `ai.generateMonthlyInsights` | mutation | `aiProcedure` | `ai_summaries`, `expenses` | `ai_summaries`, `monthly_behavior_snapshots` | `AICenter` |
+| `ai.generateMonthlyInsights` | mutation | `aiProcedure` | `ai_summaries` | `ai_summaries` | `AICenter` |
 | `ai.generateYearlyInsights` | mutation | `aiProcedure` | — | — | — |
 | `ai.getCachedMonthlyInsights` | query | `authedProcedure` | `ai_summaries` | — | `AICenter` |
 | `export.monthlyReportHtml` | mutation | `proReportProcedure` | `ai_summaries` | — | `AICenter` |
@@ -127,9 +126,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `ai_summaries` | C | `ai.generateMonthlyInsights` | `ai.generateMonthlyInsights`, `ai.getCachedMonthlyInsights`, `export.monthlyReportHtml` |
-| `expenses` | B | — | `ai-insights`, `ai.generateMonthlyInsights`, `profile.refreshInferences` |
+| `expenses` | B | — | `profile.refreshInferences` |
 | `local_users` | A | — | `ai-insights` |
-| `monthly_behavior_snapshots` | C | `ai.generateMonthlyInsights`, `profile.refreshInferences` | — |
+| `monthly_behavior_snapshots` | C | `ai-insights`, `profile.refreshInferences` | — |
 | `onboarding_questions` | A | — | `profile.getQuestions` |
 | `profile_learning_events` | E | `ai-insights` | `ai-insights` |
 | `user_budgets` | C | `ai-insights` | — |
@@ -143,7 +142,7 @@ _None._
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Depends on: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
@@ -151,13 +150,18 @@ Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `FIREWORKS_API_KEY` | yes | `api/services/monthly-report.ts` |
+| `GEMINI_API_KEY` | yes | `api/services/monthly-report.ts` |
+| `GEMINI_MODEL_REPORTS` | yes | `api/services/monthly-report.ts` |
+| `GROQ_API_KEY` | yes | `api/services/monthly-report.ts` |
+| `NVIDIA_API_KEY` | yes | `api/services/monthly-report.ts` |
 | `DEV` | frontend | `src/components/insights/AIInsights.tsx` |
 
 ## Source its explanation describes
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/insights.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>30 files and declarations</summary>
+<details><summary>29 files and declarations</summary>
 
 - `api/ai-router.ts#ai.compareMonths`
 - `api/ai-router.ts#ai.generateMonthlyInsights`
@@ -183,10 +187,9 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/profile-router.ts#rest-of-file`
 - `api/services/adaptive-question-engine.ts`
 - `api/services/lifestyle-inference-engine.ts`
-- `api/services/personal-context-builder.ts`
+- `api/services/monthly-report.ts`
 - `api/services/pro-report-engine.ts`
 - `api/services/report-language.ts`
-- `api/services/report-personalization-engine.ts`
 - `api/services/user-profile-service.ts`
 - `src/components/insights/AIInsights.tsx`
 

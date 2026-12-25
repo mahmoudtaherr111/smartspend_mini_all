@@ -553,4 +553,115 @@ void main() {
       },
     );
   });
+
+  group('After the ledger changes', () {
+    testWidgets('the comparison and the year are asked for again', (
+      tester,
+    ) async {
+      final fakeApi = FakeApi();
+      var spent = 7000;
+      Map<String, Object?> totals(int expense) => {
+        'totalExpense': expense,
+        'totalIncome': 15000,
+        'netFlow': 15000 - expense,
+        'transactionCount': 3,
+      };
+      fakeApi.answer(
+        'ai.compareMonths',
+        (_) => {
+          'data': {'month1': totals(spent), 'month2': totals(6000)},
+        },
+      );
+      fakeApi.answer(
+        'ai.generateYearlyInsights',
+        (_) => {'insights': 'صرفت $spent جنيه في السنة.'},
+      );
+      for (final (view, path, before, after) in [
+        (
+          const AiCompareView() as Widget,
+          'ai.compareMonths',
+          '7,000 ج.م',
+          '12,000 ج.م',
+        ),
+        (
+          const AiYearlyInsightsView() as Widget,
+          'ai.generateYearlyInsights',
+          'صرفت 7000 جنيه',
+          'صرفت 12000 جنيه',
+        ),
+      ]) {
+        spent = 7000;
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey(path),
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(body: view),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining(before), findsWidgets);
+
+        spent = 12000;
+        invalidateLedgerContainer(
+          ProviderScope.containerOf(tester.element(find.byType(Scaffold))),
+        );
+        await tester.pumpAndSettle();
+        expect(fakeApi.paths.where((p) => p == path), hasLength(2));
+        expect(find.textContaining(after), findsWidgets);
+      }
+    });
+
+    testWidgets(
+      'the report shows the figures of now beside the text written before',
+      (tester) async {
+        final fakeApi = FakeApi();
+        var spent = 2200;
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => {
+            'exists': true,
+            'insights': {
+              'response_text': 'صرفت 2,200 جنيه في الشهر.',
+              'figures': {
+                'totalExpense': spent,
+                'totalIncome': 5000,
+                'netFlow': 5000 - spent,
+                'transactionCount': 2,
+              },
+              'written': {'day': '2026-10-12', 'changed': spent != 2200},
+            },
+          },
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('live-report'),
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('2,200 ج.م'), findsOneWidget);
+        expect(find.text('التحليل اتكتب يوم 12 أكتوبر.'), findsOneWidget);
+
+        spent = 6200;
+        invalidateLedgerContainer(
+          ProviderScope.containerOf(tester.element(find.byType(Scaffold))),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('6,200 ج.م'), findsOneWidget);
+        expect(find.textContaining('صرفت 2,200 جنيه'), findsOneWidget);
+        expect(find.textContaining('سجلاتك اتغيرت بعده'), findsOneWidget);
+      },
+    );
+  });
 }

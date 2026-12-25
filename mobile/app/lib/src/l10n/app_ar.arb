@@ -1751,6 +1751,22 @@
     }
   },
   "aiReportNotMadeBody": "التقرير بيقرا عمليات الشهر ويقولك إيه اللي حصل وتعمل إيه بعد كده. بياخد ثواني.",
+  "aiReportWrittenOn": "التحليل اتكتب يوم {day}.",
+  "@aiReportWrittenOn": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "aiReportWrittenBeforeChanges": "التحليل اتكتب يوم {day}، وسجلاتك اتغيرت بعده. الأرقام اللي فوق هي الحالية.",
+  "@aiReportWrittenBeforeChanges": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
   "aiMakeTheReport": "اعمل التقرير",
   "aiExportTheReport": "صدّر التقرير",
   "aiWeCouldnTExportThe": "ما عرفناش نصدر التقرير.",

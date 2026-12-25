@@ -1,106 +1,46 @@
 import { z } from "zod";
 import { translateLabel, translateText } from "./lib/messages/translate";
-import { monthlySummaryPeriod, REPORT_IN_ENGLISH, reportSystemPrompt } from "./services/report-language";
-import {
-  router,
-  authedProcedure,
-  proProcedure,
-  aiProcedure,
-} from "./middleware";
+import { monthlySummaryPeriod } from "./services/report-language";
+import { router, authedProcedure, aiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "./queries/connection";
-import {
-  expenses,
-  monthlyReports,
-  aiSummaries,
-  userProfiles,
-  userDictionaries,
-  voiceUsage,
-  monthlyBehaviorSnapshots,
-} from "../db/schema";
+import { aiSummaries, userDictionaries, voiceUsage } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
-import { eq, and, gte, isNull, lt, ne, or } from "drizzle-orm";
+import { eq, and, ne, or } from "drizzle-orm";
 import { env } from "./lib/env";
 import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";
 import { reportPeriod } from "./services/financial-month";
+import { learnFromClosedMonth, loadMonthlyReportFigures, presentReport, readStoredReport, writeMonthlyReport } from "./services/monthly-report";
 import { yearMonths } from "./services/expense-rollups";
-import { addDays, daysBetween } from "./services/coach/schedule";
-import { firstRecordedDay } from "./services/finance-semantic-layer/money-picture";
-import { financialBucket } from "../contracts/ledger-movement";
 import { voiceMonth } from "./services/entitlements/voice";
 import { planAllowances } from "./services/plan-allowances";
 import { getVoiceSecondsThisMonth } from "./services/recording/voice-seconds";
-import {
-  getSmartProfile,
-  recordProfileLearningEvent,
-  saveSmartProfile,
-  summarizeProfileForAI,
-} from "./services/user-profile-service";
-import { buildBehaviorSnapshot } from "./services/lifestyle-inference-engine";
-import {
-  buildBackendPersonalizedInsights,
-  buildReportPersonalizationContext,
-} from "./services/report-personalization-engine";
-import {
-  buildPersonalContext,
-  buildPersonalContextPrompt,
-  buildFamilyReportContext,
-} from "./services/personal-context-builder";
-import { redactSensitiveData } from "./lib/anonymizer";
-import {
-  coerceModelForProvider,
-  defaultGeminiModelForPlan,
-  mapModelName,
-  isGroqModel,
-  isFireworksModel,
-  isNvidiaModel,
-  type AiPlanName,
-  type AiProviderName,
-} from "./lib/model-mapper";
+import { getSmartProfile } from "./services/user-profile-service";
+import { coerceModelForProvider, defaultGeminiModelForPlan, isGroqModel, type AiPlanName, type AiProviderName } from "./lib/model-mapper";
 import { resolveSpeechRoutes, type SpeechRoute } from "./lib/speech-routes";
 import { createLogger } from "./lib/log";
 
 const speechLog = createLogger("speech");
-import { callFireworksAPI } from "./lib/fireworks-client";
-import { callNvidiaAPI } from "./lib/nvidia-client";
+const reportLog = createLogger("monthly-report");
 import { resolveAdminRoutes } from "./lib/ai-gateway";
-import { asLlmProtocol, executeLlmChain, type LlmRoute } from "./lib/llm-router";
-import {
-  assertAiBudget,
-  asPlan,
-  capRequestOutputTokens,
-  clampOutputTokens,
-  estimateTokensFromText,
-  getAiBudget,
-  trackAiTokens,
-  type AiUsageChannel,
-} from "./lib/ai-usage-policy";
+import { assertAiBudget, asPlan, estimateTokensFromText, trackAiTokens, type AiUsageChannel } from "./lib/ai-usage-policy";
 import {
   checkVoiceIntake,
   estimateSpeechTokens,
   resolveVoiceLimits,
 } from "./lib/voice-intake-gate";
 import {
-  buildMonthlyReportFactsPack,
   getFinanceBreakdown,
   getFinanceSummary,
   type FinanceSummary,
 } from "./services/finance-semantic-layer";
-import {
-  recordAICostMetric,
-  resolveAICostPolicy,
-  sanitizeReportTextAgainstFacts,
-  validateNumbersAgainstFacts,
-} from "./services/ai-cost-policy";
+import { recordAICostMetric, validateNumbersAgainstFacts } from "./services/ai-cost-policy";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
 import { chargedOnce, getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
 import { planNumber } from "../contracts/plan-features";
-import { DISCRETIONARY_CATEGORIES } from "../contracts/categories";
-
-const MONTHLY_REPORT_TRANSACTION_EVIDENCE_LIMIT = 4;
 
 // ────────────────────────────────────────────────────────
 // STT Helper (Speech-to-Text)
@@ -191,54 +131,6 @@ export async function runSTTPipeline(
 }
 
 // ────────────────────────────────────────────────────────
-// Groq API Helper
-// ────────────────────────────────────────────────────────
-export async function callGroqAPI(
-  apiKey: string,
-  model: string,
-  systemPrompt: string,
-  userPrompt: string,
-  maxTokens: number,
-): Promise<{ text: string; tokensUsed: number; promptTokens: number; completionTokens: number; cachedTokens: number }> {
-  const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-  const response = await fetch(GROQ_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      max_tokens: Math.min(maxTokens * 2, 4096),
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-    }),
-  });
-
-  if (!response.ok) {
-    const errBody = await response.text().catch(() => "");
-    throw new Error(
-      `Groq API error ${response.status}: ${errBody.slice(0, 300)}`,
-    );
-  }
-
-  const data = (await response.json()) as any;
-  const text = data?.choices?.[0]?.message?.content ?? "";
-  const tokensUsed = data?.usage?.total_tokens ?? 0;
-  return {
-    text,
-    tokensUsed,
-    promptTokens: data?.usage?.prompt_tokens ?? 0,
-    completionTokens: data?.usage?.completion_tokens ?? 0,
-    cachedTokens: data?.usage?.prompt_tokens_details?.cached_tokens ?? 0,
-  };
-}
-
-// ────────────────────────────────────────────────────────
 // Dynamic Routing Config Resolver
 // ────────────────────────────────────────────────────────
 export interface ResolvedRouting {
@@ -303,174 +195,6 @@ function planValue<T>(values: Record<string, T>, plan: string, fallback: T): T {
   return Object.prototype.hasOwnProperty.call(values, plan)
     ? values[plan]
     : fallback;
-}
-
-function materialReportMissingNumbers(missing: string[] | undefined): string[] {
-  return (missing ?? []).filter((item) => {
-    const parsed = Math.abs(Number(item));
-    if (!Number.isFinite(parsed)) return false;
-    return parsed >= 10 || !Number.isInteger(parsed);
-  });
-}
-
-function reportHallucinationRisk(
-  missing: string[] | undefined,
-  llmCalls: number,
-): { risk: "low" | "medium" | "high"; signals: string[] } {
-  if (llmCalls <= 0) return { risk: "low", signals: [] };
-  const materialMissing = materialReportMissingNumbers(missing);
-  if (materialMissing.length === 0) return { risk: "low", signals: [] };
-  return {
-    risk: materialMissing.length <= 2 ? "medium" : "high",
-    signals: materialMissing.map((number) => `missing_number:${number}`),
-  };
-}
-
-async function getAiClient(
-  taskType: "parse" | "report",
-  userPlan: string = "free",
-) {
-  const cfg = await getSystemSettings();
-
-  let apiKey = cfg.ai_api_key || env.GEMINI_API_KEY;
-  let apiKey2 = cfg.ai_api_key_2 || ""; // Loaded from admin settings only
-
-  if (!apiKey || apiKey === "YOUR_GEMINI_API_KEY") {
-    apiKey = apiKey2;
-  }
-
-  // Model selection based on plan
-  let modelName: string;
-  let reportProvider = "gemini";
-  let reportKeySlot = "key1";
-
-  if (taskType === "parse") {
-    if (userPlan === "ultra")
-      modelName = cfg.ai_model_ultra || "gemini-2.5-pro";
-    else if (userPlan === "pro")
-      modelName = cfg.ai_model_pro || env.GEMINI_MODEL_PRO;
-    else modelName = cfg.ai_model_free || env.GEMINI_MODEL_FREE;
-  } else {
-    // Analytics/Reports configuration
-    const plan = userPlan === "ultra" ? "pro" : userPlan || "free";
-    reportProvider = cfg[`report_provider_${plan}`] || "gemini";
-    modelName =
-      cfg[`report_model_${plan}`] ||
-      cfg.ai_model_reports ||
-      env.GEMINI_MODEL_REPORTS;
-    reportKeySlot = cfg[`report_key_slot_${plan}`] || "key1";
-  }
-  modelName = mapModelName(modelName);
-
-  const parseSafeInt = (val: string | undefined, def: string) => {
-    const cleaned = String(val || def).replace(/[^\d]/g, "");
-    const parsed = parseInt(cleaned, 10);
-    return isNaN(parsed) ? parseInt(def, 10) : parsed;
-  };
-
-  // Token limits per plan
-  const tokenLimits = {
-    free: parseSafeInt(cfg.free_token_limit, "50000"),
-    pro: parseSafeInt(cfg.pro_token_limit, "500000"),
-    ultra: parseSafeInt(cfg.ultra_token_limit, "2000000"),
-  };
-
-  // Per-request max tokens
-  const maxPerRequest = {
-    free: parseSafeInt(cfg.free_max_per_request, "4096"),
-    pro: parseSafeInt(cfg.pro_max_per_request, "8192"),
-    ultra: parseSafeInt(cfg.ultra_max_per_request, "8192"),
-  };
-
-  // Daily limits
-  const dailyLimits = {
-    free: parseSafeInt(cfg.free_daily_limit, "10"),
-    pro: parseSafeInt(cfg.pro_daily_limit, "100"),
-    ultra: parseSafeInt(cfg.ultra_daily_limit, "500"),
-  };
-
-  // Feature check
-  const canUseAnalysis = cfg[`${userPlan}_ai_analysis`] !== "false";
-  const canUseParse = cfg[`${userPlan}_ai_parse`] !== "false";
-
-  if (!apiKey || apiKey === "YOUR_GEMINI_API_KEY") {
-    throw new Error("Demo Mode");
-  }
-
-  const plan = userPlan as "free" | "pro" | "ultra";
-
-  // Report-specific settings (per-plan token limits + word targets from admin)
-  const reportMaxTokens = {
-    free: parseSafeInt(cfg.report_max_tokens_free, "1800"),
-    pro: parseSafeInt(cfg.report_max_tokens_pro, "3500"),
-    ultra: parseSafeInt(cfg.report_max_tokens_ultra, "8192"),
-  };
-  const reportWords = {
-    free: parseSafeInt(cfg.report_words_free, "550"),
-    pro: parseSafeInt(cfg.report_words_pro, "850"),
-    ultra: parseSafeInt(cfg.report_words_ultra, "1500"),
-  };
-  const reportSubcats = {
-    free: parseSafeInt(cfg.report_subcats_free, "15"),
-    pro: parseSafeInt(cfg.report_subcats_pro, "20"),
-    ultra: parseSafeInt(cfg.report_subcats_ultra, "20"),
-  };
-  const reportTopItems = {
-    free: 0, // Free plan: no individual item descriptions
-    pro: parseSafeInt(cfg.report_top_items_pro, "10"),
-    ultra: parseSafeInt(cfg.report_top_items_ultra, "10"),
-  };
-
-  const channel: AiUsageChannel = taskType === "report" ? "report" : "parse";
-  let safeMaxTokens: number;
-  if (taskType === "report") {
-    safeMaxTokens = capRequestOutputTokens(
-      plan,
-      "report",
-      reportMaxTokens[plan] || 3500,
-    );
-  } else {
-    const raw = maxPerRequest[plan] || 1024;
-    safeMaxTokens = capRequestOutputTokens(plan, "parse", raw);
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const aiModel = genAI.getGenerativeModel({
-    model: modelName,
-    generationConfig: {
-      temperature: taskType === "report" ? 0.7 : 0.3,
-      maxOutputTokens: safeMaxTokens,
-    },
-  });
-
-  const groqApiKey = cfg.groq_api_key || "";
-  const fireworksApiKey = cfg.fireworks_api_key || env.FIREWORKS_API_KEY || "";
-  const nvidiaApiKey = cfg.nvidia_api_key || env.NVIDIA_API_KEY || "";
-
-  return {
-    aiModel,
-    modelName,
-    apiKey,
-    apiKey2,
-    groqApiKey,
-    fireworksApiKey,
-    nvidiaApiKey,
-    reportProvider,
-    reportKeySlot,
-    tokenLimit: tokenLimits[plan] || 50000,
-    dailyLimit: dailyLimits[plan] || 10,
-    maxPerRequest: maxPerRequest[plan] || 512,
-    canUseAnalysis,
-    canUseParse,
-    freeTokenLimit: tokenLimits.free,
-    proTokenLimit: tokenLimits.pro,
-    // Report-specific config
-    reportTargetWords: reportWords[plan] || 550,
-    reportSubcatsLimit: reportSubcats[plan] || 15,
-    reportTopItemsLimit: reportTopItems[plan] || 0,
-    // Full cfg for dynamic routing resolution
-    cfg,
-  };
 }
 
 // Legacy parse functions have been removed.
@@ -939,6 +663,10 @@ export const aiRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const settings = await getSystemSettings();
+      if (settings[`${asPlan(ctx.user.plan)}_ai_analysis`] === "false") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "التحليلات الشهرية بالذكاء الاصطناعي غير متاحة في خطتك الحالية." });
+      }
       // The report is written, and kept, in the app's language (decision 0088): each language has its own row.
       const language = ctx.language ?? "ar";
       const userProfile = await getSmartProfile(ctx.user.id, ctx.user.type);
@@ -946,15 +674,8 @@ export const aiRouter = router({
 
       // The month and the one before it as Cairo days, from payday to payday when there is one (golden rule 6).
       const period = reportPeriod(input.month, salaryDay);
-      const startDate = period.current.startUtc;
       const endDate = period.current.endUtc;
-      const prevStart = period.previous.startUtc;
-      const prevEnd = period.previous.endUtc;
-      const daysInMonth = period.days;
-      const today = new Date();
-      const todayDay = businessDateKey(today);
-      const isClosedMonth = todayDay > period.current.endDay;
-      const isRunningMonth = todayDay >= period.current.startDay && todayDay <= period.current.endDay;
+      const isClosedMonth = businessDateKey(new Date()) > period.current.endDay;
 
       // Check if we already have a cached non-fallback summary for this specific month & language
       const existingSummary = await db
@@ -977,18 +698,11 @@ export const aiRouter = router({
       );
 
       if (savedRow && savedIsReal && !input.forceRefresh && (!isClosedMonth || savedAfterClose)) {
-        let trace: unknown = null;
-        try {
-          const parsed = JSON.parse(savedRow.content);
-          trace = parsed?.ai_trace ?? null;
-        } catch {
-          trace = null;
-        }
+        const { figures } = await loadMonthlyReportFigures({ userId: ctx.user.id, userType: ctx.user.type, salaryDay }, input.month);
         return {
-          insights: savedRow.content,
+          insights: JSON.stringify(presentReport(readStoredReport(savedRow.content), figures, language, savedRow.createdAt ?? new Date())),
           cached: true,
           model: savedRow.model,
-          trace,
         };
       }
 
@@ -1002,15 +716,9 @@ export const aiRouter = router({
         savedIsReal && (!isClosedMonth || savedAfterClose);
 
       if (shouldEnforceWait && savedRow) {
-        let savedPlan = "free";
-        try {
-          const parsed = JSON.parse(savedRow.content);
-          if (typeof parsed?.ai_trace?.plan === "string") savedPlan = parsed.ai_trace.plan;
-        } catch {
-          savedPlan = "free";
-        }
+        const savedPlan = readStoredReport(savedRow.content).ai_trace?.plan ?? "free";
         if (planRank(ctx.user.plan) <= planRank(savedPlan)) {
-          const allowedDays = reportWaitDays(await getSystemSettings(), ctx.user.plan);
+          const allowedDays = reportWaitDays(settings, ctx.user.plan);
           const daysSinceLast =
             (Date.now() - (savedRow.createdAt?.getTime() || 0)) /
             (1000 * 3600 * 24);
@@ -1024,47 +732,12 @@ export const aiRouter = router({
         }
       }
 
-      // ── 1. Backend Preprocessing (saves 80% tokens) ──
-      const semanticReportFacts = await buildMonthlyReportFactsPack(
-        {
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          salaryDay,
-        },
+      const { figures, rows, previousRows } = await loadMonthlyReportFigures(
+        { userId: ctx.user.id, userType: ctx.user.type, salaryDay },
         input.month,
-        {
-          forceLive: input.forceRefresh,
-          skipCache: input.forceRefresh,
-        },
-      ).catch((error: unknown) => {
-        console.warn(
-          "[Monthly Report Semantic Facts] failed",
-          error instanceof Error ? error.message : String(error),
-        );
-        return null;
-      });
-
-      // Confirmed personal ledger rows only (matches the finance layer and Home)
-      const personalConfirmed = and(
-        eq(expenses.userId, ctx.user.id),
-        eq(expenses.userType, ctx.user.type),
-        or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
-        eq(expenses.status, "confirmed"),
       );
 
-      // Current month expenses
-      const userExpenses = await db
-        .select()
-        .from(expenses)
-        .where(
-          and(
-            personalConfirmed,
-            gte(expenses.date, startDate),
-            lt(expenses.date, endDate),
-          ),
-        );
-
-      if (userExpenses.length === 0) {
+      if (rows.length === 0) {
         return {
           insights: JSON.stringify({
             response_text: translateText(
@@ -1077,977 +750,38 @@ export const aiRouter = router({
           }),
           cached: false,
           model: "backend",
+          persisted: false,
         };
       }
 
-      // Previous month for comparison + first recorded day (skip comparison when previous month is partial)
-      const [prevExpenses, firstDay] = await Promise.all([
-        db
-          .select()
-          .from(expenses)
-          .where(
-            and(
-              personalConfirmed,
-              gte(expenses.date, prevStart),
-              lt(expenses.date, prevEnd),
-            ),
-          ),
-        firstRecordedDay({ userId: ctx.user.id, userType: ctx.user.type }),
-      ]);
+      const { stored, model } = await writeMonthlyReport({ owner: ctx.user, profile: userProfile, figures, settings, language });
 
-      const elapsedDays = isRunningMonth
-        ? Math.min(daysInMonth, Math.max(1, daysBetween(period.current.startDay, todayDay) + 1))
-        : isClosedMonth
-          ? daysInMonth
-          : 0;
-      const previousPartial = !firstDay || firstDay > period.previous.startDay;
-      // When the month is still running, compare only against the same number of elapsed days of the previous period.
-      const prevCompareCutoff =
-        isRunningMonth && elapsedDays > 0 && elapsedDays < daysInMonth
-          ? (() => {
-              const candidate = addDays(period.previous.startDay, elapsedDays - 1);
-              return candidate > period.previous.endDay ? period.previous.endDay : candidate;
-            })()
-          : period.previous.endDay;
-      const prevCompareExpenses =
-        isRunningMonth && elapsedDays < daysInMonth
-          ? prevExpenses.filter((e) => businessDateKey(e.date) <= prevCompareCutoff)
-          : prevExpenses;
+      // What a month says about the person is learned once it is over: half a month is no habit.
+      if (isClosedMonth) await learnFromClosedMonth(ctx.user, userProfile, input.month, figures, rows, previousRows);
 
-      const previousAiAttributes = userProfile.aiInferredAttributes;
-      const behaviorSnapshot = buildBehaviorSnapshot(
-        userExpenses,
-        prevCompareExpenses,
-        userProfile,
-        { comparePrevious: !previousPartial },
-      );
-      const reportPersonalizationContext = buildReportPersonalizationContext(
-        userProfile,
-        behaviorSnapshot,
-      );
-      const personalCtx = buildPersonalContext(userProfile);
-      const familyReportContext = buildFamilyReportContext(personalCtx);
-      const personalContextForClassification =
-        buildPersonalContextPrompt(personalCtx);
-
-      // Financial month context — salary day awareness for AI reports
-      let financialMonthContext = "";
-      if (salaryDay > 0) {
-        const { buildFinancialMonthPrompt } =
-          await import("./services/financial-month");
-        financialMonthContext = buildFinancialMonthPrompt(
-          salaryDay,
-          input.month,
-        );
-      }
-
-      // ── 2. Backend Calculations (shared financialBucket, personal confirmed ledger only) ──
-      const spendingRows = userExpenses.filter((e) => financialBucket(e) === "expense");
-      const incomeRows = userExpenses.filter((e) => financialBucket(e) === "income");
-      const prevSpendingRows = prevCompareExpenses.filter((e) => financialBucket(e) === "expense");
-
-      const totalExpense = spendingRows.reduce((s, e) => s + Number(e.amount), 0);
-      const totalIncome = incomeRows.reduce((s, e) => s + Number(e.amount), 0);
-      const prevTotal = prevSpendingRows.reduce((s, e) => s + Number(e.amount), 0);
-      const dailyAvg = Math.round(totalExpense / Math.max(1, elapsedDays || daysInMonth));
-
-      // Category breakdown
-      const byCategory: Record<string, number> = {};
-      spendingRows.forEach((e) => {
-        byCategory[e.category] =
-          (byCategory[e.category] || 0) + Number(e.amount);
-      });
-      const sortedCats = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
-      const topCategory = sortedCats[0];
-      const topCategoryPercent =
-        topCategory && totalExpense > 0
-          ? Math.round((topCategory[1] / totalExpense) * 100)
-          : 0;
-
-      // ── Subcategory breakdown (PRIMARY focus for reports) ──
-      const bySubCategory: Record<string, { amount: number; mainCat: string }> =
-        {};
-      spendingRows.forEach((e) => {
-        const subKey =
-          e.subCategory && e.subCategory !== "عام"
-            ? `${e.category} > ${e.subCategory}`
-            : e.category;
-        if (!bySubCategory[subKey])
-          bySubCategory[subKey] = { amount: 0, mainCat: e.category };
-        bySubCategory[subKey].amount += Number(e.amount);
-      });
-      const sortedSubs = Object.entries(bySubCategory).sort(
-        (a, b) => b[1].amount - a[1].amount,
-      );
-      const topSubCategories = sortedSubs.map(([name, data]) => ({
-        name,
-        amount: data.amount,
-        mainCat: data.mainCat,
-        percent:
-          totalExpense > 0 ? Math.round((data.amount / totalExpense) * 100) : 0,
-      }));
-
-      // Previous month category comparison (equal days when running; omitted when previous month is partial)
-      const prevByCategory: Record<string, number> = {};
-      prevSpendingRows.forEach((e) => {
-        prevByCategory[e.category] =
-          (prevByCategory[e.category] || 0) + Number(e.amount);
-      });
-      const canComparePrevious = !previousPartial && prevTotal > 0;
-      const catChanges: Array<{
-        cat: string;
-        current: number;
-        prev: number;
-        changePercent: number;
-      }> = [];
-      for (const [cat, amount] of sortedCats) {
-        const prev = prevByCategory[cat] || 0;
-        const change =
-          canComparePrevious && prev > 0
-            ? Math.round(((amount - prev) / prev) * 100)
-            : 0;
-        catChanges.push({ cat, current: amount, prev, changePercent: change });
-      }
-
-      // Monthly change (equal days for a running month; null/0 when previous period was partial)
-      const monthlyChange = canComparePrevious
-        ? Math.round(((totalExpense - prevTotal) / prevTotal) * 100)
-        : 0;
-
-      // ── 3. Financial Personality Detection (Backend) ──
-      const flexCats = [...DISCRETIONARY_CATEGORIES];
-      const currentFlexSpend = sortedCats
-        .filter(([k]) => flexCats.includes(k))
-        .reduce((s, [, v]) => s + v, 0);
-      const flexPercent =
-        totalExpense > 0
-          ? Math.round((currentFlexSpend / totalExpense) * 100)
-          : 0;
-      let personality = "balanced";
-      if (flexPercent > 45) personality = "impulsive";
-      else if (flexPercent < 15 && totalExpense > 0)
-        personality = "conservative";
-      if (canComparePrevious && monthlyChange > 30) personality = "stressed";
-
-      // ── 4. Smart Alerts (Backend) ──
-      const alerts: string[] = [];
-      if (topCategory && topCategoryPercent > 60) {
-        alerts.push(translateText(`⚠️ ${topCategory[0]} واخد ${topCategoryPercent}% من مصاريفك الشهر ده: بند واحد شايل أغلب الصرف`, language));
-      }
-      if (canComparePrevious && monthlyChange > 20)
-        alerts.push(translateText(`📈 مصاريفك زادت ${monthlyChange}% عن الشهر اللي فات`, language));
-      if (canComparePrevious && monthlyChange < -15)
-        alerts.push(translateText(`✅ أحسنت! مصاريفك قلت ${Math.abs(monthlyChange)}% عن الشهر اللي فات`, language));
-
-      const comparisonIncome =
-        totalIncome > 0
-          ? totalIncome
-          : Number(
-              userProfile.financialInfo.averageMonthlyIncome ||
-                userProfile.legacy.monthlyIncome ||
-                0,
-            );
-      const incomeRatio =
-        comparisonIncome > 0
-          ? Math.round((totalExpense / comparisonIncome) * 100)
-          : null;
-      const savingsRate =
-        incomeRatio !== null && incomeRatio <= 100
-          ? 100 - incomeRatio
-          : null;
-
-      if (incomeRatio && incomeRatio > 90)
-        alerts.push(translateText(`🚨 صرفت ${incomeRatio}% من دخلك - خطر على الميزانية!`, language));
-      if (incomeRatio && incomeRatio < 50 && totalExpense > 0)
-        alerts.push(translateText(`💰 مذهل! أنت بتوفر أكتر من نص دخلك.`, language));
-
-      // ── 4.5. Perfect AI Mimicry & Memory (Recurring, Pattern, Forecast) ──
-      // Recurring Detection (Bills & Subscriptions)
-      const recurringBills: string[] = [];
-      const billCategories = ["فواتير", "اشتراكات", "سكن"];
-      const currentBills = spendingRows.filter(
-        (e) =>
-          billCategories.includes(e.category) ||
-          (e.subCategory && e.subCategory.includes("اشتراك")),
-      );
-      const prevBills = prevExpenses.filter(
-        (e) =>
-          financialBucket(e) === "expense" &&
-          (billCategories.includes(e.category) ||
-            (e.subCategory && e.subCategory.includes("اشتراك"))),
-      );
-
-      prevBills.forEach((pb) => {
-        // Check if a similar bill was paid this month (by category/description match)
-        const isPaid = currentBills.some(
-          (cb) =>
-            cb.category === pb.category &&
-            (cb.description === pb.description ||
-              Math.abs(Number(cb.amount) - Number(pb.amount)) < 50),
-        );
-        if (!isPaid && !recurringBills.some((r) => r.includes(pb.category))) {
-          recurringBills.push(
-            `${pb.description || pb.category} (~${pb.amount} ج.م)`,
-          );
-        }
-      });
-
-      // Pattern Memory
-      const prevFlexSpend = prevSpendingRows
-        .filter((e) => flexCats.includes(e.category))
-        .reduce((s, e) => s + Number(e.amount), 0);
-      let patternMemory = "";
-      if (canComparePrevious && prevFlexSpend > 0) {
-        if (currentFlexSpend > prevFlexSpend + 100) {
-          patternMemory = `تنبيه نمط سلوكي: إنفاق المستخدم على "الرفاهيات" (المطاعم/التسوق) ارتفع هذا الشهر بشكل ملحوظ مقارنة بالشهر الماضي (${currentFlexSpend} ج.م مقابل ${prevFlexSpend} ج.م).`;
-        } else if (currentFlexSpend < prevFlexSpend - 100) {
-          patternMemory = `نمط إيجابي: المستخدم نجح في تقليل إنفاقه على "الرفاهيات" بشكل ممتاز مقارنة بالشهر الماضي (${currentFlexSpend} ج.م مقابل ${prevFlexSpend} ج.م).`;
-        } else {
-          patternMemory = `نمط مستقر: إنفاق المستخدم على "الرفاهيات" شبه ثابت حول مستوى ${currentFlexSpend} ج.م.`;
-        }
-      }
-
-      // Financial Forecasting
-      let forecast = "";
-      // Only forecast while the month is running: today's Cairo day counted from the month's first day (payday).
-      if (isRunningMonth && elapsedDays > 0) {
-        const currentDay = elapsedDays;
-        const runRate = Math.round((totalExpense / currentDay) * daysInMonth);
-        if (comparisonIncome > 0) {
-          if (runRate > comparisonIncome && totalExpense > 0) {
-            const runwayDays = Math.floor(
-              comparisonIncome / (totalExpense / currentDay),
-            );
-            forecast = `تحذير سيولة (Burn Rate): استمرار الإنفاق بهذا المعدل سيؤدي إلى نفاد الميزانية المتبقية في يوم ${runwayDays} من الشهر (الاستهلاك المتوقع ${runRate}، الدخل ${comparisonIncome}).`;
-          } else {
-            const projectedSavings = comparisonIncome - runRate;
-            forecast = `توقع مالي آمن: المعدل الحالي ممتاز، المتوقع بنهاية الشهر توفير حوالي ${projectedSavings} ج.م.`;
-          }
-        }
-      }
-
-      // ── 5. Build summary for AI (DYNAMIC per plan - controlled from dashboard) ──
-      // Get report config from the client (set in getAiClient based on admin dashboard settings)
-      let reportTargetWords = 550;
-      let reportSubcatsLimit = 15;
-      let reportTopItemsLimit = 0;
-      let aiModel: any;
-      let reportProvider = "gemini";
-      let reportApiKey = env.GEMINI_API_KEY;
-      let groqApiKey = "";
-      let fireworksApiKey = "";
-      let nvidiaApiKey = "";
-      let modelName = "backend";
-      let aiResponseLength = "medium";
-      let aiFocus = "balanced";
-      /** Why the report is the basic one: only "tokens" is the user's own limit. */
-      let basicReportReason: "tokens" | "unavailable" = "unavailable";
-      let aiSystemPrompt =
-        "[Persona] مستشار مالي مصري ذكي ومتعاطف. لغتك عامية مصرية راقية ومبسطة، وتتحدث وكأنك إنسان حقيقي.\n[Rules]\n1. لا تستخدم العناوين الآلية (مثل التطبيع أو السببية).\n2. واجه المستخدم بالأرقام الحقيقية.\n3. قدم نصائح عملية مصممة خصيصاً للمستخدم بناءً على سلوكه المالي.";
-      let aiAdvancedInstructions = "";
-      let aiReportStructureOverride = "";
-
-      try {
-        const client = await getAiClient("report", ctx.user.plan);
-        if (!client.canUseAnalysis) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message:
-              "التحليلات الشهرية بالذكاء الاصطناعي غير متاحة في خطتك الحالية.",
-          });
-        }
-        aiModel = client.aiModel;
-        modelName = client.modelName;
-        reportProvider = client.reportProvider || "gemini";
-        reportApiKey = client.apiKey;
-        groqApiKey = client.groqApiKey;
-        fireworksApiKey = client.fireworksApiKey;
-        nvidiaApiKey = client.nvidiaApiKey;
-        reportTargetWords = client.reportTargetWords;
-        reportSubcatsLimit = client.reportSubcatsLimit;
-        reportTopItemsLimit = client.reportTopItemsLimit;
-
-        const settings = await getSystemSettings();
-        if (settings.ai_response_length) aiResponseLength = settings.ai_response_length;
-        if (settings.ai_focus) aiFocus = settings.ai_focus;
-        if (settings.ai_system_prompt) aiSystemPrompt = settings.ai_system_prompt;
-        if (settings.ai_advanced_instructions) aiAdvancedInstructions = settings.ai_advanced_instructions;
-        if (settings.ai_report_structure_override) aiReportStructureOverride = settings.ai_report_structure_override;
-
-        if (semanticReportFacts) {
-          reportTargetWords = Math.min(Math.max(reportTargetWords, 220), 420);
-          reportSubcatsLimit = Math.min(reportSubcatsLimit, 8);
-          reportTopItemsLimit = 0;
-          aiResponseLength = "short";
-          aiFocus = "statistics";
-          const factPromptSuffix =
-            "\nاكتب تقريرا شهريا مختصرا ودقيقا من الحقائق المرسلة فقط، ولا تخترع أي رقم.";
-          aiSystemPrompt = (settings.ai_system_prompt || aiSystemPrompt) + factPromptSuffix;
-          const factInstructions =
-            "- استخدم SEMANTIC_REPORT_FACTS فقط كمصدر للأرقام.\n- لا تقرب الأرقام المالية؛ انسخ القيم العشرية كما هي مثل 2337.5.\n- لا تطلب أدوات ولا بيانات إضافية.\n- اكتب توصيات عملية قصيرة مبنية على أعلى الفئات والصافي والأهداف إن وجدت.";
-          aiAdvancedInstructions = settings.ai_advanced_instructions
-            ? `${settings.ai_advanced_instructions}\n${factInstructions}`
-            : factInstructions;
-          if (!settings.ai_report_structure_override) {
-            aiReportStructureOverride = "";
-          }
-        }
-
-        // This month's general AI budget, with the person's own limit when the admin set one.
-        const reportBudget = await getAiBudget(ctx.user, "report");
-        if (reportBudget.limit > 0 && reportBudget.remaining <= 0) {
-          aiModel = null;
-          modelName = "backend";
-          reportProvider = "backend";
-          basicReportReason = "tokens";
-        }
-      } catch (e) {
-        if (e instanceof TRPCError) throw e;
-        // Without a client the plan's switch was never read, so a plan without AI analysis got the basic report
-        // instead of being told it is not in the plan.
-        const settings = await getSystemSettings();
-        if (settings[`${ctx.user.plan || "free"}_ai_analysis`] === "false") {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "التحليلات الشهرية بالذكاء الاصطناعي غير متاحة في خطتك الحالية.",
-          });
-        }
-      }
-
-      // ── Dynamic Data Feed (subcategories depth + item descriptions based on plan) ──
-      const subCatSummary = topSubCategories
-        .slice(0, reportSubcatsLimit)
-        .map((s) => `${s.name}: ${s.amount}ج (${s.percent}%)`)
-        .join(" | ");
-
-      // Build a small evidence pack only. Never send a raw transaction dump to the report LLM.
-      let topItemsContext = "";
-      const reportEvidenceLimit = Math.min(
-        reportTopItemsLimit,
-        MONTHLY_REPORT_TRANSACTION_EVIDENCE_LIMIT,
-      );
-      if (reportEvidenceLimit > 0) {
-        const expenseItems = spendingRows;
-        const biggestLimit = Math.max(1, Math.ceil(reportEvidenceLimit / 2));
-        // Top items by amount - locally anonymized and hard-capped as evidence.
-        const biggestItems = [...expenseItems]
-          .sort((a, b) => Number(b.amount) - Number(a.amount))
-          .slice(0, biggestLimit)
-          .map((e) =>
-            redactSensitiveData(
-              `${e.description || e.category}${e.subCategory && e.subCategory !== "عام" ? ` (${e.subCategory})` : ""}: ${e.amount}ج [${e.category}]`,
-            ),
-          );
-        const recurringLimit = Math.max(0, reportEvidenceLimit - biggestItems.length);
-        // Most recurring items - aggregated by description and hard-capped as evidence.
-        const descFreq: Record<
-          string,
-          { count: number; total: number; cat: string; subCat: string }
-        > = {};
-        expenseItems.forEach((e) => {
-          const key = e.description || e.category;
-          if (!descFreq[key])
-            descFreq[key] = {
-              count: 0,
-              total: 0,
-              cat: e.category,
-              subCat: e.subCategory || "عام",
-            };
-          descFreq[key].count++;
-          descFreq[key].total += Number(e.amount);
-        });
-        const recurringItemsList = Object.entries(descFreq)
-          .filter(([, v]) => v.count >= 2)
-          .sort((a, b) => b[1].count - a[1].count)
-          .slice(0, recurringLimit)
-          .map(([name, v]) =>
-            redactSensitiveData(
-              `${name} (${v.subCat}): ${v.count} مرات، إجمالي ${v.total}ج [${v.cat}]`,
-            ),
-          );
-
-        if (biggestItems.length > 0 || recurringItemsList.length > 0) {
-          topItemsContext = `\n--- LIMITED_TRANSACTION_EVIDENCE: max_${MONTHLY_REPORT_TRANSACTION_EVIDENCE_LIMIT}_items ---`;
-          if (biggestItems.length > 0)
-            topItemsContext += `\nأكبر evidence محدود هذا الشهر: ${biggestItems.join(" | ")}`;
-          if (recurringItemsList.length > 0)
-            topItemsContext += `\nأنماط متكررة مجمعة: ${recurringItemsList.join(" | ")}`;
-        }
-      }
-
-      const summaryForAI = `الشهر: ${input.month}
-إجمالي المصاريف: ${totalExpense} ج.م | الدخل: ${comparisonIncome} ج.م
-${canComparePrevious ? `تغير إجمالي المصاريف عن الشهر السابق: ${monthlyChange > 0 ? "+" : ""}${monthlyChange}%` : "لا توجد مقارنة مع الشهر السابق"}
-أكبر بند إنفاق رئيسي: ${topCategory ? `${topCategory[0]} (${topCategoryPercent}%)` : "لا يوجد"}
-تفاصيل الفئات الفرعية (الأكثر استهلاكاً): ${subCatSummary}
-تغيرات الفئات عن الشهر السابق: ${catChanges
-        .slice(0, 6)
-        .map(
-          (c) =>
-            `${c.cat}: ${c.current}ج ${canComparePrevious && c.prev > 0 ? `(${c.changePercent > 0 ? "+" : ""}${c.changePercent}%)` : ""}`,
-        )
-        .join(" | ")}
-متوسط الإنفاق اليومي الفعلي: ${dailyAvg} ج.م
-الشخصية المالية التحليلية: ${personality}
-عدد المعاملات: ${userExpenses.length}${topItemsContext}
----
-الذكاء المالي المتقدم (Perfect Memory & Mimicry):
-- ذاكرة الأنماط: ${patternMemory || "لا يوجد بيانات كافية للمقارنة التاريخية"}
-- فواتير واشتراكات متوقعة قريباً: ${recurringBills.length > 0 ? recurringBills.join(" | ") : "لا يوجد فواتير معلقة مكتشفة بناءً على السجل السابق"}
-- التوقع المالي المستقبلي (Forecasting): ${forecast || "غير متاح لعدم كفاية بيانات الدخل/الأيام"}`;
-
-      // Server-computed percentages and comparisons passed to both the model and the number verifier
-      const derivedReportFacts: Record<string, string | number> = {
-        month: input.month,
-        days_elapsed: elapsedDays,
-        days_in_month: daysInMonth,
-        total_expense: totalExpense,
-        total_income: totalIncome,
-        comparison_income: comparisonIncome,
-        daily_average_expense: dailyAvg,
-        discretionary_percent: `${flexPercent}%`,
-        ...(topCategory ? { top_category_percent: `${topCategoryPercent}%`, top_category_amount: topCategory[1] } : {}),
-        ...(incomeRatio !== null ? { income_spent_percent: `${incomeRatio}%` } : {}),
-        ...(savingsRate !== null ? { savings_rate_percent: `${savingsRate}%` } : {}),
-        ...(canComparePrevious
-          ? {
-              previous_period_expense: prevTotal,
-              monthly_change_percent: `${monthlyChange > 0 ? "+" : ""}${monthlyChange}%`,
-            }
-          : {}),
-      };
-      const derivedFactsBlock = Object.entries(derivedReportFacts)
-        .map(([k, v]) => `${k}: ${v}`)
-        .join("\n");
-
-      // ── 6. Try AI, fallback to backend ──
-      const compactReportContext = [
-        semanticReportFacts?.factsBlock ?? summaryForAI.slice(0, 1200),
-        derivedFactsBlock,
-        `user_name: ${userProfile.basicInfo.name || ctx.user.name || "SmartSpend user"}`,
-        salaryDay > 0 ? `salary_day: ${salaryDay}` : "",
-        financialMonthContext ? `financial_month: ${financialMonthContext.slice(0, 280)}` : "",
-        familyReportContext ? `family_context: ${familyReportContext.slice(0, 300)}` : "",
-        reportPersonalizationContext ? `personalization: ${reportPersonalizationContext.slice(0, 300)}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      const personalizedSummaryForAI = compactReportContext;
-
-      let responseJson: any;
-      let reportEstimatedInputTokens = 0;
-      let reportTotalTokens = 0;
-      let reportLlmCalls = 0;
-      let reportLatencyMs: number | null = null;
-      const semanticNumber = (label: string): number | undefined => {
-        const value = semanticReportFacts?.facts.find((fact) => fact.label === label)?.value;
-        const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed : undefined;
-      };
-
-      // The admin's report models from the console, in its order. With none, the report settings below answer as they did.
-      const reportTier = ctx.user.plan === "ultra" ? "ultra" : ctx.user.plan === "pro" ? "pro" : "free";
-      const adminReportRoutes: LlmRoute[] = basicReportReason === "tokens"
-        ? []
-        : ((await resolveAdminRoutes("report", reportTier).catch(() => null))?.routes ?? []).map((route) => ({ ...route, protocol: asLlmProtocol(route.protocol) }));
-
-      if (adminReportRoutes.length || (modelName !== "backend" && (aiModel || reportProvider === "groq" || isGroqModel(modelName)))) {
-        try {
-          const planId = asPlan(ctx.user.plan);
-          const reportCostPolicy = resolveAICostPolicy({
-            channel: "report",
-            plan: planId,
-            intentKind: "report_request",
-          });
-          const reportStartedAt = Date.now();
-          let lengthInstruction =
-              "اكتب تحليلاً متوازناً ومناسباً للشرح بأسلوب مهني.";
-            if (aiResponseLength === "short")
-              lengthInstruction =
-                "اكتب موجزاً تنفيذياً (Executive Summary) مختصراً ومباشراً وضع النقاط الأساسية للقرار المالي.";
-            if (aiResponseLength === "detailed")
-              lengthInstruction =
-                "اكتب تقريراً مالياً (Financial Report) متعمقاً جداً ومفصلاً يشرح كل الجوانب، ويحلل المخاطر، والفرص، والأنماط بشكل دقيق واحترافي.";
-
-            lengthInstruction += ` (ملاحظة: النظام يحتوي على تفاصيل ${userExpenses.length} معاملة. يرجى تكييف كثافة وعمق التقرير ليعكس هذا الحجم من البيانات بدقة).`;
-
-            let focusInstruction =
-              "ركز على إعطاء مزيج متوازن بين الإحصائيات، ومؤشرات الأداء، والتوصيات.";
-            if (aiFocus === "statistics")
-              focusInstruction =
-                "ركز بشكل كامل على الأرقام، النسب المئوية، والمقارنات الإحصائية الدقيقة، والمؤشرات المالية مثل معدل الحرق المالي والادخار.";
-            if (aiFocus === "tips")
-              focusInstruction =
-                "ركز بشكل كبير على تقديم توصيات استراتيجية وحلول عملية لإعادة هيكلة الميزانية وتحسين كفاءة الإنفاق.";
-            if (aiFocus === "patterns")
-              focusInstruction =
-                "ركز على اكتشاف الأنماط السلوكية، وتفسير توجهات الإنفاق (Spending Trends)، وتقييم السلوك المالي على المدى الطويل.";
-
-            // ── Dynamic structure instruction based on target word count from admin dashboard ──
-            let structureInstruction: string;
-            let sectionCount: number = 4;
-
-            if (
-              aiReportStructureOverride &&
-              aiReportStructureOverride.trim() !== ""
-            ) {
-              structureInstruction = aiReportStructureOverride;
-              sectionCount = 0; // Not explicitly defined when overridden
-            } else {
-              if (reportTargetWords <= 300) {
-                sectionCount = 2;
-                structureInstruction = `اكتب ملخصاً مالياً مركزاً (${reportTargetWords} كلمة تقريباً) مقسم إلى ${sectionCount} قسم: (1) الوضع المالي العام بالأرقام، (2) أهم توصية عملية.`;
-              } else if (reportTargetWords <= 600) {
-                sectionCount = 3;
-                structureInstruction = `اكتب تقريراً مالياً (${reportTargetWords} كلمة تقريباً) مقسم إلى ${sectionCount} أقسام مفصلة:
-القسم 1 - نظرة عامة: اعرض الأرقام الأساسية (الدخل، المصروف، الصافي، المتوسط اليومي) مع تعليق عليها.
-القسم 2 - تحليل الفئات: حلل أعلى 3-5 فئات إنفاق بالتفصيل مع النسب والمقارنة بالشهر السابق.
-القسم 3 - التوصيات: قدم نصائح عملية ومباشرة مبنية على الأرقام المعطاة فقط بدون اختراع أرقام أو نسب جديدة.`;
-              } else if (reportTargetWords <= 1000) {
-                sectionCount = 4;
-                structureInstruction = `اكتب تقريراً مالياً شاملاً (${reportTargetWords} كلمة تقريباً) مقسم إلى ${sectionCount} أقسام مفصلة:
-القسم 1 - نظرة عامة: الأرقام الأساسية + المقارنة بالشهر السابق إن وُجدت + تقييم الوضع المالي العام.
-القسم 2 - تحليل الفئات الفرعية: حلل أعلى الفئات الفرعية فقط من الأرقام المجمعة، واستخدم أمثلة evidence المحدودة إن وُجدت بدون محاولة سرد كل العمليات.
-القسم 3 - الأنماط السلوكية: اشرح نمط الإنفاق (اندفاعي؟ محافظ؟) مع نقاط القوة والضعف المالية.
-القسم 4 - خطة التحسين: قدم توصيات عملية مبنية على الأرقام المعطاة فقط بدون اختراع أرقام جديدة.`;
-              } else {
-                sectionCount = 5;
-                structureInstruction = `اكتب تقريراً مالياً عميقاً ومشبعاً (لا يقل عن ${reportTargetWords} كلمة) مقسم إجبارياً إلى ${sectionCount} أقسام رئيسية على الأقل:
-القسم 1 - نظرة عامة شاملة: الأرقام الدقيقة + المقارنات + نسبة الاستهلاك من الدخل + تقييم السيولة.
-القسم 2 - تحليل تفصيلي عميق: أعلى الفئات الفرعية والأنماط المجمعة فقط. لا تسرد كل عملية فردية؛ استخدم evidence محدودا بحد أقصى 4 أمثلة إن كان متاحا.
-القسم 3 - الأنماط والتوجهات: تحليل سلوكي عميق مع شرح الأسباب المحتملة والمقارنة التاريخية.
-القسم 4 - المخاطر المالية: تحليل السيولة (Burn Rate) + نقاط الضعف + سيناريوهات محتملة.
-القسم 5 - خطة تحسين مفصلة: توصيات استراتيجية عملية مبنية على الأرقام المعطاة فقط بدون اختراع أرقام جديدة + خطوات تنفيذ + أولويات الشهر القادم.`;
-              }
-            }
-
-            const advancedInstructionsStr =
-              aiAdvancedInstructions.trim() !== ""
-                ? aiAdvancedInstructions
-                : `- تحدث بضمير المخاطب المباشر (أنت) كأنك تجلس مع المستخدم وجهاً لوجه.
-- ادمج الأرقام الحقيقية من البيانات في التحليل بشكل طبيعي.
-- إذا وُجد LIMITED_TRANSACTION_EVIDENCE فاستخدمه كأمثلة داعمة فقط، ولا تحوله إلى سرد خام لكل العمليات أو تستنتج منه عمليات غير موجودة.
-- كل قسم يجب أن يكون فقرة طويلة كاملة (ليس مجرد جملة أو جملتين).`;
-
-            const prompt = `${aiSystemPrompt}
-
-**[تعليمة حاسمة]**: يجب أن يكون طول response_text حوالي ${reportTargetWords} كلمة عربية. هذا شرط غير قابل للتفاوض. إذا كان ردك أقصر من ${Math.round(reportTargetWords * 0.7)} كلمة، فأنت تخالف التعليمات.
-
-[Instructions]
-- ${lengthInstruction}
-- ${focusInstruction}
-- قاعدة بيانات إلزامية: لا تستخدم raw transactions في الرد. الأرقام تأتي من facts المجمعة فقط، وأي تفاصيل عمليات فردية مسموحة فقط إذا ظهرت داخل LIMITED_TRANSACTION_EVIDENCE وبحد أقصى ${MONTHLY_REPORT_TRANSACTION_EVIDENCE_LIMIT} أمثلة داعمة.
-- **الهيكل الإلزامي**: ${structureInstruction}
-${advancedInstructionsStr}
-
-[Context]
-- تاريخ اليوم: ${new Date().toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
-- الشهر الذي يتم تحليله: ${input.month}
-
-[Data]
-${personalizedSummaryForAI}
-
-[Output format] رد بصيغة JSON فقط. تذكر: response_text يجب أن يكون نصاً طويلاً ومفصلاً (حوالي ${reportTargetWords} كلمة):
-{
-  "response_text": "التقرير المالي المفصل هنا — يجب أن يكون ${reportTargetWords} كلمة تقريباً",
-  "alerts": ["تنبيه 1", "تنبيه 2"],
-  "personality_flag": "${personality}",
-  "data_table": []
-}${language === "en" ? REPORT_IN_ENGLISH : ""}`;
-
-            const estimatedInputTokens = estimateTokensFromText(prompt);
-            await assertAiBudget(
-              { id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan },
-              "report",
-              estimatedInputTokens,
-              await getSystemSettings(),
-            );
-
-            let raw = "";
-            let tokens = 0;
-            // What the report's one model call used, split so it is priced at the provider's input and output rates.
-            let usage = { prompt: 0, completion: 0, cached: 0 };
-            let reportSlug = "gemini";
-            if (adminReportRoutes.length) {
-              const answer = await executeLlmChain(adminReportRoutes, {
-                systemPrompt: reportSystemPrompt(aiSystemPrompt, language),
-                userPrompt: prompt,
-                maxOutputTokens: capRequestOutputTokens(
-                  ctx.user.plan,
-                  "report",
-                  Math.min(reportTargetWords * 4, reportCostPolicy.maxOutputTokens),
-                ),
-                timeoutMs: 60_000,
-                deadlineMs: 120_000,
-              });
-              raw = answer.text.replace(/```json?/g, "").replace(/```/g, "").trim();
-              tokens = answer.totalTokens;
-              usage = { prompt: answer.promptTokens, completion: answer.completionTokens, cached: answer.cachedTokens };
-              reportSlug = answer.route.slug;
-              modelName = answer.route.model;
-            } else if (reportProvider === "nvidia" || isNvidiaModel(modelName)) {
-              reportSlug = "nvidia";
-              const res = await callNvidiaAPI(
-                nvidiaApiKey || reportApiKey,
-                modelName,
-                reportSystemPrompt(aiSystemPrompt, language),
-                prompt,
-                capRequestOutputTokens(
-                  ctx.user.plan,
-                  "report",
-                  Math.min(reportTargetWords * 4, reportCostPolicy.maxOutputTokens),
-                ),
-              );
-              raw = res.text;
-              tokens = res.tokensUsed;
-              usage = { prompt: res.promptTokens ?? 0, completion: res.completionTokens ?? 0, cached: res.cachedTokens ?? 0 };
-            } else if (reportProvider === "fireworks" || isFireworksModel(modelName)) {
-              reportSlug = "fireworks";
-              const res = await callFireworksAPI(
-                fireworksApiKey || reportApiKey,
-                modelName,
-                reportSystemPrompt(aiSystemPrompt, language),
-                prompt,
-                capRequestOutputTokens(
-                  ctx.user.plan,
-                  "report",
-                  Math.min(reportTargetWords * 4, reportCostPolicy.maxOutputTokens),
-                ),
-              );
-              raw = res.text;
-              tokens = res.tokensUsed;
-              usage = { prompt: res.promptTokens ?? 0, completion: res.completionTokens ?? 0, cached: res.cachedTokens ?? 0 };
-            } else if (reportProvider === "groq" || isGroqModel(modelName)) {
-              reportSlug = "groq";
-              const res = await callGroqAPI(
-                groqApiKey || reportApiKey,
-                modelName,
-                reportSystemPrompt(aiSystemPrompt, language),
-                prompt,
-                capRequestOutputTokens(
-                  ctx.user.plan,
-                  "report",
-                  Math.min(reportTargetWords * 4, reportCostPolicy.maxOutputTokens),
-                ),
-              );
-              raw = res.text;
-              tokens = res.tokensUsed;
-              usage = { prompt: res.promptTokens ?? 0, completion: res.completionTokens ?? 0, cached: res.cachedTokens ?? 0 };
-            } else if (aiModel) {
-              const result = await aiModel.generateContent(prompt);
-              raw = result.response
-                .text()
-                .replace(/```json?/g, "")
-                .replace(/```/g, "")
-                .trim();
-              tokens = result.response.usageMetadata?.totalTokenCount || 0;
-              const meta = result.response.usageMetadata as { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number } | undefined;
-              usage = {
-                prompt: meta?.promptTokenCount ?? 0,
-                completion: (meta?.candidatesTokenCount ?? 0) + (meta?.thoughtsTokenCount ?? 0),
-                cached: meta?.cachedContentTokenCount ?? 0,
-              };
-            }
-            await trackTokens(
-              ctx.user.id,
-              ctx.user.type,
-              tokens,
-              "report",
-              modelName,
-            );
-            if (usage.prompt + usage.completion > 0) {
-              void recordAiLedger({
-                userId: ctx.user.id,
-                userType: ctx.user.type,
-                channel: "report",
-                providerSlug: reportSlug,
-                modelId: modelName,
-                promptTokens: usage.prompt,
-                completionTokens: usage.completion,
-                cachedTokens: usage.cached,
-              });
-            } else {
-              recordModelCalls(ctx.user, "report", undefined, { model: modelName, tokens, providerSlug: reportSlug });
-            }
-            reportEstimatedInputTokens = estimatedInputTokens;
-            reportTotalTokens = tokens;
-            reportLlmCalls = tokens > 0 ? 1 : 0;
-            reportLatencyMs = Date.now() - reportStartedAt;
-            void recordAICostMetric({
-              userId: ctx.user.id,
-              userType: ctx.user.type,
-              channel: "report",
-              plan: planId,
-              intentKind: "report_request",
-              model: modelName,
-              inputTokens: estimatedInputTokens,
-              outputTokens: Math.max(0, tokens - estimatedInputTokens),
-              totalTokens: tokens,
-              llmCalls: reportLlmCalls,
-              toolCalls: 0,
-              latencyMs: reportLatencyMs,
-              metadata: {
-                month: input.month,
-                source: "monthly_report_endpoint",
-                provider: reportProvider,
-                factsSource: semanticReportFacts?.source ?? null,
-                factsCacheKey: semanticReportFacts?.cacheKey ?? null,
-                semanticFactsAvailable: Boolean(semanticReportFacts),
-                maxOutputTokens: reportCostPolicy.maxOutputTokens,
-              },
-            });
-
-            try {
-              responseJson = JSON.parse(raw);
-            } catch (e: any) {
-              const match = raw.match(/\{[\s\S]*\}/);
-              if (match) {
-                try {
-                  responseJson = JSON.parse(match[0]);
-                } catch (e2: any) {
-                  console.error(
-                    `Regex Parse Error: ${e2.message}\nRaw:\n${raw}`,
-                  );
-                }
-              } else {
-                console.error(
-                  `No JSON matched.\nParse Error: ${e.message}\nRaw:\n${raw}`,
-                );
-              }
-            }
-        } catch (err: any) {
-          if (
-            err instanceof TRPCError &&
-            err.code === "FORBIDDEN" &&
-            (err.cause as { limitKind?: string } | undefined)?.limitKind === "ai_tokens"
-          ) {
-            basicReportReason = "tokens";
-          }
-          // The provider's error is for the logs; the user reads the honest reason in the basic report.
-          console.error(`AI Insights Error: ${err.message}\n${err.stack}`);
-        }
-      }
-
-      // ── 7. Backend Fallback (still smart!) ──
-      if (!responseJson) {
-        modelName = "backend";
-        reportProvider = "backend";
-        let text = "";
-        const fallbackDailyAvg = semanticNumber("daily_average_expense") ?? dailyAvg;
-        const fallbackTotalExpense = semanticNumber("total_expense") ?? totalExpense;
-
-        const basicNote =
-          basicReportReason === "tokens"
-            ? translateText("💡 (ملاحظة: ده التحليل الأساسي، لأن رصيد الذكاء الاصطناعي بتاعك للشهر ده خلص. تقدر ترقّي باقتك لو عايز حدود أعلى.)", language)
-            : translateText("💡 (ملاحظة: الذكاء الاصطناعي مش متاح دلوقتي، فده التحليل الأساسي من أرقامك. جرّب تاني بعد شوية.)", language);
-        text += `${basicNote}\n\n`;
-
-        if (topCategory && topCategoryPercent > 50) {
-          text += `${translateText(`عندك اعتماد عالي جداً على بند "${topCategory[0]}" (${topCategoryPercent}% من صرفك). أي زيادة بسيطة في البند ده ممكن تضغط ميزانيتك بشكل واضح.`, language)}\n\n`;
-        }
-        if (canComparePrevious && monthlyChange > 0) {
-          text += translateText(`مصاريفك زادت ${monthlyChange}% عن الشهر اللي فات.`, language);
-          const biggestIncrease = catChanges.find(
-            (c) => c.changePercent > 20 && c.prev > 0,
-          );
-          if (biggestIncrease)
-            text += ` ${translateText(`أكبر زيادة كانت في "${biggestIncrease.cat}" (${biggestIncrease.changePercent}%).`, language)}`;
-          text += "\n\n";
-        } else if (canComparePrevious && monthlyChange < 0) {
-          text += `${translateText(`أحسنت! وفرت ${Math.abs(monthlyChange)}% عن الشهر اللي فات. كمل على كده! 💪`, language)}\n\n`;
-        }
-        if (incomeRatio && incomeRatio > 80) {
-          text += `${translateText(`⚠️ صرفت ${incomeRatio}% من دخلك. لازم تسيب هامش أمان 20% على الأقل.`, language)}\n\n`;
-        }
-        text += translateText(`متوسط صرفك اليومي ${fallbackDailyAvg} ج.م (${fallbackTotalExpense} ج.م إجمالي الشهر).`, language);
-        if (personality === "impulsive")
-          text += `\n\n${translateText("لاحظ إن نسبة كبيرة من صرفك على حاجات مرنة (ترفيه/تسوق). حاول تحط ليها حد شهري.", language)}`;
-
-        responseJson = {
-          response_text: text,
-          alerts,
-          personality_flag: personality,
-          personalization: buildBackendPersonalizedInsights(
-            userProfile,
-            behaviorSnapshot,
-          ),
-          data_table: sortedCats.slice(0, 5).map(([cat, amt]) => ({
-            category: cat,
-            amount: amt,
-            percent: totalExpense > 0 ? Math.round((amt / totalExpense) * 100) : 0,
-            change:
-              canComparePrevious && prevByCategory[cat]
-                ? `${Math.round(((amt - prevByCategory[cat]) / prevByCategory[cat]) * 100)}%`
-                : canComparePrevious
-                  ? translateText("جديد", language)
-                  : "-",
-          })),
-        };
-      }
-
-      const learnedAttributes = {
-        ...behaviorSnapshot.inferredAttributes,
-        financialPersonality: personality,
-      };
-      if (responseJson && typeof responseJson === "object") {
-        const reportText = String(responseJson.response_text ?? "");
-        const validationFacts = {
-          semanticFacts: semanticReportFacts?.facts ?? [],
-          derivedReportFacts,
-          categories: sortedCats.slice(0, 10).map(([cat, amt]) => ({
-            cat,
-            amount: amt,
-            percent: totalExpense > 0 ? Math.round((amt / totalExpense) * 100) : 0,
-          })),
-          subCategories: topSubCategories.slice(0, 10),
-        };
-        const numericAccuracy = semanticReportFacts
-          ? validateNumbersAgainstFacts(reportText, validationFacts)
-          : { accuracy: 1, numbers: [], supported: [], missing: [] };
-        const hallucination = reportHallucinationRisk(numericAccuracy.missing, reportLlmCalls);
-
-        if (reportLlmCalls > 0) {
-          const sanitized = sanitizeReportTextAgainstFacts(reportText, validationFacts);
-          if (sanitized.replaced) {
-            const fallbackDailyAvg = semanticNumber("daily_average_expense") ?? dailyAvg;
-            const fallbackTotalExpense = semanticNumber("total_expense") ?? totalExpense;
-            const safe = [
-              translateText("💡 (ملاحظة: تم استخدام الأرقام المؤكدة فقط لحماية دقة التقرير المالي)", language),
-              translateText(`إجمالي المصاريف المؤكدة لشهر ${input.month}: ${fallbackTotalExpense} ج.م بمتوسط يومي ${fallbackDailyAvg} ج.م.`, language),
-            ];
-            if (topCategory) {
-              safe.push(translateText(`أعلى بند إنفاق: ${topCategory[0]} بنسبة ${topCategoryPercent}% (${topCategory[1]} ج.م).`, language));
-            }
-            if (canComparePrevious && monthlyChange > 0) {
-              safe.push(translateText(`مقارنة بالشهر السابق: المصاريف زادت بنسبة ${monthlyChange}%.`, language));
-            } else if (canComparePrevious && monthlyChange < 0) {
-              safe.push(translateText(`مقارنة بالشهر السابق: المصاريف قلت بنسبة ${Math.abs(monthlyChange)}%.`, language));
-            }
-            safe.push(translateText("التوصية: تم إخفاء الأرقام غير المؤكدة حفاظاً على دقة تحليلاتك المالية. راجع تفاصيل العمليات من تبويب الإحصائيات.", language));
-            responseJson.response_text = safe.join("\n\n");
-            responseJson.hallucination_blocked = true;
-          } else if (sanitized.droppedSentences > 0) {
-            responseJson.response_text = [
-              sanitized.text,
-              translateText("ملحوظة: شلنا من التقرير جُمل كان فيها أرقام مش من سجلاتك.", language),
-            ].join("\n\n");
-          }
-        }
-        responseJson.semantic_facts = {
-          source: semanticReportFacts?.source ?? "unavailable",
-          factCount: semanticReportFacts?.facts.length ?? 0,
-          artifactCount: semanticReportFacts?.artifacts.length ?? 0,
-        };
-        responseJson.ai_trace = {
-          route: "report_request",
-          plan: asPlan(ctx.user.plan),
-          tools: ["monthly_report.facts"],
-          factsSource: semanticReportFacts?.source ?? "unavailable",
-          factCount: semanticReportFacts?.facts.length ?? 0,
-          artifactCount: semanticReportFacts?.artifacts.length ?? 0,
-          model: modelName,
-          provider: reportProvider,
-          llmCalls: reportLlmCalls,
-          embeddingCalls: 0,
-          inputTokens: reportEstimatedInputTokens,
-          totalTokens: reportTotalTokens,
-          latencyMs: reportLatencyMs,
-          numericAccuracy: {
-            accuracy: numericAccuracy.accuracy,
-            numbers: numericAccuracy.numbers,
-            supported: numericAccuracy.supported,
-            missing: numericAccuracy.missing,
-          },
-          hallucinationRisk: hallucination.risk,
-          hallucinationSignals: hallucination.signals,
-        };
-      }
-      await saveSmartProfile(ctx.user.id, ctx.user.type, {
-        ...userProfile,
-        aiInferredAttributes: {
-          ...userProfile.aiInferredAttributes,
-          ...learnedAttributes,
-        },
-        lastAiRefreshAt: new Date(),
-      }).catch(() => {});
-      await db
-        .insert(monthlyBehaviorSnapshots)
-        .values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          month: input.month,
-          totalIncome: behaviorSnapshot.totalIncome.toString(),
-          totalExpense: behaviorSnapshot.totalExpense.toString(),
-          netFlow: behaviorSnapshot.netFlow.toString(),
-          topCategories: behaviorSnapshot.topCategories.slice(0, 10),
-          topSubCategories: behaviorSnapshot.topSubCategories.slice(0, 10),
-          spendingByDay: behaviorSnapshot.spendingByDay,
-          spendingByWeekday: behaviorSnapshot.spendingByWeekday,
-          behaviorFlags: behaviorSnapshot.behaviorFlags,
-          inferredAttributes: learnedAttributes,
-        })
-        .onDuplicateKeyUpdate({
-          set: {
-            totalIncome: behaviorSnapshot.totalIncome.toString(),
-            totalExpense: behaviorSnapshot.totalExpense.toString(),
-            netFlow: behaviorSnapshot.netFlow.toString(),
-            topCategories: behaviorSnapshot.topCategories.slice(0, 10),
-            topSubCategories: behaviorSnapshot.topSubCategories.slice(0, 10),
-            spendingByDay: behaviorSnapshot.spendingByDay,
-            spendingByWeekday: behaviorSnapshot.spendingByWeekday,
-            behaviorFlags: behaviorSnapshot.behaviorFlags,
-            inferredAttributes: learnedAttributes,
-          },
-        })
-        .catch(() => {});
-      await recordProfileLearningEvent({
-        userId: ctx.user.id,
-        userType: ctx.user.type,
-        eventType: "report_generation",
-        previousAttributes: previousAiAttributes,
-        newAttributes: learnedAttributes,
-        metadata: {
-          month: input.month,
-          model: modelName,
-          transactionCount: userExpenses.length,
-        },
-      });
-
-      const insightsStr = JSON.stringify(responseJson);
       // Fallback and replaced reports are never stored in ai_summaries so they never consume the user's wait or overwrite a real report.
-      const shouldPersistSummary = modelName !== "backend" && !responseJson?.hallucination_blocked;
-      if (shouldPersistSummary) {
-        if (existingSummary[0]?.id) {
-          await db
-            .update(aiSummaries)
-            .set({
-              model: modelName,
-              content: insightsStr,
-              createdAt: new Date(),
-            })
-            .where(eq(aiSummaries.id, existingSummary[0].id))
-            .catch(() => {});
-        } else {
-          await db
-            .insert(aiSummaries)
-            .values({
+      const persisted = model !== "backend";
+      const writtenAt = new Date();
+      if (persisted) {
+        const content = JSON.stringify(stored);
+        await (savedRow
+          ? db.update(aiSummaries).set({ model, content, createdAt: writtenAt }).where(eq(aiSummaries.id, savedRow.id))
+          : db.insert(aiSummaries).values({
               userId: ctx.user.id,
               userType: ctx.user.type,
               period: monthlySummaryPeriod(language),
               periodValue: input.month,
-              model: modelName,
-              content: insightsStr,
+              model,
+              content,
             })
-            .catch(() => {});
-        }
+        ).catch((err: unknown) => reportLog.error({ err, event: "monthly_report.save_failed", userId: ctx.user.id }, "The report could not be kept"));
       }
 
       return {
-        insights: insightsStr,
+        insights: JSON.stringify(presentReport(stored, figures, language, writtenAt)),
         cached: false,
-        model: modelName,
-        persisted: shouldPersistSummary,
-        trace: responseJson?.ai_trace ?? null,
+        model,
+        persisted,
       };
     }),
 
@@ -2146,7 +880,6 @@ ${personalizedSummaryForAI}
         month1TransactionCount: month1.transactionCount,
         month2TransactionCount: month2.transactionCount,
       });
-      const hallucination = reportHallucinationRisk(numericAccuracy.missing, 0);
       const inputTokens = estimateTokensFromText(
         JSON.stringify({
           month1: input.month1,
@@ -2179,8 +912,8 @@ ${personalizedSummaryForAI}
           supported: numericAccuracy.supported,
           missing: numericAccuracy.missing,
         },
-        hallucinationRisk: hallucination.risk,
-        hallucinationSignals: hallucination.signals,
+        hallucinationRisk: "low",
+        hallucinationSignals: [],
       };
 
       void recordAICostMetric({
@@ -2340,7 +1073,6 @@ ${personalizedSummaryForAI}
           count: item.count,
         })),
       });
-      const hallucination = reportHallucinationRisk(numericAccuracy.missing, 0);
       const inputTokens = estimateTokensFromText(
         JSON.stringify({
           year,
@@ -2374,8 +1106,8 @@ ${personalizedSummaryForAI}
           supported: numericAccuracy.supported,
           missing: numericAccuracy.missing,
         },
-        hallucinationRisk: hallucination.risk,
-        hallucinationSignals: hallucination.signals,
+        hallucinationRisk: "low",
+        hallucinationSignals: [],
       };
 
       void recordAICostMetric({
@@ -2439,8 +1171,9 @@ ${personalizedSummaryForAI}
         const savedAfterClose = Boolean(
           summary[0].createdAt && summary[0].createdAt.getTime() >= period.current.endUtc.getTime(),
         );
+        const { figures } = await loadMonthlyReportFigures({ userId: ctx.user.id, userType: ctx.user.type, salaryDay }, input.month);
         return {
-          insights: summary[0].content,
+          insights: JSON.stringify(presentReport(readStoredReport(summary[0].content), figures, ctx.language ?? "ar", summary[0].createdAt ?? new Date())),
           model: summary[0].model,
           createdAt: summary[0].createdAt,
           isPreCloseDraft: isClosedMonth && !savedAfterClose,

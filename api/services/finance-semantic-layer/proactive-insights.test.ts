@@ -1,46 +1,27 @@
-import { buildProactiveInsightsFromSnapshots } from "./proactive-insights";
+import { describe, expect, it } from "vitest";
+import { buildProactiveInsights } from "./proactive-insights";
+
+const month = (key: string, totalIncome: number, totalExpense: number) => ({ month: key, totalIncome, totalExpense });
+const ids = (...args: Parameters<typeof buildProactiveInsights>) => buildProactiveInsights(...args).map((item) => item.id);
 
 describe("proactive insights", () => {
-  it("detects spending spikes without calling an LLM", () => {
-    const insights = buildProactiveInsightsFromSnapshots([
-      {
-        month: "2026-06",
-        totalIncome: "10000",
-        totalExpense: "9000",
-        netFlow: "1000",
-      },
-      {
-        month: "2026-05",
-        totalIncome: "10000",
-        totalExpense: "6000",
-        netFlow: "4000",
-      },
-    ]);
-
-    expect(insights.map((item) => item.id)).toContain("expense_spike");
-    expect(insights.map((item) => item.id)).toContain("income_burn_rate");
+  it("says a rise and a high share of the income", () => {
+    const insights = buildProactiveInsights(month("2026-06", 10_000, 9_000), month("2026-05", 10_000, 6_000), null);
+    expect(insights.map((item) => item.id)).toEqual(["expense_spike", "income_burn_rate"]);
     expect(insights[0].artifact.type).toBe("text_block");
-    expect(insights.flatMap((item) => item.facts).some((fact) => fact.label === "change_percent")).toBe(true);
+    expect(insights[0].facts.map((fact) => fact.value)).toEqual([9_000, 6_000, 50]);
   });
 
-  it("detects improved spending and positive net flow", () => {
-    const insights = buildProactiveInsightsFromSnapshots([
-      {
-        month: "2026-06",
-        totalIncome: "10000",
-        totalExpense: "5000",
-        netFlow: "5000",
-      },
-      {
-        month: "2026-05",
-        totalIncome: "10000",
-        totalExpense: "7000",
-        netFlow: "3000",
-      },
-    ]);
+  it("says a fall and what was left", () => {
+    expect(ids(month("2026-06", 10_000, 5_000), month("2026-05", 10_000, 7_000), null)).toEqual(["expense_improved", "positive_net_flow"]);
+  });
 
-    expect(insights.map((item) => item.id)).toEqual(
-      expect.arrayContaining(["expense_improved", "positive_net_flow"]),
-    );
+  it("compares with nothing when the month before was not recorded whole", () => {
+    expect(ids(month("2026-06", 0, 9_000), null, null)).toEqual([]);
+  });
+
+  it("does not take a gift for the month's income", () => {
+    expect(ids(month("2026-06", 200, 4_000), null, 15_000)).toEqual([]);
+    expect(ids(month("2026-06", 200, 4_000), null, null)).toEqual([]);
   });
 });

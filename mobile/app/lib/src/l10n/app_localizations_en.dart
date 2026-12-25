@@ -3222,6 +3222,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'The report reads the month\'s transactions and tells you what happened and what to do next. It takes a few seconds.';
 
   @override
+  String aiReportWrittenOn(String day) {
+    return 'Written on $day.';
+  }
+
+  @override
+  String aiReportWrittenBeforeChanges(String day) {
+    return 'Written on $day. Your records changed after that; the figures above are the current ones.';
+  }
+
+  @override
   String get aiMakeTheReport => 'Make the report';
 
   @override

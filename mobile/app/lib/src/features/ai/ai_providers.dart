@@ -363,7 +363,7 @@ final reportMonthsBackProvider =
 
 /// The month's saved report (AI-06), or null when none was made yet. Making one calls a model and costs money, so
 /// it happens only when the person asks for it, as on the website, never by opening the tab or stepping through
-/// months.
+/// months. Its figures are the ledger's of today, so a ledger change reads it again (`invalidateLedgerContainer`).
 final monthlyReportFamily = FutureProvider.family<MonthlyInsights?, String>((
   ref,
   month,
@@ -373,27 +373,27 @@ final monthlyReportFamily = FutureProvider.family<MonthlyInsights?, String>((
   return ref.watch(aiApiProvider).getCachedMonthlyInsights(month);
 });
 
-/// Month-over-month comparison provider (AI-07).
-final monthComparisonFamily =
-    FutureProvider.family<MonthComparison, (String, String)>((ref, pair) async {
+/// Two months side by side (AI-07), worked out by the server from the ledger with no model: asked for each time the
+/// comparison opens, and again when the ledger changes.
+final monthComparisonFamily = FutureProvider.autoDispose
+    .family<MonthComparison, (String, String)>((ref, pair) async {
       ref.watch(languageProvider);
       return ref
           .watch(aiApiProvider)
           .compareMonths(firstMonth: pair.$1, secondMonth: pair.$2);
     });
 
-/// The analysis of one year (AI-11), kept for the session: each run costs a model call. Null when there is too little
-/// data to say anything.
-final yearlyInsightsFamily = FutureProvider.family<String?, String>((
-  ref,
-  year,
-) async {
-  ref.watch(languageProvider);
-  final res = await ref.watch(aiApiProvider).generateYearlyInsights(year);
-  return (res['insights'] as String?) ??
-      (res['response_text'] as String?) ??
-      (res['summary'] as String?);
-});
+/// The analysis of one year (AI-11), worked out from the ledger with no model, read as the comparison is. Null when
+/// there is too little data to say anything.
+final yearlyInsightsFamily = FutureProvider.autoDispose.family<String?, String>(
+  (ref, year) async {
+    ref.watch(languageProvider);
+    final res = await ref.watch(aiApiProvider).generateYearlyInsights(year);
+    return (res['insights'] as String?) ??
+        (res['response_text'] as String?) ??
+        (res['summary'] as String?);
+  },
+);
 
 /// Whether the live call shows at all (`voice.eligibility`). It follows the session: another account on the phone
 /// never sees the previous one's answer.

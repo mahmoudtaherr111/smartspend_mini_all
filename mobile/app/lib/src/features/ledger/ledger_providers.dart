@@ -7,7 +7,12 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
-import '../ai/ai_providers.dart' show quickQuestionsProvider;
+import '../ai/ai_providers.dart'
+    show
+        monthComparisonFamily,
+        monthlyReportFamily,
+        quickQuestionsProvider,
+        yearlyInsightsFamily;
 import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
@@ -537,33 +542,9 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 }
 
 /// Reloads everything that shows the ledger after a save, an edit, a deletion or an undo.
-void refreshLedger(WidgetRef ref) {
-  ref
-    ..invalidate(quickQuestionsProvider)
-    ..invalidate(coachOverviewProvider)
-    ..invalidate(calendarMonthStatsProvider)
-    ..invalidate(debtsSummaryProvider)
-    ..invalidate(peopleDebtsDataProvider)
-    ..invalidate(debtsOverviewProvider)
-    ..invalidate(budgetComparisonProvider)
-    ..invalidate(budgetsProvider)
-    ..invalidate(goalsProvider)
-    ..invalidate(commitmentsOverviewProvider)
-    ..invalidate(seasonSpendingFamily)
-    ..invalidate(yearlyStatsProvider)
-    ..invalidate(monthSummaryProvider)
-    ..invalidate(recentEntriesProvider)
-    ..invalidate(allEntriesForMonthProvider)
-    ..invalidate(transactionDetailProvider)
-    ..invalidate(personTransactionsProvider)
-    ..invalidate(contactsProvider)
-    ..invalidate(pendingClarificationsProvider)
-    ..invalidate(monthStatsByMonthProvider)
-    ..invalidate(monthStatsProvider)
-    ..invalidate(categoryTransactionsProvider)
-    ..invalidate(walletsProvider)
-    ..invalidate(walletDetailProvider);
-}
+void refreshLedger(WidgetRef ref) => invalidateLedgerContainer(
+  ProviderScope.containerOf(ref.context, listen: false),
+);
 
 /// Same as [refreshLedger] for callbacks that outlive the screen that started them (such as an undo snackbar after
 /// popping a detail route). After a deletion the lists that load page by page keep their pages and the person's place
@@ -590,6 +571,9 @@ void invalidateLedgerContainer(
     ..invalidate(commitmentsOverviewProvider)
     ..invalidate(seasonSpendingFamily)
     ..invalidate(yearlyStatsProvider)
+    ..invalidate(monthlyReportFamily)
+    ..invalidate(monthComparisonFamily)
+    ..invalidate(yearlyInsightsFamily)
     ..invalidate(monthSummaryProvider)
     ..invalidate(recentEntriesProvider)
     ..invalidate(transactionDetailProvider)

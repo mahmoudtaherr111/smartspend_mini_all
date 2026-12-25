@@ -8,7 +8,9 @@ import {
   proReportProcedure,
 } from "./middleware";
 import { wrapReportAsPrintableHtml } from "./services/pro-report-engine";
+import { loadMonthlyReportFigures, presentReport, readStoredReport } from "./services/monthly-report";
 import { monthlySummaryPeriod } from "./services/report-language";
+import { getSmartProfile } from "./services/user-profile-service";
 import { translateText } from "./lib/messages/translate";
 import { db } from "./queries/connection";
 import { aiSummaries, expenses, users, localUsers } from "../db/schema";
@@ -267,17 +269,11 @@ export const exportRouter = router({
         });
       }
 
-      let report: Record<string, unknown> = {};
-      try {
-        report = JSON.parse(saved.content);
-      } catch {
-        report = { response_text: saved.content };
-      }
-      const html = wrapReportAsPrintableHtml(
-        report,
-        input.month,
-        ctx.user.name,
-      );
+      const profile = await getSmartProfile(ctx.user.id, ctx.user.type);
+      const salaryDay = Number((profile.financialInfo as { salaryDay?: unknown }).salaryDay) || 0;
+      const { figures } = await loadMonthlyReportFigures({ userId: ctx.user.id, userType: ctx.user.type, salaryDay }, input.month);
+      const report = presentReport(readStoredReport(saved.content), figures, language, saved.createdAt ?? new Date());
+      const html = wrapReportAsPrintableHtml(report, input.month, ctx.user.name, language);
       return {
         format: "html",
         filename: `smartspend-report-${input.month}.html`,

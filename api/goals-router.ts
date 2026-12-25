@@ -2,9 +2,9 @@ import { z } from "zod";
 import { router, authedProcedure, goalAnalysisProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
-import { financialGoals, goalContributions, expenses, userBudgets } from "../db/schema";
+import { financialGoals, goalContributions, userBudgets } from "../db/schema";
 import { goalFigures, savedByGoal } from "./services/goal-savings";
-import { eq, and, desc, gte, lt, sql } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 import { env } from "./lib/env";
 import {
   assertAiBudget,
@@ -19,15 +19,13 @@ import {
   getSmartProfile,
   summarizeProfileForAI,
 } from "./services/user-profile-service";
-import { invalidateFinanceUserCache } from "./services/finance-semantic-layer";
-import { businessMonthRange } from "./lib/app-time";
+import { getFinanceSummary, getProfileSnapshot, invalidateFinanceUserCache } from "./services/finance-semantic-layer";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { getSystemSettings } from "./lib/settings-cache";
 import { isPlanFeatureEnabled, planNumber } from "../contracts/plan-features";
 import { recordModelCalls } from "./lib/ai-ledger";
 import { resolveFeatureRoutes } from "./lib/feature-routes";
 import { executeLlmChain, LlmChainError } from "./lib/llm-router";
-import { spendingRowSql } from "./services/ledger-semantics";
 
 const FREE_DESCRIPTION_MAX = 120;
 /** The assistant saves longer notes than the form writes: editing such a goal keeps its note. */
@@ -278,19 +276,8 @@ export const goalsRouter = router({
       if (!goal) throw goalNotFound();
 
       const profile = await getSmartProfile(ctx.user.id, ctx.user.type);
-      const monthRange = businessMonthRange();
-      const monthExpense = await db
-        .select({ total: sql<number>`COALESCE(SUM(amount),0)` })
-        .from(expenses)
-        .where(
-          and(
-            eq(expenses.userId, ctx.user.id),
-            eq(expenses.userType, ctx.user.type),
-            spendingRowSql,
-            gte(expenses.date, monthRange.start),
-            lt(expenses.date, monthRange.endExclusive),
-          ),
-        );
+      const { salaryDay } = await getProfileSnapshot({ userId: ctx.user.id, userType: ctx.user.type });
+      const month = await getFinanceSummary({ userId: ctx.user.id, userType: ctx.user.type, salaryDay });
 
       const saved = (await savedByGoal(ctx.user.id, ctx.user.type, [goal.id])).get(goal.id) ?? 0;
       const promptText = `هدف: ${goal.title}
@@ -298,7 +285,7 @@ export const goalsRouter = router({
 مبلغ مستهدف: ${goal.targetAmount || "غير محدد"}
 تاريخ مستهدف: ${goal.targetDate || "غير محدد"}
 المبلغ المحوّش لحد دلوقتي: ${saved}
-مصاريف الشهر الحالي: ${monthExpense[0]?.total || 0}
+مصاريف الشهر الحالي: ${month.totalExpense}
 ملف المستخدم: ${summarizeProfileForAI(profile)}`;
 
       const estimated = estimateTokensFromText(promptText) + 600;

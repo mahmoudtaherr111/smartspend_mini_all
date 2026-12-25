@@ -16,11 +16,7 @@ export {
 } from "./row-aggregators";
 export { createFinanceChartArtifact } from "./chart-artifacts";
 export {
-  buildMonthlyReportFactsPack,
-  type MonthlyReportFactsPack,
-} from "./monthly-report-facts";
-export {
-  buildProactiveInsightsFromSnapshots,
+  buildProactiveInsights,
   getProactiveInsights,
   type ProactiveInsight,
 } from "./proactive-insights";

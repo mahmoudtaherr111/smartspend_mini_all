@@ -1,7 +1,7 @@
 import { db } from "../queries/connection";
 import { sql } from "drizzle-orm";
 import { refreshMonthlyInferences } from "../profile-router";
-import { previousBusinessMonth } from "../lib/app-time";
+import { businessMonthKeyRange, previousBusinessMonth, shiftMonthKey } from "../lib/app-time";
 
 export interface MonthlyBehaviorJobResult {
   month: string;
@@ -11,9 +11,8 @@ export interface MonthlyBehaviorJobResult {
 }
 
 /**
- * Monthly Behavior Snapshot Cron Job (§3.8 / Phase 4 Gate).
- * Generates behavioral snapshots on the 1st of every month for the previous month,
- * populating monthly_behavior_snapshots to eliminate cold-start gaps for the AI.
+ * On the 1st of a month, what each person's last closed month says about how they spend: the calendar month that ended,
+ * or the last whole one from payday to payday. `month` asks for one month of everybody instead.
  */
 export async function runMonthlyBehaviorJob(options: {
   month?: string;
@@ -26,11 +25,13 @@ export async function runMonthlyBehaviorJob(options: {
     `[MonthlyBehaviorJob] Generating monthly behavior snapshots for month: ${targetMonth}...`,
   );
 
-  // Find all users who have had transactions or profiles
+  // Whoever recorded something in that month or the one before it (a payday month starts there), or has a profile.
+  const from = businessMonthKeyRange(shiftMonthKey(targetMonth, -1)).start;
+  const until = businessMonthKeyRange(targetMonth).endExclusive;
   const [activeUsers] = (await db.execute(sql`
     SELECT DISTINCT user_id, user_type
     FROM (
-      SELECT user_id, user_type FROM expenses WHERE DATE_FORMAT(date, '%Y-%m') = ${targetMonth}
+      SELECT user_id, user_type FROM expenses WHERE date >= ${from} AND date < ${until}
       UNION
       SELECT user_id, user_type FROM user_profiles
     ) AS candidates
@@ -42,7 +43,7 @@ export async function runMonthlyBehaviorJob(options: {
 
   for (const u of users) {
     try {
-      await refreshMonthlyInferences(Number(u.user_id), u.user_type, targetMonth);
+      await refreshMonthlyInferences(Number(u.user_id), u.user_type, options.month);
       processed++;
     } catch (err: any) {
       errors++;

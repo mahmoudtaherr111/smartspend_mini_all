@@ -5540,6 +5540,18 @@ abstract class AppLocalizations {
   /// **'التقرير بيقرا عمليات الشهر ويقولك إيه اللي حصل وتعمل إيه بعد كده. بياخد ثواني.'**
   String get aiReportNotMadeBody;
 
+  /// No description provided for @aiReportWrittenOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحليل اتكتب يوم {day}.'**
+  String aiReportWrittenOn(String day);
+
+  /// No description provided for @aiReportWrittenBeforeChanges.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحليل اتكتب يوم {day}، وسجلاتك اتغيرت بعده. الأرقام اللي فوق هي الحالية.'**
+  String aiReportWrittenBeforeChanges(String day);
+
   /// No description provided for @aiMakeTheReport.
   ///
   /// In ar, this message translates to:

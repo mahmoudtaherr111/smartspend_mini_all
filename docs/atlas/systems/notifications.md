@@ -34,7 +34,6 @@ flowchart LR
     mod_whatsapp["WhatsApp"]
   end
   subgraph g_tables["MySQL tables"]
-    tbl_expense_daily_rollups[("expense_daily_rollups")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
     tbl_notification_logs[("notification_logs")]
@@ -63,9 +62,9 @@ flowchart LR
   job_whatsapp_outbox --> mod_whatsapp
   mod_notifications --> ext_firebase
   mod_notifications --> ext_web_push
+  mod_notifications --> sys_ai_center
   mod_notifications --> sys_money
   mod_notifications --> sys_platform
-  mod_notifications -.-> tbl_expense_daily_rollups
   mod_notifications -.-> tbl_local_users
   mod_notifications -.-> tbl_user_profiles
   mod_notifications -.-> tbl_users
@@ -154,7 +153,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
-| `expense_daily_rollups` | C | — | `notifications` |
 | `in_app_notifications` | D | `notifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead` | `profile.getInAppNotifications` |
 | `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
 | `notification_logs` | E | `notifications` | `notifications` |

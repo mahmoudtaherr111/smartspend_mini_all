@@ -2,12 +2,12 @@ import { db } from "./queries/connection";
 import { appLanguageOf } from "../contracts/app-language";
 import { savedAppLanguage } from "./lib/app-language-choice";
 import { translateNotice } from "./lib/messages/translate";
-import { notificationTemplates, inAppNotifications, notificationLogs, pushSubscriptions, users, localUsers, userProfiles, expenses, expenseDailyRollups } from "../db/schema";
-import { eq, and, or, lte, gte, lt, gt, asc, sql, isNull, inArray } from "drizzle-orm";
+import { notificationTemplates, inAppNotifications, notificationLogs, pushSubscriptions, users, localUsers, userProfiles, expenseDailyRollups } from "../db/schema";
+import { eq, and, or, lte, gte, gt, asc, sql, isNull, inArray } from "drizzle-orm";
 import webpush from "web-push";
 import { messaging, isFirebaseInitialized } from "./services/firebase";
 import { env } from "./lib/env";
-import { businessDateKey, businessDayRange, businessMonthRange } from "./lib/app-time";
+import { businessDateKey, businessDayRange } from "./lib/app-time";
 import { createLogger } from "./lib/log";
 import { notificationType } from "../contracts/notification-types";
 
@@ -754,36 +754,16 @@ export async function checkUserBudgetExceeded(userId: number, userType: string) 
       return;
     }
 
-    // 1. Fetch user's profile monthly income budget
-    const profile = await db.select({ monthlyIncome: userProfiles.monthlyIncome })
-      .from(userProfiles)
-      .where(and(eq(userProfiles.userId, userId), eq(userProfiles.userType, userType)))
-      .limit(1);
+    // The person's own month, as Home counts it: payday to payday, the personal ledger only.
+    const { getFinanceSummary, getProfileSnapshot } = await import("./services/finance-semantic-layer");
+    const { incomeToCompare } = await import("./services/finance-semantic-layer/money-picture");
+    const { monthlyIncome, salaryDay } = await getProfileSnapshot({ userId, userType });
+    if (!monthlyIncome || monthlyIncome <= 0) return;
+    const summary = await getFinanceSummary({ userId, userType, salaryDay }, { period: "salary_cycle" });
+    const totalSpent = summary.totalExpense;
+    const budgetLimit = incomeToCompare({ recorded: summary.totalIncome, expected: monthlyIncome, spent: totalSpent })?.amount ?? monthlyIncome;
 
-    if (!profile[0] || !profile[0].monthlyIncome) return;
-    const budgetLimit = parseFloat(profile[0].monthlyIncome);
-    if (budgetLimit <= 0) return;
-
-    // 2. Calculate sum of expenses for this month from rollups (§3.2 & §3.14)
-    const monthRange = businessMonthRange();
-    const startDay = businessDateKey(monthRange.start);
-    const endDay = businessDateKey(monthRange.endExclusive);
-
-    const [{ totalSpent }] = await db
-      .select({
-        totalSpent: sql<number>`COALESCE(SUM(${expenseDailyRollups.expense}), 0)`,
-      })
-      .from(expenseDailyRollups)
-      .where(
-        and(
-          eq(expenseDailyRollups.userId, userId),
-          eq(expenseDailyRollups.userType, userType),
-          gte(expenseDailyRollups.day, startDay),
-          lt(expenseDailyRollups.day, endDay),
-        ),
-      );
-
-    // 3. If totalSpent exceeds budgetLimit, check if we already warned them this month
+    // Past the income, and not told yet this month
     if (totalSpent > budgetLimit) {
       // Find template for budget warning (event_type: 'budget_exceeded')
       const templates = await db.select().from(notificationTemplates)
@@ -800,8 +780,8 @@ export async function checkUserBudgetExceeded(userId: number, userType: string) 
             eq(notificationLogs.templateId, template.id),
             eq(notificationLogs.userId, userId),
             eq(notificationLogs.userType, userType),
-            gte(notificationLogs.sentAt, monthRange.start),
-            lt(notificationLogs.sentAt, monthRange.endExclusive)
+            gte(notificationLogs.sentAt, new Date(summary.period.startDate)),
+            lte(notificationLogs.sentAt, new Date(summary.period.endDate))
           )
         )
         .limit(1);

@@ -227,7 +227,6 @@
         "api/lib/llm-router.ts",
         "api/lib/groq-client.ts",
         "api/lib/fireworks-client.ts",
-        "api/lib/nvidia-client.ts",
         "api/lib/deepseek-client.ts",
         "api/lib/model-mapper.ts",
         "api/lib/speech-routes.ts",
@@ -450,13 +449,12 @@
     {
       "id": "ai-insights",
       "title": "AI insights and reports",
-      "description": "The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, the personal context added to classification and report prompts, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in.",
+      "description": "The smart profile and the contacts it reads from user_contacts, adaptive onboarding questions, monthly behaviour snapshots, the personal context added to classification prompts, the monthly report a model words from the ledger's figures, the printable Pro report, the wait each plan has between two AI reports, and the language a report is written and kept in.",
       "paths": [
         "api/services/adaptive-question-engine.ts",
         "api/services/lifestyle-inference-engine.ts",
-        "api/services/personal-context-builder.ts",
         "api/services/pro-report-engine.ts",
-        "api/services/report-personalization-engine.ts",
+        "api/services/monthly-report.ts",
         "api/services/report-language.ts",
         "api/services/user-profile-service.ts",
         "api/lib/report-wait.ts"

@@ -121,6 +121,15 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
         final language = ref.watch(languageProvider);
         final ephemeral = _ephemeralReports[_reportKey(month, language)];
         final report = ref.watch(monthlyReportFamily(month));
+        // Read again only when the ledger changed: a report that was not kept stands on the old figures.
+        ref.listen(monthlyReportFamily(month), (before, now) {
+          final key = _reportKey(month, language);
+          if (now is AsyncData &&
+              (before?.hasValue ?? false) &&
+              _ephemeralReports.containsKey(key)) {
+            setState(() => _ephemeralReports.remove(key));
+          }
+        });
         final words = DateWords.of(context);
         final cycleSubtitle = salaryDay != null && salaryDay > 1
             ? (() {
@@ -194,7 +203,31 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
 
   List<Widget> _reportContent(MonthlyInsights report, String month) {
     final l10n = AppLocalizations.of(context);
+    final totals = report.totals;
+    final writtenDay = report.writtenDay;
     return [
+      if (totals != null) ...[
+        GroupedSection(
+          children: [
+            _totalRow(
+              Icons.arrow_upward_rounded,
+              l10n.aiCompareSpending,
+              totals.expense,
+            ),
+            _totalRow(
+              Icons.arrow_downward_rounded,
+              l10n.aiCompareIncome,
+              totals.income,
+            ),
+            _totalRow(
+              Icons.account_balance_wallet_outlined,
+              l10n.aiCompareNet,
+              totals.net,
+            ),
+          ],
+        ),
+        const SizedBox(height: SmartSpendSpacing.md),
+      ],
       if (report.hasLowData) ...[
         InlineMessage(
           l10n.aiLimitedDataRecordMoreThis,
@@ -213,7 +246,24 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
       ],
       GroupedCard(
         title: l10n.aiThisMonthSAnalysis,
-        child: AiMarkdownBody(text: report.responseText),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AiMarkdownBody(text: report.responseText),
+            if (writtenDay != null) ...[
+              const SizedBox(height: SmartSpendSpacing.sm),
+              Text(
+                (report.changedSinceWritten
+                    ? l10n.aiReportWrittenBeforeChanges
+                    : l10n.aiReportWrittenOn)(
+                  DateWords.of(context).dayMonth(writtenDay),
+                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.smartSpendColors.mutedForeground),
+              ),
+            ],
+          ],
+        ),
       ),
       if (report.dataTable.isNotEmpty) ...[
         const SizedBox(height: SmartSpendSpacing.md),
@@ -254,6 +304,17 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
       ),
       const SizedBox(height: SmartSpendSpacing.xl),
     ];
+  }
+
+  Widget _totalRow(IconData icon, String title, num value) {
+    return GroupedRow(
+      icon: icon,
+      title: title,
+      value: Text(
+        moneyText(context, value),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+    );
   }
 
   Widget _categoryRow(String category, double amount, String? percent) {

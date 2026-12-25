@@ -47,7 +47,6 @@ flowchart LR
     tbl_expenses[("expenses")]
     tbl_financial_goals[("financial_goals")]
     tbl_local_users[("local_users")]
-    tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_push_subscriptions[("push_subscriptions")]
     tbl_user_budgets[("user_budgets")]
@@ -137,6 +136,7 @@ flowchart LR
   mod_ai_memory ==> tbl_ai_memory_embeddings
   mod_ai_memory ==> tbl_ai_memory_items
   mod_ai_memory ==> tbl_chat_conversations
+  mod_finance_semantic_layer --> sys_accounts
   mod_finance_semantic_layer --> sys_bank_messages
   mod_finance_semantic_layer --> sys_expense_capture
   mod_finance_semantic_layer --> sys_money
@@ -144,7 +144,6 @@ flowchart LR
   mod_finance_semantic_layer -.-> tbl_classification_logs
   mod_finance_semantic_layer -.-> tbl_expenses
   mod_finance_semantic_layer -.-> tbl_financial_goals
-  mod_finance_semantic_layer -.-> tbl_monthly_behavior_snapshots
   mod_finance_semantic_layer -.-> tbl_user_contacts
   mod_finance_semantic_layer -.-> tbl_user_profiles
   mod_finance_semantic_layer -.-> tbl_user_wallets
@@ -263,7 +262,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expenses` | B | — | `ai-actions`, `ai-agent`, `finance-semantic-layer` |
 | `financial_goals` | C | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `local_users` | A | — | `ai-agent`, `ai-memory` |
-| `monthly_behavior_snapshots` | C | — | `finance-semantic-layer` |
 | `pending_clarifications` | D | `ai-actions`, `chat.clearConversation` | `ai-actions` |
 | `push_subscriptions` | A | — | `ai-agent` |
 | `user_budgets` | C | `ai-actions` | `ai-agent` |

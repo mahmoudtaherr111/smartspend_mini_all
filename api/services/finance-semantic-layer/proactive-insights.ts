@@ -1,15 +1,18 @@
-import { and, desc, eq } from "drizzle-orm";
-import { monthlyBehaviorSnapshots } from "../../../db/schema";
-import { db } from "../../queries/connection";
+/**
+ * What the person's last closed month says that is worth a word unasked: read from the ledger when asked, in their own
+ * months (payday to payday when they have one), by the same totals every screen shows. A month the records began inside
+ * is not a whole month: it says nothing and nothing is compared with it.
+ */
+import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
 import type { Artifact, ResolvedFact } from "../ai-kernel/types";
+import { firstRecordedDay, incomeToCompare } from "./money-picture";
+import { getFinanceSummary, getProfileSnapshot } from "./resolvers";
 
-export interface SnapshotLike {
+export interface ClosedMonth {
+  /** "YYYY-MM", the month the period starts in. */
   month: string;
-  totalIncome?: string | number | null;
-  totalExpense?: string | number | null;
-  netFlow?: string | number | null;
-  topCategories?: unknown;
-  behaviorFlags?: unknown;
+  totalIncome: number;
+  totalExpense: number;
 }
 
 export interface ProactiveInsight {
@@ -58,15 +61,9 @@ function insightArtifact(insight: Omit<ProactiveInsight, "artifact">): Artifact 
   };
 }
 
-export function buildProactiveInsightsFromSnapshots(snapshots: SnapshotLike[]): ProactiveInsight[] {
-  const ordered = [...snapshots].sort((a, b) => String(b.month).localeCompare(String(a.month)));
-  const current = ordered[0];
-  const previous = ordered[1];
-  if (!current) return [];
-
-  const currentExpense = money(current.totalExpense);
-  const currentIncome = money(current.totalIncome);
-  const currentNet = money(current.netFlow);
+export function buildProactiveInsights(last: ClosedMonth, previous: ClosedMonth | null, expectedIncome: number | null): ProactiveInsight[] {
+  const currentExpense = money(last.totalExpense);
+  const currentNet = money(last.totalIncome - last.totalExpense);
   const previousExpense = previous ? money(previous.totalExpense) : 0;
   const change = previous ? percentChange(currentExpense, previousExpense) : null;
   const insights: Array<Omit<ProactiveInsight, "artifact">> = [];
@@ -75,8 +72,8 @@ export function buildProactiveInsightsFromSnapshots(snapshots: SnapshotLike[]): 
     insights.push({
       id: "expense_spike",
       severity: "warning",
-      title: "مصاريفك زادت بشكل ملحوظ",
-      body: `مصاريف ${current.month} أعلى من الشهر السابق بحوالي ${change}%. راجع أكبر فئتين قبل نهاية الشهر.`,
+      title: "مصاريفك الشهر اللي فات زادت بشكل ملحوظ عن اللي قبله",
+      body: `مصاريف ${last.month} أعلى من الشهر اللي قبله بحوالي ${change}%. راجع أكبر فئتين.`,
       facts: [
         fact("expense_spike:current", "current_expense", currentExpense),
         fact("expense_spike:previous", "previous_expense", previousExpense),
@@ -89,8 +86,8 @@ export function buildProactiveInsightsFromSnapshots(snapshots: SnapshotLike[]): 
     insights.push({
       id: "expense_improved",
       severity: "positive",
-      title: "تحسن واضح في الإنفاق",
-      body: `مصاريف ${current.month} أقل من الشهر السابق بحوالي ${Math.abs(change)}%. حافظ على نفس السلوك أسبوعين كمان.`,
+      title: "مصاريفك الشهر اللي فات قلت عن اللي قبله",
+      body: `مصاريف ${last.month} أقل من الشهر اللي قبله بحوالي ${Math.abs(change)}%. كمّل كده.`,
       facts: [
         fact("expense_improved:current", "current_expense", currentExpense),
         fact("expense_improved:previous", "previous_expense", previousExpense),
@@ -99,14 +96,16 @@ export function buildProactiveInsightsFromSnapshots(snapshots: SnapshotLike[]): 
     });
   }
 
-  if (currentIncome > 0) {
+  const income = incomeToCompare({ recorded: last.totalIncome, expected: expectedIncome, spent: last.totalExpense });
+  if (income) {
+    const currentIncome = money(income.amount);
     const burnRate = Math.round((currentExpense / currentIncome) * 100);
     if (burnRate >= 85) {
       insights.push({
         id: "income_burn_rate",
         severity: "warning",
-        title: "نسبة استهلاك الدخل عالية",
-        body: `استهلاكك من الدخل وصل ${burnRate}%. حاول تسيب هامش أمان 15-20% على الأقل.`,
+        title: "الصرف الشهر اللي فات قرّب من الدخل أو عدّاه",
+        body: `مصاريف ${last.month} وصلت ${burnRate}% من الدخل. حاول تسيب جزء للطوارئ.`,
         facts: [
           fact("income_burn_rate:expense", "total_expense", currentExpense),
           fact("income_burn_rate:income", "total_income", currentIncome),
@@ -116,14 +115,15 @@ export function buildProactiveInsightsFromSnapshots(snapshots: SnapshotLike[]): 
     }
   }
 
-  if (currentNet > 0 && currentIncome > 0) {
+  if (income?.source === "recorded" && currentNet > 0) {
+    const currentIncome = money(income.amount);
     const savingsRate = Math.round((currentNet / currentIncome) * 100);
-    if (savingsRate >= 10) {
+    if (savingsRate > 15) {
       insights.push({
         id: "positive_net_flow",
         severity: "positive",
-        title: "فيه فرصة ادخار جاهزة",
-        body: `الصافي موجب بحوالي ${currentNet} جنيه. ممكن تحول جزء منه لهدف ادخار بدل ما يذوب في مصاريف صغيرة.`,
+        title: "فاض من دخل الشهر اللي فات",
+        body: `فاض من دخل ${last.month} حوالي ${currentNet} جنيه. ممكن تحط جزء منه في هدف.`,
         facts: [
           fact("positive_net_flow:net", "net_flow", currentNet),
           fact("positive_net_flow:savings_rate", "savings_rate_percent", savingsRate),
@@ -138,22 +138,16 @@ export function buildProactiveInsightsFromSnapshots(snapshots: SnapshotLike[]): 
   }));
 }
 
-export async function getProactiveInsights(ctx: {
-  userId: number;
-  userType: string;
-  limit?: number;
-}): Promise<ProactiveInsight[]> {
-  const rows = await db
-    .select()
-    .from(monthlyBehaviorSnapshots)
-    .where(
-      and(
-        eq(monthlyBehaviorSnapshots.userId, ctx.userId),
-        eq(monthlyBehaviorSnapshots.userType, ctx.userType),
-      ),
-    )
-    .orderBy(desc(monthlyBehaviorSnapshots.month))
-    .limit(Math.max(2, Math.min(ctx.limit ?? 3, 6)));
-
-  return buildProactiveInsightsFromSnapshots(rows);
+export async function getProactiveInsights(user: { userId: number; userType: string }, now = new Date()): Promise<ProactiveInsight[]> {
+  const profile = await getProfileSnapshot(user);
+  const ctx = { userId: user.userId, userType: user.userType, salaryDay: profile.salaryDay, referenceDate: now };
+  const [last, first] = await Promise.all([getFinanceSummary(ctx, { period: "previous_month" }), firstRecordedDay(ctx)]);
+  // A cached answer comes back from JSON with its dates as text.
+  const start = businessDateKey(new Date(last.period.startDate));
+  if (!first || first > start) return [];
+  const month = start.slice(0, 7);
+  const before = await getFinanceSummary(ctx, { period: "current_month", month: shiftMonthKey(month, -1) });
+  const beforeStart = businessDateKey(new Date(before.period.startDate));
+  const closed = (key: string, summary: typeof last): ClosedMonth => ({ month: key, totalIncome: summary.totalIncome, totalExpense: summary.totalExpense });
+  return buildProactiveInsights(closed(month, last), first <= beforeStart ? closed(beforeStart.slice(0, 7), before) : null, profile.monthlyIncome);
 }

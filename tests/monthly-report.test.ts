@@ -27,21 +27,31 @@ import {
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { bumpFinanceCacheGen } from "../api/services/finance-semantic-layer/cache";
 import { businessDateKey, shiftMonthKey } from "../api/lib/app-time";
+import { estimateTokensFromText } from "../api/lib/ai-usage-policy";
 
-// What the report's model answers, and nothing when a test leaves it null: no real call is ever made.
-const model = vi.hoisted(() => ({ reply: null as string | null }));
+// What the report's model answers, and nothing when a test leaves it empty: no real call is ever made.
+type Reply = string | { cut: true } | { json: Record<string, unknown> };
+const model = vi.hoisted(() => ({ replies: [] as unknown[], asked: [] as Array<{ systemPrompt: string; userPrompt: string; maxOutputTokens: number }> }));
 vi.mock("../api/lib/ai-gateway", async (original) => {
   const real = await original<typeof import("../api/lib/ai-gateway")>();
   return { ...real, resolveAdminRoutes: (async (...args: Parameters<typeof real.resolveAdminRoutes>) =>
-    model.reply === null ? real.resolveAdminRoutes(...args) : { routes: [{ slug: "test", protocol: "openai", baseUrl: "", apiKey: "", model: "test-model", priority: 1 }] }) as unknown as typeof real.resolveAdminRoutes };
+    model.replies.length === 0 ? real.resolveAdminRoutes(...args) : { routes: [{ slug: "test", protocol: "openai", baseUrl: "", apiKey: "", model: "test-model", priority: 1 }] }) as unknown as typeof real.resolveAdminRoutes };
 });
 vi.mock("../api/lib/llm-router", async (original) => {
   const real = await original<typeof import("../api/lib/llm-router")>();
-  return { ...real, executeLlmChain: (async (...args: Parameters<typeof real.executeLlmChain>) =>
-    model.reply === null ? real.executeLlmChain(...args) : {
-      text: JSON.stringify({ response_text: model.reply, alerts: [], data_table: [] }), promptTokens: 100, completionTokens: 100, cachedTokens: 0, totalTokens: 200,
-      route: { slug: "test", model: "test-model" },
-    }) as unknown as typeof real.executeLlmChain };
+  return { ...real, executeLlmChain: (async (routes: unknown, request: (typeof model.asked)[number]) => {
+    if (model.replies.length === 0) throw new real.LlmChainError("no model in this test", []);
+    model.asked.push(request);
+    const reply = model.replies.shift() as Reply;
+    const spent = { promptTokens: 100, completionTokens: 100, cachedTokens: 0, totalTokens: 200 };
+    if (typeof reply === "object" && "cut" in reply) {
+      throw new real.LlmChainError("cut", [{ slug: "test", model: "test-model", ok: false, latencyMs: 1, failure: "truncated", ...spent }]);
+    }
+    return {
+      text: JSON.stringify(typeof reply === "string" ? { response_text: reply } : reply.json), ...spent, latencyMs: 1,
+      route: { slug: "test", model: "test-model" }, attempts: [], attemptTotals: spent,
+    };
+  }) as unknown as typeof real.executeLlmChain };
 });
 
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -123,6 +133,7 @@ function makeExportCaller(opts: { plan?: "free" | "pro" | "ultra"; language?: "a
 
 describe("monthly report accuracy, comparisons, cooldown, and export", () => {
   beforeEach(async () => {
+    model.replies = [];
     await clean();
     await db.insert(localUsers).values({ id: user.userId, phone: "01088981000", password: "hash", name: "Report Tester" });
     await setAiConsent({ id: user.userId, type: user.userType }, true);
@@ -396,13 +407,9 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
     await addRow({ type: "expense", amount: 3_000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
     const stored = () => db.select().from(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
     const make = async (reply: string) => {
-      model.reply = reply;
-      try {
-        const made = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11", forceRefresh: true });
-        return { ...made, text: JSON.parse(made.insights).response_text as string };
-      } finally {
-        model.reply = null;
-      }
+      model.replies = [reply];
+      const made = await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11", forceRefresh: true });
+      return { ...made, text: JSON.parse(made.insights).response_text as string };
     };
     const headings = await make("تقرير نوفمبر المالي\n\nالقسم 1 - نظرة عامة\nبتصرف 750 جنيه كل أسبوع.\n\nالقسم 2 - التوصيات\nوفّر 450 جنيه في الشهر.");
     expect(headings.persisted).toBe(false);
@@ -416,6 +423,93 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
     expect(partly.text).not.toContain("القسم 2");
     expect(partly.text).toContain("شلنا من التقرير جُمل");
     expect(await stored()).toHaveLength(1);
+  });
+
+  const report = async (replies: Reply[], opts: Parameters<typeof makeAiCaller>[0] = {}, month = "2026-11") => {
+    model.replies = [...replies];
+    model.asked = [];
+    const made = await makeAiCaller(opts).generateMonthlyInsights({ month, forceRefresh: true });
+    model.replies = [];
+    return { ...made, content: JSON.parse(made.insights) };
+  };
+
+  itWithDatabase("tells the model what changed since the month before, within the room of a Free reply", async () => {
+    await addRow({ type: "expense", amount: 1_000, category: "أكل وشرب", date: "2026-09-01T10:00:00Z" });
+    await addRow({ type: "expense", amount: 3_000, category: "صحة", date: "2026-10-05T10:00:00Z" });
+    await addRow({ type: "expense", amount: 500, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    for (const language of ["ar", "en"] as const) {
+      const made = await report(["صرفت 500 جنيه، أقل بـ 2500 جنيه من الشهر اللي قبله."], { language });
+      expect(made.model).toBe("test-model");
+      expect(made.content.response_text).toContain("2500");
+      const [asked] = model.asked;
+      expect(asked.userPrompt).toContain("الشهر اللي قبله كان 3000 جنيه، يعني المصروف قل 2500 جنيه (83%)");
+      expect(asked.userPrompt).toContain("صحة كان 3000 جنيه وبقى 0 جنيه");
+      expect(asked.maxOutputTokens).toBe(1_800);
+      const words = Number(/بحد أقصى (\d+) كلمة/.exec(asked.systemPrompt)?.[1]);
+      // Four tokens to an Arabic word: under half the room is the text's, the rest is there for a model that thinks.
+      expect(words * 4).toBeLessThanOrEqual(asked.maxOutputTokens / 2);
+      expect(estimateTokensFromText(asked.systemPrompt + asked.userPrompt)).toBeLessThan(1_800);
+    }
+  });
+
+  itWithDatabase("asks once more for a shorter text when the reply is cut, and keeps nothing when that is cut too", async () => {
+    await addRow({ type: "expense", amount: 500, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const stored = () => db.select().from(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
+    const both = await report([{ cut: true }, { cut: true }]);
+    expect(both.persisted).toBe(false);
+    expect(both.content.response_text).toContain("جرّب تاني");
+    expect(await stored()).toHaveLength(0);
+
+    const second = await report([{ cut: true }, "صرفت 500 جنيه في الشهر، كلها على الأكل."]);
+    expect(second.persisted).toBe(true);
+    const limits = model.asked.map((asked) => Number(/بحد أقصى (\d+) كلمة/.exec(asked.systemPrompt)?.[1]));
+    expect(limits[1]).toBeLessThan(limits[0]);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  itWithDatabase("never shows an alert or a table row the model wrote", async () => {
+    await addRow({ type: "expense", amount: 3_000, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const made = await report([{ json: { response_text: "صرفت 3000 جنيه في الشهر، كلها على الأكل.", alerts: ["صرفت 9,999 ج.م على المطاعم"], data_table: [{ category: "تسوق", amount: 7_777, percent: 90 }] } }]);
+    expect(made.persisted).toBe(true);
+    expect(made.insights).not.toMatch(/9,999|7777/);
+    expect(made.content.data_table).toEqual([{ category: "أكل وشرب", amount: 3_000, percent: 100, change: "-" }]);
+    expect((await makeAiCaller().getCachedMonthlyInsights({ month: "2026-11" })).insights).not.toMatch(/9,999|7777/);
+  });
+
+  itWithDatabase("shows the ledger's figures of today beside a text written earlier, on the screen and in the export", async () => {
+    await addRow({ type: "expense", amount: 2_200, category: "أكل وشرب", date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const made = await report(["صرفت 2200 جنيه في الشهر، كلها على الأكل."], { plan: "pro" });
+    expect(made.content).toMatchObject({ figures: { totalExpense: 2_200 }, written: { changed: false } });
+
+    await addRow({ type: "expense", amount: 4_000, category: "مواصلات", date: "2026-11-20T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const opened = JSON.parse((await makeAiCaller({ plan: "pro" }).getCachedMonthlyInsights({ month: "2026-11" })).insights!);
+    const again = JSON.parse((await makeAiCaller({ plan: "pro" }).generateMonthlyInsights({ month: "2026-11" })).insights);
+    for (const shown of [opened, again]) {
+      expect(shown).toMatchObject({ figures: { totalExpense: 6_200, netFlow: -6_200, transactionCount: 2 }, written: { day: businessDateKey(new Date()), changed: true } });
+      expect(shown.response_text).toContain("2200");
+      expect(shown.data_table[0]).toMatchObject({ category: "مواصلات", amount: 4_000, percent: 65 });
+    }
+    const page = (await makeExportCaller({ plan: "pro" }).monthlyReportHtml({ month: "2026-11" })).data;
+    expect(page).toContain("6,200 ج.م");
+    expect(page).toContain("وسجلاتك اتغيرت بعده");
+    const english = (await makeExportCaller({ plan: "pro", language: "en" }).monthlyReportHtml({ month: "2026-11" })).data;
+    expect(english).toContain("EGP 6,200");
+    expect(english).toContain('dir="ltr"');
+  });
+
+  itWithDatabase("does not raise an alarm over a small gift recorded before the salary", async () => {
+    await addRow({ type: "income", amount: 200, category: "هدية", date: "2026-11-02T10:00:00Z" });
+    for (const category of ["أكل وشرب", "مواصلات"]) await addRow({ type: "expense", amount: 2_000, category, date: "2026-11-05T10:00:00Z" });
+    await bumpFinanceCacheGen(user.userId, user.userType);
+    const made = await report([]);
+    expect(made.content.alerts).toEqual([]);
+    const [profile] = await db.select().from(userProfiles).where(and(eq(userProfiles.userId, user.userId), eq(userProfiles.userType, user.userType)));
+    expect((profile.aiInferredAttributes as { financialStability?: string }).financialStability).toBe("unknown");
   });
 
   itWithDatabase("exports the stored monthly report as HTML using only the month key", async () => {

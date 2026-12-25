@@ -1,11 +1,8 @@
 import type { SmartUserProfile } from "./user-profile-service";
-import { recordProfileLearningEvent } from "./user-profile-service";
-import { getDb } from "../queries/connection";
-import { expenses, monthlyBehaviorSnapshots } from "../../db/schema";
-import { and, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { DISCRETIONARY_CATEGORIES } from "../../contracts/categories";
 import { financialBucket, type StoredMovement } from "../../contracts/ledger-movement";
 import { businessDateKey, businessWeekday } from "../lib/app-time";
+import { incomeToCompare, salaryAmong } from "./finance-semantic-layer/money-picture";
 
 export interface TransactionLike extends StoredMovement {
   amount: string | number;
@@ -21,6 +18,8 @@ export interface TransactionLike extends StoredMovement {
 export interface BehaviorSnapshotOptions {
   /** False when the previous period was not recorded whole (e.g. a newcomer's second month). */
   comparePrevious?: boolean;
+  /** False while the month is running: spending is not measured against a month's income before the month is over. */
+  finished?: boolean;
 }
 
 export interface BehaviorSnapshotResult {
@@ -150,17 +149,14 @@ export function buildBehaviorSnapshot(
           ((totalExpense - previousTotalExpense) / previousTotalExpense) * 100,
         )
       : null;
-  const incomeBaseline =
-    totalIncome ||
-    Number(
-      profile?.financialInfo.averageMonthlyIncome ||
-        profile?.legacy.monthlyIncome ||
-        0,
-    );
-  const expenseIncomeRatio =
-    incomeBaseline > 0
-      ? Math.round((totalExpense / incomeBaseline) * 100)
-      : null;
+  const stated = Number(profile?.financialInfo.averageMonthlyIncome || profile?.legacy.monthlyIncome || 0) || null;
+  const incomeBase = options.finished === false ? null : incomeToCompare({
+    recorded: totalIncome,
+    expected: stated,
+    salaryIn: salaryAmong(income.map((item) => ({ category: item.category, amount: amountOf(item) })), stated),
+    spent: totalExpense,
+  });
+  const expenseIncomeRatio = incomeBase ? Math.round((totalExpense / incomeBase.amount) * 100) : null;
 
   let financialStability = "unknown";
   if (expenseIncomeRatio !== null) {
@@ -204,75 +200,4 @@ export function buildBehaviorSnapshot(
     behaviorFlags,
     inferredAttributes,
   };
-}
-
-export async function analyzeAndLogBehavior(
-  userId: number,
-  userType: string,
-  profile: SmartUserProfile,
-  month?: string
-): Promise<BehaviorSnapshotResult> {
-  const db = getDb();
-  const now = new Date();
-  const targetMonth = month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const [year, monthNum] = targetMonth.split("-").map(Number);
-  
-  const currentStart = new Date(year, monthNum - 1, 1);
-  const currentEnd = new Date(year, monthNum, 0, 23, 59, 59, 999);
-  
-  const prevMonthNum = monthNum === 1 ? 12 : monthNum - 1;
-  const prevYear = monthNum === 1 ? year - 1 : year;
-  const prevStart = new Date(prevYear, prevMonthNum - 1, 1);
-  const prevEnd = new Date(prevYear, prevMonthNum, 0, 23, 59, 59, 999);
-
-  const [items, previousItems] = await Promise.all([
-    db.select().from(expenses).where(
-      and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
-        eq(expenses.status, "confirmed"),
-        gte(expenses.date, currentStart),
-        lte(expenses.date, currentEnd)
-      )
-    ),
-    db.select().from(expenses).where(
-      and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
-        eq(expenses.status, "confirmed"),
-        gte(expenses.date, prevStart),
-        lte(expenses.date, prevEnd)
-      )
-    )
-  ]);
-
-  const snapshot = buildBehaviorSnapshot(items, previousItems, profile);
-
-  // Check if anything fundamentally changed to log an event
-  const previousAttributes = profile.aiInferredAttributes || {};
-  const newAttributes = snapshot.inferredAttributes;
-  let hasMeaningfulChange = false;
-
-  for (const key of Object.keys(newAttributes)) {
-    if (JSON.stringify(previousAttributes[key]) !== JSON.stringify(newAttributes[key])) {
-      hasMeaningfulChange = true;
-      break;
-    }
-  }
-
-  if (hasMeaningfulChange || snapshot.behaviorFlags.hasSpikeSpending) {
-    await recordProfileLearningEvent({
-      userId,
-      userType,
-      eventType: snapshot.behaviorFlags.hasSpikeSpending ? "spike_detected" : "behavior_shift",
-      source: "inference_engine",
-      previousAttributes,
-      newAttributes,
-      metadata: { month: targetMonth, flags: snapshot.behaviorFlags }
-    });
-  }
-
-  return snapshot;
 }

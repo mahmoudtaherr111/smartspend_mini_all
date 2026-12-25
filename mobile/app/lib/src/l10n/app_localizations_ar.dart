@@ -3199,6 +3199,16 @@ class AppLocalizationsAr extends AppLocalizations {
       'التقرير بيقرا عمليات الشهر ويقولك إيه اللي حصل وتعمل إيه بعد كده. بياخد ثواني.';
 
   @override
+  String aiReportWrittenOn(String day) {
+    return 'التحليل اتكتب يوم $day.';
+  }
+
+  @override
+  String aiReportWrittenBeforeChanges(String day) {
+    return 'التحليل اتكتب يوم $day، وسجلاتك اتغيرت بعده. الأرقام اللي فوق هي الحالية.';
+  }
+
+  @override
   String get aiMakeTheReport => 'اعمل التقرير';
 
   @override

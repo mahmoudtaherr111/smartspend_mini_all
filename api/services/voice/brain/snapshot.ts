@@ -136,7 +136,7 @@ export async function loadCallSnapshot(
     // Text channels never touch `last_used_at` on every turn; only fresh voice calls mark memory brief items used.
     capture(() => buildCallMemoryBrief(base, { now, touch: !textMode }).then((brief) => brief.lines)),
     capture(() => lastRecordedDay(identity)),
-    capture(() => getProactiveInsights({ ...base, limit: 3 })),
+    capture(() => getProactiveInsights(base, now)),
     // Chat and WhatsApp do not run the voice call's onboarding question flow.
     textMode ? Promise.resolve(null) : capture(() => lastAskedAt(identity.userId, identity.userType)),
     // Recorded commitments: tells the assistant what is actually in «التزاماتي» (versus unrecorded notes in memory)

@@ -182,6 +182,22 @@ export function monthIncome(input: MoneyPictureInput["income"]): { amount: numbe
   return (expected ?? 0) > 0 ? { amount: expected!, source: "expected" } : { amount: 0, source: "none" };
 }
 
+/**
+ * The income a month's spending may be measured against («صرفت 80% من دخلك»), by the same rule as `monthIncome`. Null
+ * when the records cannot tell: no income was stated, and what came in is not a salary and is less than what was spent.
+ */
+export function incomeToCompare(input: { recorded: number; expected: number | null; salaryIn?: boolean; spent: number }): { amount: number; source: "recorded" | "expected" } | null {
+  const expected = (input.expected ?? 0) > 0 ? input.expected : null;
+  if (expected === null && !input.salaryIn && input.recorded < input.spent) return null;
+  const { amount, source } = monthIncome({ recorded: input.recorded, expected, ...(expected !== null && input.salaryIn !== undefined ? { salaryIn: input.salaryIn } : {}) });
+  return source === "none" ? null : { amount, source };
+}
+
+/** Whether the salary is among a month's incomes: near the one the person stated, or anything filed as salary without one. */
+export function salaryAmong(incomes: Purchase[], expected: number | null): boolean {
+  return (expected ?? 0) > 0 ? salaryRecorded(incomes, expected!) : incomes.some((item) => item.amount > 0 && canonicalCategoryId(item.category) === "salary");
+}
+
 export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   const { period } = input;
   const daysLeft = Math.max(0, period.daysTotal - period.daysElapsed);

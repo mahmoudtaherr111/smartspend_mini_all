@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../ai/ai_providers.dart';
 import '../ledger/ledger_providers.dart';
 import 'account_providers.dart';
 
@@ -11,7 +10,6 @@ void refreshAfterPaydayChange(WidgetRef ref) {
     ..invalidate(userProfileProvider)
     ..invalidate(salaryDayProvider)
     ..invalidate(currentMonthProvider)
-    ..invalidate(yearlyInsightsFamily)
     ..invalidate(nextPersonalQuestionProvider);
   refreshLedger(ref);
 }

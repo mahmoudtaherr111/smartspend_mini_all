@@ -1007,6 +1007,8 @@
   "aiWeCouldnTUpdateThe": "We couldn't update the report.",
   "aiReportNotMadeTitle": "The {p0} report isn't made yet",
   "aiReportNotMadeBody": "The report reads the month's transactions and tells you what happened and what to do next. It takes a few seconds.",
+  "aiReportWrittenOn": "Written on {day}.",
+  "aiReportWrittenBeforeChanges": "Written on {day}. Your records changed after that; the figures above are the current ones.",
   "aiMakeTheReport": "Make the report",
   "aiExportTheReport": "Export the report",
   "aiWeCouldnTExportThe": "We couldn't export the report.",

@@ -297,6 +297,8 @@ final class AiApi {
     final res = await _client.mutate(
       Procedures.ai.generateMonthlyInsights,
       input: {'month': month, 'forceRefresh': forceRefresh},
+      // The server may ask its models twice, a minute each.
+      timeout: const Duration(seconds: 130),
     );
     if (res is Map<String, Object?>) {
       final model = res['model'] as String?;

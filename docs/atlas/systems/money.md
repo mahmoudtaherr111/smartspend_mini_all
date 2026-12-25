@@ -191,7 +191,6 @@ flowchart LR
   router_goals --> sys_ai_platform
   router_goals --> sys_insights
   router_goals --> sys_platform
-  router_goals -.-> tbl_expenses
   router_goals ==> tbl_financial_goals
   router_goals ==> tbl_goal_contributions
   router_goals ==> tbl_user_budgets
@@ -295,7 +294,7 @@ flowchart LR
 | `expense.update` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
 | `export.myExpenses` | mutation | `authedProcedure` | `expenses` | — | `More` |
 | `goals.addContribution` | mutation | `authedProcedure` | `financial_goals` | `goal_contributions` | — |
-| `goals.analyze` | mutation | `goalAnalysisProcedure` | `expenses`, `financial_goals` | `financial_goals` | `Home` |
+| `goals.analyze` | mutation | `goalAnalysisProcedure` | `financial_goals` | `financial_goals` | `Home` |
 | `goals.contributions` | query | `authedProcedure` | `goal_contributions` | — | — |
 | `goals.create` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | `Home` |
 | `goals.delete` | mutation | `authedProcedure` | — | `financial_goals`, `goal_contributions`, `user_budgets` | — |
@@ -348,7 +347,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
 | `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `ledger` |
-| `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
+| `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus`, `goals.update` | `goals.addContribution`, `goals.analyze`, `goals.create`, `goals.list`, `goals.setStatus`, `goals.update` |
 | `goal_contributions` | C | `goals.addContribution`, `goals.delete`, `goals.removeContribution` | `goals.contributions`, `ledger` |
 | `in_app_notifications` | D | `coaching` | — |

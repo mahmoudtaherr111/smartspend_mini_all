@@ -157,7 +157,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/narrative-decomposer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/negation-detector.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/normalizer-v2.ts` | [expense-capture](expense-capture.md) |
-| `api/lib/nvidia-client.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/origin-policy.ts` | [accounts](accounts.md) |
 | `api/lib/ownership-guard.ts` | [accounts](accounts.md) |
 | `api/lib/password-guesses.ts` | [accounts](accounts.md) |
@@ -351,9 +350,9 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/market/shared-state.ts` | [voice-calls](voice-calls.md) |
 | `api/services/market/test-kit.ts` | [voice-calls](voice-calls.md) |
 | `api/services/market/types.ts` | [voice-calls](voice-calls.md) |
+| `api/services/monthly-report.ts` | [insights](insights.md) |
 | `api/services/parser-trace.ts` | [expense-capture](expense-capture.md) |
 | `api/services/payment-evidence.ts` | [money](money.md) |
-| `api/services/personal-context-builder.ts` | [insights](insights.md) |
 | `api/services/personas/choice.ts` | [ai-center](ai-center.md) |
 | `api/services/personas/index.ts` | [ai-center](ai-center.md) |
 | `api/services/personas/switch.ts` | [ai-center](ai-center.md) |
@@ -369,7 +368,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/recording/types.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/voice-seconds.ts` | [expense-capture](expense-capture.md) |
 | `api/services/report-language.ts` | [insights](insights.md) |
-| `api/services/report-personalization-engine.ts` | [insights](insights.md) |
 | `api/services/rollup-reconciliation.ts` | [money](money.md) |
 | `api/services/scheduler-lock.ts` | [platform](platform.md) |
 | `api/services/server-status.ts` | [platform](platform.md) |

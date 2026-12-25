@@ -25,7 +25,7 @@ the per-plan token budget every paid call is measured against, and the two place
 | Parse fallback | `resolveRoutingConfig` in `api/ai-router.ts` | What the typed and voice parse falls back to after the admin's routes: Gemini with the plan's model (`ai_model_free`, `ai_model_pro`, `ai_model_ultra`) and every built-in provider's key |
 | Budgets | `api/lib/ai-usage-policy.ts` | Per-plan monthly limits, per-request ceilings, the burst guard, and the token estimate |
 | Cost metrics | `api/services/ai-cost-policy.ts` | A second, lighter accounting of AI work as `ai_cost_*` events |
-| Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/nvidia-client.ts`, `api/lib/groq-client.ts` | The direct calls still used by the AI Center's chat kernel and by the monthly analysis when the admin assigned it no report model |
+| Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/groq-client.ts` | Direct calls for the key and model audit script (`scripts/audit_models_and_keys.ts`); the server calls providers through the router |
 | Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the recorder and the forms check before they start: the recordings used and their limits, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
 | What is left, for the usage card | `ai.getAllowances` in `api/ai-router.ts`, `api/services/plan-allowances.ts` | One row for each limit that can refuse the person, in recordings, seconds, messages, calls and payments, never in tokens ([Plans and payments](billing.md)) |
 
@@ -248,7 +248,7 @@ what each call saves, which does not depend on the prompt's length).
   `cache_write_tokens`, carried as `cacheWriteTokens` on the attempt and kept in `metadata.cacheWriteTokens`) at 1.25x
   input (`costAtRates`).
 - **Who records.** Parsing, receipts (one multimodal call per receipt through Receipt Engine v2), goal analysis, business
-  category suggestions and the WhatsApp monthly report write one row per attempt of their chain, failovers included,
+  category suggestions and the monthly report write one row per attempt of their chain, failovers included,
   each under the provider that served it and at its price (`recordModelCalls`). The router's output count includes
   thinking (`completionTokens`, which budgets read) and reports the thinking part apart (`reasoningTokens`: Gemini's
   `thoughtsTokenCount`, Claude's thinking tokens, `completion_tokens_details.reasoning_tokens` on the OpenAI shape), so
