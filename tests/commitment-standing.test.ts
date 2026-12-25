@@ -2,13 +2,15 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "../api/queries/connection";
 import {
-  cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenseDailyRollups,
-  expenses, localUsers, scheduledCashflows, userContacts, userWallets,
+  captureMarkers, cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenseDailyRollups,
+  expenses, localUsers, scheduledCashflows, userBusinesses, userContacts, userWallets,
 } from "../db/schema";
 import { commitmentsRouter } from "../api/commitments-router";
 import { coachRouter } from "../api/coach-router";
 import { expenseRouter } from "../api/expense-router";
 import { profileRouter } from "../api/profile-router";
+import { walletRouter } from "../api/wallet-router";
+import { cashAccountOf } from "../api/lib/capture/wallet-links";
 import { runDataRetentionJob } from "../api/jobs/data-retention-job";
 import { addDays } from "../api/services/coach/schedule";
 import { businessDateKey } from "../api/lib/app-time";
@@ -28,7 +30,7 @@ const ago = (days: number) => addDays(today, -days);
 async function clean() {
   if (process.env.RUN_DB_INTEGRATION !== "1") return;
   for (const table of [cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentScheduleItems,
-    scheduledCashflows, expenses, userContacts, expenseDailyRollups, userWallets] as const) {
+    scheduledCashflows, expenses, userContacts, expenseDailyRollups, userWallets, userBusinesses, captureMarkers] as const) {
     await db.delete(table).where(and(eq(table.userId, user.userId), eq(table.userType, user.userType)));
   }
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));
@@ -481,6 +483,29 @@ describe("what is free until payday counts what is known to be owed", () => {
     expect(after.unmarked).toHaveLength(before.unmarked.length - 1);
   });
 
+  itWithDatabase("takes off every late date of a debt or a school whose paid part was given when it was added", async () => {
+    await db.insert(userWallets).values({ userId: user.userId, userType: user.userType, name: "كاش", provider: "cash", balance: "50000.00", balanceObservedAt: new Date() });
+    const late = async () => (await freeUntilPayday()).occurrences.filter((due) => due.dueDay < today).reduce((sum, due) => sum + (due.remaining ?? 0), 0);
+    const debt = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 10000, paidSoFar: 2000, repayment: "installments", amount: 1000, occurrenceCount: 10, startDay: ago(160) });
+    const overdue = (await progress(debt.id)).overdue;
+    expect(overdue).toBeGreaterThanOrEqual(3);
+    expect(await late()).toBe(overdue * 1000);
+    await commitments.create({ shape: "schedule", kind: "school", title: "مدرسة", paidSoFar: 1000, items: [
+      { dueDay: ago(200), amount: 1000 }, { dueDay: ago(120), amount: 5000 }, { dueDay: ago(30), amount: 3000 }] });
+    expect(await late()).toBe(overdue * 1000 + 8000);
+    expect((await freeUntilPayday()).unmarked).toEqual([]);
+    expect((await commitments.questions()).dueChecks).toEqual([]);
+  });
+
+  itWithDatabase("does not take the cash account the app opens for a withdrawal as a balance somebody gave", async () => {
+    await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, recurrence: "monthly", startDay: today });
+    const cash = await db.transaction((tx) => cashAccountOf(tx as never, user as never, true, new Date(Date.now() - 60_000)));
+    expect(await freeUntilPayday()).toMatchObject({ duesKnown: 4000, freeBeforeIncome: null, wallets: { count: 1, known: 0 } });
+    // The person counts it: from then on it is theirs.
+    await walletRouter.createCaller(context).updateWallet({ id: cash!, balance: "0" });
+    expect(await freeUntilPayday()).toMatchObject({ freeBeforeIncome: -4000, wallets: { known: 1 } });
+  });
+
   itWithDatabase("says nothing is known to be free while no balance was ever given", async () => {
     await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, recurrence: "monthly", startDay: today });
     expect(await freeUntilPayday()).toMatchObject({ duesKnown: 4000, freeBeforeIncome: null, freeWithConfirmedIncome: null, wallets: { count: 0, known: 0 } });
@@ -489,7 +514,41 @@ describe("what is free until payday counts what is known to be owed", () => {
   });
 });
 
+describe("a payment of the person's business", () => {
+  itWithDatabase("pays a commitment like any other, keeps its own category, and never a debt", async () => {
+    await db.insert(userBusinesses).values({ ...user, name: "المحل", type: "retail" } as never);
+    const [{ id: businessId }] = await db.select().from(userBusinesses).where(and(eq(userBusinesses.userId, user.userId), eq(userBusinesses.userType, user.userType)));
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار المحل", amount: 4000, startDay: today });
+    const typed = await ledger.create({ description: "إيجار المحل", rawText: "دفعت إيجار المحل 4000", amount: 4000, category: "عمل", subCategory: "مكان", type: "expense", source: "manual", businessId } as never);
+    expect(typed.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id });
+    expect((await commitments.detail({ id })).dates[0]).toMatchObject({ status: "paid", paid: 4000 });
+    expect((await rows())[0]).toMatchObject({ businessId, category: "عمل" });
+    await commitments.unlink({ settlementId: typed.commitmentLinks![0].settlementIds![0] });
+    expect((await commitments.paymentsFor({ cashflowId: id, dueDay: today })).map((item) => item.id)).toEqual([typed.id]);
+
+    const debt = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 4000, repayment: "once", startDay: today });
+    await expect(commitments.link({ expenseId: typed.id!, cashflowId: debt.id, dueDay: today })).rejects.toThrow();
+  });
+});
+
 describe("editing says when it cannot keep a change", () => {
+  itWithDatabase("saves the amount and the day typed for a date over those it was given once, and what was said of it", async () => {
+    const [late, next, last] = [ago(100), addDays(today, 30), addDays(today, 90)];
+    const { id } = await commitments.create({ shape: "schedule", kind: "school", title: "مدرسة", items: [late, next, last].map((dueDay) => ({ dueDay, amount: 10000 })) });
+    await commitments.settlePast({ id, paid: [] });
+    await commitments.setOverride({ id, dueDay: next, action: "amount", amount: 9000 });
+    await commitments.setOverride({ id, dueDay: late, action: "move", newDay: ago(90) });
+    await commitments.setOverride({ id, dueDay: last, action: "skip" });
+    const dates = async () => (await commitments.detail({ id })).dates.map((due) => [due.effectiveDay, due.amount, due.status]);
+    expect(await dates()).toEqual([[ago(90), 10000, "overdue"], [next, 9000, "due"], [last, 10000, "skipped"]]);
+    await commitments.replaceItems({ id, items: [{ dueDay: ago(90), amount: 10000 }, { dueDay: next, amount: 12000 }, { dueDay: last, amount: 10000 }] });
+    expect(await dates()).toEqual([[ago(90), 10000, "overdue"], [next, 12000, "due"], [last, 10000, "skipped"]]);
+    // A later date passed: the moved one is still known to be unpaid.
+    await commitments.replaceItems({ id, items: [{ dueDay: ago(90), amount: 10000 }, { dueDay: ago(5), amount: 12000 }] });
+    const position = await freeUntilPayday();
+    expect([position.duesKnown, position.unmarked]).toEqual([22000, []]);
+  });
+
   itWithDatabase("refuses to move, change or drop a school date that has a payment, and saves the rest", async () => {
     const [first, second] = [ago(30), addDays(today, 60)];
     const { id } = await commitments.create({ shape: "schedule", kind: "school", title: "مدرسة", items: [{ dueDay: first, amount: 5000, label: "الأول" }, { dueDay: second, amount: 4000 }] });

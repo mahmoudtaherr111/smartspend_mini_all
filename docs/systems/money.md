@@ -178,11 +178,11 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   monthly and yearly statistics, the calendar, manual and receipt recording and expense export to that business
   (`businessId`); personal mode sends `businessId: null` on lists and search and leaves business rows out of every
   personal total, list and offline search. The switch stays as the person left it when the app is closed, for their
-  account alone (`WorkModeRecord` in the phone's preferences, forgotten on sign-out), and names the business, so an entry
+  account alone (`WorkModeRecord` in the phone's preferences, forgotten on sign-out and when someone else signs in), and names the business, so an entry
   made without a network goes to it too (`activeBusinessProvider`). In work mode everything earned or spent by typing, a
   voice note, the form or a receipt is the business's, whatever its category; money lent, borrowed or moved between
   accounts stays personal, with people's balances (`toParsedItem`, `submitManual`). The form and the receipt review say
-  so in the same banner as Home. The assistant files under the business when the person says the entry is for it.
+  so in the same banner as Home. Entries read from bank messages are personal, and the business screen says so. The assistant files under the business when the person says the entry is for it.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in
   `api/notification-engine.ts` runs. A user with budgets gets `budget_near_limit` once per cycle when a budget reaches
   its alert threshold and `budget_category_exceeded` once when it passes its limit (`checkBudgetAlerts`; the cycles
@@ -234,7 +234,7 @@ held a balance keeps its old meaning (the credit available) until its debt is gi
 move, a move between the two loses its counter account, and it is deleted. `wallet.seenDigits` lists the last digits seen in one source's messages in 90 days, with the
 account holding each. Deleting an account made from messages remembers it (`no_wallet`) so it is not made again. The
 ledger writer gives a cash withdrawal or deposit the person's cash account as its counter account when they chose
-so (`atm_cash`); a cash account made for it starts at zero from just before the first withdrawal. The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
+so (`atm_cash`); a cash account made for it starts at zero from just before the first withdrawal, a balance nobody gave (`OPENED_AT_ZERO`) until someone does. The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
 account, a mobile wallet), then its sender, digits and word, and a credit card's limit and debt. A debit card at a
 bank whose account is kept may join it. The mobile list groups cash, banks and cards, and mobile wallets. The account
 page reviews an account made from messages, joins one into another, and shows a credit card's debt and what is
@@ -363,8 +363,9 @@ identify one before preparing a draft. An unknown person's name is retained in t
   payday (the profile's salary day, else the first of next month), with confirmed income added apart and estimated
   income apart again; unknown amounts, unconfirmed dates and undated commitments are listed, never subtracted. Of the
   dates of the last 400 days that passed, a commitment owes its latest one, those partly paid, and those the person said
-  are not paid («لسه», or left unticked in `settlePast`); older ones nobody marked are returned as `unmarked`, and the
-  calendar shows them as one line that opens the hub. While no wallet has a balance somebody gave (`wallets.known`),
+  are not paid («لسه», left unticked in `settlePast`, or not covered by the `paidSoFar` given with the commitment, `restUnpaid`).
+  Older ones nobody marked, and the latest unpaid one when a later date was paid, are returned as `unmarked`, and the
+  calendar shows them as one line that opens the hub. While no wallet has a balance somebody gave (`wallets.known`, `balanceGiven`),
   `freeBeforeIncome` is null: the calendar's headline is what is due, with a button to add a balance, and the voice call
   names no figure. Decimal throughout.
 - **Without a network** the calendar keeps the last plan it received and says it is old; with none it says it could not
@@ -374,7 +375,8 @@ identify one before preparing a draft. An unknown person's name is retained in t
   free after all allocations, that carry a sign of it: what is owed to the pound, its very person, a word of its title,
   or the commitment's own filing at close to its amount. A payment that names someone else needs close to the amount and
   either the word or the filing. Exact amounts come first, then the closest to the date.
-  Fully allocated, unconfirmed, business and wrong-direction payments are excluded. Multiple schedules on the same
+  Fully allocated, unconfirmed and wrong-direction payments are excluded. An entry of the business pays a commitment like
+  a personal one and keeps its own category; only a debt takes personal entries alone (`canPayCashflow`). Multiple schedules on the same
   day are selected by schedule id; nothing is linked without the user's tap or consent.
 
 A coaching plan (`coaching_plans`, `coaching_steps`, `api/services/coach/plans.ts`) is what the user accepted with the
@@ -405,7 +407,8 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   installments, the last of which is what is left of the total, or undated: its one open "date" is keyed by `trackedFrom` and stays open until paid) and `gam3eya`
   (the monthly share; each payout is a row, `direction` in, whose `parentId` is the share's: one per share). An occurrence
   carries its number of the total, its label, and `effectiveDay` after a move. `commitment_overrides` skip a date,
-  move it or change its amount this time, keyed by the day the rule computed, so links stay put; a skipped date is
+  move it or change its amount this time, keyed by the day the rule computed, so links stay put; editing a schedule's dates
+  (`replaceScheduleItems`) replaces those moves and amounts on its unpaid dates; a skipped date is
   `skipped`, never owed. `wholeSchedule` lists every date of a commitment, first to last (five years ahead when it has no
   end), and `progressOf` reads what was paid and what is left from that whole list, never from a window of it; what is left
   of a debt is its total less everything paid.
@@ -653,7 +656,7 @@ Checked against the code; each one names where it lives.
     engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before
     decision 0010. A category can show net negative
     spending in a month when the purchase fell in an earlier one.
-6. **Gap.** Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on
+6. **Gap.** A commitment, a plan or a wallet cannot belong to a business: `business_id` exists on
     `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
 7. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
     (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.

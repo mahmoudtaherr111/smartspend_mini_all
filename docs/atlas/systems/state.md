@@ -11,11 +11,11 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-25 1c9cc09f | 2026-12-25 1c9cc09f | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 feb26804 | 2026-12-24 feb26804 | 10 | — | — | 10 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-25 03edc174 | 2026-12-24 feb26804 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 1c9cc09f | 2026-12-25 1c9cc09f | 13 | — | — | 9 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 7049328b | 2026-12-24 19c9186b | 12 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9a85420c | 2026-12-24 9a85420c | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 1c9cc09f | 2026-12-25 1c9cc09f | 16 | — | 1 | 9 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 03edc174 | 2026-12-25 03edc174 | 16 | — | 1 | 9 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 784737e4 | 2026-12-24 16666fea | 17 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 9a85420c | 2026-12-24 0ae27421 | 6 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 5 | — | — | 8 | 1 |
@@ -93,7 +93,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP (`src/components/goals/FinancialGoalsPanel.tsx`).
 - `business.get` returns the user's first business even when it is inactive.
 - Refunds the old bank-message intake recorded netted their category only when the merchant was one the engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before decision 0010. A category can show net negative spending in a month when the purchase fell in an earlier one.
-- Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
+- A commitment, a plan or a wallet cannot belong to a business: `business_id` exists on `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
 - Coaching-plan step reminders reach the in-app notifications only, not push (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
 - A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`, [bank messages](bank-messages.md)); every service the seed ships has its real logo.
 - WhatsApp commitment reminders stay off until the admin sets an approved Utility template (`commitments_whatsapp_template`) and turns them on; the template's two variables are the title and the text (`api/services/coach/reminders.ts`).

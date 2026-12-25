@@ -52,7 +52,8 @@ class BusinessModeActiveNotifier extends Notifier<bool> {
     if (kept == null) return false;
     return switch (ref.watch(sessionProvider)) {
       SignedIn(:final user?) => accountKeyOf(user) == kept.accountKey,
-      // Opened on a stored token without a network: a sign-out would have forgotten the mode with the token.
+      // Opened on a stored token without a network: a sign-out, and another account's
+      // sign-in, would have forgotten the mode.
       SignedIn() => true,
       _ => false,
     };

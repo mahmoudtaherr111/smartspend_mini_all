@@ -541,6 +541,7 @@ model {
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.capture-catalog
+  smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.notifications

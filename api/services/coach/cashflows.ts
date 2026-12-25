@@ -9,6 +9,7 @@ import Decimal from "decimal.js";
 import { and, desc, eq, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
+import { balanceGiven } from "../../lib/capture/wallet-links";
 import { normalizeArabic } from "../../lib/unified-normalizer";
 import { db } from "../../queries/connection";
 import { getSystemSettings } from "../../lib/settings-cache";
@@ -161,10 +162,11 @@ type Payable = Pick<ScheduleRow, "kind" | "direction" | "contactId">;
 
 /**
  * Used by suggestions, confirmation and edits: a transfer's direction is never inferred from its positive size.
- * `byHand`: the person chose this payment for this commitment.
+ * `byHand`: the person chose this payment for this commitment. An entry of the person's business pays a commitment like
+ * any other (the shop's rent); a debt is kept with people's balances, which hold personal entries only.
  */
 export function canPayCashflow(schedule: Payable, payment: Payment, byHand = false): boolean {
-  if (payment.status !== "confirmed" || payment.businessId !== null || new Decimal(payment.amount).lte(0)) return false;
+  if (payment.status !== "confirmed" || new Decimal(payment.amount).lte(0)) return false;
   const rightWay = payment.type === "transfer"
     ? payment.movement === (schedule.direction === "in" ? "in" : "out")
     : payment.type === (schedule.direction === "in" ? "income" : "expense");
@@ -179,7 +181,7 @@ export function canPayCashflow(schedule: Payable, payment: Payment, byHand = fal
     return schedule.kind === "card" && financial?.kind === "card_payment";
   }
   if (financial?.excluded) return false;
-  return schedule.kind !== "debt" || (financial ? financial.kind === "loan" : payment.category === LOAN_CATEGORY && payment.subCategory === LOAN_SUBCATEGORY);
+  return schedule.kind !== "debt" || (payment.businessId === null && (financial ? financial.kind === "loan" : payment.category === LOAN_CATEGORY && payment.subCategory === LOAN_SUBCATEGORY));
 }
 
 async function assertOwned(user: CoachUser, input: Pick<CashflowInput, "installmentPlanId" | "contactId">): Promise<void> {
@@ -681,12 +683,15 @@ export async function upcoming(user: CoachUser, from: string, to: string, today 
   return occurrences(rows, settlements, from, to, today);
 }
 
-/** What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). */
-async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null }>) {
+async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null; source: string | null }>) {
   const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt })));
-  return wallets.map((wallet) => ({ ...wallet, balance: now.get(wallet.id)?.now ?? wallet.balance }));
+  return wallets.map((wallet) => ({
+    balance: now.get(wallet.id)?.now ?? wallet.balance, observedAt: wallet.observedAt,
+    given: balanceGiven({ balance: wallet.balance, balanceObservedAt: wallet.observedAt, balanceSource: wallet.source }),
+  }));
 }
 
+/** What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). */
 export async function position(user: CoachUser, now = new Date()): Promise<CashPosition> {
   const today = businessDateKey(now);
   const policy = (await getSystemSettings()).capture_financial_version === "cashflow-v1" ? await walletBalancePolicies(user) : null;
@@ -697,7 +702,7 @@ export async function position(user: CoachUser, now = new Date()): Promise<CashP
       eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.status, "skipped"),
       eq(commitmentQuestions.answer, "not_yet"), gte(commitmentQuestions.dueDay, addDays(today, -410)),
     )),
-    db.select({ id: userWallets.id, balance: userWallets.balance, observedAt: userWallets.balanceObservedAt }).from(userWallets)
+    db.select({ id: userWallets.id, balance: userWallets.balance, observedAt: userWallets.balanceObservedAt, source: userWallets.balanceSource }).from(userWallets)
       .where(and(eq(userWallets.userId, user.userId), eq(userWallets.userType, user.userType))),
     getProfileSnapshot({ userId: user.userId, userType: user.userType }).catch(() => null),
   ]);
@@ -735,7 +740,7 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
   const to = startOfBusinessDay(new Date(`${addDays(last, 1)}T12:00:00Z`));
   const rows = await db.select().from(expenses).where(and(
     eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), gte(expenses.date, from), lt(expenses.date, to),
-    isNull(expenses.businessId), eq(expenses.status, "confirmed"),
+    eq(expenses.status, "confirmed"),
   )).orderBy(desc(expenses.date)).limit(PAYMENT_ROWS);
   const words = plainWords(occurrence.title).filter((word) => word.length >= 3 && !TITLE_NOISE.has(word));
   const fitting = rows.filter((row) => canPayCashflow(occurrence, row, true));
@@ -774,7 +779,7 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
 }
 
 /**
- * An edited ledger row releases incompatible allocations (direction, contact, kind, personal scope or status).
+ * An edited ledger row releases incompatible allocations (direction, contact, kind or status, or a business entry on a debt).
  * If the remaining valid allocations exceed its new size, it releases those too, for the user to link anew.
  * Called inside the edit's transaction.
  */

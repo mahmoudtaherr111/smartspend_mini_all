@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
+import 'package:smartspend_app/src/features/auth/auth_api.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
 import 'package:smartspend_app/src/features/business/business_models.dart';
 import 'package:smartspend_app/src/features/business/business_providers.dart';
@@ -477,6 +478,37 @@ void main() {
         await tester.pumpAndSettle();
         expect(same.preferences.preferences.workMode, isNull);
         expect(same.container.read(isBusinessModeActiveProvider), isFalse);
+      });
+
+      testWidgets('not for the next person when the session had expired, even '
+          'without a network; the same person finds it', (tester) async {
+        for (final (id, business) in [(77, null), (42, 42)]) {
+          final before = await closedInWorkMode(tester);
+          final api = shop();
+          final app = TestApp(token: 'token', api: api);
+          app.preferences.preferences = before.preferences.preferences;
+          await app.pump(tester);
+          await app.container.read(sessionProvider.notifier).expire();
+          await tester.pumpAndSettle();
+          expect(app.preferences.preferences.workMode, isNotNull);
+          api.answer('localAuth.me', (_) => {...phoneUser(), 'id': id});
+          await app.container
+              .read(sessionProvider.notifier)
+              .signIn(
+                SignedInAnswer(
+                  token: 'next',
+                  user: AppUser(id: id, kind: AccountKind.phone, name: 'منى'),
+                ),
+              );
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox.shrink());
+
+          final next = TestApp(token: 'next', api: shop()..offline = true);
+          next.preferences.preferences = app.preferences.preferences;
+          await next.pump(tester);
+          expect(next.container.read(activeBusinessIdProvider), business);
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
       });
     });
   });

@@ -1170,14 +1170,58 @@ void main() {
         'id': 5,
         'title': 'مصاريف محمد · مدرسة النيل',
       });
-      expect(api.lastInput('commitments.replaceItems'), {
-        'id': 5,
-        'items': [
-          {'dueDay': '2026-09-15', 'amount': 10000, 'label': 'الأول'},
-          {'dueDay': '2027-01-15', 'amount': 10000, 'label': null},
-        ],
-      });
+      // Nothing about its dates changed, so none is sent.
+      expect(
+        api.calls.map((call) => call.path),
+        isNot(contains('commitments.replaceItems')),
+      );
     });
+
+    testWidgets(
+      'a date given another amount or day opens as the page shows it, '
+      'and what is typed over it is sent',
+      (tester) async {
+        final api = await _open(
+          tester,
+          path: CommitmentDetailScreen.pathOf(5),
+          configure: (api) => api.answer('commitments.detail', (_) {
+            final data = school();
+            final [_, next as Map<String, Object?>] =
+                data['dates']! as List<Object?>;
+            next['effectiveDay'] = '2027-01-20';
+          next['amount'] = 9000;
+            return data;
+          }),
+        );
+        await tester.tap(find.byKey(const ValueKey('commitment-edit')));
+        await tester.pumpAndSettle();
+        final amount = find.byKey(const ValueKey('item-amount-1'));
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: amount,
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .controller
+              .text,
+          '9000',
+        );
+        await tester.enterText(amount, '12000');
+        final button = find.byKey(const ValueKey('commitment-save'));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(api.lastInput('commitments.replaceItems'), {
+          'id': 5,
+          'items': [
+            {'dueDay': '2026-09-15', 'amount': 10000, 'label': 'الأول'},
+            {'dueDay': '2027-01-20', 'amount': 12000, 'label': null},
+          ],
+        });
+      },
+    );
 
     testWidgets('a date left without its amount is asked about, not dropped', (
       tester,

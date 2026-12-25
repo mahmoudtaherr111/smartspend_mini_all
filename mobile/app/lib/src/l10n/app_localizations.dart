@@ -6107,7 +6107,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiYouReInTheWork.
   ///
   /// In ar, this message translates to:
-  /// **'إنت دلوقتي في حساب الشغل. المصاريف والدخل الجداد هيتسجلوا فيه، والسلف والتحويلات بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.'**
+  /// **'إنت دلوقتي في حساب الشغل. المصاريف والدخل اللي بتسجّلهم هيروحوا له، والسلف والتحويلات والعمليات اللي بتيجي من رسايل البنك بتفضل في حسابك الشخصي. ولو بتسجّل مع المساعد، قوله إنها للشغل.'**
   String get aiYouReInTheWork;
 
   /// No description provided for @aiYouReInPersonalMode.

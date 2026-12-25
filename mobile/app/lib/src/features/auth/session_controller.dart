@@ -150,6 +150,10 @@ class SessionController extends Notifier<SessionState> {
   /// Keeps the token of a session the server just opened.
   Future<void> signIn(SignedInAnswer answer) async {
     StaggeredReveal.resetSession();
+    // Before the token is kept: the app opens on a stored token without knowing whose it is, and takes the work mode it
+    // finds as theirs.
+    await _forgetWorkMode(keepFor: accountKeyOf(answer.user));
+    if (!ref.mounted) return;
     await ref.read(sessionStoreProvider).writeToken(answer.token);
     // An expired session leaves these on the phone for the same person coming back; nobody else gets them.
     await _keepCaptureTo(answer.user);
@@ -255,6 +259,20 @@ class SessionController extends Notifier<SessionState> {
       await store.write(stored.copyWith(supportDraft: const SupportDraft()));
     } on Object {
       // The draft names its account, and the help screen shows it to no other one.
+    }
+  }
+
+  /// Work mode left on by an account whose session expired, unless it is [keepFor]'s.
+  Future<void> _forgetWorkMode({required String keepFor}) async {
+    final store = ref.read(preferencesStoreProvider);
+    try {
+      final stored = await store.read();
+      if (stored.workMode == null || stored.workMode!.accountKey == keepFor) {
+        return;
+      }
+      await store.write(stored.withWorkMode(null));
+    } on Object {
+      // Once the server names the person, another account's mode is off.
     }
   }
 

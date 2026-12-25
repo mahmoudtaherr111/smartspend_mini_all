@@ -263,11 +263,11 @@
         "api/lib/capture/simulator.ts": "8d9612c4ea99",
         "api/lib/capture/vault.ts": "fae7d2695222",
         "api/lib/capture/wallet-choice.ts": "c8a15273632d",
-        "api/lib/capture/wallet-links.ts": "6ccffb1b7fbf",
+        "api/lib/capture/wallet-links.ts": "f641cf99d340",
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-24 feb26804",
+      "checked": "2026-12-25 03edc174",
       "arabic": "5cd8616f81f2",
       "arabicChecked": "2026-12-24 feb26804"
     },
@@ -483,14 +483,14 @@
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
         "api/profile-router.ts#rest-of-file": "133f59fa7c21",
         "api/services/budget-status.ts": "f1cb1f34aa11",
-        "api/services/coach/cashflows.ts": "7da2d443a943",
+        "api/services/coach/cashflows.ts": "f0541870989d",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
-        "api/services/coach/commitments.ts": "0c99437500e5",
+        "api/services/coach/commitments.ts": "7cfaaf18e78f",
         "api/services/coach/matcher.ts": "f53fd1ce8aa1",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/recording-narration.ts": "21924f74becb",
         "api/services/coach/reminders.ts": "b42f8898e5ff",
-        "api/services/coach/schedule.ts": "efb4d5492622",
+        "api/services/coach/schedule.ts": "b3c69242d8c6",
         "api/services/debt-ledger.ts": "a160fb7d80ca",
         "api/services/expense-rollups.ts": "31fd7e408064",
         "api/services/financial-migration.ts": "dd6575b69502",
@@ -528,9 +528,9 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-25 1c9cc09f",
-      "arabic": "62d97893fb24",
-      "arabicChecked": "2026-12-25 1c9cc09f"
+      "checked": "2026-12-25 03edc174",
+      "arabic": "539c6d45d369",
+      "arabicChecked": "2026-12-25 03edc174"
     },
     "notifications": {
       "files": {

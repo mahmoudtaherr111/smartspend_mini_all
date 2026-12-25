@@ -235,7 +235,7 @@ export async function createCommitment(user: CoachUser, input: CommitmentFields,
 
 /**
  * The dates of a commitment just added that had already passed and nobody said were paid: the form asks about them once
- * (`settlePast`). None when the person gave what they had paid so far, and none for a debt due on one day: it is
+ * (`settlePast`). None when the person gave what they had paid so far (`restUnpaid`), and none for a debt due on one day: it is
  * entered because it is still owed.
  */
 async function datesToSettle(user: CoachUser, id: number, input: CommitmentFields): Promise<Occurrence[]> {
@@ -270,14 +270,27 @@ export async function settlePast(user: CoachUser, id: number, paid: Array<{ cash
         await settleInTx(tx, user, { cashflowId: item.cashflowId, dueDay: item.dueDay, expenseId: null, amount: item.remaining, matchedBy: "user", clientRequestId: `past:${keyOf(item)}` });
         continue;
       }
-      await tx.insert(commitmentQuestions).values({
-        userId: user.userId, userType: user.userType, kind: "due_check", dedupeKey: `due:${keyOf(item)}`, cashflowId: item.cashflowId, dueDay: item.dueDay,
-        status: "skipped", answer: "not_yet", answeredAt: new Date(),
-      }).onDuplicateKeyUpdate({ set: { status: "skipped", answer: "not_yet", answeredAt: new Date() } });
+      await knownUnpaid(tx, user, item);
     }
     await recognizeOpening(tx, user, id);
   });
   await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+}
+
+/** The person said this date is not paid: it is owed, and nothing asks about it again. */
+async function knownUnpaid(tx: CashflowTx, user: CoachUser, { cashflowId, dueDay }: { cashflowId: number; dueDay: string }): Promise<void> {
+  const answer = { status: "skipped", answer: "not_yet", answeredAt: new Date() };
+  await tx.insert(commitmentQuestions).values({
+    userId: user.userId, userType: user.userType, kind: "due_check", dedupeKey: `due:${cashflowId}:${dueDay}`, cashflowId, dueDay, ...answer,
+  }).onDuplicateKeyUpdate({ set: answer });
+}
+
+/** What was paid so far was given with the commitment: the dates behind it that this does not cover are unpaid. */
+async function restUnpaid(tx: CashflowTx, user: CoachUser, id: number): Promise<void> {
+  const [row] = await loadCommitments(user, { ids: [id], includeEnded: true }, tx);
+  if (!row) return;
+  const dates = wholeSchedule(row, await settlementsOf(user, [id], tx), businessDateKey());
+  for (const item of dates) if (item.status === "overdue") await knownUnpaid(tx, user, item);
 }
 
 async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, plan?: string | null): Promise<{ id: number; payoutId: number | null }> {
@@ -349,7 +362,10 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
           userId: user.userId, userType: user.userType, cashflowId: id, dueDay: item.dueDay,
           amount: new Decimal(item.amount).toFixed(2), label: item.label?.trim() || null,
         })));
-        if (positive(input.paidSoFar)) await declarePaidSoFar(tx, user, id, new Decimal(input.paidSoFar!));
+        if (positive(input.paidSoFar)) {
+          await declarePaidSoFar(tx, user, id, new Decimal(input.paidSoFar!));
+          await restUnpaid(tx, user, id);
+        }
         break;
       }
       case "recurring": {
@@ -377,7 +393,10 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
           startDay: repayment === "flexible" ? null : input.startDay!,
           occurrenceCount: repayment === "installments" ? input.occurrenceCount! : null, clientRequestId: key,
         }, tx));
-        if (positive(input.paidSoFar)) await declarePaidOnDates(tx, user, id, new Decimal(input.paidSoFar!));
+        if (positive(input.paidSoFar)) {
+          await declarePaidOnDates(tx, user, id, new Decimal(input.paidSoFar!));
+          await restUnpaid(tx, user, id);
+        }
         break;
       }
       case "gam3eya": {
@@ -511,7 +530,8 @@ export async function setOverride(
 
 /**
  * Replaces a schedule's dates (the school raised its fees from next term). A date with a payment keeps its day and its
- * amount, and may only be named again: a list that changes or drops it is refused.
+ * amount, and may only be named again: a list that changes or drops it is refused. For the others the list is the last
+ * word: an amount or a day given to one of them earlier (`setOverride`) goes, and only a skipped date stays skipped.
  */
 export async function replaceScheduleItems(
   user: CoachUser,
@@ -535,6 +555,20 @@ export async function replaceScheduleItems(
       if (!next || !new Decimal(next.amount).eq(item.amount ?? next.amount)) {
         throw new TRPCError({ code: "CONFLICT", message: "فيه دفعة مدفوعة ميعادها أو مبلغها اتغيّر. فكّ ربط سدادها الأول." });
       }
+    }
+    const changes = await tx.select().from(commitmentOverrides).where(and(
+      eq(commitmentOverrides.userId, user.userId), eq(commitmentOverrides.userType, user.userType), eq(commitmentOverrides.cashflowId, id),
+    ));
+    const gone = changes.filter((change) => !paidDays.has(change.dueDay) && (change.action !== "skip" || !wanted.has(change.dueDay)));
+    if (gone.length) await tx.delete(commitmentOverrides).where(inArray(commitmentOverrides.id, gone.map((change) => change.id)));
+    // A moved date is now a date of its own: what the person said about it goes with it.
+    const answered = await tx.select({ dueDay: commitmentQuestions.dueDay }).from(commitmentQuestions).where(and(
+      eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.cashflowId, id),
+      eq(commitmentQuestions.kind, "due_check"), eq(commitmentQuestions.answer, "not_yet"),
+    ));
+    for (const change of gone) {
+      if (change.action !== "move" || !change.newDay || wanted.has(change.dueDay) || !wanted.has(change.newDay)) continue;
+      if (answered.some((question) => question.dueDay === change.dueDay)) await knownUnpaid(tx, user, { cashflowId: id, dueDay: change.newDay });
     }
     await tx.delete(commitmentScheduleItems).where(where);
     await tx.insert(commitmentScheduleItems).values(items.map((item) => ({
@@ -989,7 +1023,8 @@ async function afterLink(user: CoachUser, cashflowId: number, expenseId: number)
   const [payment] = await db.select().from(expenses).where(and(eq(expenses.id, expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType))).limit(1);
   if (!row || !payment) return;
   const filing = filingOf(row);
-  if (filing.type === "expense" && payment.type === "expense" && (payment.category !== filing.category || payment.subCategory !== filing.subCategory)) {
+  // An entry of the business keeps the business's own category.
+  if (filing.type === "expense" && payment.type === "expense" && payment.businessId === null && (payment.category !== filing.category || payment.subCategory !== filing.subCategory)) {
     await updateLedgerEntry({ userId: user.userId, userType: user.userType }, expenseId, { category: filing.category, subCategory: filing.subCategory });
   }
   const phrase = learnedPhrase(`${payment.description ?? ""} ${payment.rawText ?? ""}`);

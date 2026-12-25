@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -110,6 +111,9 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   /// A gam3eya's shares: one, two or three, each with its own turn.
   int _shares = 1;
   final _items = <_Item>[];
+
+  /// A schedule's dates as the form opened with them: sent again only when one of them changed.
+  List<Map<String, Object?>> _datesAsOpened = const [];
   final _extras = <_Item>[];
   String? _day;
   String? _endDay;
@@ -217,20 +221,26 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
         : 'flexible';
     if (existing.shape == CommitmentShape.schedule) {
       _items.clear();
-      final paid = {
+      final dates = {
         for (final due in widget.existingDates)
-          if (due.cashflowId == existing.id && due.paid > 0) due.dueDay,
+          if (due.cashflowId == existing.id) due.dueDay: due,
       };
       for (final item in [
         ...existing.items,
       ]..sort((a, b) => a.dueDay.compareTo(b.dueDay))) {
+        final due = dates[item.dueDay];
+        final paid = due != null && due.paid > 0;
+        // A paid date is named as it was entered. The others open as the page shows them, with the day or the amount
+        // the person gave that one date: what is saved here takes its place.
+        final shown = paid ? null : due;
         _items.add(
           _Item(TextEditingController(text: item.label ?? ''))
-            ..day = item.dueDay
-            ..amount.text = _plainNumber(item.amount)
-            ..paid = paid.contains(item.dueDay),
+            ..day = shown?.day ?? item.dueDay
+            ..amount.text = _plainNumber(shown?.amount ?? item.amount)
+            ..paid = paid,
         );
       }
+      _datesAsOpened = _scheduleDates();
     }
   }
 
@@ -603,6 +613,23 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
 
   bool _autoChanged(Commitment item) => _auto != _isAutomatic(item);
 
+  List<Map<String, Object?>> _scheduleDates() => [
+    for (final row in _items)
+      if (row.day != null && (_money(row.amount) ?? 0) > 0)
+        {
+          'dueDay': row.day,
+          'amount': _money(row.amount),
+          'label': _text(row.label),
+        },
+  ];
+
+  static bool _sameDates(
+    List<Map<String, Object?>> a,
+    List<Map<String, Object?>> b,
+  ) =>
+      a.length == b.length &&
+      a.indexed.every((entry) => mapEquals(entry.$2, b[entry.$1]));
+
   /// What `commitments.update` takes from the edit form, and a schedule's dates; or what is missing. Each shape sends
   /// its own fields as they are stored: the name as typed, the count in all.
   (Map<String, Object?>?, List<Map<String, Object?>>?, String?) _changes(
@@ -670,17 +697,10 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
           },
         });
       case CommitmentShape.schedule:
-        items = [
-          for (final row in _items)
-            if (row.day != null && (_money(row.amount) ?? 0) > 0)
-              {
-                'dueDay': row.day,
-                'amount': _money(row.amount),
-                'label': _text(row.label),
-              },
-        ];
-        need(items.isEmpty, l10n.cmNeedItems);
+        final dates = _scheduleDates();
+        need(dates.isEmpty, l10n.cmNeedItems);
         problem ??= _itemsProblem(l10n, _items);
+        if (!_sameDates(dates, _datesAsOpened)) items = dates;
       case CommitmentShape.recurring:
         need(!_varies && needsAmount, l10n.cmNeedAmount);
         need(_day == null, l10n.cmNeedDay);

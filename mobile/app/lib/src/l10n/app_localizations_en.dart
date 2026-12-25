@@ -3551,7 +3551,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiYouReInTheWork =>
-      'You\'re in the work account. New spending and income go to it; loans and transfers stay in your personal account. When you record with the assistant, tell it the entry is for work.';
+      'You\'re in the work account. What you record goes to it. Loans, transfers and entries from bank messages stay in your personal account. When you record with the assistant, tell it the entry is for work.';
 
   @override
   String get aiYouReInPersonalMode =>
