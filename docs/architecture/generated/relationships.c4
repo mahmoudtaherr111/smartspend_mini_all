@@ -785,6 +785,7 @@ model {
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.recording_requests
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.recording_usage_monthly
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.scheduled_cashflows
+  smartspend.api.modules.understanding -[reads]-> smartspend.mysql.system_settings
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_businesses
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_correction_rules

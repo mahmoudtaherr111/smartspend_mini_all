@@ -22,9 +22,9 @@ fit in what the providers take a minute, and an entry saved without asking must 
    (`understanding_tokens_per_minute`). A recording takes its tokens from the first provider with room, waits up to five
    seconds for room, and only then goes to one with no written number (`api/lib/understanding/pace.ts`). The count is in
    Redis. Nothing written means nothing is held. The instructions are not shortened to fit: accuracy first.
-4. **Changes after an automatic save are counted.** An edit of the amount, kind, filing or day, or a deletion, within a
+4. **Changes after an automatic save are counted.** An edit of the amount, kind, direction, filing or day, or a deletion, within a
    day marks the reading once. The `auto-save-watch` job tells the admins from 6% (`understanding_auto_save_alert_percent`)
-   and turns automatic saving off only at a number the admin sets (`understanding_auto_save_stop_percent`, 0 by default).
+   and turns automatic saving off only at a number the admin sets (`understanding_auto_save_stop_percent`, 0 by default). Turned on again, it counts from then. Readings that wait for a yes (a live call) are not counted.
 
 ## Consequences
 

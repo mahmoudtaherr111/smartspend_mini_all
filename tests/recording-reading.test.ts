@@ -509,10 +509,18 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
 
     const clarificationId = await ask();
     reader.mockResolvedValueOnce({
-      text: "مش عارف", decision: "clarify", items: [], clarificationQuestion: "«مش عارف» كان بكام؟",
+      text: "مش عارف", decision: "clarify", items: [], clarificationQuestion: "«مش عارف» كان بكام؟", askAbout: "amount",
     } as unknown as Awaited<ReturnType<typeof readSentence>>);
-    expect(await ledger.answerClarification({ clarificationId, answer: "مش عارف" })).toMatchObject({
-      needsClarification: true, noEntryInAnswer: true, clarificationId, reviewItems: [{ amount: 5000 }],
+    const unsure = await ledger.answerClarification({ clarificationId, answer: "مش عارف" });
+    expect(unsure).toMatchObject({ needsClarification: true, noEntryInAnswer: true, clarificationId, reviewItems: [{ amount: 5000 }] });
+    expect(unsure).not.toHaveProperty("answerQuestion");
+    // A full correction the reader has another question about: that question comes back, and the entries stay.
+    const inPounds = "الحساب بالجنيه المصري. اكتب العملية تاني.";
+    reader.mockResolvedValueOnce({
+      text: "دفعت 100 دولار مصاريف المدرسة", decision: "clarify", items: [], clarificationQuestion: inPounds, askAbout: "amount", restateSentence: true,
+    } as unknown as Awaited<ReturnType<typeof readSentence>>);
+    expect(await ledger.answerClarification({ clarificationId, answer: "دفعت 100 دولار مصاريف المدرسة" })).toMatchObject({
+      noEntryInAnswer: true, answerQuestion: inPounds, clarificationQuestion: "خارج 5000 جنيه", reviewItems: [{ amount: 5000 }],
     });
     const [kept] = await db.select().from(pendingClarifications).where(eq(pendingClarifications.id, clarificationId));
     expect(kept).toMatchObject({ status: "pending", originalText: text, question: "خارج 5000 جنيه" });

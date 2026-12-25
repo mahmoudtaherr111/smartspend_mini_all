@@ -577,10 +577,13 @@ async function wordsOf(
         } else {
           // Mixed or flagged receipts go to the assistant as a structured summary so it drafts and asks.
           const v2 = read.receiptV2;
+          // Only a split the receipt supports: lines that miss the total leave the total alone, and the person hears why.
           const groupSummary =
-            v2 && v2.categoryGroups.length >= 2
+            v2?.recommendedMode === "by_category"
               ? ` (مقسمة: ${v2.categoryGroups.map((g) => `${g.purposeLabels.categoryAr} ${g.allocatedAmount}`).join(" + ")})`
-              : "";
+              : v2?.mathStatus === "mismatch"
+                ? " (البنود اللي اتقرت مش مطابقة للإجمالي، فالمبلغ ده هو إجمالي الفاتورة كلها)"
+                : "";
           words.push(
             `صورة إيصال: ${read.merchant ? `${read.merchant}، ` : ""}${read.description ?? ""} بـ ${read.amount} جنيه${groupSummary}${row.body ? ` (${row.body})` : ""}`,
           );

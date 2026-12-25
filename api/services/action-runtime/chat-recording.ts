@@ -231,7 +231,7 @@ export async function runChatRecordingTurn(
   const read = intent.kind === "record" ? await readSentence({
     user, text: intent.sentence, channel: "text", openClarification: false,
     requestKey: recordingKey("chat", `${input.clientTurnId}:${messageDigest}`),
-    partialBooking: !intent.requireReview, chatRecording: true,
+    partialBooking: !intent.requireReview, asksBeforeSaving: intent.requireReview, chatRecording: true,
   }) : null;
   const [clarification] = intent.kind === "answer"
     ? await db.select().from(pendingClarifications).where(ownedQuestion(intent.questionId, user)).limit(1)

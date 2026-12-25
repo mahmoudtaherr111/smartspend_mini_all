@@ -91,6 +91,8 @@ export interface ReadSentenceInput {
    */
   skipRestatementClarification?: boolean;
   partialBooking?: boolean;
+  /** The caller asks for a yes whatever the decision (a live call): the reading is not counted as an automatic save. */
+  asksBeforeSaving?: boolean;
   /** Chat owns the transaction that publishes questions and saves their ready siblings. */
   chatRecording?: boolean;
   /** Server-issued identity of a single item waiting for the user's reply. */
@@ -468,6 +470,7 @@ async function readWithReservation(
             businessId,
           } } : {}),
           ...(input.skipClarification ? { clarificationSuppressed: true } : {}),
+          ...(input.asksBeforeSaving ? { asksBeforeSaving: true } : {}),
           reasons: understanding.reasons,
           flags,
           route: { servedBy: understanding.usage.servedBy, model: understanding.usage.model, degradedSchema: understanding.usage.degradedSchema, attempts: slimAttempts(understanding.usage.attempts) },

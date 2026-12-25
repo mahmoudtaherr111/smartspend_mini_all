@@ -160,6 +160,7 @@ void main() {
           'success': false,
           'needsClarification': true,
           'noEntryInAnswer': true,
+          if (answer.contains('دولار')) 'answerQuestion': 'كام بالجنيه؟',
           'clarificationId': 101,
           'clarificationQuestion': 'خارج 6000 جنيه، سكن/أجهزة منزلية',
           'reviewItems': [
@@ -191,9 +192,15 @@ void main() {
     expect(find.text('الرد ده مفيهوش عملية كاملة بمبلغها.'), findsOneWidget);
     expect(find.text('تلاجة'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField).last, 'دفعت 100 دولار');
+    await tester.tap(find.text('ابعت الرد'));
+    await tester.pumpAndSettle();
+    expect(find.text('كام بالجنيه؟'), findsOneWidget);
+    expect(find.text('الرد ده مفيهوش عملية كاملة بمبلغها.'), findsNothing);
+
     await tester.tap(find.byKey(const ValueKey('clarify-agree')));
     await tester.pumpAndSettle();
-    expect(answers, ['مش عارف', 'save']);
+    expect(answers, ['مش عارف', 'دفعت 100 دولار', 'save']);
     expect(find.text('تراجع'), findsOneWidget);
   });
 

@@ -446,6 +446,7 @@ final class ClarificationResult {
     this.clarificationId,
     this.reviewItems = const [],
     this.noEntryInAnswer = false,
+    this.answerQuestion,
   });
 
   factory ClarificationResult.fromJson(Map<String, Object?> json) {
@@ -465,6 +466,7 @@ final class ClarificationResult {
       clarificationId: (json['clarificationId'] as num?)?.toInt(),
       reviewItems: _reviewItems(json['reviewItems']),
       noEntryInAnswer: json['noEntryInAnswer'] == true,
+      answerQuestion: json['answerQuestion'] as String?,
     );
   }
 
@@ -484,6 +486,9 @@ final class ClarificationResult {
 
   /// The answer held no entry: the same question stands.
   final bool noEntryInAnswer;
+
+  /// What the server asked about that answer; null when it only had no amount.
+  final String? answerQuestion;
 }
 
 List<ParsedItem> _reviewItems(Object? json) => [

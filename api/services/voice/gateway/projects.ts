@@ -318,6 +318,9 @@ export const isVoiceStaff = (role: string | null | undefined) => role === "admin
 
 const onPaidPlan = (plan: string) => plan === "pro" || plan === "ultra";
 
+/** Whether the project takes the public's calls, or only the staff's (`callsOnUnpaid`). */
+const takesPublic = (project: VoiceProject, settings: Record<string, string | undefined>) => project.tier === "paid" || callsOnUnpaid(settings, false);
+
 /** The projects a user's call may use now. */
 function allowedProjects(projects: VoiceProject[], access: ProjectAccess | undefined, settings: Record<string, string | undefined>): VoiceProject[] {
   if (!access) return projects;
@@ -365,11 +368,13 @@ export async function admitToProject(
   // Seats kept for Pro and Ultra: a free-plan call that is not under way leaves them alone.
   const reserved = Number.parseInt(String(settings.voice_reserved_paid_seats ?? "0"), 10) || 0;
   if (reserved > 0 && !options.live && options.access && !onPaidPlan(options.access.plan)) {
+    // Only seats a paid plan's call could take are kept for one.
+    const forPaid = (p: VoiceProject) => p.audience !== "free_plan" && takesPublic(p, settings);
     const left = loaded.projects
-      .filter((p) => p.audience !== "free_plan")
+      .filter(forPaid)
       .reduce((n, p) => n + Math.max(0, p.maxCalls - (seats[projectPool(seat.model, p.id)] ?? 0)), 0);
-    // A project only the free plan may use holds nobody else's seat.
-    const own = projects.filter((p) => p.audience === "free_plan");
+    // A project no paid plan's call may use holds nobody else's seat.
+    const own = projects.filter((p) => !forPaid(p));
     if (left <= reserved && own.length === 0) return refuse("pool_full", total);
     if (left <= reserved) projects = own;
   }
@@ -512,14 +517,21 @@ export interface PoolHealth {
   troubled: number;
   /** On, but Google refused the key or it does not open. */
   broken: number;
+  /** Open projects that take only the staff's calls: they and their calls are in none of the numbers above but `active`. */
+  staffOnly: number;
 }
 
-/** The lines as a whole, for the admin's page, the alerts and the people who wait. */
+/** The public's lines as a whole, for the admin's page, the alerts and the people who wait. */
 export async function poolHealth(model: string, now = Date.now()): Promise<PoolHealth> {
-  const { projects, activeRows } = await loadProjects(now);
+  const [{ projects: opened, all, activeRows }, settings] = await Promise.all([loadProjects(now), getSystemSettings()]);
+  const projects = opened.filter((p) => takesPublic(p, settings));
+  const staffOnly = new Set(all.filter((p) => !takesPublic(p, settings)).map((p) => p.id));
   const statuses = new Map((await projectStatuses(model, now)).map((s) => [s.id, s]));
-  const inUse = [...statuses.values()].reduce((n, s) => n + s.inUse, 0);
-  const health = { open: projects.length, active: activeRows, seats: 0, inUse, free: 0, paused: 0, tokenFull: 0, troubled: 0, broken: Math.max(0, activeRows - projects.length) };
+  const inUse = [...statuses.values()].reduce((n, s) => n + (staffOnly.has(s.id) ? 0 : s.inUse), 0);
+  const health = {
+    open: projects.length, active: activeRows, seats: 0, inUse, free: 0, paused: 0, tokenFull: 0, troubled: 0,
+    broken: Math.max(0, activeRows - opened.length), staffOnly: opened.length - projects.length,
+  };
   for (const project of projects) {
     const status = statuses.get(project.id)!;
     health.seats += project.maxCalls;

@@ -608,7 +608,7 @@ Reads a typed or spoken sentence into money events with a model and verifies the
 | `api/lib/understanding/traps.ts` | `classification` | — | — | — |
 | `api/services/recording/admission.ts` | `ai-governance`, `database`, `platform` | — | `classification_logs`, `local_users`, `recording_requests`, `recording_usage_monthly`, `users` | `recording_requests`, `recording_usage_monthly` |
 | `api/services/recording/agreement.ts` | — | — | — | — |
-| `api/services/recording/auto-save-watch.ts` | `database`, `platform` | — | `classification_logs` | `classification_logs`, `system_settings` |
+| `api/services/recording/auto-save-watch.ts` | `contracts`, `database`, `platform` | — | `classification_logs`, `system_settings` | `classification_logs`, `system_settings` |
 | `api/services/recording/engine-switch.ts` | `platform` | — | — | — |
 | `api/services/recording/items.ts` | `classification`, `contracts` | — | — | — |
 | `api/services/recording/read-sentence.ts` | `ai-governance`, `ai-providers`, `database`, `platform` | — | `user_businesses` | `classification_logs`, `pending_clarifications` |

@@ -932,6 +932,8 @@ type ReadingAnswer = {
   reviewItems?: ClarifiedItem[];
   /** The reply held no entry, so nothing changed and the same question stands. */
   noEntryInAnswer?: true;
+  /** What the reader asked about that reply, when something other than a missing amount kept it from being an entry. */
+  answerQuestion?: string;
   enrichedText?: string;
   newlyAddedContact: null;
 };
@@ -997,6 +999,7 @@ export async function prepareReadingAnswer(
     chatRecording: Boolean(ctxData.chatConversationId),
     businessIdForContinuation: partialBusinessId,
     continuationItemId: typeof ctxData.continuationItemId === "string" ? ctxData.continuationItemId : undefined,
+    asksBeforeSaving: options.requireReview,
   });
   const classificationLogId = confirmed
     ? (typeof ctxData.classificationLogId === "number" ? ctxData.classificationLogId : undefined)
@@ -1006,17 +1009,19 @@ export async function prepareReadingAnswer(
 
   // A reply that holds no entry replaces nothing: the sentence, its entries and its question stay as they were.
   if (read && read.decision !== "auto_save" && savable.length === 0 && (awaitingReview || (freshSentence && read.noticeOnly))) {
+    const answerQuestion = read.noticeOnly || (read.askAbout === "amount" && !read.restateSentence) ? undefined : read.clarificationQuestion;
     const apply = async (): Promise<ReadingAnswer> => ({
       success: false,
       savedCount: 0,
       saved: [],
       needsClarification: true,
-      // The app says it in its own words from `noEntryInAnswer`; a chat has only the text.
+      // The app says it from `noEntryInAnswer` and `answerQuestion`; a chat has only the text.
       clarificationQuestion: ctxData.chatConversationId
-        ? `الرد ده مفيهوش عملية كاملة بمبلغها.\n${clarification.question}`
+        ? `${answerQuestion ?? "الرد ده مفيهوش عملية كاملة بمبلغها."}\n${clarification.question}`
         : clarification.question,
       clarificationId: input.clarificationId,
       noEntryInAnswer: true,
+      ...(answerQuestion ? { answerQuestion } : {}),
       ...(awaitingReview && Array.isArray(ctxData.items) ? { reviewItems: ctxData.items as ClarifiedItem[] } : {}),
       enrichedText: clarification.originalText,
       newlyAddedContact: null,

@@ -533,7 +533,9 @@ hold calls on a free project, unless `voice_free_project_cost_caps` is on.
 
 `voice_free_projects_for` says whose calls may run where Google is not paid: `everyone`, or `staff` (admins and
 moderators). With `staff`, anyone else's call takes a paid project only, at the start and when a call moves, and is
-refused when there is none (`allowedProjects` in `api/services/voice/gateway/projects.ts`). The AI setup's own keys count as
+refused when there is none (`allowedProjects` in `api/services/voice/gateway/projects.ts`). The seats kept for paid plans,
+the lines the admin sees, their alerts and the notification to people who wait count the public's projects only;
+`poolHealth` says how many are the staff's (`staffOnly`). The AI setup's own keys count as
 unpaid until the admin sets `voice_settings_keys_paid`.
 
 When every line is busy the answer says about how long (`expectedWaitSeconds`), and the app offers the chat or one

@@ -88,6 +88,7 @@ function HealthNow({ health, model }: { health: Health; model: string }) {
     health.tokenFull && `${count(health.tokenFull)} توكنز الدقيقة عليه خلصت`,
     health.troubled && `${count(health.troubled)} فيه عطل وبيتساب للآخر`,
     health.broken && `${count(health.broken)} مفتاحه مش شغال`,
+    health.staffOnly && `${count(health.staffOnly)} لفريق العمل بس`,
   ].filter(Boolean);
   return (
     <div className={`mb-3 space-y-2 rounded-lg p-3 text-sm ${tone}`} role="status">

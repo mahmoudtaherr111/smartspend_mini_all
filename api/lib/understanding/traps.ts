@@ -13,7 +13,8 @@ export type TrapReason = "bought_on_instalments" | "own_money_direction" | "rela
 const words = (text: string) => ` ${foldForMatch(normalizeNumbersForMatching(text))} `;
 
 const ON_INSTALMENTS = / [وف]?(?:بالتقسيط|تقسيط|بالقسط|قسطته|قسطتها|قسطتهم|متقسط|متقسطه|مقسطه?) | علي \d+ (?:شهور|شهر|اقساط|قسط|دفعات) /;
-const PAID_ONE_INSTALMENT = / [وف]?(?:دفعت|سددت) (?:\S+ )?(?:ال)?(?:قسط|مقدم|مقدمه)(?: |$)/;
+// «دفعت 750 تقسيط الموبايل» pays one; «دفعت 900 جزمة تقسيط» and «دفعت 900 تقسيط على 3 شهور» buy.
+const PAID_ONE_INSTALMENT = / [وف]?(?:دفعت|سددت) (?:(?:\S+ )?(?:ال)?(?:قسط|مقدم|مقدمه)(?: |$)|\d[\d.]* (?:جنيه |ج )?(?:ال)?(?:قسط|مقدم|مقدمه)(?: |$)|(?:ال)?تقسيط (?!علي )|\d[\d.]* (?:جنيه |ج )?(?:ال)?تقسيط (?!علي |\d|$))/;
 const TOPPED_UP_WALLET = / [وف]?شحنت (?:ال)?(?:محفظه|محفظتي|فودافون كاش|اورنج كاش|اتصالات كاش|وي باي|انستاباي) /;
 
 /** `sentence` is what the event was read from: the whole sentence when it is the only event, else its own words. */

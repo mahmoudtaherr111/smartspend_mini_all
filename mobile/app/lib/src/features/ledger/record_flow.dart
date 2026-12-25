@@ -331,7 +331,7 @@ Future<void> answerAndSave(
 ) async {
   final l10n = AppLocalizations.of(context);
   var current = item;
-  var noEntry = false;
+  String? answerNote;
   // «دفعت نتفليكس» with no amount: one button pays the commitment the sentence names, for what is due.
   SentenceCommitment? named;
   if (!item.isVoice && item.parse?.clarificationId != null) {
@@ -378,7 +378,7 @@ Future<void> answerAndSave(
           originalText: contextText,
           askAbout: current.parse?.askAbout,
           reviewItems: current.parse?.items ?? const [],
-          noEntryInAnswer: noEntry,
+          answerNote: answerNote,
           answerLabel: l10n.clarifyAnswerLabel,
           sendLabel: l10n.clarifySend,
           laterLabel: l10n.clarifyLater,
@@ -406,7 +406,7 @@ Future<void> answerAndSave(
       );
       if (answered == null) return;
       result = answered;
-      noEntry = answered.noEntryInAnswer;
+      answerNote = _noteOnAnswer(answered, l10n);
     } on ApiException catch (error) {
       if (context.mounted) showSmartSpendNotice(context, error.message);
       return;
@@ -441,7 +441,7 @@ Future<void> answerPartialQuestion(
 ) async {
   final l10n = AppLocalizations.of(context);
   var question = first;
-  var noEntry = false;
+  String? answerNote;
   while (context.mounted) {
     final choice = await showSmartSpendSheet<Object>(
       context: context,
@@ -452,7 +452,7 @@ Future<void> answerPartialQuestion(
           question: question.question,
           originalText: question.originalText,
           reviewItems: question.reviewItems,
-          noEntryInAnswer: noEntry,
+          answerNote: answerNote,
           answerLabel: l10n.clarifyAnswerLabel,
           sendLabel: l10n.clarifySend,
           laterLabel: l10n.clarifyLater,
@@ -491,7 +491,7 @@ Future<void> answerPartialQuestion(
         question: next,
         reviewItems: result.reviewItems,
       );
-      noEntry = result.noEntryInAnswer;
+      answerNote = _noteOnAnswer(result, l10n);
     } on ApiException catch (error) {
       if (context.mounted) {
         ref.invalidate(pendingClarificationsProvider);
@@ -1092,6 +1092,12 @@ String _reviewReason(AppLocalizations l10n, String reason) => switch (reason) {
   _ => l10n.reviewReasonGeneral,
 };
 
+/// What to say above a question that stands after [result], or null when the answer was taken.
+String? _noteOnAnswer(ClarificationResult result, AppLocalizations l10n) =>
+    result.noEntryInAnswer
+    ? result.answerQuestion ?? l10n.clarifyAnswerNoEntry
+    : null;
+
 class _ClarifySheet extends StatefulWidget {
   const _ClarifySheet({
     required this.question,
@@ -1103,7 +1109,7 @@ class _ClarifySheet extends StatefulWidget {
     this.askAbout,
     this.named,
     this.reviewItems = const [],
-    this.noEntryInAnswer = false,
+    this.answerNote,
   });
 
   final String question;
@@ -1120,8 +1126,8 @@ class _ClarifySheet extends StatefulWidget {
   /// The entries the question asks to confirm: shown with a button that saves them.
   final List<ParsedItem> reviewItems;
 
-  /// The last answer held no entry, so the same question is asked again.
-  final bool noEntryInAnswer;
+  /// What kept the last answer from being an entry; the same question is asked again.
+  final String? answerNote;
 
   @override
   State<_ClarifySheet> createState() => _ClarifySheetState();
@@ -1197,9 +1203,9 @@ class _ClarifySheetState extends State<_ClarifySheet> {
             const SizedBox(height: SmartSpendSpacing.sm),
             for (final item in widget.reviewItems) _ReviewRow(item: item),
           ],
-          if (widget.noEntryInAnswer) ...[
+          if (widget.answerNote case final String note) ...[
             const SizedBox(height: SmartSpendSpacing.sm),
-            InlineMessage(l10n.clarifyAnswerNoEntry, tone: MessageTone.warning),
+            InlineMessage(note, tone: MessageTone.warning),
           ],
           if (review) ...[
             const SizedBox(height: SmartSpendSpacing.md),

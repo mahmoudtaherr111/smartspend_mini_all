@@ -203,7 +203,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `recording_requests` | D | `understanding` | `understanding` |
 | `recording_usage_monthly` | C | `understanding` | `understanding` |
 | `scheduled_cashflows` | C | — | `understanding` |
-| `system_settings` | A | `understanding` | — |
+| `system_settings` | A | `understanding` | `understanding` |
 | `user_businesses` | A | — | `understanding` |
 | `user_contacts` | A | — | `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `user_correction_rules` | F | `classification` | `classification`, `understanding` |

@@ -142,7 +142,7 @@ the reading. The accounting movement and the spending purpose are independent fi
   proposed commitment can trigger a question when its amount fits. Automatic linking needs independent
   evidence from the payment and the checks in decision 0051. A multi-item reading contributes evidence from
   the matched item only.
-- `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A supported review lists the entries and waits for a yes: any plain agreement («احفظ», «تمام», «نعم», "save": `api/services/recording/agreement.ts`) saves the stored entries without a second reading, and the Flutter sheet shows them with a save button. A reply that holds no entry changes nothing: the sentence, its entries and the question stay (`noEntryInAnswer`). A contradiction asks for a fresh statement, and the answer replaces the original words. Older flagged proposals that contradict financial evidence also require a new reading.
+- `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A supported review lists the entries and waits for a yes: any plain agreement («احفظ», «تمام», «نعم», "save": `api/services/recording/agreement.ts`) saves the stored entries without a second reading, and the Flutter sheet shows them with a save button. A reply that holds no entry changes nothing: the sentence, its entries and the question stay (`noEntryInAnswer`), and what the reader asked about that reply, such as the amount in pounds, is shown with them (`answerQuestion`). A contradiction asks for a fresh statement, and the answer replaces the original words. Older flagged proposals that contradict financial evidence also require a new reading.
 - An answer to a clarification opened by the former reader goes through the same service, preserving prior
   relationship answers. A historical classification log without a reading stays a historical filing.
 
@@ -215,11 +215,13 @@ The understanding reader gives each complete item its own server-issued id. The 
 
 ### What people change after an automatic save
 
-An edit of the amount, type, filing or day, or a deletion, within a day of an automatic save marks its reading once
+An edit of the amount, type, direction, filing or day, or a deletion, within a day of an automatic save marks its reading once
 (`noteAutoSavedChange` in `api/services/recording/auto-save-watch.ts`, called by `expense.update`, `expense.delete` and the
-chat's undo). «الجودة» in the console counts the marked readings. The hourly `auto-save-watch` job compares the last 24
+chat's undo). A reading whose caller asks for a yes whatever the decision (a live call, a chat message that asks to review:
+`asksBeforeSaving` in the reading's trace) and the admin's trial are no automatic saves and are not counted. «الجودة» in the console counts the marked readings. The hourly `auto-save-watch` job compares the last 24
 hours, from 100 automatic saves up, with two settings: at `understanding_auto_save_alert_percent` (6) the admins are told
-once a day, and at `understanding_auto_save_stop_percent` (0, never) `understanding_auto_save` is turned off.
+once a day, and at `understanding_auto_save_stop_percent` (0, never) `understanding_auto_save` is turned off. Once an admin
+turns it on again, the job counts only what was read since then.
 
 When a compatible client requests partial booking, automatic saving is enabled and the only missing information is the price of independent purchases, the reader stores a plan in the owner's reading log. Overlapping quotes, missing context, other financial uncertainty or a shared commitment keep the reading together for review. The client persists the log id before requesting `expense.commitPartialReading`. Its transaction books the complete items, opens separate questions for the unpriced clauses and stores the result for replay. An answer continues with the pending clause. A global mismatch or a foreign currency requires a fresh statement for the whole reading.
 

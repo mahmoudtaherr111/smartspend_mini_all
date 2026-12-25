@@ -134,6 +134,19 @@ describe("calls where Google is not paid", () => {
     expect(await admitToProject(seat("vc_4"), caller)).toMatchObject({ ok: true, project: { id: "p2" } });
   });
 
+  it("leaves the staff's projects out of the seats kept for paid plans and of the lines the public has", async () => {
+    settings = { ...settings, voice_free_projects_for: "staff", voice_reserved_paid_seats: "2" };
+    rows = [row(1, { maxCalls: 10 }), row(2, { tier: "paid", maxCalls: 2 })];
+    invalidateVoiceProjects();
+    const free = { access: { plan: "free" } };
+    expect(await admitToProject(seat("vc_1"), free)).toMatchObject({ ok: false, reason: "pool_full" });
+    // The staff's own project keeps no seat for a paid plan.
+    expect(await admitToProject(seat("vc_2"), { access: { plan: "free", staff: true } })).toMatchObject({ ok: true, project: { id: "p1" } });
+    expect(await poolHealth(MODEL)).toMatchObject({ state: "ok", open: 1, active: 2, seats: 2, inUse: 0, free: 2, staffOnly: 1, broken: 0 });
+    for (const call of ["vc_3", "vc_4"]) expect(await admitToProject(seat(call), caller)).toMatchObject({ ok: true, project: { id: "p2" } });
+    expect(await poolHealth(MODEL)).toMatchObject({ state: "full", inUse: 2, free: 0 });
+  });
+
   it("counts the AI setup's own keys as unpaid until the admin confirms them", async () => {
     settings = { ...settings, voice_free_projects_for: "staff" };
     invalidateVoiceProjects();
@@ -366,6 +379,6 @@ describe("who may use which project (decision 0087)", () => {
     await admitToProject(seat("vc_1"));
     await projectRefused(seat("vc_1"), quota);
     await recordProjectInput("p2", 60_000);
-    expect(await poolHealth(MODEL)).toEqual({ state: "faulty", open: 3, active: 3, seats: 12, inUse: 0, free: 2, paused: 1, tokenFull: 1, troubled: 0, broken: 0 });
+    expect(await poolHealth(MODEL)).toEqual({ state: "faulty", open: 3, active: 3, seats: 12, inUse: 0, free: 2, paused: 1, tokenFull: 1, troubled: 0, broken: 0, staffOnly: 0 });
   });
 });

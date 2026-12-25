@@ -5,6 +5,7 @@
  * a number for that too.
  */
 import { and, eq, gte, sql } from "drizzle-orm";
+import { movementOf, movementOfDirection } from "../../../contracts/ledger-movement";
 import { classificationLogs, systemSettings } from "../../../db/schema";
 import { createLogger } from "../../lib/log";
 import { getSystemSettings, invalidateSettingsCache } from "../../lib/settings-cache";
@@ -16,8 +17,12 @@ const DAY_MS = 86_400_000;
 /** Below this many automatic saves in a day a share says nothing. */
 const MIN_SAVES = 100;
 
+/** SQL: the reading was clean enough to save, and its reader saves without asking (a live call and the admin's trial do not). */
+const savedWithoutAsking = sql`(${classificationLogs.decision} = 'auto_save'
+  AND JSON_EXTRACT(${classificationLogs.reasoningTraceLight}, '$.asksBeforeSaving', '$.clarificationSuppressed') IS NULL)`;
+
 /** SQL: the reading was saved without asking and then changed within a day. */
-export const changedAfterAutoSave = sql`(${classificationLogs.decision} = 'auto_save'
+export const changedAfterAutoSave = sql`(${savedWithoutAsking}
   AND JSON_EXTRACT(${classificationLogs.reasoningTraceLight}, '$.changedAfterSave') IS NOT NULL)`;
 
 /** Never fails the edit it follows. */
@@ -36,7 +41,7 @@ export async function noteAutoSavedChange(
         eq(classificationLogs.id, classificationLogId),
         eq(classificationLogs.userId, owner.userId),
         eq(classificationLogs.userType, owner.userType),
-        eq(classificationLogs.decision, "auto_save"),
+        savedWithoutAsking,
         gte(classificationLogs.createdAt, new Date(now.getTime() - DAY_MS)),
       ));
   } catch (err) {
@@ -50,6 +55,8 @@ interface StoredEntry {
   category: string;
   subCategory: string | null;
   date: Date;
+  movement: "in" | "out" | null;
+  movementKind: string | null;
 }
 type EntryEdit = {
   amount?: number; type?: string; refund?: boolean; direction?: string; movementKind?: string; category?: string; subCategory?: string; date?: Date;
@@ -57,9 +64,13 @@ type EntryEdit = {
 
 /** An edit of what the reading decided; a new description or wallet is no sign of a wrong reading. */
 export function changesReading(before: StoredEntry, edit: EntryEdit): boolean {
+  // A row of before directions and kinds were kept says nothing about the reading.
+  const [moved, nowMoves] = [movementOf(before), movementOfDirection(edit.direction)];
   const cents = (value: string | number) => Math.round(Math.abs(Number(value)) * 100);
   return (edit.amount !== undefined && cents(edit.amount) !== cents(before.amount)) ||
     (edit.type !== undefined && edit.type !== before.type) ||
+    (moved !== null && nowMoves !== null && nowMoves !== moved) ||
+    (before.movementKind !== null && edit.movementKind !== undefined && edit.movementKind !== before.movementKind) ||
     (edit.refund !== undefined && edit.refund !== (before.type === "expense" && Number(before.amount) < 0)) ||
     (edit.category !== undefined && edit.category !== before.category) ||
     (edit.subCategory !== undefined && edit.subCategory !== (before.subCategory ?? "")) ||
@@ -70,7 +81,7 @@ export async function autoSaveChanges(since: Date): Promise<{ saved: number; cha
   const [row] = await getDb()
     .select({ saved: sql<number>`COUNT(*)`, changed: sql<number>`COALESCE(SUM(${changedAfterAutoSave}), 0)` })
     .from(classificationLogs)
-    .where(and(gte(classificationLogs.createdAt, since), eq(classificationLogs.decision, "auto_save")));
+    .where(and(gte(classificationLogs.createdAt, since), savedWithoutAsking));
   return { saved: Number(row?.saved ?? 0), changed: Number(row?.changed ?? 0) };
 }
 
@@ -79,10 +90,16 @@ const percentOf = (value: string | undefined): number => {
   return Number.isFinite(percent) && percent > 0 ? percent : 0;
 };
 
+/** The last 24 hours, or since automatic saving was turned on when that is later: what led to a stop is not counted again. */
+async function watchedSince(now: Date): Promise<Date> {
+  const [row] = await getDb().select({ changedAt: systemSettings.updatedAt }).from(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+  return new Date(Math.max(now.getTime() - DAY_MS, row?.changedAt?.getTime() ?? 0));
+}
+
 export async function watchAutoSave(now = new Date()): Promise<"off" | "few" | "fine" | "alerted" | "stopped"> {
   const settings = await getSystemSettings();
   if (settings.understanding_auto_save !== "true") return "off";
-  const { saved, changed } = await autoSaveChanges(new Date(now.getTime() - DAY_MS));
+  const { saved, changed } = await autoSaveChanges(await watchedSince(now));
   if (saved < MIN_SAVES) return "few";
   const percent = (changed / saved) * 100;
   const found = `الناس عدّلت أو مسحت ${changed} من ${saved} عملية اتحفظت لوحدها في آخر 24 ساعة (${percent.toFixed(1)}%).`;

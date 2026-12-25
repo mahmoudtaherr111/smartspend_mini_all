@@ -442,6 +442,28 @@ describe("the assistant on WhatsApp", () => {
       expect(await ledger()).toEqual([185, 185]);
     });
 
+    itWithDatabase("hands the assistant a split only when the receipt's lines make up its total", async () => {
+      const groups = [["بقالة وتموين", 40], ["عناية شخصية", 60]].map(([categoryAr, allocatedAmount]) => ({ purposeLabels: { categoryAr }, allocatedAmount }));
+      let receiptV2: Record<string, unknown> = {};
+      let amount = 100;
+      registerAgentApp({} as never, async () => ({
+        image: { parseReceipt: async () => ({ saved: false, merchant: "كارفور", description: "مشتريات", amount, category: "أكل وشرب", receiptV2 }) },
+      }) as never);
+      const photo = async (id: string) => {
+        await acceptWhatsAppMessages([inbound(id, "", number, { messageType: "image", text: undefined, mediaId: "m1", mediaMime: "image/png" })]);
+        await settle(key);
+      };
+      receiptV2 = { mathStatus: "verified", recommendedMode: "by_category", categoryGroups: groups };
+      await photo("wamid.S1");
+      amount = 70;
+      receiptV2 = { mathStatus: "mismatch", recommendedMode: "single", categoryGroups: groups };
+      await photo("wamid.S2");
+      expect(turns.map((turn) => turn.message)).toEqual([
+        "صورة إيصال: كارفور، مشتريات بـ 100 جنيه (مقسمة: بقالة وتموين 40 + عناية شخصية 60)",
+        "صورة إيصال: كارفور، مشتريات بـ 70 جنيه (البنود اللي اتقرت مش مطابقة للإجمالي، فالمبلغ ده هو إجمالي الفاتورة كلها)",
+      ]);
+    });
+
     itWithDatabase("reads nothing before the person's yes, and says once where to give it", async () => {
       await setAiConsent({ id: user.userId, type: "local" }, false);
       await acceptWhatsAppMessages([inbound("wamid.Y1", "دفعت 65 غدا")]);
