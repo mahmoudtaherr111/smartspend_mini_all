@@ -263,11 +263,11 @@
         "api/lib/capture/simulator.ts": "8d9612c4ea99",
         "api/lib/capture/vault.ts": "fae7d2695222",
         "api/lib/capture/wallet-choice.ts": "c8a15273632d",
-        "api/lib/capture/wallet-links.ts": "f641cf99d340",
+        "api/lib/capture/wallet-links.ts": "59f0805c3b23",
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-25 03edc174",
+      "checked": "2026-12-25 423f6426",
       "arabic": "5cd8616f81f2",
       "arabicChecked": "2026-12-24 feb26804"
     },
@@ -531,8 +531,8 @@
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
       "checked": "2026-12-25 03edc174",
-      "arabic": "539c6d45d369",
-      "arabicChecked": "2026-12-25 03edc174"
+      "arabic": "b5784e7d155d",
+      "arabicChecked": "2026-12-25 423f6426"
     },
     "notifications": {
       "files": {
@@ -588,7 +588,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "71377819e8e4",
+        "api/lib/messages/english.ts": "c75af73e3293",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -637,14 +637,14 @@
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/app-stop.ts": "a05deed98c06",
         "db/relations.ts": "819430789d36",
-        "db/schema.ts": "d04d5dcc61a7",
+        "db/schema.ts": "2ae8b1533203",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "af5b5f39f97c"
       },
-      "checked": "2026-12-25 1c9cc09f",
-      "arabic": "8e2a6fee0691",
-      "arabicChecked": "2026-12-25 1c9cc09f"
+      "checked": "2026-12-25 423f6426",
+      "arabic": "1ec26a873ed2",
+      "arabicChecked": "2026-12-25 423f6426"
     },
     "voice-calls": {
       "files": {
@@ -690,7 +690,7 @@
         "api/services/voice/brain/tools/app-actions.ts": "7377843f280c",
         "api/services/voice/brain/tools/app-help.ts": "cff6a3ac0b6c",
         "api/services/voice/brain/tools/calculate.ts": "5ccdab033073",
-        "api/services/voice/brain/tools/coach.ts": "f2d0bc868048",
+        "api/services/voice/brain/tools/coach.ts": "4c01d0eaa9e6",
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
         "api/services/voice/brain/tools/money-query.ts": "1ccd55e06979",
@@ -721,7 +721,7 @@
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-25 1c9cc09f",
+      "checked": "2026-12-25 423f6426",
       "arabic": "38238450c009",
       "arabicChecked": "2026-12-25 1c9cc09f"
     },
