@@ -288,6 +288,11 @@ describe("every date of a commitment", () => {
     // Paid to the end of next year: every payment is in the list, and so is the date after them.
     expect(wholeSchedule(rent, paidTo(24), today, 60).filter((o) => o.status === "paid")).toHaveLength(24);
     expect(wholeSchedule(rent, paidTo(24), today, 60).find((o) => o.status === "due")?.dueDay).toBe("2028-01-10");
+    // A payment moved beyond them is there too: on the day it was moved to.
+    const moved = row({ startDay: "2026-01-10", trackedFrom: "2026-01-10", overrides: [{ dueDay: "2026-12-10", action: "move", newDay: "2027-06-15" }] });
+    const list = wholeSchedule(moved, paidTo(12), today, 60);
+    expect(list.filter((o) => o.status === "paid")).toHaveLength(12);
+    expect(list.reduce((sum, o) => sum + o.paid, 0)).toBe(wholeSchedule(moved, paidTo(12), today).reduce((sum, o) => sum + o.paid, 0));
     const yearly = row({ recurrence: "yearly", startDay: "2024-06-01", trackedFrom: "2024-06-01" });
     const paid = ["2024-06-01", "2025-06-01", "2026-06-01"].map((dueDay) => ({ cashflowId: 1, dueDay, amount: "4000.00", expenseId: null }));
     expect(wholeSchedule(yearly, paid, today, 60).find((o) => o.status === "due")?.dueDay).toBe("2027-06-01");

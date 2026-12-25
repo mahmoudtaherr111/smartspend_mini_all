@@ -32,6 +32,7 @@ import { executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
 import { samePaymentsOf } from "./lib/capture/same-payment";
 import { ledgerVersion } from "./lib/ledger-version";
+import { invalidateFinanceUserCache } from "./services/finance-semantic-layer/cache";
 import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
@@ -63,6 +64,7 @@ import { needsRecordingRestatement } from "./lib/understanding/policy";
 import { labelsFromColumns, matchLogItem, movementKindFor, readingItemFor, storedReadingItemId, readingOf, savedAsRead, savedPurposeLabels, withReadingMetadata } from "./services/recording/saved-reading";
 import type { PurposeLabels } from "./services/recording/types";
 
+const saveLog = createLogger("expense-save");
 const reviewLog = createLogger("expense-review");
 const readingLog = createLogger("expense-reading");
 
@@ -859,16 +861,17 @@ function ledgerCacheTtl(period: { month?: string; year?: string }): number {
 
 /**
  * What the saving screen says about rows just saved, sent with the save so nothing is asked after it: the commitment each
- * paid or may pay, and the ones a bank's message had recorded already (decision 0064). `again`: the save is a repeated
- * one, so what was linked then is read and nothing is linked now.
+ * paid or may pay, and the ones a bank's message had recorded already (decision 0064). The rows are saved whatever happens
+ * here: without this answer the app asks for both itself, as it does for a save found again after its answer was lost.
  */
-async function toldAfterSave(owner: { userId: number; userType: string }, ids: Array<number | undefined>, again = false) {
+async function toldAfterSave(owner: { userId: number; userType: string }, ids: Array<number | undefined>) {
   const saved = ids.filter((id): id is number => typeof id === "number" && id > 0);
-  const { linksForExpenses } = await import("./services/coach/commitments");
-  return {
-    commitmentLinks: again ? await linksForExpenses(owner, saved) : await commitmentLinksFor(owner, saved),
-    samePayments: await samePaymentsOf(owner, saved),
-  };
+  try {
+    return { commitmentLinks: await commitmentLinksFor(owner, saved), samePayments: await samePaymentsOf(owner, saved) };
+  } catch (err) {
+    saveLog.warn({ err, event: "expense.told_after_save.failed", userId: owner.userId }, "A save was answered without its news");
+    return {};
+  }
 }
 
 /** Links what was just saved to the commitment it pays, when certain (docs/decisions/0051-commitments-ecosystem.md). */
@@ -1312,7 +1315,7 @@ export const expenseRouter = router({
       if (!result.replay) {
         await afterLedgerWrite(owner, { spending: true });
       }
-      const told = await toldAfterSave(owner, result.ids, result.replay);
+      const told = result.replay ? {} : await toldAfterSave(owner, result.ids);
       const pending = await getDb().select({ id: pendingClarifications.id, question: pendingClarifications.question })
         .from(pendingClarifications).where(and(eq(pendingClarifications.userId, owner.userId),
           eq(pendingClarifications.userType, owner.userType), eq(pendingClarifications.status, "pending"),
@@ -1592,14 +1595,14 @@ export const expenseRouter = router({
         await learnFromReview(userId, requestUserType, item.classificationLogId, item);
       }
       if (inserted.length) await afterLedgerWrite(owner, { spending: inserted.some(i => itemsToInsert[i].type === "expense") });
-      const insertedIds = inserted.map(i => ids[input.indexOf(itemsToInsert[i])]);
       return {
         success: true,
         count: ids.length,
         ids,
         ...(inserted.length ? {} : { duplicate: true }),
         newlyAddedContact: references.find((reference) => reference.newlyAddedContact)?.newlyAddedContact || null,
-        ...(await toldAfterSave(owner, insertedIds)),
+        // Rows an earlier request saved may still be on their way to their commitment: the app asks about all of them.
+        ...(inserted.length === input.length ? await toldAfterSave(owner, ids) : {}),
       };
     }),
 
@@ -3009,6 +3012,7 @@ export const expenseRouter = router({
             sql`JSON_EXTRACT(${pendingClarifications.contextData}, '$.chatConversationId') IS NULL`,
           ),
         );
+      await invalidateFinanceUserCache(ctx.user!.id, ctx.user!.type);
       return { success: Number((result as { affectedRows?: number })?.affectedRows ?? 0) === 1 };
     }),
 

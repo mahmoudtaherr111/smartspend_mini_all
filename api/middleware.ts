@@ -49,8 +49,9 @@ export const router = t.router;
 
 /** Every procedure's base: an answer's own `message` reaches the app in its language, like an error's (decision 0088). */
 const procedure = t.procedure.use(async ({ ctx, next, path, type }) => {
-  // Whose statements these are, for a fair wait when the database is busy (queries/limits.ts).
-  const result = await (ctx.user ? askingFor(ctx.user, next) : askingFor({ type: "ip", id: ctx.ip }, next));
+  // Whose statements these are, for a fair wait when the database is busy (queries/limits.ts). Somebody not signed in is
+  // nobody's: a mobile operator puts many customers behind one address, so the address says nothing about who asks.
+  const result = await (ctx.user ? askingFor(ctx.user, next) : next());
   // A database that did not answer in time is said as that, and as 503: the app keeps what was typed and sends it again.
   if (!result.ok && isDatabaseBusy(result.error)) {
     createLogger("database").error({ err: result.error.cause, event: "database.busy", path }, "The database did not answer in time");

@@ -723,7 +723,8 @@ export interface IntakeRun {
   declined: Set<string>;
   ignore: CaptureIgnoreRules;
   lang: "ar" | "en";
-  recordedAny: boolean;
+  /** Whether the person's records changed: an entry, an account or its balance. */
+  wrote: boolean;
   spentAny: boolean;
 }
 
@@ -752,7 +753,7 @@ export async function startIntakeRun(device: CaptureDevice, lang: "ar" | "en", n
     declined,
     ignore: await captureIgnoreRulesOf(device),
     lang,
-    recordedAny: false,
+    wrote: false,
     spentAny: false,
   };
 }
@@ -855,6 +856,7 @@ async function accountOf(tx: LedgerTx, run: IntakeRun, sourceSlug: string | null
     wallet = chooseWallet(run.wallets, choice.message);
   }
   if (!wallet.create) return wallet;
+  run.wrote = true;
   return { ask: false, walletId: await createAccountFromMessage(tx, run.device, run.wallets, choice.key,
     { cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix, cardKind: reading.cardKind ?? null }) };
 }
@@ -880,7 +882,7 @@ async function adoptBankAccount(tx: LedgerTx, run: IntakeRun, input: SignalToPla
     .where(and(eq(captureAiJobs.userId, device.userId), eq(captureAiJobs.userType, device.userType), eq(captureAiJobs.eventId, event.id), isNull(captureAiJobs.noticeDeliveredAt)));
   await updateLedgerEntryInTx(tx, device, event.expenseId, { walletId });
   for (const job of waiting) if (job.notice) await tx.update(captureAiJobs).set({ notice: job.notice }).where(eq(captureAiJobs.id, job.id));
-  run.recordedAny = true;
+  run.wrote = true;
 }
 
 /**
@@ -1016,7 +1018,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
         const financial = row ? financialMovement(row) : null;
         if (row && row.walletId === event.walletId && financial?.excluded && (!financial.counterWalletId || financial.counterWalletId === wallets[0].id)) {
           await patchLedgerRowInTx(tx, row, { counterWalletId: wallets[0].id });
-          run.recordedAny = true;
+          run.wrote = true;
         }
       }
     }
@@ -1076,7 +1078,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
   if (mayRecordAlone({ policy: run.policy, reading, possibleDuplicate: match.type === "possible_duplicate" })) {
     const [event] = await tx.select().from(captureEvents).where(eq(captureEvents.id, eventId)).limit(1);
     const recorded = await recordEventInTx(tx, device, event, reading, catalog, {}, { auto: true });
-    run.recordedAny = true;
+    run.wrote = true;
     run.spentAny ||= recorded.spending;
     const notice = recordedNotice(reading, recorded.suggestion, run.lang);
     notice.body += nearLimit;
@@ -1108,7 +1110,7 @@ export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, 
   const balance = reading.modelRead ? balanceFromMessage(kind, (await walletLinksOf(run.device, reader)).get(matches[0].id), reading.balanceAfter.value) : String(reading.balanceAfter.value);
   if (balance === null) return;
   const observedAt = new Date(reading.occurredAt);
-  await reader
+  const [moved] = await reader
     .update(userWallets)
     .set({ balance, balanceObservedAt: observedAt, balanceSource: "bank_message" })
     .where(
@@ -1119,6 +1121,7 @@ export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, 
         or(isNull(userWallets.balanceObservedAt), lt(userWallets.balanceObservedAt, observedAt)),
       ),
     );
+  if (Number((moved as { affectedRows?: number }).affectedRows ?? 0) > 0) run.wrote = true;
 }
 
 /**

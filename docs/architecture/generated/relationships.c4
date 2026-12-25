@@ -202,6 +202,7 @@ model {
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.users
   smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.classification
+  smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-insights -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.ai-insights -[reads]-> smartspend.mysql.expenses
@@ -773,6 +774,7 @@ model {
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.coaching
+  smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.voice
   smartspend.api.modules.understanding -[imports]-> smartspend.shared.contracts
@@ -1211,6 +1213,7 @@ model {
   smartspend.api.trpc.business.get -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.business.linkContact -[reads]-> smartspend.mysql.user_businesses
   smartspend.api.trpc.business.linkContact -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.business.linkContact -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.business.linkContact -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.business.removeCategory -[reads]-> smartspend.mysql.business_categories
   smartspend.api.trpc.business.removeCategory -[reads]-> smartspend.mysql.user_businesses
@@ -1431,6 +1434,7 @@ model {
   smartspend.api.trpc.expense.createInstallmentPlan -[writes]-> smartspend.mysql.installment_plans
   smartspend.api.trpc.expense.delete -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.deleteInstallmentPlan -[writes]-> smartspend.mysql.installment_plans
+  smartspend.api.trpc.expense.dismissClarification -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.expense.dismissClarification -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.expense.getById -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getCategoryList -[reads]-> smartspend.mysql.expense_categories
@@ -1577,6 +1581,7 @@ model {
   smartspend.api.trpc.pro.verifyStorePurchase -[uses]-> smartspend.api.modules.billing
   smartspend.api.trpc.pro.verifyStorePurchase -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.ai-insights
+  smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.addContact -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.confirmPhoneChange -[reads]-> smartspend.mysql.local_users
@@ -1636,6 +1641,7 @@ model {
   smartspend.api.trpc.profile.savePushSubscription -[writes]-> smartspend.mysql.push_subscriptions
   smartspend.api.trpc.profile.submitOnboardingAnswer -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.profile.updateContact -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.profile.updateContact -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.profile.updateContact -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.updateContact -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.updateProfile -[uses]-> smartspend.api.modules.ai-insights
@@ -1722,6 +1728,7 @@ model {
   smartspend.api.trpc.wallet.createWallet -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.wallet.createWallet -[writes]-> smartspend.mysql.capture_markers
@@ -1746,6 +1753,7 @@ model {
   smartspend.api.trpc.wallet.mergeWallet -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.reviewWallet -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.reviewWallet -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.wallet.reviewWallet -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.wallet.reviewWallet -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.seenDigits -[reads]-> smartspend.mysql.capture_events
   smartspend.api.trpc.wallet.seenDigits -[reads]-> smartspend.mysql.user_wallets

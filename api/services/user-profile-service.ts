@@ -12,6 +12,7 @@ import { getRelationshipSuffix, isRelationshipTerm, meansAnother, normalizeRelat
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
 import { foldName } from "../lib/names/name-key";
 import { createLogger } from "../lib/log";
+import { invalidateFinanceUserCache } from "./finance-semantic-layer/cache";
 
 // A profile holds income, goals and the names of the people in someone's life: log counts and ids only
 // (golden rule 10).
@@ -969,12 +970,14 @@ export async function addDynamicContact(
         await db.update(userContacts).set({ ...(keepsRelation ? {} : { relation }), archivedAt: null }).where(and(
           eq(userContacts.id, existing.id), eq(userContacts.userId, userId), eq(userContacts.userType, userType),
         ));
+        await invalidateFinanceUserCache(userId, userType);
       }
       return { isNew: false, name: existing.name, totalContacts: 0, contactId: existing.id };
     }
     const [created] = await db.insert(userContacts).values({
       userId, userType, name: newName, relation, contactType: "personal", isSilenced: false,
     });
+    await invalidateFinanceUserCache(userId, userType);
     log.info({ event: "contact.saved", userId }, "Saved a new contact");
     const all = await db.select({ id: userContacts.id }).from(userContacts).where(and(
       eq(userContacts.userId, userId), eq(userContacts.userType, userType), isNull(userContacts.archivedAt),
@@ -1023,6 +1026,7 @@ export async function silenceContact(
       });
     }
 
+    await invalidateFinanceUserCache(userId, userType);
     log.info({ event: "contact.silenced", userId }, "Silenced a contact");
   } catch (err) {
     log.error({ err, event: "contact.silence_failed", userId }, "Could not silence a contact");

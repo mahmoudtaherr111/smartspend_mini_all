@@ -81,7 +81,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 - **The wait for a connection is shared** (`fairTurns` in the same file, decision 0098). When all are taken, finding out
   whose request it is (`askingFirst`, in `api/context.ts`) goes first; then the accounts are served in a circle, whatever
   each has waiting, and the reads of one account hold at most a quarter of the pool. `askingFor` in `api/middleware.ts`
-  says whose a procedure's statements are; a job or another route stands in the circle by itself.
+  says whose a procedure's statements are; those of somebody not signed in, a job or another route stand in the circle by
+  themselves.
 - A failed query carries every value it was writing: Drizzle puts them in its message, and the mysql2 error
   inside keeps the statement with the values filled in. `api/queries/connection.ts` installs
   `hideQueryValuesFromConsole()`, so `console.*` prints such an error without them, as the logger does. The
@@ -154,7 +155,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 - `appConfig.get` (`api/app-config-router.ts`, public) tells a client the oldest mobile build the server works with,
   where to update, which AI features an admin stopped, and the Cairo date, so the app never works out a ledger month from the phone's clock.
   To the person signed in it also gives the version of their records (`ledgerVersion` in `api/lib/ledger-version.ts`, the
-  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved.
+  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved. Whatever
+  changes an entry, an account, a person or a waiting question moves it (`invalidateFinanceUserCache`).
 - `system_settings` is read through `getSystemSettings()`, cached in the process for five minutes and cleared
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other
   process compares it at most every ten seconds and reloads. Every cache in the system, with its key, lifetime and

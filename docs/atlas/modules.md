@@ -34,16 +34,16 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `capture-catalog` | Capture catalog | 4 | `arabic-nlp`, `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `ledger` | — |
 | `receipt-parsing` | Receipt parsing | 6 | `ai-providers`, `arabic-nlp`, `contracts`, `platform`, `understanding` | `api-routers` | — |
 | `classification-qa` | Classification benchmark helpers | 2 | `classification` | — | — |
-| `understanding` | Sentence understanding engine | 19 | `ai-governance`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `api-routers`, `billing`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
+| `understanding` | Sentence understanding engine | 19 | `ai-governance`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `platform`, `voice` | `ai-actions`, `api-routers`, `billing`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
 | `classification` | Expense classification pipeline | 40 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `arabic-nlp`, `billing`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `understanding`, `voice` | `gemini` |
 | `ai-kernel` | Shared AI fact & artifact types | 1 | — | — | — |
 | `ai-agent` | AI assistant agent (chat and WhatsApp) | 31 | `ai-consent`, `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `site-guide`, `voice`, `whatsapp` | `api-core`, `api-routers`, `billing` | `anthropic`, `fireworks`, `gemini` |
 | `ai-actions` | AI action runtime | 7 | `ai-governance`, `ai-insights`, `ai-memory`, `api-routers`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `api-routers`, `voice` | — |
 | `ai-memory` | AI memory | 21 | `ai-consent`, `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
-| `finance-semantic-layer` | Finance semantic layer | 12 | `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `voice` | — |
+| `finance-semantic-layer` | Finance semantic layer | 12 | `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `understanding`, `voice` | — |
 | `site-guide` | Site guide | 6 | — | `ai-agent`, `platform`, `voice` | — |
 | `storage` | File storage | 5 | `platform` | `api-core`, `capture-catalog`, `platform` | `object-storage` |
-| `ai-insights` | AI insights and reports | 9 | `arabic-nlp`, `classification`, `contracts`, `database`, `platform` | `ai-actions`, `ai-memory`, `api-routers`, `coaching`, `jobs`, `voice` | — |
+| `ai-insights` | AI insights and reports | 9 | `arabic-nlp`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `platform` | `ai-actions`, `ai-memory`, `api-routers`, `coaching`, `jobs`, `voice` | — |
 | `web-shell` | Web app shell | 23 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared` | `capacitor`, `firebase` |
 | `web-pages` | Web pages | 16 | `contracts`, `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit` | `web-shell` | — |
 | `web-ui-kit` | UI primitives | 55 | `web-hooks`, `web-lib` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-insights`, `web-pages`, `web-shared`, `web-shell` | — |
@@ -126,7 +126,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/client-report-router.ts` | `api-core`, `platform`, `security` | — | — | — |
 | `api/coach-router.ts` | `api-core`, `coaching`, `contracts`, `platform` | — | — | — |
 | `api/commitments-router.ts` | `api-core`, `coaching`, `contracts`, `platform` | — | — | — |
-| `api/expense-router.ts` | `ai-consent`, `ai-insights`, `api-core`, `arabic-nlp`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `business_categories`, `cashflow_settlements`, `classification_logs`, `expense_categories`, `expense_daily_rollups`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `user_businesses`, `user_contacts` | `classification_logs`, `expense_categories`, `installment_plans`, `pending_clarifications` |
+| `api/expense-router.ts` | `ai-consent`, `ai-insights`, `api-core`, `arabic-nlp`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding` | — | `business_categories`, `cashflow_settlements`, `classification_logs`, `expense_categories`, `expense_daily_rollups`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `user_businesses`, `user_contacts` | `classification_logs`, `expense_categories`, `installment_plans`, `pending_clarifications` |
 | `api/export-router.ts` | `ai-insights`, `api-core`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `ai_summaries`, `expenses`, `local_users`, `users` | — |
 | `api/goals-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `expenses`, `financial_goals` | `financial_goals`, `user_budgets` |
 | `api/image-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `ledger`, `platform`, `receipt-parsing`, `security` | — | — | — |
@@ -607,7 +607,7 @@ Reads a typed or spoken sentence into money events with a model and verifies the
 | `api/services/recording/admission.ts` | `ai-governance`, `database`, `platform` | — | `classification_logs`, `local_users`, `recording_requests`, `recording_usage_monthly`, `users` | `recording_requests`, `recording_usage_monthly` |
 | `api/services/recording/engine-switch.ts` | `platform` | — | — | — |
 | `api/services/recording/items.ts` | `classification`, `contracts` | — | — | — |
-| `api/services/recording/read-sentence.ts` | `ai-governance`, `ai-providers`, `database`, `platform` | — | `user_businesses` | `classification_logs`, `pending_clarifications` |
+| `api/services/recording/read-sentence.ts` | `ai-governance`, `ai-providers`, `database`, `finance-semantic-layer`, `platform` | — | `user_businesses` | `classification_logs`, `pending_clarifications` |
 | `api/services/recording/reading-log.ts` | `database` | — | `classification_logs` | — |
 | `api/services/recording/saved-reading.ts` | `contracts` | — | — | — |
 | `api/services/recording/types.ts` | — | — | — | — |
@@ -806,7 +806,7 @@ The smart profile and the contacts it reads from user_contacts, adaptive onboard
 | `api/services/pro-report-engine.ts` | — | — | — | — |
 | `api/services/report-language.ts` | `contracts` | — | — | — |
 | `api/services/report-personalization-engine.ts` | — | — | — | — |
-| `api/services/user-profile-service.ts` | `arabic-nlp`, `classification`, `contracts`, `database`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_budgets`, `user_contacts`, `user_profiles` |
+| `api/services/user-profile-service.ts` | `arabic-nlp`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_budgets`, `user_contacts`, `user_profiles` |
 
 ### `web-shell` — Web app shell
 

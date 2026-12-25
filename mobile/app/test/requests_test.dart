@@ -4,7 +4,9 @@ import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/ai/ai_providers.dart';
 import 'package:smartspend_app/src/features/capture/capture_activity_watcher.dart';
 import 'package:smartspend_app/src/features/infrastructure/return_refresh.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
@@ -20,6 +22,8 @@ const _ledger = [
   'expense.getPendingClarifications',
   'expense.list',
 ];
+
+final _refProvider = Provider<Ref>((ref) => ref);
 
 /// A session token as the server signs it, for a phone account.
 final _token = [
@@ -51,6 +55,7 @@ class _Phone {
           'ledgerVersion': version,
         },
       )
+      ..answer('profile.getSmartProfile', (_) => profile)
       ..answer('commitments.questions', (_) => <String, Object?>{})
       ..answer(
         'commitments.overview',
@@ -88,6 +93,7 @@ class _Phone {
   late final app = TestApp(token: _token, api: api);
   int version = 1;
   String today = '2026-12-22';
+  Map<String, Object?> profile = {};
   Map<String, String> messages = {'event:1': 'recorded'};
 
   Future<void> open() async {
@@ -316,6 +322,112 @@ void main() {
       expect(await phone.asked(() => phone.away(const Duration(minutes: 2))), [
         'appConfig.get',
       ]);
+      await phone.close();
+    });
+
+    testWidgets('offline says so, and loads what changed once it is back', (
+      tester,
+    ) async {
+      for (final heard in [true, false]) {
+        final phone = _Phone(tester);
+        await phone.open();
+        bool online() => phone.app.container.read(networkStatusProvider);
+        phone.api.offline = true;
+        await phone.away(const Duration(hours: 20));
+        expect(online(), isFalse);
+
+        phone
+          ..api.offline = false
+          ..today = '2026-12-23'
+          ..version = 2;
+        final asked = await phone.asked(() async {
+          // The phone says it has a network again, or nothing does.
+          if (heard) phone.app.connection.add(true);
+          await phone.pass(Duration(seconds: heard ? 5 : 90));
+        });
+        expect(online(), isTrue);
+        expect(
+          asked,
+          containsAll([..._ledger, 'pro.myPlan', 'profile.getSmartProfile']),
+        );
+        expect(
+          await phone.asked(() => phone.pass(const Duration(minutes: 2))),
+          isEmpty,
+        );
+        await phone.close();
+      }
+    });
+  });
+
+  group('the profile', () {
+    Map<String, Object?> earning(int income) => {
+      'financialInfo': {
+        'hasFixedSalary': true,
+        'salaryDay': 25,
+        'averageMonthlyIncome': income,
+      },
+    };
+
+    testWidgets('is asked for again when a page that edits it opens', (
+      tester,
+    ) async {
+      final phone = _Phone(tester)..profile = earning(9000);
+      await phone.open();
+      // Said to the assistant on WhatsApp meanwhile.
+      phone.profile = earning(12000);
+      final router = phone.app.container.read(routerProvider);
+      final asked = await phone.asked(() async {
+        router.go('/more/money-prefs');
+        await phone.pass(const Duration(seconds: 2));
+      });
+      expect(asked.where((path) => path == 'profile.getSmartProfile'), [
+        'profile.getSmartProfile',
+      ]);
+      expect(find.text('12000'), findsOneWidget);
+      expect(find.text('9000'), findsNothing);
+      await phone.close();
+    });
+
+    testWidgets('that did not change asks for nothing else', (tester) async {
+      final phone = _Phone(tester)..profile = earning(9000);
+      await phone.open();
+      final asked = await phone.asked(() async {
+        phone.app.container.read(routerProvider).go('/more/money-prefs');
+        await phone.pass(const Duration(seconds: 2));
+      });
+      expect(asked.toSet().intersection(_ledger.toSet()), isEmpty);
+      await phone.close();
+    });
+
+    testWidgets('that cannot be read leaves the month and is not saved over', (
+      tester,
+    ) async {
+      final phone = _Phone(tester)..profile = earning(9000);
+      await phone.open();
+      final month = phone.app.container.read(currentMonthProvider).value;
+      phone.api.offline = true;
+      phone.app.container.read(routerProvider).go('/more/money-prefs');
+      await phone.pass(const Duration(seconds: 2));
+      expect(phone.app.container.read(currentMonthProvider).value, month);
+      expect(phone.app.container.read(salaryDayProvider).value, 25);
+      phone.api.offline = false;
+      await tester.tap(find.text('احفظ'), warnIfMissed: false);
+      expect(
+        await phone.asked(() => phone.pass(const Duration(seconds: 1))),
+        isNot(contains('profile.updateSmartProfile')),
+      );
+      await phone.close();
+    });
+
+    testWidgets('follows what the assistant changed', (tester) async {
+      final phone = _Phone(tester)..profile = earning(9000);
+      await phone.open();
+      phone.profile = {
+        'financialInfo': {'hasFixedSalary': true, 'salaryDay': 10},
+      };
+      refreshLedgerViews(phone.app.container.read(_refProvider));
+      await phone.pass(const Duration(seconds: 2));
+      expect(phone.app.container.read(salaryDayProvider).value, 10);
       await phone.close();
     });
   });

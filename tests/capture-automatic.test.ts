@@ -54,6 +54,7 @@ import { walletRouter } from "../api/wallet-router";
 import { releaseHeldEvents } from "../api/lib/capture/intake";
 import { readSentence, type ReadSentenceInput } from "../api/services/recording/read-sentence";
 import { nextPurposeQuestion } from "../api/lib/capture/questions";
+import { ledgerVersion } from "../api/lib/ledger-version";
 
 const fake = vi.hoisted(() => ({
   reply: null as CaptureModelReply | null,
@@ -303,6 +304,24 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")(
       expect(usage.reserved).toBe(0);
       await send("synthetic-auto-02");
       expect(await db.select().from(expenses).where(own(expenses))).toEqual([]);
+    });
+    it("moves the version of the records for a message that only gives a balance, and for one that makes an account and waits", async () => {
+      const version = () => ledgerVersion(owner.userType, owner.userId);
+      const [wallet] = await db.insert(userWallets).values({ ...owner, name: "CIB", provider: "CIB", lastFourDigits: "1234", captureSourceSlug: "cib", balance: "500.00", balanceObservedAt: new Date(Date.now() - 3600_000) });
+      await db.insert(captureMarkers).values({ ...owner, kind: "wallet_kind", value: `${wallet.insertId}:debit` });
+      const held = async () => Number((await db.select().from(userWallets).where(eq(userWallets.id, wallet.insertId)))[0].balance);
+      fake.reply = { ...reply, status: "not_transaction", kind: "other", direction: null, amount: null, fee: null, feeIncluded: null, balance: "N1", party: null, partyType: null, method: null };
+      const before = await version();
+      await send("synthetic-balance-only", "Your card ending 1234 available balance is EGP 900.");
+      expect(await held()).toBe(900);
+      const told = await version();
+      expect(told).toBeGreaterThan(before);
+
+      fake.reply = { ...reply, fee: null, feeIncluded: null, balance: null };
+      await send("synthetic-new-account", "Successful purchase USD 20 at ZED MARKET from card ending 7788.");
+      expect(await db.select().from(expenses).where(own(expenses))).toEqual([]);
+      expect(await db.select().from(userWallets).where(own(userWallets))).toHaveLength(2);
+      expect(await version()).toBeGreaterThan(told);
     });
     it("withholds an unresolved fee relationship without saving a guessed amount", async () => {
       // A foreign charge with no pound value: the amount is not guessed, the user finishes it.

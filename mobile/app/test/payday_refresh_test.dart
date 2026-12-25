@@ -30,7 +30,7 @@ void main() {
               read('yearly analysis');
               return null;
             }),
-            smartProfileProvider.overrideWith((ref) {
+            smartProfileProvider.overrideWithBuild((ref, notifier) {
               read('payday');
               return {
                 'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},

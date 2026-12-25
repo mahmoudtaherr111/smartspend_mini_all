@@ -271,6 +271,7 @@ export const walletRouter = router({
         await writeWalletFacts(tx, owner, insertResult.insertId, input);
         return insertResult.insertId;
       });
+      await bumpFinanceCacheGen(owner.userId, owner.userType as "oauth" | "local");
       return { success: true, insertId };
     }),
 
@@ -341,6 +342,7 @@ export const walletRouter = router({
         if (!wallet) throw new TRPCError({ code: "NOT_FOUND", message: "المحفظة مش موجودة في حسابك." });
         if ((await walletLinksOf(owner, tx)).get(input.id)?.auto === "new") await setWalletAuto(tx, owner, input.id, "seen");
       });
+      await bumpFinanceCacheGen(owner.userId, owner.userType as "oauth" | "local");
       return { success: true };
     }),
 

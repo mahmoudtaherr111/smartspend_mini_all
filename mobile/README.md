@@ -165,4 +165,4 @@ Session 1 established the canonical patterns that all subsequent mobile sessions
 the server works with, where to update, the AI features an admin stopped, and the Cairo date. Without an answer the app
 works as it did, so this check can never be the reason it stops. It also carries the version of the person's records:
 `return_refresh.dart` loads the ledger again on a return only when that moved, and everything after an hour or on a new
-day (decision 0098). What each opening, return and save may ask is held by `app/test/requests_test.dart`.
+day (decision 0098). A return without a network shows the offline banner and asks when it is back. What each opening, return and save may ask is held by `app/test/requests_test.dart`.

@@ -452,7 +452,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, `expense.commitPartialReading`, which return `commitmentLinks` and, for a payment the
   bank's message had recorded, `samePayments`: the app says it and asks nothing more; `commitments.linksFor` reads the
-  result again for a save whose answer was lost): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
+  result again for a save whose answer was lost, or came without them because an earlier request had saved some of its rows): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
   or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
   matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
@@ -568,7 +568,7 @@ The business types of `business.types` come in the app's language (decision 0088
   keeps the richer relation, type and business.
 - The person's sheet in the app lists the entries linked to them and those that only mention their name and are linked to
   nobody else (`personTransactionsProvider`), and a button goes on to the older ones until both are finished.
-- Understanding reads the owner's current contacts when it processes the next sentence. Deleting and merging also bump the ledger generation, since they change expense rows.
+- Understanding reads the owner's current contacts when it processes the next sentence. Adding, changing, deleting and merging a person bump the ledger generation, as every change of an account does: it is the version the app compares when it comes back (decision 0098).
 
 ## Where to change what
 | To change | Edit | Check with |

@@ -436,7 +436,10 @@ export function wholeSchedule(row: ScheduleRow, settlements: SettlementRow[], to
   if (row.shape === "schedule" || row.recurrence === "once" || row.occurrenceCount != null) return datesTo(FURTHEST_DAY);
   if (hasEnd(row)) return datesTo(addDays(today, END_DAY_REACH));
   const furthest = addDays(today, OPEN_ENDED_DAYS);
-  const paidTo = settlements.reduce((last, item) => (item.dueDay > last ? item.dueDay : last), addDays(today, aheadDays));
+  // A paid date that was moved is on the day it was moved to.
+  const overrides = overridesOf(row);
+  const paidTo = settlements.map((item) => effectiveDayOf(item.dueDay, overrides.get(item.dueDay)))
+    .reduce((last, day) => (day > last ? day : last), addDays(today, aheadDays));
   if (paidTo >= furthest) return datesTo(furthest);
   const list = datesTo(paidTo);
   const open = list.some((item) => item.status !== "paid" && item.status !== "skipped" && item.status !== "unconfirmed");

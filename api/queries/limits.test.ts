@@ -30,6 +30,18 @@ describe("a fair wait for the database", () => {
     expect(served).toEqual(["a", "a", "b", "c", "a"]);
   });
 
+  it("serves each statement of somebody not signed in as one more person, not as one crowd", async () => {
+    const { line, served, ask, done } = lineOf(1, 1);
+    void ask("a");
+    const visitors = [1, 2, 3].map(() => line.take(0, undefined, true));
+    void ask("b");
+    await settle();
+    await done();
+    for (const visitor of visitors) (await visitor)();
+    await settle();
+    expect(served).toEqual(["a", "b"]);
+  });
+
   it("finds out whose request it is before anything else that waits", async () => {
     const { served, ask, done } = lineOf(1, 1);
     void ask("a");

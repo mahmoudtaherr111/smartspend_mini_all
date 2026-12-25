@@ -52,6 +52,7 @@ flowchart LR
   job_monthly_behavior_snapshots --> sys_platform
   job_monthly_report_generation --> sys_platform
   job_yearly_report --> sys_platform
+  mod_ai_insights --> sys_ai_center
   mod_ai_insights --> sys_expense_capture
   mod_ai_insights --> sys_platform
   mod_ai_insights -.-> tbl_expenses

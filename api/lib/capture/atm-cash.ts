@@ -47,6 +47,7 @@ export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{
     if (error instanceof TRPCError) throw error;
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نحفظ اختيارك، جرّب تاني." });
   });
-  if (result.applied > 0) await afterLedgerWrite(owner);
+  // The cash account may be new even when no withdrawal waited for it.
+  if (result.cashWalletId) await afterLedgerWrite(owner);
   return result;
 }

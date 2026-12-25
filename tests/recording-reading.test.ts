@@ -564,7 +564,8 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
       } } }).where(eq(classificationLogs.id, id));
       const call = () => ledger.commitPartialReading({ classificationLogId: id });
       const [a, b] = await Promise.all([call(), call()]);
-      expect(b).toEqual(a);
+      // The one that found the reading saved leaves the news of the save out: the app asks for it.
+      expect([b.savedIds, b.questions]).toEqual([a.savedIds, a.questions]);
       expect(a.savedIds).toHaveLength(1);
       expect(a.questions).toHaveLength(1);
       const clarificationId = a.questions[0].id;

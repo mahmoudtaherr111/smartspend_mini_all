@@ -923,6 +923,7 @@ export const profileRouter = router({
         await db.update(userContacts).set({
           name: input.name, relation: input.relation || null, contactType: input.contactType, businessId: input.businessId || null, isSilenced: false, archivedAt: null,
         }).where(and(eq(userContacts.id, existing.id), eq(userContacts.userId, ctx.user.id as number), eq(userContacts.userType, ctx.user.type)));
+        await bumpFinanceCacheGen(ctx.user.id as number, ctx.user.type as "oauth" | "local");
         return { id: existing.id, success: true };
       }
 
@@ -935,6 +936,7 @@ export const profileRouter = router({
         businessId: input.businessId || null,
         isSilenced: false,
       });
+      await bumpFinanceCacheGen(ctx.user.id as number, ctx.user.type as "oauth" | "local");
 
       return { id: result.insertId, success: true };
     }),
@@ -994,6 +996,7 @@ export const profileRouter = router({
             eq(userContacts.userId, ctx.user.id as number),
             eq(userContacts.userType, ctx.user.type),
           ));
+        await bumpFinanceCacheGen(ctx.user.id as number, ctx.user.type as "oauth" | "local");
       }
 
       return { success: true };

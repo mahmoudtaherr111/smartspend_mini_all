@@ -111,8 +111,8 @@ interface Waiting {
 
 /**
  * `size` turns. A free one goes to the first of the `first` line, else to the next account in a circle; an account that
- * already holds `perAccount` counted turns waits for one of its own. A statement of no known account (a job, a route
- * outside the app's procedures) stands in the circle by itself.
+ * already holds `perAccount` counted turns waits for one of its own. A statement of no known account (somebody
+ * signing in, a job, a route outside the app's procedures) stands in the circle by itself.
  */
 export function fairTurns(size: number, perAccount: number) {
   let free = size;

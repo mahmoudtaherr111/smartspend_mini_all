@@ -322,10 +322,11 @@ final nextPersonalQuestionProvider =
       (ref) => ref.watch(accountRepositoryProvider).getNextOnboardingQuestion(),
     );
 
+/// The profile for a page that edits it: asked for each time one opens, so a save never puts back an older answer.
 final userProfileProvider = FutureProvider.autoDispose<UserProfile>((
   ref,
 ) async {
-  final data = await ref.watch(smartProfileProvider.future);
+  final data = await ref.read(smartProfileProvider.notifier).ask();
   return data.isEmpty ? const UserProfile() : UserProfile.fromJson(data);
 });
 

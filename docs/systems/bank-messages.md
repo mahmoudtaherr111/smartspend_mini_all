@@ -151,7 +151,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    `mobile/app/lib/src/features/capture/pending_capture_sheet.dart`) records it, with the pounds of a foreign charge and
    the direction of a transfer that gave none (`capture.answer` refuses to record without them), dismisses it, or ignores
    its card. Declined, on hold, codes, offers, statements and balances record nothing; a
-   balance still moves the wallet it names, when the user said that wallet holds their money. The account is chosen
+   balance still moves the wallet it names, when the user said that wallet holds their money, and an account made or a
+  balance moved tells the app to load again on the next return, as a recorded payment does (`afterLedgerWrite`). The account is chosen
    by its key and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decisions 0063 and 0069). The key is
    the catalog source, or the sender id as the phone gave it when the catalog does not know it (folded, `wallet_sender`).
    In order: the one account whose own word (its mark, `wallet_mark`, decision 0068) the message carried, found at

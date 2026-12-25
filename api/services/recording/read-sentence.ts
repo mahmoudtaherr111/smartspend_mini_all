@@ -41,6 +41,7 @@ import { businessDateKey, resolveRecordedAt } from "../../lib/app-time";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
+import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
 import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
@@ -544,6 +545,8 @@ async function readWithReservation(
     log.warn({ err, event: "recording.persist_failed", userId: user.id, userType: user.type }, "The reading could not be committed");
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE, cause: err });
   }
+  // A question waits on the record screen of every phone of the person.
+  if (response.clarificationId !== undefined) await invalidateFinanceUserCache(user.id, user.type);
   log.info(
     { event: "recording.read", userId: user.id, userType: user.type, channel: input.channel, decision, itemCount: items.length,
       classificationLogId: response.classificationLogId, clarificationId: response.clarificationId },

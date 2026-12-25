@@ -238,9 +238,9 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `business.addCategory` | mutation | `businessProcedure` | yes | `user_businesses` | `business_categories` | — | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.create` | mutation | `businessProcedure` | yes | `user_businesses` | `business_categories`, `user_businesses` | — | `src/components/settings/BusinessSettingsView.tsx` |
-| `business.delete` | mutation | `businessProcedure` | no | `user_businesses` | `business_categories`, `user_businesses`, `user_contacts` | `api/lib/cache-keys.ts`, `api/lib/redis-client.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/settings/BusinessSettingsView.tsx` |
+| `business.delete` | mutation | `businessProcedure` | no | `user_businesses` | `business_categories`, `user_businesses`, `user_contacts` | `api/lib/cache-keys.ts`, `api/lib/redis-client.ts`, `api/services/finance-semantic-layer/cache.ts`, `api/services/ledger-writer.ts` | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.get` | query | `businessProcedure` | yes | `business_categories`, `user_businesses`, `user_contacts` | — | — | `src/components/settings/BusinessSettingsView.tsx`, `src/pages/Home.tsx` |
-| `business.linkContact` | mutation | `businessProcedure` | yes | `user_businesses`, `user_contacts` | `user_contacts` | — | — |
+| `business.linkContact` | mutation | `businessProcedure` | yes | `user_businesses`, `user_contacts` | `user_contacts` | `api/services/finance-semantic-layer/cache.ts` | — |
 | `business.removeCategory` | mutation | `businessProcedure` | yes | `business_categories`, `user_businesses` | `business_categories` | — | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.suggestCategories` | mutation | `businessAiProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/feature-routes.ts`, `api/lib/llm-router.ts`, `api/lib/settings-cache.ts` | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.types` | query | `businessProcedure` | no | — | — | `api/lib/messages/translate.ts` | — |
@@ -379,7 +379,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `expense.createInstallmentPlan` | mutation | `authedProcedure` | yes | — | `installment_plans` | — | `src/components/installments/InstallmentsPanel.tsx` |
 | `expense.delete` | mutation | `authedProcedure` | yes | — | — | `api/services/ledger-writer.ts` | `src/components/expenses/ExpenseForm.tsx`, `src/components/expenses/PendingQuestionsCard.tsx`, `src/components/expenses/RecentExpenses.tsx` |
 | `expense.deleteInstallmentPlan` | mutation | `authedProcedure` | yes | — | `installment_plans` | — | `src/components/installments/InstallmentsPanel.tsx` |
-| `expense.dismissClarification` | mutation | `authedProcedure` | yes | — | `pending_clarifications` | — | `src/components/expenses/PendingQuestionsCard.tsx` |
+| `expense.dismissClarification` | mutation | `authedProcedure` | yes | — | `pending_clarifications` | `api/services/finance-semantic-layer/cache.ts` | `src/components/expenses/PendingQuestionsCard.tsx` |
 | `expense.getById` | query | `authedProcedure` | yes | — | — | `api/services/ledger-bundles.ts` | — |
 | `expense.getCategoryList` | query | `authedProcedure` | no | `expense_categories` | — | — | — |
 | `expense.getDebtBalances` | query | `authedProcedure` | no | — | — | `api/services/debt-ledger.ts` | `src/components/debts/DebtsPanel.tsx` |
@@ -464,7 +464,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `profile.addContact` | mutation | `authedProcedure` | yes | — | `user_contacts` | `api/lib/ownership-guard.ts`, `api/services/user-profile-service.ts` | `src/components/settings/PeopleSettingsView.tsx` |
+| `profile.addContact` | mutation | `authedProcedure` | yes | — | `user_contacts` | `api/lib/ownership-guard.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.confirmPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | `local_users`, `whatsapp_contacts` | `api/lib/access-control.ts`, `api/services/account-security.ts`, `api/services/phone-challenge.ts` | — |
 | `profile.deleteContact` | mutation | `authedProcedure` | yes | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `api/lib/capture/identity-links.ts`, `api/lib/settings-cache.ts`, `api/services/debt-ledger.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/ledger-writer.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | yes | `local_users` | — | `api/lib/access-control.ts`, `api/lib/redis-client.ts`, `api/local-auth-utils.ts`, `api/services/user-purge-service.ts`, `contracts/account-deletion.ts` | `src/components/profile/ProfileScreen.tsx` |
@@ -482,7 +482,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `profile.requestPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | — | `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | — |
 | `profile.savePushSubscription` | mutation | `authedProcedure` | yes | `push_subscriptions` | `push_subscriptions` | `api/lib/client-platform.ts`, `api/lib/get-client-ip.ts`, `api/lib/ssrf-guard.ts`, `api/local-auth-utils.ts` | `src/hooks/usePushNotifications.ts` |
 | `profile.submitOnboardingAnswer` | mutation | `authedProcedure` | yes | — | — | `api/services/adaptive-question-engine.ts`, `api/services/user-profile-service.ts` | `src/components/OnboardingCard.tsx`, `src/components/profile/ProfileScreen.tsx` |
-| `profile.updateContact` | mutation | `authedProcedure` | yes | `user_contacts` | `user_contacts` | `api/lib/ownership-guard.ts` | `src/components/settings/PeopleSettingsView.tsx` |
+| `profile.updateContact` | mutation | `authedProcedure` | yes | `user_contacts` | `user_contacts` | `api/lib/ownership-guard.ts`, `api/services/finance-semantic-layer/index.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.updateProfile` | mutation | `authedProcedure` | yes | — | `user_profiles` | `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | — |
 | `profile.updateSmartProfile` | mutation | `authedProcedure` | yes | — | — | `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | `src/components/notifications/NotificationSettings.tsx`, `src/components/settings/LanguageSettings.tsx`, `src/hooks/useBiometricOnboarding.ts`, `src/pages/Settings.tsx` |
 | `profile.updateUserInfo` | mutation | `authedProcedure` | yes | — | `local_users`, `users` | — | `src/components/profile/ProfileScreen.tsx` |
@@ -550,13 +550,13 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `wallet.createWallet` | mutation | `authedProcedure` | yes | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/services/ledger-writer.ts`, `contracts/capture.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
+| `wallet.createWallet` | mutation | `authedProcedure` | yes | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts`, `contracts/capture.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/account-removal.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | yes | `expenses` | — | `api/lib/app-time.ts`, `api/services/financial-month.ts`, `api/services/ledger-semantics.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletTransactions` | query | `authedProcedure` | yes | — | — | `api/services/ledger-bundles.ts`, `contracts/ledger-movement.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWallets` | query | `authedProcedure` | no | `user_wallets` | — | `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/lib/settings-cache.ts`, `api/services/wallet-balance-now.ts`, `api/services/wallet-balance-policy.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.mergeWallet` | mutation | `authedProcedure` | yes | `user_wallets` | `capture_events`, `user_wallets` | `api/lib/capture/markers.ts`, `api/lib/capture/wallet-choice.ts`, `api/lib/capture/wallet-links.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | — |
-| `wallet.reviewWallet` | mutation | `authedProcedure` | yes | `user_wallets` | — | `api/lib/capture/wallet-links.ts`, `api/services/ledger-writer.ts` | — |
+| `wallet.reviewWallet` | mutation | `authedProcedure` | yes | `user_wallets` | — | `api/lib/capture/wallet-links.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | — |
 | `wallet.seenDigits` | query | `authedProcedure` | yes | `capture_events`, `user_wallets` | — | `api/lib/capture/wallet-choice.ts`, `api/lib/capture/wallet-links.ts` | — |
 | `wallet.updateWallet` | mutation | `authedProcedure` | yes | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts`, `contracts/capture.ts` | — |
 
