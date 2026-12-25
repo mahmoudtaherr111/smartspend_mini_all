@@ -325,7 +325,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   the variable pace a day and per category, the projection to payday (spent + variable pace × days left + what is due
   before payday), what is left on payday, what can still be spent a day, what a month leaves (`monthlyCapacity`: the average of
   the last three whole recorded months; without one, this month's own projection once ten days have passed; before
-  that it is unknown, and said so), the months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
+  that it is unknown, and said so), the months what remains of a goal (its target less what was put aside) takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
   once with the same amount and on which days (possibly one payment recorded twice, never called a double charge), and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
   (read figures `snapshot`, worked-out ones `computed` and record-backed, so the guard says them rounded) and lines.
   The chat and WhatsApp open with it (`loadCallSnapshot` in text mode, in place of the average of all spending a day),

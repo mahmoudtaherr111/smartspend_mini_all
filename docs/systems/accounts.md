@@ -13,6 +13,7 @@ Google users are rows of `users` and phone users rows of `local_users`. `ctx.use
 every user-owned row carries both the id and the type (golden rule 1). A phone account can add a Google account as a
 second way in (`local_users.google_union_id`): `auth.linkGoogle` and `auth.unlinkGoogle` take the account's password,
 a Google account that already opens another account is refused, and signing in with it then opens the phone account.
+A new password, changed or reset, takes the added Google account off and the notice says so.
 
 ## The pieces
 | Piece | Where | What it does |
@@ -102,7 +103,7 @@ The app shows the Google button only when the build has `GOOGLE_SERVER_CLIENT_ID
 - **Change password** (`localAuth.changePassword`): a signed-in phone account confirms its current password (five
   tries per 15 minutes from one session, counted before the password is compared: `api/lib/password-guesses.ts`), saves
   the new `scrypt` hash, signs out other devices, refuses a new password someone was waiting for by code
-  ([below](#forgotten-password)) and notifies the account. In the app: `ChangePasswordSheet`, from the profile.
+  ([below](#forgotten-password)), takes off an added Google account and notifies the account. In the app: `ChangePasswordSheet`, from the profile.
 - Both sign-in and registration create a 90-day session (sliding forward whenever fewer than 60 days remain), set the `smartspend_token` cookie (`sessionCookie` in `api/local-auth-utils.ts`: HttpOnly,
   `SameSite=Lax`, 90 days, `Secure` in production or over https) and return the token. The website signs in with the
   cookie alone and never stores, reads or sends the token; the mobile app keeps it in the Keychain or Keystore and
@@ -332,7 +333,7 @@ and `tests/account-takeover.test.ts` (database), `api/admin-authentication.secur
 ## Forgotten password
 `localAuth.resetPassword` takes a verified phone challenge and a new password. The challenge is spent in the transaction
 that updates the password and stamps `phone_verified_at`; every session, push registration, passkey and capture device of
-the account ends, and a new session opens.
+the account ends, an added Google account is taken off (the account is told), and a new session opens.
 
 A number can pass to someone else, so a code alone is not enough while the account is signed in on another installation
 or was left for 90 days (`assertPasswordResetAllowed` in `api/services/account-security.ts`). The first try tells the

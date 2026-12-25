@@ -113,6 +113,8 @@ describe("an answer typed as a phone types it", () => {
     expect(current.financialInfo).toMatchObject({ salaryDay: 25, hasFixedSalary: true });
     current = applyOnboardingAnswer(current, "income_level", "١٥٬٠٠٠");
     expect(current.financialInfo.averageMonthlyIncome).toBe(15_000);
+    for (const typed of ["15.000", "١٥٫٠٠٠", "15,000"]) expect(readOnboardingAnswer("income_level", typed)).toBe(15_000);
+    expect(readOnboardingAnswer("income_level", "1500.50")).toBe(1500.5);
 
     for (const [key, typed] of [["salary_day", "45"], ["salary_day", "كل أول شهر"], ["income_level", "abc"], ["income_level", ""]]) {
       expect(readOnboardingAnswer(key!, typed)).toBeNull();

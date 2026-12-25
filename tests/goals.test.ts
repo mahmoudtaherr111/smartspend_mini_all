@@ -58,6 +58,18 @@ describe("editing a saving goal", () => {
     expect((await caller.setStatus({ goalId: finished, status: "completed" })).success).toBe(true);
   });
 
+  itWithDatabase("answers an edit with what was put aside, and the month picture counts it", async () => {
+    const { id } = await caller.create({ title: "لابتوب", targetAmount: 40_000 });
+    await caller.addContribution({ goalId: id, amount: 36_000, clientRequestId: `edit-keeps-${id}` });
+
+    const { goal } = await caller.update({ goalId: id, title: "لابتوب جديد", description: null, targetAmount: 45_000, targetDate: null });
+    expect(goal).toMatchObject({ savedAmount: 36_000, remainingAmount: 9_000, monthlyNeeded: null });
+
+    await bumpFinanceCacheGen(ID, "local");
+    const picture = await getMoneyPicture({ userId: ID, userType: "local" });
+    expect(picture.goals[0]).toMatchObject({ target: 45_000, saved: 36_000, remaining: 9_000 });
+  });
+
   itWithDatabase("says so when the goal is gone or belongs to someone else", async () => {
     const { id } = await caller.create({ title: "عمرة", targetAmount: 1_000 });
     const change = { goalId: id, title: "x", description: null, targetAmount: 5, targetDate: null };

@@ -31,8 +31,14 @@ export function foldSearchText(text: string): string {
     .trim();
 }
 
+/** A currency written beside an amount says nothing about which entry it is. */
+const CURRENCY = "(?:جنيها|جنيه|ج\\.?م\\.?|ج|egp|le|pounds?)";
+const CURRENCY_AFTER = new RegExp(`(\\d)\\s*${CURRENCY}(?=\\s|$)`, "g");
+const CURRENCY_BEFORE = /(^|\s)(?:egp|le)\s*(?=\d)/g;
+
 export function searchWords(query: string): string[] {
-  return [...new Set(foldSearchText(query).split(" ").filter(Boolean))].slice(0, MAX_WORDS);
+  const text = foldSearchText(query).replace(CURRENCY_AFTER, "$1").replace(CURRENCY_BEFORE, "$1");
+  return [...new Set(text.split(" ").filter(Boolean))].slice(0, MAX_WORDS);
 }
 
 /** The same folding in SQL, over the given columns joined into one text. */
@@ -41,6 +47,19 @@ function foldedColumns(columns: readonly unknown[]): SQL {
   for (const mark of MARKS) text = sql`REPLACE(${text}, ${mark}, '')`;
   for (const [from, to] of LETTERS) text = sql`REPLACE(${text}, ${from}, ${to})`;
   return text;
+}
+
+/**
+ * The ways a searched number may be written in an entry's own words: in Latin or Arabic digits, with or without the
+ * thousands comma. Any other word is only itself.
+ */
+export function writtenForms(word: string): string[] {
+  const number = /^(\d+)(\.\d+)?$/.exec(word);
+  if (!number) return [word];
+  const [, whole, fraction = ""] = number;
+  const grouped = (separator: string) => whole.replace(/\B(?=(\d{3})+$)/g, separator) + fraction;
+  const arabic = (text: string) => text.replace(/\d/g, (digit) => String.fromCharCode(0x0660 + Number(digit)));
+  return [...new Set([word, grouped(","), arabic(word), arabic(grouped(",")), arabic(grouped("٬"))])];
 }
 
 const likeText = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
@@ -103,7 +122,7 @@ export function ledgerSearchCondition(input: {
     const wallets = idsNamed(input.wallets, word);
     const amount = /^\d+(\.\d+)?$/.test(word) ? Number(word).toFixed(2) : null;
     return or(
-      sql`${haystack} LIKE ${likeText(word)}`,
+      ...writtenForms(word).map((form) => sql`${haystack} LIKE ${likeText(form)}`),
       ...(amount ? [sql`ABS(${entry.amount}) = ${amount}`, sql`ABS(${fee.amount}) = ${amount}`] : []),
       ...(contacts.length ? [inArray(entry.contactId, contacts)] : []),
       ...(wallets.length ? [inArray(entry.walletId, wallets), inArray(entry.counterWalletId, wallets)] : []),

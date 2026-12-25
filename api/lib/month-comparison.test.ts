@@ -28,6 +28,12 @@ describe("the month so far against the same days of the month before", () => {
     expect(at("2027-01-05")).toMatchObject({ days: null, current: 2790, previous: 3000, changePercent: -7 });
   });
 
+  it("keeps the figures when the month before spent only after the days compared", () => {
+    expect(
+      compareWithMonthBefore({ today: "2026-12-10", period: december, before: november, currentDays: month("2026-12", 10, 5), beforeDays: [{ day: "2026-11-28", expense: 6000 }] }),
+    ).toEqual({ days: 10, current: 50, previous: 0, changePercent: null });
+  });
+
   it("has nothing to say without spending in the month before", () => {
     expect(
       compareWithMonthBefore({ today: "2026-12-10", period: december, before: november, currentDays: month("2026-12", 10, 5), beforeDays: [] })

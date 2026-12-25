@@ -125,6 +125,8 @@ function readNumber(typed: string): number {
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
     .replace(/٫/g, ".")
     .replace(/[,٬،\s]/g, "");
+  // «15.000» is fifteen thousand: money has two decimals at most, so dots before groups of three separate thousands.
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(latin)) return Number(latin.replace(/\./g, ""));
   return /^\d+(\.\d+)?$/.test(latin) ? Number(latin) : NaN;
 }
 

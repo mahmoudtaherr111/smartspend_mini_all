@@ -759,7 +759,7 @@ Answers factual finance questions from the ledger: period resolution, category m
 | `api/services/finance-semantic-layer/chart-artifacts.ts` | — | — | — | — |
 | `api/services/finance-semantic-layer/index.ts` | — | — | — | — |
 | `api/services/finance-semantic-layer/ledger-explore.ts` | `classification`, `contracts`, `platform` | — | — | — |
-| `api/services/finance-semantic-layer/money-picture.ts` | `classification`, `coaching`, `database`, `platform` | — | `expenses` | — |
+| `api/services/finance-semantic-layer/money-picture.ts` | `classification`, `coaching`, `database`, `ledger`, `platform` | — | `expenses` | — |
 | `api/services/finance-semantic-layer/monthly-report-facts.ts` | `database` | — | `monthly_behavior_snapshots` | — |
 | `api/services/finance-semantic-layer/period-resolver.ts` | `platform` | — | — | — |
 | `api/services/finance-semantic-layer/proactive-insights.ts` | `database` | — | `monthly_behavior_snapshots` | — |

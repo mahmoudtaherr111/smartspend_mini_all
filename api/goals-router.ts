@@ -200,7 +200,8 @@ export const goalsRouter = router({
         return changed;
       });
       await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
-      return { success: true, goal };
+      const saved = (await savedByGoal(ctx.user.id, ctx.user.type, [input.goalId])).get(input.goalId) ?? 0;
+      return { success: true, goal: { ...goal, ...goalFigures(goal, saved) } };
     }),
 
   contributions: authedProcedure

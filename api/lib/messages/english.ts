@@ -229,6 +229,8 @@ export const ENGLISH: Record<string, string> = {
   "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
   "اتغيّر باسورد حسابك": "Your password was changed",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية وفكينا ربط حساب Google. تقدر تربطه تاني من «الملف الشخصي».":
+    "Your password was changed. We signed out all other devices and removed the linked Google account. You can link it again from your profile.",
   "مفيش طلب لتغيير الباسورد دلوقتي.": "There's no request to change the password right now.",
   "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
   "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
@@ -876,6 +878,8 @@ export const ENGLISH: Record<string, string> = {
   "باقي الاشتراكات": "Other subscriptions",
   "هدفك": "Your goal",
   "بيفضل في الشهر": "Left each month",
+  "متحوش": "Saved",
+  "فاضل": "Left",
   "في الشهر علشان 3 سنين": "A month, to get there in 3 years",
   "في الشهر علشان 5 سنين": "A month, to get there in 5 years",
   "المدة بالشهور": "How long",

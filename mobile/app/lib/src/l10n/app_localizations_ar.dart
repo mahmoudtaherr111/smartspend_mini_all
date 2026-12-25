@@ -967,7 +967,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get statsSameAsLastMonth => 'زي الشهر اللي فات بالظبط.';
 
   @override
-  String get statsNoComparison => 'لسه مفيش شهر قبله نقارن بيه.';
+  String get statsNoComparison =>
+      'مفيش مصاريف متسجلة الشهر اللي فات نقارن بيها.';
+
+  @override
+  String statsNothingSameDays(String current, String total) {
+    return 'صرفت $current من أول الشهر. في نفس المدة الشهر اللي فات مفيش مصاريف متسجلة، والشهر كله كان $total.';
+  }
 
   @override
   String get statsDailyAverage => 'متوسط يومي';
@@ -6702,7 +6708,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get changePasswordTitle => 'غيّر الباسورد';
 
   @override
-  String get changePasswordBody => 'هنخرّج كل الأجهزة التانية من حسابك.';
+  String get changePasswordBody =>
+      'هنخرّج كل الأجهزة التانية من حسابك، ولو رابط حساب Google هيتفك.';
 
   @override
   String get changePasswordCurrent => 'الباسورد الحالي';

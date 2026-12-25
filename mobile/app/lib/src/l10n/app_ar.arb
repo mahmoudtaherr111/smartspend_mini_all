@@ -537,7 +537,18 @@
     }
   },
   "statsSameAsLastMonth": "زي الشهر اللي فات بالظبط.",
-  "statsNoComparison": "لسه مفيش شهر قبله نقارن بيه.",
+  "statsNoComparison": "مفيش مصاريف متسجلة الشهر اللي فات نقارن بيها.",
+  "statsNothingSameDays": "صرفت {current} من أول الشهر. في نفس المدة الشهر اللي فات مفيش مصاريف متسجلة، والشهر كله كان {total}.",
+  "@statsNothingSameDays": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "statsDailyAverage": "متوسط يومي",
   "statsByCategory": "صرفت على إيه",
   "statsOther": "حاجات تانية",
@@ -3580,7 +3591,7 @@
   "passwordResetApproved": "وافقت. قدامك ساعة تختار الباسورد الجديد من التليفون التاني.",
   "passwordResetRefused": "رفضنا الطلب. غيّر الباسورد دلوقتي عشان حسابك يبقى في أمان.",
   "changePasswordTitle": "غيّر الباسورد",
-  "changePasswordBody": "هنخرّج كل الأجهزة التانية من حسابك.",
+  "changePasswordBody": "هنخرّج كل الأجهزة التانية من حسابك، ولو رابط حساب Google هيتفك.",
   "changePasswordCurrent": "الباسورد الحالي",
   "changePasswordDone": "اتغيّر الباسورد، وخرجت من كل الأجهزة التانية.",
   "changePasswordFields": "اكتب الباسورد الحالي والجديد.",

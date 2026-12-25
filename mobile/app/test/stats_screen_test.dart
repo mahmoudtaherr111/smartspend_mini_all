@@ -46,6 +46,34 @@ void main() {
   });
 
   testWidgets(
+    'a month before with nothing in the same days is not called missing',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getMonthlyStats',
+        (_) => {
+          'totalExpense': '3000',
+          'comparativeAnalysis': {
+            'previousMonth': {'totalExpense': 6000},
+          },
+          'behavioralInsights': {
+            'expenseChangePercent': null,
+            'comparison': {'days': 25, 'current': 3000, 'previous': 0},
+          },
+        },
+      );
+      await _openStats(tester, api);
+
+      expect(find.textContaining('والشهر كله كان'), findsOneWidget);
+      expect(
+        find.textContaining('مفيش مصاريف متسجلة الشهر اللي فات'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
     'tapping a category opens its transactions for the selected month, and swipe deletes with undo',
     (tester) async {
       final api = FakeApi();

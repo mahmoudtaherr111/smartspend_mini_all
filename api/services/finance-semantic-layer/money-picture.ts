@@ -14,6 +14,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { expenses } from "../../../db/schema";
 import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
 import { arabicDisplayName, canonicalCategoryId } from "../../lib/category-registry";
+import { goalFigures, savedByGoal } from "../goal-savings";
 import { db } from "../../queries/connection";
 import { listCashflows, listSettlements } from "../coach/cashflows";
 import { addDays, daysBetween, occurrences } from "../coach/schedule";
@@ -56,7 +57,8 @@ export interface MoneyPictureInput {
   dueTillPayday: Array<{ title: string; amount: number; day: string }>;
   dueNextCycle: number;
   wallets: Array<{ name: string; balance: number; owedCredit: boolean; observedDay: string | null }>;
-  goals: Array<{ title: string; target: number }>;
+  /** Active goals, each with what the person has put aside toward it. */
+  goals: Array<{ title: string; target: number; saved?: number }>;
   /** Subscriptions recorded more than once with the same amount in this cycle, with the days they were recorded on. */
   repeatedCharges: Array<{ label: string; amount: number; count: number; days: string[] }>;
   previous: { start: string; totalExpense: number };
@@ -90,7 +92,8 @@ export interface MoneyPicture {
    */
   monthlyCapacity: number | null;
   capacityFrom: "whole_months" | "this_month" | null;
-  goals: Array<{ title: string; target: number; months: number | null }>;
+  /** `months` is how long what remains takes at what a month leaves: 0 once the target is put aside. */
+  goals: Array<{ title: string; target: number; saved: number; remaining: number; months: number | null }>;
   negativeWallets: Array<{ name: string; balance: number; observedDay: string | null }>;
   repeatedCharges: MoneyPictureInput["repeatedCharges"];
   firstRecordedDay: string | null;
@@ -156,11 +159,13 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   const capacityFrom = typical !== null ? "whole_months" : monthlyCapacity !== null ? "this_month" : null;
   const goals = input.goals
     .filter((goal) => goal.target > 0)
-    .map((goal) => ({
-      title: goal.title,
-      target: goal.target,
-      months: monthlyCapacity && monthlyCapacity > 0 ? round(goal.target / monthlyCapacity) : null,
-    }));
+    .map((goal) => {
+      const saved = round(goal.saved ?? 0);
+      const remaining = round(Math.max(0, goal.target - saved));
+      // Whole months, a started one counting, as the goal's own figures say it (`getGoalProgress`).
+      const months = remaining === 0 ? 0 : monthlyCapacity && monthlyCapacity > 0 ? Math.ceil(remaining / monthlyCapacity) : null;
+      return { title: goal.title, target: goal.target, saved, remaining, months };
+    });
   const negativeWallets = input.wallets
     .filter((wallet) => wallet.balance < 0 && !wallet.owedCredit)
     .map((wallet) => ({ name: wallet.name, balance: round(wallet.balance), observedDay: wallet.observedDay }));
@@ -291,6 +296,8 @@ export async function getMoneyPicture(
   const start = businessDateKey(new Date(cycle.period.startDate));
   const end = businessDateKey(new Date(cycle.period.endDate));
   const payday = addDays(end, 1);
+  const activeGoals = (goals ?? []).filter((goal) => goal.status === "active");
+  const saved = await savedByGoal(user.userId, user.userType, activeGoals.map((goal) => goal.id));
   const wholeMonths = await wholeMonthsLeft(ctx, start, profile.monthlyIncome, first).catch(() => []);
   const nextEnd = addDays(payday, Math.max(27, daysBetween(start, end)));
   const settlements = cashflows ? await listSettlements(user, today, nextEnd).catch(() => []) : [];
@@ -320,7 +327,11 @@ export async function getMoneyPicture(
       owedCredit: wallet.creditMeaning === "owed" || wallet.creditMeaning === "available",
       observedDay: wallet.observedDay,
     })),
-    goals: (goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: Number(goal.targetAmount) || 0 })),
+    goals: activeGoals.map((goal) => ({
+      title: goal.title,
+      target: Number(goal.targetAmount) || 0,
+      saved: goalFigures(goal, saved.get(goal.id) ?? 0).savedAmount,
+    })),
     repeatedCharges: repeatedFixedCharges(fixedRows?.transactions ?? []),
     previous: { start: businessDateKey(new Date(previous.period.startDate)), totalExpense: previous.totalExpense },
     firstRecordedDay: first,
@@ -399,9 +410,14 @@ export function addMoneyPictureFacts(
     lines.push(`- ${picture.capacityFrom === "whole_months" ? "الشهر الكامل عندك (متوسط آخر الشهور المتسجلة كلها)" : "الشهر العادي بالمعدل ده"} بيفضّل حوالي ${add("capacity", "اللي بيفضل في الشهر بالمعدل ده", picture.monthlyCapacity, "EGP/month")}.`);
   }
   for (const [index, goal] of picture.goals.slice(0, 3).entries()) {
-    const target = read(`goal_${index}`, `هدف ${goal.title}`, goal.target);
+    let target = read(`goal_${index}`, `هدف ${goal.title}`, goal.target);
+    if (goal.saved > 0) {
+      target += `، متحوش منه ${read(`goal_${index}_saved`, `المتحوش لهدف ${goal.title}`, goal.saved)} وفاضل ${add(`goal_${index}_remaining`, `الباقي على هدف ${goal.title}`, goal.remaining)}`;
+    }
     lines.push(
-      goal.months !== null
+      goal.remaining === 0
+        ? `- هدف «${goal.title}» (${target}): مبلغه متحوش كله.`
+        : goal.months !== null
         ? `- هدف «${goal.title}» (${target}): بالمعدل ده محتاج ${add(`goal_${index}_months`, `شهور هدف ${goal.title}`, goal.months, "months")}.`
         : picture.monthlyCapacity === null
           ? `- هدف «${goal.title}» (${target}): مدته لسه مش معروفة، السجل مش كفاية نعرف منه الشهر بيفضّل كام.`

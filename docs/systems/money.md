@@ -132,7 +132,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 - **Search** (`expense.searchTransactions`, `api/lib/ledger-search.ts`): standalone items of the user on which every word
   of the query is found, on the item or its linked bank fee: in the category, subcategory, description or original text,
   in the category's purpose name in Arabic or English, in the name of the person or wallet on it, or, for a number, as its
-  amount. Letters written in several ways (the alefs, ه and ة, ي and ى, the harakat) are read as one on both sides.
+  amount. A number is found in the text whether it was written in Latin or Arabic digits, with or without the thousands
+  comma, and a currency written beside it in the query is left out. Letters written in several ways (the alefs, ه and ة, ي and ى, the harakat) are read as one on both sides.
   Results are newest first (`date DESC, id DESC`), 20 to a page.
   Each request reads a bounded date window (180 days, or an explicit month/date range capped at 366 days) under a
   per-user sliding-window rate limit (30 searches/minute). `nextCursor` goes on after the last item of a full page, then
@@ -514,7 +515,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - `goals.addContribution` records money put aside (`goal_contributions`; a request sent again with its id is stored
   once), `goals.contributions` lists the newest and `goals.removeContribution` takes one back. A contribution moves
   nothing in the ledger or the wallets. The mobile goal card and sheet show the progress; the assistant and the call read
-  the same figures.
+  the same figures, and the month picture and the suggested question about a goal plan from what remains.
 - `goals.create`: a title, a description of up to 120 characters, a target amount and date. The number of active
   goals is the plan's `goals_active_limit_<plan>` (3 on Free by default, 0 = no limit); the assistant's goal action
   applies the same limit.

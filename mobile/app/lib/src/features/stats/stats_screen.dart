@@ -329,8 +329,17 @@ String _comparisonStory(
   MonthStats stats,
 ) {
   final change = stats.changePercent;
-  if (change == null) return l10n.statsNoComparison;
   final current = moneyText(context, stats.comparisonCurrent);
+  if (change == null) {
+    // The month before may have spending, only none in the days compared.
+    if (stats.comparisonDays == null || stats.previousExpense <= 0) {
+      return l10n.statsNoComparison;
+    }
+    return l10n.statsNothingSameDays(
+      current,
+      moneyText(context, stats.previousExpense),
+    );
+  }
   final previous = moneyText(context, stats.comparisonPrevious);
   final percent = _percent(change.abs());
   if (stats.comparisonDays != null) {

@@ -1637,8 +1637,14 @@ abstract class AppLocalizations {
   /// No description provided for @statsNoComparison.
   ///
   /// In ar, this message translates to:
-  /// **'لسه مفيش شهر قبله نقارن بيه.'**
+  /// **'مفيش مصاريف متسجلة الشهر اللي فات نقارن بيها.'**
   String get statsNoComparison;
+
+  /// No description provided for @statsNothingSameDays.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت {current} من أول الشهر. في نفس المدة الشهر اللي فات مفيش مصاريف متسجلة، والشهر كله كان {total}.'**
+  String statsNothingSameDays(String current, String total);
 
   /// No description provided for @statsDailyAverage.
   ///
@@ -11603,7 +11609,7 @@ abstract class AppLocalizations {
   /// No description provided for @changePasswordBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنخرّج كل الأجهزة التانية من حسابك.'**
+  /// **'هنخرّج كل الأجهزة التانية من حسابك، ولو رابط حساب Google هيتفك.'**
   String get changePasswordBody;
 
   /// No description provided for @changePasswordCurrent.

@@ -763,7 +763,7 @@ async function answer(
         facts,
         extra: {
           fixed_vs_variable: "الثابت بيتدفع مرة في الشهر؛ التوقع بيمد المتغير بس على الأيام الباقية.",
-          ...(picture.goals.length ? { goals: picture.goals.map((goal) => ({ title: goal.title, months_at_this_pace: goal.months })) } : {}),
+          ...(picture.goals.length ? { goals: picture.goals.map((goal) => ({ title: goal.title, saved: goal.saved, remaining: goal.remaining, months_at_this_pace: goal.months })) } : {}),
         },
         ...(alerts.length ? { coverage: alerts.join(" ") } : {}),
       },

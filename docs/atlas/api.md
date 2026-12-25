@@ -413,7 +413,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `goals.list` | query | `authedProcedure` | no | `financial_goals` | — | `api/lib/settings-cache.ts`, `api/services/goal-savings.ts`, `contracts/plan-features.ts` | `src/components/goals/FinancialGoalsPanel.tsx` |
 | `goals.removeContribution` | mutation | `authedProcedure` | yes | — | `goal_contributions` | `api/services/finance-semantic-layer/index.ts` | — |
 | `goals.setStatus` | mutation | `authedProcedure` | yes | `financial_goals` | `financial_goals` | `api/services/finance-semantic-layer/index.ts` | — |
-| `goals.update` | mutation | `authedProcedure` | yes | `financial_goals` | `financial_goals` | `api/services/finance-semantic-layer/index.ts`, `contracts/constants.ts` | — |
+| `goals.update` | mutation | `authedProcedure` | yes | `financial_goals` | `financial_goals` | `api/services/finance-semantic-layer/index.ts`, `api/services/goal-savings.ts`, `contracts/constants.ts` | — |
 
 ### `image` — `api/image-router.ts`
 

@@ -92,6 +92,10 @@ const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عب
 const NUMBER_HAS_ACCOUNT_MESSAGE =
   "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.";
 
+/** Said when a new password also took off the Google account that had been added. */
+const GOOGLE_TAKEN_OFF =
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية وفكينا ربط حساب Google. تقدر تربطه تاني من «الملف الشخصي».";
+
 /** The challenge a ticket names, when it is open and the right code was typed for it. */
 async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChallenge | null> {
   if (!ticket) return null;
@@ -533,9 +537,10 @@ export const localAuthRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "التوثيق ده اتستخدم قبل كده" });
         }
 
+        // A new password closes every other way in: an added Google account is taken off with it.
         await tx
           .update(localUsers)
-          .set({ password: hashedPassword, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
+          .set({ password: hashedPassword, googleUnionId: null, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
           .where(eq(localUsers.id, user.id));
       });
 
@@ -543,6 +548,13 @@ export const localAuthRouter = router({
 
       // Revoke all existing sessions for this user on password reset (GAP-27)
       await revokeAllSessions("local", user.id);
+
+      if (user.googleUnionId) {
+        await tellAccount(
+          { userId: user.id, userType: "local" },
+          { title: "اتغيّر باسورد حسابك", body: GOOGLE_TAKEN_OFF, actionUrl: "/profile" },
+        );
+      }
 
       // Issue a fresh new session for this login (GAP-28, GAP-29)
       const token = await generateToken(user.id, "local");
@@ -620,7 +632,7 @@ export const localAuthRouter = router({
       const hashedPassword = await hashPassword(input.newPassword);
       await db
         .update(localUsers)
-        .set({ password: hashedPassword })
+        .set({ password: hashedPassword, googleUnionId: null })
         .where(eq(localUsers.id, user.id));
 
       await stopPasswordReset(user.id, { byPassword: true });
@@ -634,8 +646,8 @@ export const localAuthRouter = router({
         { userId: user.id, userType: "local" },
         {
           title: "اتغيّر باسورد حسابك",
-          body: "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.",
-          actionUrl: "/sessions",
+          body: user.googleUnionId ? GOOGLE_TAKEN_OFF : "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.",
+          actionUrl: user.googleUnionId ? "/profile" : "/sessions",
         },
       );
 

@@ -65,6 +65,23 @@ describe("the month picture", () => {
     expect(none.goals[0].months).toBeNull();
   });
 
+  it("works a goal's months out from what remains after what was put aside", () => {
+    const goals = [
+      { title: "لابتوب", target: 40_000, saved: 36_000 },
+      { title: "عمرة", target: 1_000, saved: 1_200 },
+    ];
+    const picture = buildMoneyPicture(input({ goals, wholeMonthsLeft: [4_000] }));
+    expect(picture.goals).toEqual([
+      { title: "لابتوب", target: 40_000, saved: 36_000, remaining: 4_000, months: 1 },
+      { title: "عمرة", target: 1_000, saved: 1_200, remaining: 0, months: 0 },
+    ]);
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const lines = addMoneyPictureFacts(picture, ledger, (fact) => `[${fact.ref}]`).join("\n");
+    expect(lines).toContain("مبلغه متحوش كله");
+    expect(ledger.all().find((fact) => fact.id === "picture_goal_0_remaining")).toMatchObject({ value: 4_000 });
+  });
+
   it("finds a subscription recorded twice under two wordings, with its days", () => {
     expect(
       repeatedFixedCharges([

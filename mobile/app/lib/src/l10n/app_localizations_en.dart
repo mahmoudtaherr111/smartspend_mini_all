@@ -968,7 +968,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statsSameAsLastMonth => 'The same as last month.';
 
   @override
-  String get statsNoComparison => 'No earlier month to compare with yet.';
+  String get statsNoComparison =>
+      'Nothing recorded last month to compare with.';
+
+  @override
+  String statsNothingSameDays(String current, String total) {
+    return '$current spent so far. Nothing was recorded in the same days last month, which came to $total in all.';
+  }
 
   @override
   String get statsDailyAverage => 'Daily average';
@@ -6743,7 +6749,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get changePasswordTitle => 'Change password';
 
   @override
-  String get changePasswordBody => 'This signs out all your other devices.';
+  String get changePasswordBody =>
+      'This signs out all your other devices and removes a linked Google account.';
 
   @override
   String get changePasswordCurrent => 'Current password';
