@@ -6,7 +6,6 @@ import { and, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { DISCRETIONARY_CATEGORIES } from "../../contracts/categories";
 import { financialBucket, type StoredMovement } from "../../contracts/ledger-movement";
 import { businessDateKey, businessWeekday } from "../lib/app-time";
-import { calculateSpendingBehavior } from "../lib/spending-behavior";
 
 export interface TransactionLike extends StoredMovement {
   amount: string | number;
@@ -163,15 +162,6 @@ export function buildBehaviorSnapshot(
       ? Math.round((totalExpense / incomeBaseline) * 100)
       : null;
 
-  const behaviorResult = calculateSpendingBehavior({
-    totalExpense,
-    totalIncome: incomeBaseline,
-    flexPercent,
-    hasSpike: spikeDays.length > 0,
-    categoryCount: topCategories.length,
-  });
-  const spendingBehavior = behaviorResult.behavior;
-
   let financialStability = "unknown";
   if (expenseIncomeRatio !== null) {
     if (expenseIncomeRatio < 65 && spikeDays.length === 0)
@@ -196,7 +186,6 @@ export function buildBehaviorSnapshot(
       .slice(0, 3),
     weeklySpendingPattern:
       spendingByWeekday.sort((a, b) => b.amount - a.amount)[0]?.weekday ?? null,
-    spendingBehavior,
     hasSpikeSpending: spikeDays.length > 0,
     monthOverMonthChange,
     expenseIncomeRatio,

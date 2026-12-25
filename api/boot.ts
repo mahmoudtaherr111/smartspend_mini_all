@@ -559,7 +559,7 @@ app.get("/api/auth/google/callback", async (c) => {
     // Set cookie and redirect to frontend
     c.header(
       "Set-Cookie",
-      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookieSuffix(redirectUriCookie)}`,
+      `${result.accountType === "local" ? "smartspend_token" : "google_session"}=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookieSuffix(redirectUriCookie)}`,
     );
     c.header(
       "Set-Cookie",

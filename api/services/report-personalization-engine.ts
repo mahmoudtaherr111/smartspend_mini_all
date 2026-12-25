@@ -69,9 +69,6 @@ export function buildReportPersonalizationContext(
     `الاستقرار المالي المستنتج: ${snapshot.inferredAttributes.financialStability ?? inferred.financialStability ?? "غير محدد"}`,
   );
   lines.push(
-    `السلوك الاستهلاكي: ${snapshot.inferredAttributes.spendingBehavior ?? inferred.spendingBehavior ?? "غير محدد"}`,
-  );
-  lines.push(
     `أعلى فئة إنفاق فعلية: ${snapshot.topCategories[0]?.name ?? "غير محدد"}`,
   );
   lines.push(
@@ -180,7 +177,6 @@ export function buildBackendPersonalizedInsights(
   return {
     behavioral_summary: {
       financial_stability: stability,
-      spending_behavior: snapshot.inferredAttributes.spendingBehavior,
       family_context: familyContext,
     },
     alerts,

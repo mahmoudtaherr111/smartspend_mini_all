@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "d01e8a92-fe51-4a39-b254-18405f201306",
+  "id": "c686a993-dd2a-4e90-904e-8cbb2d3e00c5",
   "prevId": "3508b826-a1a1-451b-a258-d1fc12b33c3e",
   "tables": {
     "ad_clicks": {
@@ -6537,6 +6537,93 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+    "goal_contributions": {
+      "name": "goal_contributions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "goal_id": {
+          "name": "goal_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "decimal(12,2)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "client_request_id": {
+          "name": "client_request_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "goal_contributions_request_unique": {
+          "name": "goal_contributions_request_unique",
+          "columns": [
+            "user_id",
+            "user_type",
+            "client_request_id"
+          ],
+          "isUnique": true
+        },
+        "goal_contributions_goal_idx": {
+          "name": "goal_contributions_goal_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "goal_id",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "goal_contributions_id": {
+          "name": "goal_contributions_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
     "in_app_notifications": {
       "name": "in_app_notifications",
       "columns": {
@@ -6891,6 +6978,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "google_union_id": {
+          "name": "google_union_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "avatar": {
           "name": "avatar",
           "type": "varchar(500)",
@@ -7027,6 +7121,12 @@
           "name": "local_users_phone_unique",
           "columns": [
             "phone"
+          ]
+        },
+        "local_users_google_union_id_unique": {
+          "name": "local_users_google_union_id_unique",
+          "columns": [
+            "google_union_id"
           ]
         },
         "local_users_referral_code_unique": {
@@ -8743,13 +8843,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'active'"
-        },
-        "stopped_on": {
-          "name": "stopped_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "client_request_id": {
           "name": "client_request_id",

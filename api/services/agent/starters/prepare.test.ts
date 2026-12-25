@@ -63,6 +63,14 @@ describe("an answer written by code", () => {
     expect(await say("till_payday: expected income")).toContain("حسبتها على مرتبك المتوقع");
   });
 
+  it("waits for the salary, counts a big purchase once, and does not judge a month by its first days", async () => {
+    expect(await say("till_payday: the salary is not in yet")).toContain("لأن المرتب لسه مش متسجل");
+    // 9,100 spent, 65 a day of it a habit: 12,000 less 9,100 less 14 days of 65.
+    expect(await say("till_payday: one big purchase")).toMatch(/^أيوه، وهيفضل معاك حوالي 1,99\d جنيه/);
+    expect(await say("till_payday: the first days")).toMatch(/^لسه بدري نحكم الشهر هيقفل إزاي: فات منه 4 أيام بس/);
+    expect(await say("month_check: the first days", "en")).toMatch(/^It's too early to say how the month will end: only 4 days in/);
+  });
+
   it("calls a typed and a bank entry a likely double, never a double charge", async () => {
     expect(await say("repeated_charge: typed and from the bank")).toContain("غالباً دفعة واحدة اتسجلت مرتين");
     expect(await say("repeated_charge: the same day, both typed")).toContain("متسجل مرتين بـ 700 جنيه: الاتنين يوم 16 ديسمبر");

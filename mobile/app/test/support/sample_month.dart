@@ -200,7 +200,7 @@ void answerSampleMonth(FakeApi api) {
         },
         'behavioralInsights': {
           'expenseChangePercent': -12,
-          'comparisonType': 'monthly',
+
           'topSpendingDay': {
             'date': DateTime(
               now.year,

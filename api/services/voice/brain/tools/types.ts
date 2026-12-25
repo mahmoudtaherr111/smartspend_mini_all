@@ -1,3 +1,4 @@
+import type { CaptureWalletKind } from "../../../../../contracts/capture";
 import type { ToolDeclaration } from "../../engine/types";
 import type { CallIdentity, ToolRunOutcome } from "../../gateway/call-session";
 import type { DraftBook } from "../drafts";
@@ -107,6 +108,13 @@ export interface BudgetStatus {
   exceeded: boolean;
 }
 
+/** What an account is, as the accounts screen saves it; a credit card has `owed`, never a balance. */
+export interface WalletKindInput {
+  balanceKind?: CaptureWalletKind;
+  owed?: string;
+  creditLimit?: string;
+}
+
 /**
  * What the call does through the app's own procedures, so a spoken expense is parsed, saved and undone exactly
  * like a typed one (the classification pipeline, rollups, streak, caches, budget alerts). Built in the server
@@ -154,8 +162,8 @@ export interface VoiceAppCalls {
   /** A new budget through the budget screen's procedure (its ownership, amount and purpose checks). */
   createBudget(identity: CallIdentity, input: { title: string; category?: string; monthlyLimit: number; linkedGoalId?: number }): Promise<{ budgetId: number }>;
   /** A new wallet or account through the wallets screen's procedure (ledger lock, digits rules, its facts). */
-  createWallet(identity: CallIdentity, input: { name: string; provider: string; lastFourDigits?: string; balance?: string }): Promise<{ walletId: number }>;
-  updateWallet(identity: CallIdentity, input: { id: number; name?: string; provider?: string; lastFourDigits?: string; balance?: string }): Promise<void>;
+  createWallet(identity: CallIdentity, input: { name: string; provider: string; lastFourDigits?: string; balance?: string } & WalletKindInput): Promise<{ walletId: number }>;
+  updateWallet(identity: CallIdentity, input: { id: number; name?: string; provider?: string; lastFourDigits?: string; balance?: string } & WalletKindInput): Promise<void>;
   /** A commitment through the commitments screen's procedure (plan feature, active limit, filing, contacts). */
   createCommitment(identity: CallIdentity, input: Record<string, unknown>): Promise<{ id: number }>;
   /** Changes a budget's monthly limit or pauses/resumes it (the budget screen's procedure, which checks ownership). */

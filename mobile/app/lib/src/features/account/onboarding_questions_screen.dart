@@ -27,14 +27,6 @@ class _OnboardingQuestionsScreenState
   final _answerController = TextEditingController();
   String? _selectedOption;
 
-  static String _extractOptionValue(Object? opt) {
-    if (opt is Map) {
-      final raw = opt['value'] ?? opt['id'] ?? opt['label'];
-      return raw?.toString() ?? opt.toString();
-    }
-    return opt?.toString() ?? '';
-  }
-
   @override
   void initState() {
     super.initState();
@@ -183,65 +175,40 @@ class _OnboardingQuestionsScreenState
                     ),
                   ],
                   const SizedBox(height: SmartSpendSpacing.xl),
-                  if (_currentQuestion!['options'] is List) ...[
-                    for (final opt in _currentQuestion!['options'] as List)
-                      Builder(
-                        builder: (context) {
-                          final optVal = _extractOptionValue(opt);
-                          final isSelected = _selectedOption == optVal;
-                          return Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: SmartSpendSpacing.sm,
-                            ),
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: isSelected
-                                    ? colors.accent.withValues(alpha: 0.1)
-                                    : null,
-                                side: BorderSide(
-                                  color: isSelected
-                                      ? colors.accent
-                                      : colors.border,
-                                  width: isSelected ? 2 : 1,
-                                ),
-                                padding: const EdgeInsets.all(
-                                  SmartSpendSpacing.md,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    SmartSpendRadii.md,
-                                  ),
-                                ),
-                              ),
-                              onPressed: () =>
-                                  setState(() => _selectedOption = optVal),
-                              child: Text(
-                                opt is Map
-                                    ? (opt['label'] as String? ?? optVal)
-                                    : optVal,
-                                style: isSelected
-                                    ? textTheme.titleSmall
-                                    : textTheme.bodyMedium,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                  ] else ...[
-                    TextField(
-                      controller: _answerController,
-                      decoration: InputDecoration(
-                        hintText: AppLocalizations.of(context)
-                            .appWriteYourAnswerHere,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            SmartSpendRadii.md,
+                  if (_currentQuestion!['choices'] case final List<Object?> all)
+                    Wrap(
+                      spacing: SmartSpendSpacing.sm,
+                      runSpacing: SmartSpendSpacing.sm,
+                      children: [
+                        for (final choice
+                            in all.whereType<Map<Object?, Object?>>())
+                          ChoiceChip(
+                            label: Text('${choice['label']}'),
+                            selected: _selectedOption == '${choice['value']}',
+                            onSelected: (on) => setState(() {
+                              _selectedOption = on
+                                  ? '${choice['value']}'
+                                  : null;
+                              if (on) _answerController.clear();
+                            }),
                           ),
-                        ),
-                      ),
-                      onChanged: (_) => setState(() {}),
+                      ],
                     ),
-                  ],
+                  const SizedBox(height: SmartSpendSpacing.md),
+                  TextField(
+                    controller: _answerController,
+                    keyboardType: switch (_currentQuestion!['unit']) {
+                      'egp' || 'day' => TextInputType.number,
+                      _ => TextInputType.text,
+                    },
+                    decoration: InputDecoration(
+                      hintText: l10n.appWriteYourAnswerHere,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+                      ),
+                    ),
+                    onChanged: (_) => setState(() => _selectedOption = null),
+                  ),
                   const SizedBox(height: SmartSpendSpacing.xl),
                   SmartSpendButton(
                     label: l10n.onboardingSubmit,

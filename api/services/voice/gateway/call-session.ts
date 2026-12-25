@@ -143,8 +143,11 @@ export interface CallBrain {
   writes?(toolName: string): boolean;
   /** What the screen should say the assistant is doing while these tools run. */
   waitDetail?(calls: ToolCallRequest[]): VoiceWaitDetail | undefined;
-  /** Called with the user's words as transcribed. */
-  onUserWords?(text: string): void;
+  /**
+   * Called with the user's words as transcribed. An answer means the person may be in danger: the card with the
+   * numbers that help goes on the screen and the note to the model at once, over whatever it is saying.
+   */
+  onUserWords?(text: string): { note: string; card: VoiceCard } | null | void;
   onUserRequest?(epoch: number, audio: boolean): void;
   onUserSpeechEnded?(): void;
   /**
@@ -835,10 +838,11 @@ export class CallSession {
         this.lastActivity = Date.now();
         this.speechEndedAt = Date.now();
         this.addTranscript("user", message.text);
-        this.deps.brain.onUserWords?.(message.text);
+        const urgent = this.deps.brain.onUserWords?.(message.text);
         // Typed words are the user's own turn: they may cut the model off, as speaking over it does.
         this.modelBusy = true;
         this.engine.sendText(message.text);
+        if (urgent) this.sendHelp(urgent);
         this.setState("thinking");
         this.expectReply("turn");
         return;
@@ -1012,7 +1016,10 @@ export class CallSession {
         this.lastActivity = Date.now();
         this.addTranscript("user", event.text);
         this.send({ type: "caption", role: "user", text: event.text });
-        this.deps.brain.onUserWords?.(event.text);
+        {
+          const urgent = this.deps.brain.onUserWords?.(event.text);
+          if (urgent) this.sendHelp(urgent);
+        }
         return;
       case "output_transcript": {
         if (this.suppressOldProtectedSpeech) return;
@@ -1375,6 +1382,11 @@ export class CallSession {
       return;
     }
     this.notes.push(text);
+  }
+
+  private sendHelp(urgent: { note: string; card: VoiceCard }): void {
+    this.send({ type: "card", card: urgent.card });
+    this.sendNote(urgent.note, true);
   }
 
   private tagged(note: string): string {

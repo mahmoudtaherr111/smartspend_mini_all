@@ -119,6 +119,8 @@ const envSchema = z.object({
   ALERT_WEBHOOK_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /** The address people without the app write to, shown on the public privacy and account-deletion pages. */
   SUPPORT_EMAIL: z.string().email().optional().or(z.literal("").transform(() => undefined)),
+  /** The WhatsApp number people write to for help, international digits without "+" (2010...). */
+  SUPPORT_WHATSAPP: z.string().regex(/^\d{8,15}$/).optional().or(z.literal("").transform(() => undefined)),
   /** Share of requests Sentry traces and profiles, 0 to 1. */
   SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
 

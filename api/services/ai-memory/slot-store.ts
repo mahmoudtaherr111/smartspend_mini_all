@@ -1,5 +1,5 @@
 /** Atomic memory writes, serialized by the account row across workers and server replicas. */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   aiConversationSummaries,
   aiMemoryItems,
@@ -47,15 +47,13 @@ export async function forgetConversationSummaries(
   tx: MemoryTransaction,
   owner: MemoryOwner,
 ): Promise<void> {
-  await tx.execute(sql`UPDATE ${chatConversations}
-    LEFT JOIN (SELECT conversation_id, MAX(id) AS last_id FROM chat_messages GROUP BY conversation_id) AS memory_watermarks
-      ON memory_watermarks.conversation_id = ${chatConversations.id}
-    SET ${chatConversations.metadata} = JSON_SET(COALESCE(${chatConversations.metadata}, JSON_OBJECT()), '$.memoryProcessedId', COALESCE(memory_watermarks.last_id, 0))
-    WHERE ${chatConversations.userId} = ${owner.userId} AND ${chatConversations.userType} = ${owner.userType}`);
+  // Read first, from this person's conversations only and without a lock: an UPDATE that reads `chat_messages` itself
+  // locks every row it passes, and other people's messages wait behind it.
   const conversations = await tx
     .select({
       id: chatConversations.id,
       count: sql<number>`COUNT(${chatMessages.id})`,
+      lastId: sql<number>`COALESCE(MAX(${chatMessages.id}), 0)`,
     })
     .from(chatConversations)
     .leftJoin(
@@ -70,10 +68,24 @@ export async function forgetConversationSummaries(
     )
     .groupBy(chatConversations.id);
   for (let i = 0; i < conversations.length; i += 200) {
+    const part = conversations.slice(i, i + 200);
+    const lastIds = sql.join(part.map((row) => sql`WHEN ${row.id} THEN ${Number(row.lastId)}`), sql` `);
+    await tx
+      .update(chatConversations)
+      .set({
+        metadata: sql`JSON_SET(COALESCE(${chatConversations.metadata}, JSON_OBJECT()), '$.memoryProcessedId', CASE ${chatConversations.id} ${lastIds} END)`,
+      })
+      .where(
+        and(
+          inArray(chatConversations.id, part.map((row) => row.id)),
+          eq(chatConversations.userId, owner.userId),
+          eq(chatConversations.userType, owner.userType),
+        ),
+      );
     await tx
       .insert(aiConversationSummaries)
       .values(
-        conversations.slice(i, i + 200).map((row) => ({
+        part.map((row) => ({
           ...owner,
           conversationId: row.id,
           capsule: "",

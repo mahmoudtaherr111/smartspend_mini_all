@@ -763,7 +763,7 @@ async function answer(
         facts,
         extra: {
           fixed_vs_variable: "الثابت بيتدفع مرة في الشهر؛ التوقع بيمد المتغير بس على الأيام الباقية.",
-          ...(picture.goals.length ? { goals: picture.goals.map((goal) => ({ title: goal.title, months_at_this_pace: goal.months })) } : {}),
+          ...(picture.goals.length ? { goals: picture.goals.map((goal) => ({ title: goal.title, saved: goal.saved, remaining: goal.remaining, months_at_this_pace: goal.months })) } : {}),
         },
         ...(alerts.length ? { coverage: alerts.join(" ") } : {}),
       },
@@ -818,6 +818,7 @@ async function answer(
               ...(wallet.provider ? { provider: wallet.provider } : {}),
               ...(wallet.lastFourDigits ? { last_four: wallet.lastFourDigits } : {}),
               ...(wallet.source ? { source: wallet.source } : {}),
+              ...(wallet.balanceKind !== "unknown" ? { account_kind: wallet.balanceKind } : {}),
               ...(wallet.creditMeaning ? { credit: wallet.creditMeaning } : {}),
               entered: wallet.observedDay ?? "مش معروف امتى",
               ...(wallet.observedDay && wallet.observedDay < staleCutoff ? { old: true } : {}),
@@ -845,6 +846,8 @@ async function answer(
           value: goal.targetAmount,
           meta: {
             goal_id: goal.id,
+            saved: goal.savedAmount,
+            ...(goal.monthlyNeeded != null ? { monthly_needed: goal.monthlyNeeded } : {}),
             ...(goal.estimatedMonthsNeeded != null ? { months: goal.estimatedMonthsNeeded } : {}),
             ...(goal.targetDate ? { target_day: goal.targetDate } : {}),
           },

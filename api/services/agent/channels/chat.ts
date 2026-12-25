@@ -16,9 +16,9 @@ import type { AgentBlock, AgentMessagePayload } from "../../../../contracts/agen
 import { AGENT_BLOCKS_VERSION } from "../../../../contracts/agent-blocks";
 import { planNumber } from "../../../../contracts/plan-features";
 import { aiTokenLedgers, chatConversations, chatMessages } from "../../../../db/schema";
-import { assertAiBudget, estimateTokensFromText, trackAiTokens } from "../../../lib/ai-usage-policy";
+import { assertAiAbuseGuard, trackAiTokens } from "../../../lib/ai-usage-policy";
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
-import { assertAiSwitchOn } from "../../../lib/feature-switches";
+import { assertAiSwitchOn, assertDailyAiCost } from "../../../lib/feature-switches";
 import { createLogger } from "../../../lib/log";
 import { translateBlock, translateText } from "../../../lib/messages/translate";
 import { stateGet, stateLease, stateSet, type StateLease } from "../../../lib/redis-client";
@@ -26,12 +26,15 @@ import { getSystemSettings } from "../../../lib/settings-cache";
 import { db } from "../../../queries/connection";
 import { writeConversationMemory, type MemoryMessage } from "../../ai-memory";
 import { rememberFromChat, worthRemembering } from "../chat-memory";
+import { distressIn, distressReply, withoutDistress } from "../../voice/brain/distress";
 import { DraftBook } from "../../voice/brain/drafts";
 import { FactLedger } from "../../voice/brain/facts";
 import { executeDraft, dropRuntimeAction, settleDraft } from "../../voice/brain/tools/record";
 import type { ToolContext } from "../../voice/brain/tools/types";
 import { agentApp } from "../app";
 import { agentModelStep } from "../model";
+import { loadStarterContext } from "../starters/context";
+import { matchStarter } from "../starters/pick";
 import { runAgentTurn, type AgentState, type AgentTurnResult } from "../turn";
 import { findTurn, keepRecords, metadataWith, turnRecords, withRecord, type TurnRecord } from "../turn-record";
 import type { PersonaId } from "../../personas";
@@ -189,14 +192,23 @@ export async function agentSpendThisMonth(
   return Number(row?.egp ?? 0);
 }
 
-/** The plan's limits on the assistant, refused in the user's words before anything is paid for. */
-export async function assertAgentAllowed(user: ChatUser, message: string, alreadyCounted = 0): Promise<Record<string, string>> {
+/** Whether the person has the assistant at all: their plan includes it and it is not stopped for everyone. */
+async function assertAgentOn(user: ChatUser): Promise<Record<string, string>> {
   const settings = await getSystemSettings();
   const plan = user.plan || "free";
   if (settings[`chatbot_enabled_${plan}`] === "false") {
     throw new TRPCError({ code: "FORBIDDEN", message: "المساعد مش متاح في باقتك الحالية." });
   }
   await assertAiSwitchOn("chat", settings);
+  return settings;
+}
+
+/**
+ * The limits on what costs money, refused in the user's words before a model is called: the plan's messages a day and
+ * pounds a month, the day's ceiling for everyone and the guard against a flood of requests.
+ */
+export async function assertModelAllowed(user: ChatUser, settings: Record<string, string>, alreadyCounted: number): Promise<void> {
+  const plan = user.plan || "free";
   const daily = planNumber(settings, plan, "chatbot_daily_limit");
   if (daily > 0 && (await todayMessageCount(user)) - alreadyCounted >= daily) {
     throw new TRPCError({
@@ -213,8 +225,13 @@ export async function assertAgentAllowed(user: ChatUser, message: string, alread
       cause: { isMonthlyBudget: true },
     });
   }
-  await assertAiBudget({ id: user.id, type: user.type, plan }, "parse", estimateTokensFromText(message), settings, { switchName: "chat" });
-  return settings;
+  await assertDailyAiCost(settings, plan);
+  await assertAiAbuseGuard({ id: user.id, type: user.type, plan }, "parse");
+}
+
+/** A message code answers by itself: a switch of assistant, or a suggested question. */
+async function answeredByCode(user: ChatUser, message: string): Promise<boolean> {
+  return switchRequest(message) !== null || matchStarter(message, await loadStarterContext({ userId: user.id, userType: user.type })) !== null;
 }
 
 type ConversationRow = { id: number; metadata: unknown; messageCount: number };
@@ -363,15 +380,19 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
     const begun = request.clientTurnId ? await findTurn(user, key, request.conversationId) : null;
     const answered = begun?.record.messageId ? await storedAnswer(begun.conversationId, begun.record.messageId) : null;
     if (answered) return answered;
+    // Someone in danger is answered whatever the plan, the limits or the switches say; no model is called for it.
+    const distress = distressIn(message);
+    const settings = distress || begun?.record.progress ? await getSystemSettings() : await assertAgentOn(user);
     // A message begun before was let through then, and is counted already.
-    const settings = await assertAgentAllowed(user, message, begun ? 1 : 0).catch(async (error: unknown) => {
-      if (!begun?.record.progress) throw error;
-      return getSystemSettings();
-    });
+    const refusal = distress || begun?.record.progress
+      ? null
+      : await assertModelAllowed(user, settings, begun ? 1 : 0).then(() => null, (error: unknown) => error);
+    if (refusal && !(refusal instanceof TRPCError && (await answeredByCode(user, message)))) throw refusal;
     const lock = await takeTurnLock(user, request.signal);
     if (!lock) throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على رسالتك اللي قبلها. ثواني وابعت تاني." });
     try {
-      return await answerMessage({ ...request, message, key, startedAt, settings, openedIn: begun?.conversationId ?? request.conversationId });
+      return await answerMessage({ ...request, message, key, startedAt, settings, openedIn: begun?.conversationId ?? request.conversationId,
+        ...(refusal instanceof TRPCError ? { modelRefused: refusal.message } : {}) });
     } finally {
       await lock.release();
     }
@@ -382,7 +403,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
 
 /** The turn itself, under the user's turn lock. */
 async function answerMessage(
-  request: ChatTurnRequest & { key: string; startedAt: number; settings: Record<string, string>; openedIn?: number },
+  request: ChatTurnRequest & { key: string; startedAt: number; settings: Record<string, string>; openedIn?: number; modelRefused?: string },
 ): Promise<ChatTurnResponse> {
   const { user, message, key, settings, startedAt } = request;
   const conversation = request.openedIn
@@ -406,7 +427,12 @@ async function answerMessage(
 
   let result: AgentTurnResult;
   let turnFailed = false;
-  if (switchTo) {
+  const distress = distressIn(message);
+  if (distress) {
+    const text = distressReply(distress, language);
+    request.sink({ type: "delta", text });
+    result = fixedResult(text, agentStateOf(conversation.metadata) ?? {});
+  } else if (switchTo) {
     const reply = switchReply(switchTo, persona, chosen.settings.enabled.includes(switchTo), language);
     if (reply.persona !== persona) await savePersona(user.id, user.type, reply.persona);
     persona = reply.persona;
@@ -421,6 +447,7 @@ async function answerMessage(
       conversationId: conversation.id,
       message,
       ...(request.spoken ? { spoken: true } : {}),
+      ...(request.modelRefused ? { modelRefused: request.modelRefused } : {}),
       history,
       summary: (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null,
       state: agentStateOf(conversation.metadata),
@@ -505,39 +532,43 @@ async function answerMessage(
     );
   }
 
-  const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
-  // The capsule and running summary by word rules; what to remember about the user by the memory model, only when
-  // the user said something about themselves (api/services/agent/chat-memory.ts), after the reply.
-  void writeConversationMemory({
-    userId: user.id,
-    userType: user.type,
-    conversationId: conversation.id,
-    source: "chat",
-    messages: memoryMessages,
-    wordRuleMemories: false,
-  }).catch((error: unknown) => log.warn({ err: error, event: "agent.memory_write_failed" }, "Writing the conversation memory failed"));
-  // A turn that already kept or forgot something with the memory tool has said what to remember.
-  if (worthRemembering(message) && !result.toolsUsed.includes("memory")) {
-    void rememberFromChat({
-      user,
-      channel: request.channel,
+  // What someone in distress said is not kept to be learned from.
+  if (!distress) {
+    const learned = withoutDistress(history, (turn) => turn.content);
+    const memoryMessages: MemoryMessage[] = [...learned.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
+    // The capsule and running summary by word rules; what to remember about the user by the memory model, only when
+    // the user said something about themselves (api/services/agent/chat-memory.ts), after the reply.
+    void writeConversationMemory({
+      userId: user.id,
+      userType: user.type,
       conversationId: conversation.id,
-      turns: memoryMessages.map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", content: turn.content })),
-      forgotten: result.forgotten,
-      persona,
-    });
-  }
+      source: "chat",
+      messages: memoryMessages,
+      wordRuleMemories: false,
+    }).catch((error: unknown) => log.warn({ err: error, event: "agent.memory_write_failed" }, "Writing the conversation memory failed"));
+    // A turn that already kept or forgot something with the memory tool has said what to remember.
+    if (worthRemembering(message) && !result.toolsUsed.includes("memory")) {
+      void rememberFromChat({
+        user,
+        channel: request.channel,
+        conversationId: conversation.id,
+        turns: memoryMessages.map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", content: turn.content })),
+        forgotten: result.forgotten,
+        persona,
+      });
+    }
 
-  // Refresh the rolling conversation summary in the background on long threads (e.g. continuous WhatsApp chat)
-  // so older context stays compact without growing prompt tokens unboundedly.
-  const nextCount = conversation.messageCount + 2;
-  if (nextCount >= historyTurns * 2 && Math.floor(nextCount / 2) % historyTurns === 0) {
-    const priorSummary = (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null;
-    void refreshConversationSummary(user, conversation.id, request.channel, priorSummary, [
-      ...history,
-      { role: "user", content: message },
-      { role: "assistant", content: result.text },
-    ]).catch((error: unknown) => log.warn({ err: error, event: "agent.summary_failed" }, "Updating the conversation summary failed"));
+    // Refresh the rolling conversation summary in the background on long threads (e.g. continuous WhatsApp chat)
+    // so older context stays compact without growing prompt tokens unboundedly.
+    const nextCount = conversation.messageCount + 2;
+    if (nextCount >= historyTurns * 2 && Math.floor(nextCount / 2) % historyTurns === 0) {
+      const priorSummary = (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null;
+      void refreshConversationSummary(user, conversation.id, request.channel, priorSummary, [
+        ...learned,
+        { role: "user", content: message },
+        { role: "assistant", content: result.text },
+      ]).catch((error: unknown) => log.warn({ err: error, event: "agent.summary_failed" }, "Updating the conversation summary failed"));
+    }
   }
 
   const response: ChatTurnResponse = {

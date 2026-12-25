@@ -20,6 +20,10 @@ export const ENGLISH: Record<string, string> = {
   "ماقدرناش نمسح الحساب. جرّب تاني.": "We couldn't delete the account. Try again.",
   // api/privacy-router.ts
   "نص الموافقة اتغيّر. حدّث التطبيق وجرّب تاني.": "The consent text has changed. Update the app and try again.",
+  // api/profile-router.ts, onboarding answers
+  "اكتب المبلغ بالأرقام بس، زي 15000.": "Write the amount in digits only, like 15000.",
+  "اكتب يوم من 1 لـ 31، أو اختار «مافيش يوم ثابت».": "Write a day from 1 to 31, or choose “No fixed day”.",
+  "اكتب شغلك في كلمة أو اتنين.": "Write your work in a word or two.",
   // api/assistant-router.ts
   "{} مش {} دلوقتي.": "{} isn't {} right now.",
   "متاحة": "available",
@@ -32,6 +36,10 @@ export const ENGLISH: Record<string, string> = {
   "الدخول بحساب Google من التطبيق مش متاح دلوقتي. ادخل برقم التليفون.": "Signing in with Google isn't available in the app right now. Use your phone number.",
   "ماقدرناش نتأكد من حساب Google. جرّب تاني.": "We couldn't verify the Google account. Try again.",
   "مش قادرين نوصل لـ Google دلوقتي. جرّب تاني بعد شوية.": "We can't reach Google right now. Try again shortly.",
+  "حساب Google ده بيفتح حساب تاني عندنا. امسح الحساب التاني الأول، أو اختار حساب Google غيره.": "This Google account already opens another account here. Delete that one first, or choose a different Google account.",
+  "ربط Google متاح لحسابات رقم التليفون بس.": "Only phone accounts can add Google.",
+  "اتربط حساب Google بحسابك": "Google was added to your account",
+  "دلوقتي تقدر تدخل بـ Google على نفس الحساب. لو مش انت، فك الربط من «الملف الشخصي» وغيّر الباسورد.": "You can now sign in with Google to the same account. If this wasn't you, remove it from Profile and change your password.",
   // api/boot.ts
   "سجّل دخولك الأول.": "Sign in first.",
   // api/budget-router.ts
@@ -94,7 +102,8 @@ export const ENGLISH: Record<string, string> = {
   "خطأ من مزود الذكاء الاصطناعي ({}): {}": "The AI provider returned an error ({}): {}",
   // api/lib/ai-usage-policy.ts
   "طلبات ذكاء اصطناعي سريعة جداً. انتظر دقيقة وحاول مرة أخرى.": "Too many AI requests. Wait a minute and try again.",
-  "استهلكت حد الذكاء الاصطناعي المتاح ({} توكن). الترقية إلى {} تفتح حدًا أعلى.": "You've used your AI allowance ({} tokens). Upgrading to {} gives you a higher limit.",
+  "رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي.": "You've used this month's AI credit. It's back at the start of next month.",
+  "رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي، أو تقدر ترقّي لـ {}.": "You've used this month's AI credit. It's back at the start of next month, or you can upgrade to {}.",
   "هذه الميزة غير مفعلة في خطتك الحالية.": "This feature isn't turned on in your current plan.",
   "حجم الطلب كبير جداً. قلّل النص أو الصورة وحاول مرة أخرى.": "The request is too large. Shorten the text or use a smaller image and try again.",
   // api/lib/capture/account-removal.ts
@@ -135,6 +144,8 @@ export const ENGLISH: Record<string, string> = {
   "الجملة طويلة أوي، اكتب كلمة أو اتنين زي ما هما في الرسالة.": "That's too long. Write a word or two exactly as they appear in the message.",
   "الكلمة دي موجودة في كل رسايل البنوك، فهتخفي كل حاجة. اختار حاجة أوضح، زي اسم الكارت.": "That word is in every bank's messages, so it would hide everything. Choose something more specific, like the card's name.",
   "اختار نوع المحفظة من الاختيارات.": "Choose one of the listed wallet types.",
+  "اللي عليك بيتكتب على كارت ائتمان بس. اختار نوع الحساب «كارت ائتمان» الأول.": "Only a credit card has an amount owed. Set the account type to Credit card first.",
+  "ده كارت ائتمان. اكتب اللي عليك فيه، مش الرصيد.": "This is a credit card. Enter what you owe on it, not a balance.",
   "المحفظة مش موجودة في حسابك.": "This wallet isn't in your account.",
   "العلامة قصيرة أوي، اكتب 3 حروف على الأقل.": "The marker is too short. Write at least 3 letters.",
   "العلامة طويلة أوي، اكتب كلمة أو اتنين بس.": "The marker is too long. Write just a word or two.",
@@ -155,8 +166,15 @@ export const ENGLISH: Record<string, string> = {
   "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
   // api/lib/ownership-guard.ts
   "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.": "The account or person you chose isn't there any more. Choose another.",
+  // api/services/voice/brain/distress.ts
+  "كلّم حد دلوقتي": "Talk to someone now",
+  "النجدة: 122": "Police: 122",
+  "الإسعاف: 123": "Ambulance: 123",
+  "الخط الساخن للصحة النفسية: 16328": "Mental health line: 16328",
   // api/lib/plan-catalog.ts
-  "توكن في الشهر": "tokens per month",
+  "رصيد شهري": "Monthly credit",
+  "{} أضعاف المجاني": "{} times the Free plan",
+  "{} ضعف المجاني": "{} times the Free plan",
   "بدون حد": "No limit",
   "{} دقيقة في الشهر": "{} minutes per month",
   "رسالة في اليوم": "messages per day",
@@ -166,7 +184,7 @@ export const ENGLISH: Record<string, string> = {
   "بدون حد، وأي عملية فاتتك في آخر شهرين بتتسجل أول ما تشترك": "No limit, and any transaction missed in the last two months is recorded as soon as you subscribe",
   "{} عملية في الشهر": "{} transactions per month",
   "تسجيل ذكي بالكلام": "Smart recording by text",
-  "رصيد الذكاء الاصطناعي": "AI credit",
+  "رصيد الذكاء للإيصالات والأهداف والتقارير": "AI credit for receipts, goals and reports",
   "التسجيل الصوتي": "Voice recording",
   "الشات مع المساعد": "Chat with the assistant",
   "مكالمة مع المساعد": "Calls with the assistant",
@@ -222,6 +240,8 @@ export const ENGLISH: Record<string, string> = {
   "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
   "اتغيّر باسورد حسابك": "Your password was changed",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية وفكينا ربط حساب Google. تقدر تربطه تاني من «الملف الشخصي».":
+    "Your password was changed. We signed out all other devices and removed the linked Google account. You can link it again from your profile.",
   "مفيش طلب لتغيير الباسورد دلوقتي.": "There's no request to change the password right now.",
   "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
   "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
@@ -801,8 +821,12 @@ export const ENGLISH: Record<string, string> = {
   "تعديل تصنيف مصروف #{} إلى {}": "Move transaction #{} to {}",
   "تعديل الملف الشخصي - {}: {}": "Update the profile - {}: {}",
   "إضافة محفظة {} ({})": "Add the wallet {} ({})",
-  "تحديث محفظة #{}{}{}": "Update wallet #{}{}{}",
+  "إضافة كارت ائتمان {}": "Add the credit card {}",
+  "إضافة كارت ائتمان {}، وعليه {} جنيه": "Add the credit card {}, with EGP {} owed",
+  "تحديث محفظة #{}{}{}{}": "Update wallet #{}{}{}{}",
+  " - كارت ائتمان": " - credit card",
   " - رصيد {}": " - balance {}",
+  " - عليه {} جنيه": " - EGP {} owed",
   "تراجع عن {}": "Undo {}",
   "آخر عملية قابلة للتراجع": "the last change that can be undone",
   // api/services/voice/brain: the assistant's facts
@@ -870,6 +894,8 @@ export const ENGLISH: Record<string, string> = {
   "باقي الاشتراكات": "Other subscriptions",
   "هدفك": "Your goal",
   "بيفضل في الشهر": "Left each month",
+  "متحوش": "Saved",
+  "فاضل": "Left",
   "في الشهر علشان 3 سنين": "A month, to get there in 3 years",
   "في الشهر علشان 5 سنين": "A month, to get there in 5 years",
   "المدة بالشهور": "How long",

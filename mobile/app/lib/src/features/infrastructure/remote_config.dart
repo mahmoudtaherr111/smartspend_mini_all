@@ -16,6 +16,8 @@ final class RemoteConfig {
     this.storeUrl = '',
     this.aiOff = const {},
     this.today = '',
+    this.supportEmail = '',
+    this.supportWhatsapp = '',
   });
 
   factory RemoteConfig.fromJson(Map<String, Object?> json, String platform) {
@@ -26,7 +28,13 @@ final class RemoteConfig {
           : '';
     }
 
+    final support = json['support'];
+    String contact(String key) =>
+        support is Map<String, Object?> ? support[key] as String? ?? '' : '';
+
     return RemoteConfig(
+      supportEmail: contact('email'),
+      supportWhatsapp: contact('whatsapp'),
       minVersion: read('minVersion'),
       storeUrl: read('storeUrl'),
       aiOff: {...(json['aiOff'] as List<Object?>? ?? const []).whereType()},
@@ -37,6 +45,12 @@ final class RemoteConfig {
   final String minVersion;
   final String storeUrl;
   final Set<String> aiOff;
+
+  /// Where someone who cannot sign in writes to; empty when the server names none.
+  final String supportEmail;
+
+  /// International digits without "+".
+  final String supportWhatsapp;
 
   /// The Cairo day as the server counts it, "2026-11-02"; empty when the server did not answer.
   final String today;

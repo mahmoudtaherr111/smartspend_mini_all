@@ -1,3 +1,4 @@
+import type { CaptureWalletKind } from "../../../contracts/capture";
 import type { ActionDraft, Artifact } from "../ai-kernel/types";
 
 export type RuntimeActionName =
@@ -86,6 +87,11 @@ export interface WalletCreatePayload {
   provider: string;
   lastFourDigits?: string;
   balance?: string;
+  /** What kind of account it is; a credit card's balance is what is owed on it. */
+  balanceKind?: CaptureWalletKind;
+  /** Owed on a credit card now, in pounds. */
+  owed?: string;
+  creditLimit?: string;
 }
 
 export interface WalletUpdatePayload {
@@ -94,6 +100,11 @@ export interface WalletUpdatePayload {
   provider?: string;
   lastFourDigits?: string;
   balance?: string;
+  /** What kind of account it is; a credit card's balance is what is owed on it. */
+  balanceKind?: CaptureWalletKind;
+  /** Owed on a credit card now, in pounds. */
+  owed?: string;
+  creditLimit?: string;
 }
 
 export interface UndoPayload {

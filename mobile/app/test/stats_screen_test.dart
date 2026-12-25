@@ -46,6 +46,34 @@ void main() {
   });
 
   testWidgets(
+    'a month before with nothing in the same days is not called missing',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getMonthlyStats',
+        (_) => {
+          'totalExpense': '3000',
+          'comparativeAnalysis': {
+            'previousMonth': {'totalExpense': 6000},
+          },
+          'behavioralInsights': {
+            'expenseChangePercent': null,
+            'comparison': {'days': 25, 'current': 3000, 'previous': 0},
+          },
+        },
+      );
+      await _openStats(tester, api);
+
+      expect(find.textContaining('والشهر كله كان'), findsOneWidget);
+      expect(
+        find.textContaining('مفيش مصاريف متسجلة الشهر اللي فات'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
     'tapping a category opens its transactions for the selected month, and swipe deletes with undo',
     (tester) async {
       final api = FakeApi();
@@ -468,21 +496,21 @@ void main() {
           {'value': 3},
         ],
         'behavioralInsights': {
-          'comparisonType': 'weekly',
+          'comparison': {'days': 8, 'current': 540, 'previous': 500},
           'expenseChangePercent': 8,
         },
       });
       expect(stats.expense, 4250.5);
       expect(stats.income, 0);
       expect(stats.categories.single.name, 'أكل وشرب');
-      expect(stats.comparison, Comparison.weekly);
+      expect(stats.comparisonDays, 8);
       expect(stats.changePercent, 8);
       expect(stats.isEmpty, isFalse);
       expect(MonthStats.fromJson(const {}).isEmpty, isTrue);
 
       final roundTrip = MonthStats.fromJson(stats.toJson());
       expect(roundTrip.expense, 4250.5);
-      expect(roundTrip.comparison, Comparison.weekly);
+      expect(roundTrip.comparisonPrevious, 500);
       expect(roundTrip.changePercent, 8);
       expect(roundTrip.categories.single.amount, 1680);
 

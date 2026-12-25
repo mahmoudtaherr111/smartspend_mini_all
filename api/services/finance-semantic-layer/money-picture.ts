@@ -11,14 +11,17 @@
  * finance answer; `addMoneyPictureFacts` turns it into facts with refs and lines the chat, the call and the analyst read.
  */
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { financialBucket } from "../../../contracts/ledger-movement";
 import { expenses } from "../../../db/schema";
 import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
 import { arabicDisplayName, canonicalCategoryId } from "../../lib/category-registry";
+import { goalFigures, savedByGoal } from "../goal-savings";
 import { db } from "../../queries/connection";
 import { listCashflows, listSettlements } from "../coach/cashflows";
 import { addDays, daysBetween, occurrences } from "../coach/schedule";
 import type { FactLedger } from "../voice/brain/facts";
 import { financeCacheKey, withFinanceCache } from "./cache";
+import { financeRowCategoryId } from "./category-matcher";
 import { resolveFinancePeriod } from "./period-resolver";
 import {
   getFinanceBreakdown,
@@ -27,6 +30,7 @@ import {
   getProfileSnapshot,
   getWalletSummary,
   loadGoals,
+  loadRowsForPeriod,
 } from "./resolvers";
 import type { FinanceContext } from "./types";
 
@@ -49,14 +53,19 @@ export function isFixedCategory(name: string): boolean {
 export interface MoneyPictureInput {
   today: string;
   period: { start: string; end: string; daysElapsed: number; daysTotal: number; isSalaryCycle: boolean; salaryDay: number };
-  income: { recorded: number; expected: number | null };
+  /** `salaryIn`: whether this month's salary is among the recorded income; judged from the total when not given. */
+  income: { recorded: number; expected: number | null; salaryIn?: boolean };
   totalExpense: number;
   categories: Array<{ name: string; amount: number }>;
+  /** Each purchase of this cycle, and those of the weeks before it, which show what the person usually buys. */
+  purchases?: Purchase[];
+  earlierPurchases?: Purchase[];
   /** Unpaid outgoing commitments due from today to the day before payday, and over the next whole cycle. */
   dueTillPayday: Array<{ title: string; amount: number; day: string }>;
   dueNextCycle: number;
   wallets: Array<{ name: string; balance: number; owedCredit: boolean; observedDay: string | null }>;
-  goals: Array<{ title: string; target: number }>;
+  /** Active goals, each with what the person has put aside toward it. */
+  goals: Array<{ title: string; target: number; saved?: number }>;
   /** Subscriptions recorded more than once with the same amount in this cycle, with the days they were recorded on. */
   repeatedCharges: Array<{ label: string; amount: number; count: number; days: string[] }>;
   previous: { start: string; totalExpense: number };
@@ -69,10 +78,18 @@ export interface MoneyPicture {
   period: MoneyPictureInput["period"] & { daysLeft: number; label: string };
   income: number;
   incomeSource: "recorded" | "expected" | "none";
+  /** Income recorded this month, also when the expected salary is used because it has not come in yet. */
+  incomeRecorded: number;
   spent: number;
   fixed: number;
   variable: number;
+  /** The pace of everyday spending: big one-off purchases are left out of it. */
   variablePerDay: number;
+  /** Variable purchases far above the person's usual size and not repeated: counted once, never per day. */
+  oneOff: number;
+  oneOffs: Purchase[];
+  /** Too few days of the cycle have passed to say how it will end. */
+  early: boolean;
   /** Variable categories, each with its own amount a day so far (biggest first, at most five). */
   variableByCategory: Array<{ name: string; amount: number; perDay: number }>;
   dueTillPayday: number;
@@ -90,7 +107,8 @@ export interface MoneyPicture {
    */
   monthlyCapacity: number | null;
   capacityFrom: "whole_months" | "this_month" | null;
-  goals: Array<{ title: string; target: number; months: number | null }>;
+  /** `months` is how long what remains takes at what a month leaves: 0 once the target is put aside. */
+  goals: Array<{ title: string; target: number; saved: number; remaining: number; months: number | null }>;
   negativeWallets: Array<{ name: string; balance: number; observedDay: string | null }>;
   repeatedCharges: MoneyPictureInput["repeatedCharges"];
   firstRecordedDay: string | null;
@@ -113,6 +131,57 @@ const average = (values: number[]) => (values.length ? round(values.reduce((sum,
 /** Fewer days than these say nothing about what a whole month leaves. */
 const DAYS_TO_PROJECT_FROM = 10;
 
+/** Fewer days than these are too few to say how the month will end. */
+const DAYS_TO_JUDGE_FROM = 7;
+
+export interface Purchase {
+  /** Registry id or a recorded name. */
+  category: string;
+  amount: number;
+}
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+
+/** Bought again and again by everybody, however big one shop of it is. */
+const EVERYDAY_CATEGORIES = new Set(["food", "transport"]);
+
+/**
+ * The purchases of this cycle that are no habit: a phone, a fridge and a washer. One is far above the person's usual
+ * purchase and a real part of what was spent beside the bigger ones. Its size coming back in its category makes it a
+ * habit: twice in the weeks before this cycle, or four times in all. A phone and a watch in one month are two purchases.
+ */
+export function oneOffPurchases(purchases: Purchase[], earlier: Purchase[] = []): Purchase[] {
+  const variable = (list: Purchase[]) => list.filter((item) => item.amount > 0 && !isFixedCategory(item.category));
+  const now = variable(purchases);
+  const known = [...now, ...variable(earlier)];
+  const before = new Set(variable(earlier));
+  return now.filter((item) => {
+    const others = known.filter((other) => other !== item);
+    const beside = now.reduce((sum, other) => (other.amount <= item.amount ? sum + other.amount : sum), 0);
+    if (item.amount < beside * 0.15) return false;
+    if (others.length && item.amount <= median(others.map((other) => other.amount)) * 5) return false;
+    const id = canonicalCategoryId(item.category);
+    if (EVERYDAY_CATEGORIES.has(id)) return false;
+    const alike = others.filter((other) => other.amount >= item.amount / 2 && canonicalCategoryId(other.category) === id);
+    return alike.length < 3 && alike.filter((other) => before.has(other)).length < 2;
+  });
+}
+
+/**
+ * The month's income: what was recorded once the salary is in, and until then the expected salary when it is the
+ * larger. A friend paying back 300 before payday does not replace a salary of 12,000.
+ */
+export function monthIncome(input: MoneyPictureInput["income"]): { amount: number; source: MoneyPicture["incomeSource"] } {
+  const { recorded, expected } = input;
+  const salaryIn = input.salaryIn ?? (expected === null || recorded >= expected / 2);
+  if (recorded > 0 && (salaryIn || recorded >= (expected ?? 0))) return { amount: recorded, source: "recorded" };
+  return (expected ?? 0) > 0 ? { amount: expected!, source: "expected" } : { amount: 0, source: "none" };
+}
+
 export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   const { period } = input;
   const daysLeft = Math.max(0, period.daysTotal - period.daysElapsed);
@@ -130,23 +199,25 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
       variableById.set(id, (variableById.get(id) ?? 0) + item.amount);
     }
   }
-  const variableItems = [...variableById].map(([id, amount]) => ({ name: arabicDisplayName(id) || id, amount }));
+  const variableItems = [...variableById].map(([id, amount]) => ({ id, name: arabicDisplayName(id) || id, amount }));
   fixed = round(fixed);
   const spent = round(input.totalExpense);
   const variable = round(Math.max(0, spent - fixed));
   const elapsed = Math.max(1, period.daysElapsed);
-  const variablePerDay = round(variable / elapsed);
+  const oneOffs = oneOffPurchases(input.purchases ?? [], input.earlierPurchases);
+  const oneOff = round(Math.min(variable, oneOffs.reduce((sum, item) => sum + item.amount, 0)));
+  const variablePerDay = round((variable - oneOff) / elapsed);
+  const oneOffIn = (id: string) => oneOffs.reduce((sum, item) => (canonicalCategoryId(item.category) === id ? sum + item.amount : sum), 0);
   const variableByCategory = variableItems
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5)
     .map((item) => ({
       name: item.name,
       amount: round(item.amount),
-      perDay: round(item.amount / elapsed),
+      perDay: round(Math.max(0, item.amount - oneOffIn(item.id)) / elapsed),
     }));
   const dueTillPayday = round(input.dueTillPayday.reduce((sum, item) => sum + item.amount, 0));
-  const income = input.income.recorded > 0 ? input.income.recorded : (input.income.expected ?? 0);
-  const incomeSource = input.income.recorded > 0 ? "recorded" : (input.income.expected ?? 0) > 0 ? "expected" : "none";
+  const { amount: income, source: incomeSource } = monthIncome(input.income);
   const projectedSpend = round(spent + variablePerDay * daysLeft + dueTillPayday);
   const projectedLeft = income > 0 ? round(income - projectedSpend) : null;
   const spendablePerDay = income > 0 && daysLeft > 0 ? round(Math.max(0, income - spent - dueTillPayday) / daysLeft) : null;
@@ -156,11 +227,13 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
   const capacityFrom = typical !== null ? "whole_months" : monthlyCapacity !== null ? "this_month" : null;
   const goals = input.goals
     .filter((goal) => goal.target > 0)
-    .map((goal) => ({
-      title: goal.title,
-      target: goal.target,
-      months: monthlyCapacity && monthlyCapacity > 0 ? round(goal.target / monthlyCapacity) : null,
-    }));
+    .map((goal) => {
+      const saved = round(goal.saved ?? 0);
+      const remaining = round(Math.max(0, goal.target - saved));
+      // Whole months, a started one counting, as the goal's own figures say it (`getGoalProgress`).
+      const months = remaining === 0 ? 0 : monthlyCapacity && monthlyCapacity > 0 ? Math.ceil(remaining / monthlyCapacity) : null;
+      return { title: goal.title, target: goal.target, saved, remaining, months };
+    });
   const negativeWallets = input.wallets
     .filter((wallet) => wallet.balance < 0 && !wallet.owedCredit)
     .map((wallet) => ({ name: wallet.name, balance: round(wallet.balance), observedDay: wallet.observedDay }));
@@ -169,10 +242,14 @@ export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
     period: { ...period, daysLeft, label },
     income: round(income),
     incomeSource,
+    incomeRecorded: round(input.income.recorded),
     spent,
     fixed,
     variable,
     variablePerDay,
+    oneOff,
+    oneOffs,
+    early: period.daysElapsed < DAYS_TO_JUDGE_FROM && daysLeft > 0,
     variableByCategory,
     dueTillPayday,
     dueItems: input.dueTillPayday,
@@ -248,7 +325,7 @@ const WHOLE_MONTHS = 3;
 /**
  * What each of the last whole months before the one starting on `start` left. A month the records began inside is not
  * whole; one with no spending or no income says nothing. The profile's income stands in for an unrecorded salary only
- * in a month recorded day by day.
+ * (or in place of a small one) in a month recorded day by day.
  */
 async function wholeMonthsLeft(ctx: FinanceContext, start: string, expectedIncome: number | null, first: string | null): Promise<number[]> {
   if (!first) return [];
@@ -256,7 +333,8 @@ async function wholeMonthsLeft(ctx: FinanceContext, start: string, expectedIncom
     .filter((input) => businessDateKey(resolveFinancePeriod(input, ctx).startDate) >= first);
   const months = await Promise.all(inputs.map((input) => getFinanceSummary(ctx, input)));
   return months.flatMap((month) => {
-    const income = month.totalIncome > 0 ? month.totalIncome : month.expenseCount >= 10 ? (expectedIncome ?? 0) : 0;
+    const { amount: income, source } = monthIncome({ recorded: month.totalIncome, expected: expectedIncome });
+    if (source === "expected" && month.expenseCount < 10) return [];
     return income > 0 && month.totalExpense > 0 ? [round(income - month.totalExpense)] : [];
   });
 }
@@ -268,6 +346,29 @@ export async function getMonthlyCapacity(ctx: FinanceContext): Promise<number | 
   return average(await wholeMonthsLeft(ctx, start, null, await firstRecordedDay(ctx)));
 }
 
+/** The salary is in when what is filed as salary, or everything that came in (a salary in parts, several jobs), comes near the one the person gave. */
+export function salaryRecorded(incomes: Purchase[], expected: number): boolean {
+  const salary = incomes.filter((item) => canonicalCategoryId(item.category) === "salary").reduce((sum, item) => sum + item.amount, 0);
+  return salary >= expected / 2 || incomes.reduce((sum, item) => sum + item.amount, 0) >= expected * 0.75;
+}
+
+/** How far back the purchases that show a habit are read. */
+const HABIT_DAYS = 60;
+
+/** The cycle's incomes and purchases one by one, with the purchases of the weeks before it. */
+async function cycleEntries(ctx: FinanceContext): Promise<{ incomes: Purchase[]; purchases: Purchase[]; earlier: Purchase[] }> {
+  const cycle = resolveFinancePeriod({ period: "salary_cycle" }, ctx);
+  const key = financeCacheKey(ctx.userId, ctx.userType, "cycle_entries", cycle.key);
+  return withFinanceCache(key, 5 * 60, async () => {
+    const rows = await loadRowsForPeriod(ctx, { ...cycle, startDate: new Date(cycle.startDate.getTime() - HABIT_DAYS * 86_400_000) });
+    const of = (bucket: string, inCycle: boolean) =>
+      rows
+        .filter((row) => financialBucket(row) === bucket && new Date(row.date as unknown as string | Date) >= cycle.startDate === inCycle)
+        .map((row): Purchase => ({ category: financeRowCategoryId(row), amount: Math.abs(Number(row.amount) || 0) }));
+    return { incomes: of("income", true), purchases: of("expense", true), earlier: of("expense", false) };
+  });
+}
+
 /** The picture of the user's month today, from the finance layer (each read cached as it always is). */
 export async function getMoneyPicture(
   user: { userId: number; userType: string },
@@ -277,7 +378,7 @@ export async function getMoneyPicture(
   const profile = await getProfileSnapshot(user);
   const ctx: FinanceContext = { ...user, salaryDay: profile.salaryDay, referenceDate: now };
   const cycleInput = { period: "salary_cycle" as const };
-  const [cycle, breakdown, previous, wallets, goals, cashflows, first, fixedRows] = await Promise.all([
+  const [cycle, breakdown, previous, wallets, goals, cashflows, first, fixedRows, entries] = await Promise.all([
     getFinanceSummary(ctx, cycleInput),
     getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 40 }),
     getFinanceSummary(ctx, { period: "previous_month" }),
@@ -286,11 +387,14 @@ export async function getMoneyPicture(
     listCashflows(user).catch(() => null),
     firstRecordedDay(ctx).catch(() => null),
     getFinanceTransactions(ctx, { ...cycleInput, categories: [...FIXED_CATEGORIES], limit: 30 }).catch(() => null),
+    cycleEntries(ctx).catch(() => null),
   ]);
   // A cached answer comes back from JSON with its dates as text.
   const start = businessDateKey(new Date(cycle.period.startDate));
   const end = businessDateKey(new Date(cycle.period.endDate));
   const payday = addDays(end, 1);
+  const activeGoals = (goals ?? []).filter((goal) => goal.status === "active");
+  const saved = await savedByGoal(user.userId, user.userType, activeGoals.map((goal) => goal.id));
   const wholeMonths = await wholeMonthsLeft(ctx, start, profile.monthlyIncome, first).catch(() => []);
   const nextEnd = addDays(payday, Math.max(27, daysBetween(start, end)));
   const settlements = cashflows ? await listSettlements(user, today, nextEnd).catch(() => []) : [];
@@ -307,9 +411,14 @@ export async function getMoneyPicture(
       isSalaryCycle: cycle.period.isSalaryCycle,
       salaryDay: cycle.period.salaryDay,
     },
-    income: { recorded: cycle.totalIncome, expected: profile.monthlyIncome },
+    income: {
+      recorded: cycle.totalIncome,
+      expected: profile.monthlyIncome,
+      ...(entries && profile.monthlyIncome ? { salaryIn: salaryRecorded(entries.incomes, profile.monthlyIncome) } : {}),
+    },
     totalExpense: cycle.totalExpense,
     categories: breakdown.items.map((item) => ({ name: item.name, amount: item.amount })),
+    ...(entries ? { purchases: entries.purchases, earlierPurchases: entries.earlier } : {}),
     dueTillPayday: unpaidOut
       .filter((item) => (item.effectiveDay ?? item.dueDay) < payday && owed(item) > 0)
       .map((item) => ({ title: item.title, amount: owed(item), day: item.effectiveDay ?? item.dueDay })),
@@ -320,7 +429,11 @@ export async function getMoneyPicture(
       owedCredit: wallet.creditMeaning === "owed" || wallet.creditMeaning === "available",
       observedDay: wallet.observedDay,
     })),
-    goals: (goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: Number(goal.targetAmount) || 0 })),
+    goals: activeGoals.map((goal) => ({
+      title: goal.title,
+      target: Number(goal.targetAmount) || 0,
+      saved: goalFigures(goal, saved.get(goal.id) ?? 0).savedAmount,
+    })),
     repeatedCharges: repeatedFixedCharges(fixedRows?.transactions ?? []),
     previous: { start: businessDateKey(new Date(previous.period.startDate)), totalExpense: previous.totalExpense },
     firstRecordedDay: first,
@@ -357,6 +470,9 @@ export function addMoneyPictureFacts(
   lines.push(
     `- اتصرف ${read("spent", "مصروف الشهر لحد النهارده", picture.spent)}: ثابت (اشتراكات وفواتير وأقساط وسكن) ${read("fixed", "المصروف الثابت", picture.fixed)}، ومتغير ${read("variable", "المصروف المتغير", picture.variable)} بمعدل ${add("variable_day", "المصروف المتغير في اليوم", picture.variablePerDay, "EGP/day")}.`,
   );
+  if (picture.oneOff > 0) {
+    lines.push(`- من المتغير ${read("one_off", "مشتريات كبيرة مرة واحدة", picture.oneOff)} مشتريات كبيرة مرة واحدة: محسوبة في المصروف مرة، ومش داخلة في المعدل اليومي ولا بتتكرر في التوقع.`);
+  }
   if (picture.variableByCategory.length) {
     lines.push(
       `- المتغير بالبند (في اليوم): ${picture.variableByCategory
@@ -366,7 +482,7 @@ export function addMoneyPictureFacts(
   }
   if (picture.incomeSource !== "none") {
     lines.push(
-      `- الدخل ${picture.incomeSource === "recorded" ? "المسجّل الشهر ده" : "المتوقع من البروفايل (مفيش دخل متسجّل الشهر ده)"}: ${read("income", "دخل الشهر", picture.income)}.`,
+      `- الدخل ${picture.incomeSource === "recorded" ? "المسجّل الشهر ده" : picture.incomeRecorded > 0 ? "المتوقع من البروفايل (المرتب لسه مش متسجّل، واللي اتسجّل دخل صغير)" : "المتوقع من البروفايل (مفيش دخل متسجّل الشهر ده)"}: ${read("income", "دخل الشهر", picture.income)}.`,
     );
   }
   if (picture.dueTillPayday > 0) {
@@ -385,6 +501,7 @@ export function addMoneyPictureFacts(
     );
   }
   if (picture.projectedLeft !== null) {
+    if (picture.early) lines.push("- لسه في أول الدورة: التوقع اللي تحت مبدئي، قول إنه لسه بدري نحكم الشهر هيقفل إزاي.");
     // A shortfall is said as one, never as «يفضل -5,838».
     const end =
       picture.projectedLeft < 0
@@ -399,9 +516,14 @@ export function addMoneyPictureFacts(
     lines.push(`- ${picture.capacityFrom === "whole_months" ? "الشهر الكامل عندك (متوسط آخر الشهور المتسجلة كلها)" : "الشهر العادي بالمعدل ده"} بيفضّل حوالي ${add("capacity", "اللي بيفضل في الشهر بالمعدل ده", picture.monthlyCapacity, "EGP/month")}.`);
   }
   for (const [index, goal] of picture.goals.slice(0, 3).entries()) {
-    const target = read(`goal_${index}`, `هدف ${goal.title}`, goal.target);
+    let target = read(`goal_${index}`, `هدف ${goal.title}`, goal.target);
+    if (goal.saved > 0) {
+      target += `، متحوش منه ${read(`goal_${index}_saved`, `المتحوش لهدف ${goal.title}`, goal.saved)} وفاضل ${add(`goal_${index}_remaining`, `الباقي على هدف ${goal.title}`, goal.remaining)}`;
+    }
     lines.push(
-      goal.months !== null
+      goal.remaining === 0
+        ? `- هدف «${goal.title}» (${target}): مبلغه متحوش كله.`
+        : goal.months !== null
         ? `- هدف «${goal.title}» (${target}): بالمعدل ده محتاج ${add(`goal_${index}_months`, `شهور هدف ${goal.title}`, goal.months, "months")}.`
         : picture.monthlyCapacity === null
           ? `- هدف «${goal.title}» (${target}): مدته لسه مش معروفة، السجل مش كفاية نعرف منه الشهر بيفضّل كام.`
