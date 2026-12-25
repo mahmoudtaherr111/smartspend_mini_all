@@ -385,6 +385,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         :final ids,
         :final automatic,
         :final partial,
+        :final news,
       ):
         if (!isVoice) _text.clear();
         if (partial == null || ids.isNotEmpty) {
@@ -395,6 +396,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
             ids,
             automatic: automatic,
             partial: partial != null,
+            news: news,
           );
         }
         final firstQuestion = partial?.questions.firstOrNull;
@@ -528,6 +530,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         receipt.ids,
         automatic: true,
         partial: true,
+        news: receipt.news,
       );
     });
     final stopped = ref.watch(remoteConfigProvider).value?.aiOff ?? const {};

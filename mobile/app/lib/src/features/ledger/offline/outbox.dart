@@ -69,6 +69,7 @@ final class SubmitSaved extends SubmitOutcome {
     this.ids, {
     required this.automatic,
     this.partial,
+    this.news,
   });
   final List<ParsedItem> items;
   final List<int> ids;
@@ -78,6 +79,9 @@ final class SubmitSaved extends SubmitOutcome {
 
   /// The server has kept the incomplete transactions as pending questions.
   final PartialBookingResult? partial;
+
+  /// What the server said with the save; null when it must be asked.
+  final SaveNews? news;
 }
 
 /// Read; waits for the person to look at [OutboxItem.parse] and agree.
@@ -587,7 +591,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
   /// Saves a sentence the person reviewed and agreed to, with their corrections. Returns the ids to undo it with.
   /// Every item keeps its own stable `clientRequestId`. When a previous save ended without an answer, the server is
   /// checked first so removed items are deleted, edited items are updated, and nothing is saved twice.
-  Future<List<int>> confirm(OutboxItem item) async {
+  Future<SavedEntries> confirm(OutboxItem item) async {
     final api = ref.read(ledgerApiProvider);
     final stored = (await _local.snapshot()).outbox
         .where((entry) => entry.id == item.id)
@@ -667,7 +671,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
             }
           }
           if (toCreate.isNotEmpty) {
-            final createdIds = await api.save(
+            final created = await api.save(
               toCreate,
               rawText: item.text,
               classificationLogId: stampedParse?.classificationLogId,
@@ -675,15 +679,15 @@ class Outbox extends AsyncNotifier<OutboxView> {
               defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
               recordedAt: item.createdAt,
             );
-            finalIds.addAll(createdIds);
+            finalIds.addAll(created.ids);
           }
           await _remove(item.id);
           _refreshLedger();
-          return finalIds;
+          return (ids: finalIds, news: null);
         }
       }
 
-      final ids = await api.save(
+      final saved = await api.save(
         chosen,
         rawText: item.text,
         classificationLogId: stampedParse?.classificationLogId,
@@ -692,8 +696,8 @@ class Outbox extends AsyncNotifier<OutboxView> {
         recordedAt: item.createdAt,
       );
       await _remove(item.id);
-      _refreshLedger();
-      return ids;
+      _refreshAfterSave(saved.news);
+      return saved;
     } on Object catch (error) {
       // Never leave an item stuck in `sending`; keep it ready for review. Its keys stay attempted unless the server
       // refused the save outright.
@@ -954,12 +958,13 @@ class Outbox extends AsyncNotifier<OutboxView> {
         final result = await api.commitPartialReading(logId);
         _online();
         await _remove(item.id);
-        _refreshLedger();
+        _refreshAfterSave(result.news, questions: true);
         return SubmitSaved(
           parse.items,
           result.savedIds,
           automatic: true,
           partial: result,
+          news: result.news,
         );
       }
       switch (parse.decision) {
@@ -982,7 +987,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
             attemptedRequestIds: attemptedKeys,
           );
           await _replace(pending);
-          final ids = await api.save(
+          final saved = await api.save(
             items,
             rawText: item.text,
             classificationLogId: parse.classificationLogId,
@@ -992,10 +997,15 @@ class Outbox extends AsyncNotifier<OutboxView> {
           );
           _online();
           await _remove(item.id);
-          _refreshLedger();
+          _refreshAfterSave(saved.news);
           final isConfirmedReceipt =
               item.isVoice && items.every((entry) => entry.source == 'image');
-          return SubmitSaved(items, ids, automatic: !isConfirmedReceipt);
+          return SubmitSaved(
+            items,
+            saved.ids,
+            automatic: !isConfirmedReceipt,
+            news: saved.news,
+          );
         case ParseDecision.review:
           if (!parse.items.any((entry) => entry.isSavable)) {
             await _remove(item.id);
@@ -1250,6 +1260,14 @@ class Outbox extends AsyncNotifier<OutboxView> {
   }
 
   void _refreshLedger() => invalidateLedgerContainer(ref.container);
+
+  /// After new entries: the commitments only when the server says one of them was paid, or did not say.
+  void _refreshAfterSave(SaveNews? news, {bool questions = false}) =>
+      invalidateLedgerContainer(
+        ref.container,
+        commitments: news == null || news.touchesCommitments,
+        questions: questions,
+      );
 
   Future<void> _change(
     List<OutboxItem> Function(List<OutboxItem> items) change,

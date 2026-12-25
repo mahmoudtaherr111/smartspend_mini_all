@@ -278,6 +278,21 @@ describe("every date of a commitment", () => {
     expect(overdue({ shape: "recurring" })).toBe(0);
   });
 
+  it("shows an open-ended commitment as far ahead as asked, and always to its last payment and its next open date", () => {
+    const today = "2026-12-22";
+    const rent = row({ startDay: "2026-01-10", trackedFrom: "2026-01-10" });
+    const paidTo = (months: number) => Array.from({ length: months }, (_, i) => ({ cashflowId: 1, dueDay: dueDays(rent, "2026-01-01", "2031-01-01")[i], amount: "4000.00", expenseId: null }));
+    const last = (paid: number, ahead?: number) => wholeSchedule(rent, paidTo(paid), today, ahead).at(-1)!;
+    expect(last(0).dueDay).toBe("2031-12-10");
+    expect(last(0, 60).dueDay).toBe("2027-02-10");
+    // Paid to the end of next year: every payment is in the list, and so is the date after them.
+    expect(wholeSchedule(rent, paidTo(24), today, 60).filter((o) => o.status === "paid")).toHaveLength(24);
+    expect(wholeSchedule(rent, paidTo(24), today, 60).find((o) => o.status === "due")?.dueDay).toBe("2028-01-10");
+    const yearly = row({ recurrence: "yearly", startDay: "2024-06-01", trackedFrom: "2024-06-01" });
+    const paid = ["2024-06-01", "2025-06-01", "2026-06-01"].map((dueDay) => ({ cashflowId: 1, dueDay, amount: "4000.00", expenseId: null }));
+    expect(wholeSchedule(yearly, paid, today, 60).find((o) => o.status === "due")?.dueDay).toBe("2027-06-01");
+  });
+
   it("makes the last installment of a debt what is left of it", () => {
     const debt = row({ shape: "balance", kind: "debt", startDay: "2026-08-10", amount: "1000.00", totalAmount: "5500.00", occurrenceCount: 6 });
     expect(wholeSchedule(debt, [], "2026-08-01").map((o) => o.amount)).toEqual([1000, 1000, 1000, 1000, 1000, 500]);

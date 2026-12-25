@@ -149,6 +149,10 @@ export const walletRouter = router({
       const currentBalance = now.get(row.id)?.now ?? null;
       return {
         ...row,
+        // How the balance is worked out is not the app's (services/wallet-balance-now.ts).
+        settledFrom: undefined,
+        settledTo: undefined,
+        settledMoved: undefined,
         captureMark: marks.get(row.id) ?? null,
         currentBalance,
         balanceMoved: now.get(row.id)?.moved ?? 0,

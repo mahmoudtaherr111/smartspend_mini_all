@@ -44,6 +44,7 @@ void announceSaved(
   List<int> ids, {
   bool automatic = false,
   bool partial = false,
+  SaveNews? news,
 }) {
   if (!context.mounted) return;
   final l10n = AppLocalizations.of(context);
@@ -72,21 +73,22 @@ void announceSaved(
     undoLabel: ids.isEmpty ? null : l10n.undo,
     onUndo: ids.isEmpty ? null : () => _undo(context, ref, ids),
   );
-  unawaited(_afterSaved(context, ref, ids, partial: partial));
+  unawaited(_afterSaved(context, ref, ids, partial: partial, news: news));
 }
 
-/// What the server knows about rows just saved: the bank's message had recorded one already (decision 0064), or one
+/// What the server knows about rows just saved, as it said with the save ([news]) or asked for now: the bank's message had recorded one already (decision 0064), or one
 /// is a commitment's payment, which it names or asks about (decision 0051).
 Future<void> _afterSaved(
   BuildContext context,
   WidgetRef ref,
   List<int> ids, {
   required bool partial,
+  required SaveNews? news,
 }) async {
   if (ids.isEmpty) return;
   final api = ref.read(ledgerApiProvider);
   try {
-    final same = await api.samePaymentOf(ids);
+    final same = news == null ? await api.samePaymentOf(ids) : news.samePayment;
     if (same != null) {
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context);
@@ -103,7 +105,7 @@ Future<void> _afterSaved(
     // The question stays on both transactions.
   }
   if (!partial && context.mounted) {
-    await announceCommitmentLinks(context, ref, ids);
+    await announceCommitmentLinks(context, ref, ids, known: news?.links);
   }
 }
 
@@ -175,10 +177,12 @@ Future<bool?> reviewAndSave(
     return null;
   }
   try {
-    final ids = await ref
+    final saved = await ref
         .read(outboxProvider.notifier)
         .confirm(item.copyWith(parse: parse.withItems(choice)));
-    if (context.mounted) announceSaved(context, ref, choice, ids);
+    if (context.mounted) {
+      announceSaved(context, ref, choice, saved.ids, news: saved.news);
+    }
     return true;
   } on ApiException catch (error) {
     if (context.mounted) showSmartSpendNotice(context, error.message);
@@ -414,7 +418,13 @@ Future<void> answerAndSave(
     }
     if (result.nextQuestion == null) {
       if (result.savedIds.isNotEmpty && context.mounted) {
-        announceSaved(context, ref, result.savedItems, result.savedIds);
+        announceSaved(
+          context,
+          ref,
+          result.savedItems,
+          result.savedIds,
+          news: result.news,
+        );
       }
       return;
     }
@@ -474,6 +484,7 @@ Future<void> answerPartialQuestion(
           result.savedItems,
           result.savedIds,
           partial: true,
+          news: result.news,
         );
       }
       final next = result.nextQuestion;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:smartspend_api/smartspend_api.dart';
 
 /// Normalizes Eastern and Western Arabic-Indic digits (U+0660..U+0669, U+06F0..U+06F9) to ASCII 0-9.
@@ -26,6 +28,25 @@ String normalizePhoneNumber(String input) {
 /// Which table the account lives in on the server: `users` for Google, `local_users` for phone numbers (golden
 /// rule 1 in the root `AGENTS.md`).
 enum AccountKind { google, phone }
+
+/// The kind of account a session token opens, as the server wrote in it (`userType`); null when it does not say. Only a
+/// hint for which question to ask: the server decides whose session it is.
+AccountKind? accountKindOf(String? token) {
+  final parts = token?.split('.');
+  if (parts == null || parts.length != 3) return null;
+  try {
+    final claims = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    return switch (claims) {
+      {'userType': 'oauth'} => AccountKind.google,
+      {'userType': 'local'} => AccountKind.phone,
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}
 
 /// The signed-in person, as `auth.me`, `localAuth.me` or a sign-in answer describe them.
 final class AppUser {
@@ -243,10 +264,18 @@ final class AuthApi {
 
   /// Who the stored token belongs to, or null when the server resolves it to nobody. Both kinds are asked, as the
   /// web app does: each answers null for the other kind's session.
-  Future<AppUser?> me() async {
-    final answers = await Future.wait([
-      _client.query(Procedures.auth.me),
-      _client.query(Procedures.localAuth.me),
+  /// One question when [token] says which kind of account it opens, else both.
+  Future<AppUser?> me({String? token}) async {
+    final kind = accountKindOf(token);
+    final answers = await Future.wait<Object?>([
+      if (kind == AccountKind.phone)
+        Future.value()
+      else
+        _client.query(Procedures.auth.me),
+      if (kind == AccountKind.google)
+        Future.value()
+      else
+        _client.query(Procedures.localAuth.me),
     ]);
     if (answers[0] case final Map<String, Object?> google) {
       return AppUser.fromJson(google, AccountKind.google);

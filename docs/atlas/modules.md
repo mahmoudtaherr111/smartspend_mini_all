@@ -13,7 +13,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `ai-consent` | Consent to AI reading and the public pages | 3 | `api-core`, `contracts`, `database`, `platform` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `voice` | — |
 | `auth` | Authentication and sessions | 9 | `capture-intake`, `database`, `notifications`, `platform`, `security`, `whatsapp` | `api-core`, `api-routers`, `billing`, `capture-intake` | `google-oauth` |
 | `security` | Request security | 14 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `platform` | `turnstile` |
-| `platform` | Platform services | 20 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
+| `platform` | Platform services | 21 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
 | `database` | Database schema and access | 8 | `contracts`, `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
 | `contracts` | Shared contracts | 25 | — | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
 | `billing` | Billing | 10 | `ai-agent`, `ai-governance`, `auth`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `understanding`, `voice` | `api-core`, `api-routers`, `jobs` | `app-store`, `google-oauth`, `google-play`, `paymob` |
@@ -126,7 +126,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/client-report-router.ts` | `api-core`, `platform`, `security` | — | — | — |
 | `api/coach-router.ts` | `api-core`, `coaching`, `contracts`, `platform` | — | — | — |
 | `api/commitments-router.ts` | `api-core`, `coaching`, `contracts`, `platform` | — | — | — |
-| `api/expense-router.ts` | `ai-consent`, `ai-insights`, `api-core`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `business_categories`, `cashflow_settlements`, `classification_logs`, `expense_categories`, `expense_daily_rollups`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `user_businesses`, `user_contacts` | `classification_logs`, `expense_categories`, `installment_plans`, `pending_clarifications` |
+| `api/expense-router.ts` | `ai-consent`, `ai-insights`, `api-core`, `arabic-nlp`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `business_categories`, `cashflow_settlements`, `classification_logs`, `expense_categories`, `expense_daily_rollups`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `user_businesses`, `user_contacts` | `classification_logs`, `expense_categories`, `installment_plans`, `pending_clarifications` |
 | `api/export-router.ts` | `ai-insights`, `api-core`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `ai_summaries`, `expenses`, `local_users`, `users` | — |
 | `api/goals-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `expenses`, `financial_goals` | `financial_goals`, `user_budgets` |
 | `api/image-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `ledger`, `platform`, `receipt-parsing`, `security` | — | — | — |
@@ -203,6 +203,7 @@ Environment validation, Redis client (cache, shared state for one-time codes, ge
 | `api/lib/env.ts` | `security` | — | — | — |
 | `api/lib/error-logger.ts` | `database` | — | `api_key_errors` | `api_key_errors` |
 | `api/lib/error-reporting.ts` | — | `sentry` | — | — |
+| `api/lib/ledger-version.ts` | — | — | — | — |
 | `api/lib/log.ts` | — | — | — | — |
 | `api/lib/messages/english.ts` | — | — | — | — |
 | `api/lib/messages/translate.ts` | `arabic-nlp`, `contracts`, `site-guide` | — | — | — |
@@ -300,7 +301,7 @@ The ledger writer (adding, changing and removing an expense row in one transacti
 | `api/services/ledger-writer.ts` | `capture-ai-reader`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | — | `capture_events`, `expenses`, `local_users`, `user_contacts`, `user_wallets`, `users` | `capture_ai_jobs`, `capture_events`, `expenses`, `ledger_commitment_jobs`, `local_users`, `user_contacts`, `user_purpose_counts`, `user_wallets`, `users` |
 | `api/services/payment-evidence.ts` | `arabic-nlp` | — | — | — |
 | `api/services/rollup-reconciliation.ts` | `contracts`, `database`, `platform` | — | `expense_daily_rollups`, `expenses` | `expense_daily_rollups`, `ledger_day_checks` |
-| `api/services/wallet-balance-now.ts` | `contracts`, `database`, `platform` | — | `expenses` | — |
+| `api/services/wallet-balance-now.ts` | `contracts`, `database`, `platform` | — | `expenses`, `local_users`, `user_wallets`, `users` | `user_wallets` |
 | `api/services/wallet-balance-policy.ts` | `contracts`, `database` | — | `capture_markers` | — |
 
 ### `coaching` — Commitments and coaching plans

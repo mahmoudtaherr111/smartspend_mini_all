@@ -318,7 +318,7 @@ flowchart LR
 | `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 25 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
-| `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 20 |
+| `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 21 |
 | `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 5 |
 
 ## API procedures
@@ -507,7 +507,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>76 files and declarations</summary>
+<details><summary>77 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -531,6 +531,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/error-logger.ts`
 - `api/lib/error-reporting.ts`
 - `api/lib/http-server.ts`
+- `api/lib/ledger-version.ts`
 - `api/lib/log.ts`
 - `api/lib/messages/english.ts`
 - `api/lib/messages/translate.ts`

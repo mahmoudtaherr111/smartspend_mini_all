@@ -9,6 +9,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../account/money_preferences_screen.dart';
+import '../account/smart_profile.dart';
 import '../budgets/budget_providers.dart';
 import '../budgets/budgets_screen.dart';
 import '../contacts/contacts_screen.dart';
@@ -58,7 +59,7 @@ class StatsScreen extends ConsumerWidget {
         ref.invalidate(debtsOverviewProvider);
         ref.invalidate(budgetsProvider);
         ref.invalidate(budgetComparisonProvider);
-        ref.invalidate(smartProfileSummaryProvider);
+        ref.invalidate(smartProfileProvider);
         ref.invalidate(yearlyStatsProvider);
         await ref.read(monthStatsProvider.future);
       } catch (_) {

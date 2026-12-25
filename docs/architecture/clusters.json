@@ -77,6 +77,7 @@
         "api/lib/redis-client.ts",
         "api/lib/shared-generation.ts",
         "api/lib/cache-keys.ts",
+        "api/lib/ledger-version.ts",
         "api/lib/settings-cache.ts",
         "api/lib/voice-settings.ts",
         "api/lib/client-platform.ts",

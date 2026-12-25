@@ -52,6 +52,7 @@ import {
   canPayCashflow,
   cashflowByRequest,
   createCashflow,
+  listSettlements,
   recognizeOpening,
   reopenPrice,
   settle,
@@ -581,12 +582,18 @@ export async function loadCommitments(user: CoachUser, options: { ids?: number[]
   });
 }
 
+/** What was paid toward each date of these commitments: only what a date is worked out from, since old ones have many. */
 async function settlementsOf(user: CoachUser, ids: number[], reader: Pick<typeof db, "select"> = db) {
   if (!ids.length) return [];
-  return reader.select().from(cashflowSettlements).where(and(
-    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.cashflowId, ids),
-  ));
+  return reader.select({
+    id: cashflowSettlements.id, clientRequestId: cashflowSettlements.clientRequestId,
+    cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay, amount: cashflowSettlements.amount,
+    expenseId: cashflowSettlements.expenseId, closesDue: cashflowSettlements.closesDue,
+  }).from(cashflowSettlements).where(settlementsIn(user, ids));
 }
+
+const settlementsIn = (user: CoachUser, ids: number[]) =>
+  and(eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.cashflowId, ids));
 
 export interface Progress {
   /** Installments: paid of total. */
@@ -624,12 +631,21 @@ export function progressOf(row: CommitmentRow, list: Occurrence[], today: string
   };
 }
 
-/** Every date of each commitment, by its id. */
-function schedulesOf(rows: CommitmentRow[], settled: Awaited<ReturnType<typeof settlementsOf>>, today: string): Map<number, Occurrence[]> {
-  const paid = new Map<number, typeof settled>();
-  for (const item of settled) paid.set(item.cashflowId, [...(paid.get(item.cashflowId) ?? []), item]);
-  return new Map(rows.map((row) => [row.id, wholeSchedule(row, paid.get(row.id) ?? [], today)]));
+/** Every date of each commitment, by its id; one without an end as far ahead as the caller shows (`wholeSchedule`). */
+function schedulesOf(rows: CommitmentRow[], settled: Awaited<ReturnType<typeof settlementsOf>>, today: string, aheadDays?: number): Map<number, Occurrence[]> {
+  const paid = new Map<number, typeof settled>(rows.map((row) => [row.id, []]));
+  for (const item of settled) paid.get(item.cashflowId)?.push(item);
+  return new Map(rows.map((row) => [row.id, wholeSchedule(row, paid.get(row.id)!, today, aheadDays)]));
 }
+
+/** What was paid toward the dates `occurrences` finds between two days: their own days, and those moved in from outside. */
+function settlementsBetween(user: CoachUser, rows: CommitmentRow[], from: string, to: string) {
+  const moved = rows.flatMap((row) => (row.overrides ?? []).flatMap((item) => (item.action === "move" ? [item.dueDay] : [])));
+  return listSettlements(user, [from, ...moved].sort()[0], [to, ...moved].sort().at(-1));
+}
+
+/** How far ahead the list of commitments shows dates. */
+const OVERVIEW_DAYS = 60;
 
 /** Everything a list or the hub needs at once: each commitment with its progress, and the open dates. */
 export async function commitmentsOverview(user: CoachUser) {
@@ -637,7 +653,7 @@ export async function commitmentsOverview(user: CoachUser) {
   const today = businessDateKey();
   const rows = await loadCommitments(user);
   const settled = await settlementsOf(user, rows.map((row) => row.id));
-  const dates = schedulesOf(rows, settled, today);
+  const dates = schedulesOf(rows, settled, today, OVERVIEW_DAYS);
   // Paused commitments keep their progress; nothing of theirs is due.
   const all = rows.filter((row) => row.status === "active").flatMap((row) => dates.get(row.id)!);
   const catalog = await catalogFor(rows.map((row) => row.catalogSlug));
@@ -653,10 +669,11 @@ export async function commitmentsOverview(user: CoachUser) {
       payouts: payouts.map((child) => ({ id: child.id, dueDay: child.startDay, amount: child.amount == null ? null : Number(child.amount), status: statusOf(child) })),
     };
   });
-  const monthEnd = addDays(today, 60);
+  const monthEnd = addDays(today, OVERVIEW_DAYS);
+  const lately = addDays(today, -45);
   const due = all
-    .filter((item) => item.status !== "paid" || (item.effectiveDay ?? item.dueDay) >= addDays(today, -45))
-    .filter((item) => (item.effectiveDay ?? item.dueDay) <= monthEnd && (item.status !== "unconfirmed" || item.dueDay >= addDays(today, -45)))
+    .filter((item) => item.status !== "paid" || (item.effectiveDay ?? item.dueDay) >= lately)
+    .filter((item) => (item.effectiveDay ?? item.dueDay) <= monthEnd && (item.status !== "unconfirmed" || item.dueDay >= lately))
     .filter((item) => !(item.undated && item.status === "paid"));
   const profile = await getSmartProfile(user.userId, user.userType).catch(() => null);
   const hasFixedSalary = profile?.financialInfo?.hasFixedSalary !== false;
@@ -697,7 +714,7 @@ export async function commitmentDetail(user: CoachUser, id: number) {
   const rows = await loadCommitments(user, { includeEnded: true, withPayoutsOf: id });
   const row = rows.find((item) => item.id === id);
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
-  const settled = await settlementsOf(user, rows.map((item) => item.id));
+  const settled = await db.select().from(cashflowSettlements).where(settlementsIn(user, rows.map((item) => item.id)));
   const all = [...schedulesOf(rows, settled, today).values()].flat();
   const ahead = addDays(today, 366);
   const dates = hasEnd(row) ? all : all.filter((item) => item.cashflowId !== id || (item.effectiveDay ?? item.dueDay) <= ahead);
@@ -776,9 +793,9 @@ export async function commitmentsMonth(user: CoachUser, month: string) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw bad("الشهر بالشكل 2026-11.");
   const today = businessDateKey();
   const rows = await loadCommitments(user);
-  const settled = await settlementsOf(user, rows.map((row) => row.id));
   const from = `${month}-01`;
   const to = addDays(addDays(`${month}-28`, 4).slice(0, 7) + "-01", -1);
+  const settled = await settlementsBetween(user, rows, from, to);
   const catalog = await catalogFor(rows.map((row) => row.catalogSlug));
   const list = occurrences(rows, settled, from, to, today).filter((item) => item.status !== "skipped");
   return list.map((item) => {
@@ -1254,11 +1271,15 @@ export async function pendingQuestions(user: CoachUser) {
     .orderBy(desc(commitmentQuestions.createdAt)).limit(500);
   const answered = new Set(asked.filter((item) => item.status !== "open").map((item) => item.dedupeKey));
   const rows = (await loadCommitments(user)).filter((row) => row.status === "active");
-  const settled = await settlementsOf(user, rows.map((row) => row.id));
   const keyOf = (item: { cashflowId: number; dueDay: string }) => `${item.cashflowId}:${item.dueDay}`;
-  const open = new Set([...schedulesOf(rows, settled, today).values()].flat()
-    .filter((item) => item.status !== "paid" && item.status !== "skipped").map(keyOf));
   const waiting = asked.filter((item) => item.kind === "link" && item.status === "open" && item.expenseId).slice(0, 50);
+  type Candidate = { cashflowId: number; title: string; dueDay: string; amount: number | null };
+  const candidatesOf = (item: (typeof waiting)[number]) => (item.candidates as Candidate[] | null) ?? [];
+  // The dates a waiting payment was offered are read on their own commitments; the rest need the last weeks alone.
+  const offeredIds = new Set(waiting.flatMap(candidatesOf).map((item) => item.cashflowId));
+  const offeredRows = rows.filter((row) => offeredIds.has(row.id));
+  const open = new Set([...schedulesOf(offeredRows, await settlementsOf(user, offeredRows.map((row) => row.id)), today).values()].flat()
+    .filter((item) => item.status !== "paid" && item.status !== "skipped").map(keyOf));
   const waitingExpenses = waiting.length ? await db.select({ id: expenses.id, amount: expenses.amount, description: expenses.description, date: expenses.date })
     .from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), inArray(expenses.id, waiting.map((item) => item.expenseId!)))) : [];
   const paidAlready = waiting.length ? await db.select({ expenseId: cashflowSettlements.expenseId }).from(cashflowSettlements).where(and(
@@ -1266,7 +1287,7 @@ export async function pendingQuestions(user: CoachUser) {
   )) : [];
   const links = waiting.flatMap((item) => {
     const payment = waitingExpenses.find((expense) => expense.id === item.expenseId);
-    const candidates = ((item.candidates as Array<{ cashflowId: number; title: string; dueDay: string; amount: number | null }>) ?? []).filter((candidate) => open.has(keyOf(candidate)));
+    const candidates = candidatesOf(item).filter((candidate) => open.has(keyOf(candidate)));
     if (!payment || !candidates.length || paidAlready.some((settlement) => settlement.expenseId === payment.id)) return [];
     return [{
       id: item.id, key: item.dedupeKey, expenseId: item.expenseId, candidates,
@@ -1276,7 +1297,8 @@ export async function pendingQuestions(user: CoachUser) {
   const offered = new Set(links.flatMap((item) => item.candidates.map(keyOf)));
   const dueChecks: Array<Occurrence & { key: string }> = [];
   if (settings.commitments_due_prompt_enabled !== "false") {
-    for (const item of occurrences(rows, settled, addDays(today, -60), today, today)) {
+    const since = addDays(today, -60);
+    for (const item of occurrences(rows, await settlementsBetween(user, rows, since, today), since, today, today)) {
       if (item.undated || item.status === "paid" || item.status === "skipped" || item.status === "partial" || offered.has(keyOf(item))) continue;
       const key = `due:${keyOf(item)}`;
       if (!answered.has(key)) dueChecks.push({ ...item, key });

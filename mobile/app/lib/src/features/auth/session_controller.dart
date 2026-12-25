@@ -126,7 +126,12 @@ class SessionController extends Notifier<SessionState> {
     if (!ref.mounted || state is! SignedIn) return;
     final AppUser? user;
     try {
-      user = await ref.read(authApiProvider).me();
+      final token = await ref
+          .read(sessionStoreProvider)
+          .readToken()
+          .onError((_, _) => null);
+      if (!ref.mounted) return;
+      user = await ref.read(authApiProvider).me(token: token);
     } on ApiNetworkException {
       return;
     } on ApiException {

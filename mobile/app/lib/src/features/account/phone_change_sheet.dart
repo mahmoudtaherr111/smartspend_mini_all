@@ -12,6 +12,7 @@ import '../auth/auth_api.dart';
 import '../auth/human_check.dart';
 import '../auth/session_controller.dart';
 import 'account_providers.dart';
+import 'smart_profile.dart';
 
 /// Modal bottom sheet for changing account phone number via WhatsApp Cloud API challenge (ACC-03, GAP-24).
 class PhoneChangeSheet extends ConsumerStatefulWidget {
@@ -162,7 +163,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
       if (!mounted) return;
       showSmartSpendNotice(context, l10n.phoneChangeSuccess);
       await ref.read(sessionProvider.notifier).refresh();
-      ref.invalidate(userProfileProvider);
+      ref.invalidate(smartProfileProvider);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {

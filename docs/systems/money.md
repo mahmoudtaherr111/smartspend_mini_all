@@ -217,6 +217,10 @@ app, or one of the person's own accounts by name. A deleted entry brought back k
 `currentBalance`, with `balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet
 summary and the money left before payday read the same function. A balance saved before times were kept has an unknown
 age: no transaction moves it, and it is said so, never taken for today's.
+A balance given long ago is not added up from years of entries: what the ones at least forty days old moved it by is kept
+on the account (`settled_moved` up to `settled_to`, for the balance given at `settled_from`), and only the later ones are
+summed. A reading works that part out under the owner's lock once ninety days have gathered (`settleBalances`); a write of
+an older entry drops it (`forgetSettledBalances`, called by the ledger writer), and none moves it (decision 0098).
 
 Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
 the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
@@ -446,8 +450,9 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `record: false` declares it paid off the records. `commitments.link` and `commitments.unlink` link or unlink a
   recorded payment; unlinking never touches the ledger row, and a link sent again after a lost answer returns the one made.
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
-  `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
-  app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
+  `expense.answerClarification`, `expense.commitPartialReading`, which return `commitmentLinks` and, for a payment the
+  bank's message had recorded, `samePayments`: the app says it and asks nothing more; `commitments.linksFor` reads the
+  result again for a save whose answer was lost): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
   or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
   matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the

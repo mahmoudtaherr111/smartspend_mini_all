@@ -7,6 +7,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../account/money_preferences_screen.dart';
+import '../account/smart_profile.dart';
 import '../commitments/add_commitment_screen.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
@@ -71,7 +72,7 @@ class CalendarScreen extends ConsumerWidget {
       ref.invalidate(coachOverviewProvider);
       ref.invalidate(commitmentsMonthProvider);
       ref.invalidate(calendarMonthStatsProvider);
-      ref.invalidate(salaryDayProvider);
+      ref.invalidate(smartProfileProvider);
       ref.invalidate(walletsProvider);
       await Future.wait([
         ref.read(coachOverviewProvider.future),

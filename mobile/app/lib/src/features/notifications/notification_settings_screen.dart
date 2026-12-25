@@ -6,6 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../account/account_providers.dart';
+import '../account/smart_profile.dart';
 import 'push_notification_service.dart';
 
 /// Notification settings (NOT-03): whether this phone may show them, and the one choice the server keeps.
@@ -85,7 +86,7 @@ class _NotificationSettingsScreenState
               'preferences': {'alertsEnabled': value},
             },
           );
-      ref.invalidate(userProfileProvider);
+      ref.invalidate(smartProfileProvider);
       await ref.read(userProfileProvider.future);
       if (mounted) {
         showSmartSpendNotice(context, l10n.appNotificationSettingsSaved);

@@ -65,8 +65,9 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
     amountEgp: captureEvents.amountEgp,
     at: captureEvents.createdAt,
   };
+  // Each of these reads what it shows by an index of its own, however many messages the person has had.
   const [newest, unanswered, jobs] = await Promise.all([
-    getDb().select(columns).from(captureEvents)
+    getDb().select(columns).from(captureEvents, { forceIndex: "capture_events_user_idx" })
       .where(and(mine, or(ne(captureEvents.kind, "fee"), isNull(captureEvents.linkedEventId))))
       .orderBy(desc(captureEvents.id)).limit(size),
     getDb().select(columns).from(captureEvents)
@@ -84,7 +85,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         sourceName: sql<unknown>`JSON_EXTRACT(${captureSignals.reading}, '$.sourceName')`,
         sender: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${captureSignals.reading}, '$.sender'))`,
       })
-      .from(captureAiJobs)
+      .from(captureAiJobs, { forceIndex: "capture_ai_jobs_user_outcome_idx" })
       .leftJoin(captureSignals, and(eq(captureSignals.id, captureAiJobs.signalId), eq(captureSignals.userId, captureAiJobs.userId), eq(captureSignals.userType, captureAiJobs.userType)))
       .where(
         and(

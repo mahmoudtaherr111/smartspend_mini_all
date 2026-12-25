@@ -428,7 +428,7 @@ void main() {
         parse: ParseResult.fromJson(_parsed('review', [_item(50, 'أكل وشرب')])),
       );
       final app = await _start(tester, api, [item]);
-      expect(await _run(tester, _outbox(app).confirm(item)), [7]);
+      expect((await _run(tester, _outbox(app).confirm(item))).ids, [7]);
       expect(
         api.lastInput('expense.update'),
         allOf(

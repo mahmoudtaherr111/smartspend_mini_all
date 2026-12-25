@@ -129,16 +129,18 @@ export function isCalendarDay(day: string): boolean {
 }
 
 function parts(day: string): [number, number, number] {
-  const [y, m, d] = day.split("-").map(Number);
-  return [y, m, d];
+  return [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10))];
 }
 
 function key(y: number, m: number, d: number): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 function daysInMonth(y: number, m: number): number {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  return m === 2 && leap ? 29 : MONTH_DAYS[m - 1];
 }
 
 export function addDays(day: string, days: number): string {
@@ -277,8 +279,9 @@ const paidPerDate = (settlements: SettlementRow[]): Map<string, PaidDate> => {
   const paidBy = new Map<string, PaidDate>();
   for (const settlement of settlements) {
     const id = `${settlement.cashflowId}:${settlement.dueDay}`;
-    const { sum, closed } = paidBy.get(id) ?? NOTHING_PAID;
-    paidBy.set(id, { sum: sum.plus(settlement.amount), closed: closed || settlement.closesDue === true });
+    const before = paidBy.get(id);
+    const amount = new Decimal(settlement.amount);
+    paidBy.set(id, { sum: before ? before.sum.plus(amount) : amount, closed: before?.closed || settlement.closesDue === true });
   }
   return paidBy;
 };
@@ -420,17 +423,24 @@ const END_DAY_REACH = 60 * 366;
 const FURTHEST_DAY = "2999-12-31";
 
 /**
- * Every date of one commitment, whatever its status: from its first to its last, or five years ahead when it has no
- * end. What was paid and what is left are always read from this whole list, never from a window of it.
+ * Every date of one commitment, whatever its status: from its first to its last, or `aheadDays` ahead when it has no
+ * end (five years unless the caller shows less), and always as far as its last payment and its next open date. What was
+ * paid and what is left are always read from this whole list, never from a window of it.
  */
-export function wholeSchedule(row: ScheduleRow, settlements: SettlementRow[], today: string): Occurrence[] {
+export function wholeSchedule(row: ScheduleRow, settlements: SettlementRow[], today: string, aheadDays = OPEN_ENDED_DAYS): Occurrence[] {
   const moved = (row.overrides ?? []).flatMap((item) => (item.action === "move" && item.newDay && isCalendarDay(item.newDay) ? [item.newDay] : []));
   const firsts = [row.startDay, row.trackedFrom, ...(row.items ?? []).map((item) => item.dueDay), ...moved]
     .filter((day): day is string => !!day && isCalendarDay(day)).sort();
   if (!firsts.length) return [];
-  const counted = row.shape === "schedule" || row.recurrence === "once" || row.occurrenceCount != null;
-  const to = counted ? FURTHEST_DAY : addDays(today, hasEnd(row) ? END_DAY_REACH : OPEN_ENDED_DAYS);
-  return occurrences([{ ...row, status: "active" }], settlements, firsts[0], to, today);
+  const datesTo = (to: string) => occurrences([{ ...row, status: "active" }], settlements, firsts[0], to, today);
+  if (row.shape === "schedule" || row.recurrence === "once" || row.occurrenceCount != null) return datesTo(FURTHEST_DAY);
+  if (hasEnd(row)) return datesTo(addDays(today, END_DAY_REACH));
+  const furthest = addDays(today, OPEN_ENDED_DAYS);
+  const paidTo = settlements.reduce((last, item) => (item.dueDay > last ? item.dueDay : last), addDays(today, aheadDays));
+  if (paidTo >= furthest) return datesTo(furthest);
+  const list = datesTo(paidTo);
+  const open = list.some((item) => item.status !== "paid" && item.status !== "skipped" && item.status !== "unconfirmed");
+  return open ? list : datesTo(furthest);
 }
 
 /**

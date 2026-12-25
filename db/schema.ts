@@ -374,6 +374,14 @@ export const userWallets = mysqlTable(
      * a capture offer or answers "which account?" once. A captured payment of that source lands here (decision 0063).
      */
     captureSourceSlug: varchar("capture_source_slug", { length: 60 }),
+    /**
+     * What the entries between the time the balance was given (`settledFrom`, equal to `balanceObservedAt` or this is
+     * not its balance's) and `settledTo` moved it by, so a balance given years ago is not added up from years of entries.
+     * Written and dropped by `services/wallet-balance-now.ts` alone.
+     */
+    settledFrom: datetime("settled_from"),
+    settledTo: datetime("settled_to"),
+    settledMoved: decimal("settled_moved", { precision: 14, scale: 2 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("wallets_user_idx").on(t.userId, t.userType)],
@@ -1198,6 +1206,7 @@ export const cashflowSettlements = mysqlTable(
   },
   (t) => [
     index("cashflow_settlements_user_idx").on(t.userId, t.userType, t.cashflowId, t.dueDay),
+    index("cashflow_settlements_user_due_idx").on(t.userId, t.userType, t.dueDay),
     index("cashflow_settlements_expense_idx").on(t.expenseId),
     uniqueIndex("cashflow_settlements_once").on(t.cashflowId, t.dueDay, t.expenseId),
     uniqueIndex("cashflow_settlements_request_unique").on(t.userId, t.userType, t.clientRequestId),
@@ -1504,6 +1513,7 @@ export const captureEvents = mysqlTable(
     resolvedAt: datetime("resolved_at"),
   },
   (t) => [
+    index("capture_events_user_idx").on(t.userId, t.userType, t.id),
     index("capture_events_user_status_idx").on(t.userId, t.userType, t.status, t.createdAt),
     index("capture_events_user_received_idx").on(t.userId, t.userType, t.firstReceivedAt),
     index("capture_events_user_reference_idx").on(t.userId, t.userType, t.referenceHmac),
@@ -1636,6 +1646,7 @@ export const captureAiJobs = mysqlTable(
   (t) => [
     uniqueIndex("capture_ai_jobs_signal_idx").on(t.signalId),
     index("capture_ai_jobs_due_idx").on(t.status, t.nextAt),
+    index("capture_ai_jobs_user_outcome_idx").on(t.userId, t.userType, t.status, t.outcome),
     index("capture_ai_jobs_user_device_idx").on(t.userId, t.userType, t.deviceId, t.noticeDeliveredAt),
     index("capture_ai_jobs_created_idx").on(t.createdAt),
   ],
@@ -2004,7 +2015,7 @@ export const inAppNotifications = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("in_app_notif_user_idx").on(t.userId, t.userType),
+    index("in_app_notif_user_created_idx").on(t.userId, t.userType, t.createdAt),
     index("in_app_notif_read_idx").on(t.isRead),
   ]
 );
@@ -2043,7 +2054,7 @@ export const chatConversations = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("chat_conv_user_idx").on(t.userId, t.userType),
+    index("chat_conv_user_last_idx").on(t.userId, t.userType, t.lastMessageAt),
     index("chat_conv_last_msg_idx").on(t.lastMessageAt),
   ]
 );

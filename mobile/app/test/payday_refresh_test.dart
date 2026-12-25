@@ -2,11 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/account/payday_refresh.dart';
+import 'package:smartspend_app/src/features/account/smart_profile.dart';
 import 'package:smartspend_app/src/features/ai/ai_providers.dart';
 import 'package:smartspend_app/src/features/budgets/budget_providers.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_api.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_models.dart';
-import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 
 void main() {
   testWidgets(
@@ -30,9 +30,11 @@ void main() {
               read('yearly analysis');
               return null;
             }),
-            salaryDayProvider.overrideWith((ref) {
+            smartProfileProvider.overrideWith((ref) {
               read('payday');
-              return 25;
+              return {
+                'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},
+              };
             }),
           ],
           child: Consumer(
@@ -42,7 +44,7 @@ void main() {
                 ..watch(budgetsProvider)
                 ..watch(commitmentsOverviewProvider)
                 ..watch(yearlyInsightsFamily('2026'))
-                ..watch(salaryDayProvider);
+                ..watch(smartProfileProvider);
               return const SizedBox();
             },
           ),

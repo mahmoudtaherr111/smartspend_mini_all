@@ -19,7 +19,7 @@ import { LOAN_CATEGORY, LOAN_SUBCATEGORY, getDebtAndGam3eyaStanding, isLoanRow, 
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { foldName } from "../../lib/names/name-key";
-import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
+import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type SettlementRow, type Shape } from "./schedule";
 
 export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type SettlementWriter = Pick<typeof db, "delete" | "select" | "update">;
@@ -660,18 +660,24 @@ export async function upcoming(user: CoachUser, from: string, to: string, today 
   return occurrences(rows, settlements, from, to, today);
 }
 
-/** What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). */
 async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null }>) {
   const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt })));
   return wallets.map((wallet) => ({ ...wallet, balance: now.get(wallet.id)?.now ?? wallet.balance }));
 }
 
-export async function position(user: CoachUser, now = new Date()): Promise<CashPosition> {
+/** How far back a payment is read for [position]: past the year an unpaid date stays owed. */
+export const POSITION_LOOKBACK_DAYS = 410;
+
+/**
+ * What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). `read`: the schedules
+ * and what paid them since `POSITION_LOOKBACK_DAYS` ago, when the caller has them already.
+ */
+export async function position(user: CoachUser, now = new Date(), read?: { rows: ScheduleRow[]; settlements: SettlementRow[] }): Promise<CashPosition> {
   const today = businessDateKey(now);
   const policy = (await getSystemSettings()).capture_financial_version === "cashflow-v1" ? await walletBalancePolicies(user) : null;
   const [rows, settlements, wallets, profile] = await Promise.all([
-    listCashflows(user),
-    listSettlements(user, addDays(today, -410)),
+    read?.rows ?? listCashflows(user),
+    read?.settlements ?? listSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS)),
     db.select({ id: userWallets.id, balance: userWallets.balance, observedAt: userWallets.balanceObservedAt }).from(userWallets)
       .where(and(eq(userWallets.userId, user.userId), eq(userWallets.userType, user.userType))),
     getProfileSnapshot({ userId: user.userId, userType: user.userType }).catch(() => null),

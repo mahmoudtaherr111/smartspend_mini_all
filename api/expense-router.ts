@@ -28,8 +28,10 @@ import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
-import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
+import { executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
+import { samePaymentsOf } from "./lib/capture/same-payment";
+import { ledgerVersion } from "./lib/ledger-version";
 import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
@@ -855,6 +857,20 @@ function ledgerCacheTtl(period: { month?: string; year?: string }): number {
   return open ? 5 * 60 : 60 * 60 * 24;
 }
 
+/**
+ * What the saving screen says about rows just saved, sent with the save so nothing is asked after it: the commitment each
+ * paid or may pay, and the ones a bank's message had recorded already (decision 0064). `again`: the save is a repeated
+ * one, so what was linked then is read and nothing is linked now.
+ */
+async function toldAfterSave(owner: { userId: number; userType: string }, ids: Array<number | undefined>, again = false) {
+  const saved = ids.filter((id): id is number => typeof id === "number" && id > 0);
+  const { linksForExpenses } = await import("./services/coach/commitments");
+  return {
+    commitmentLinks: again ? await linksForExpenses(owner, saved) : await commitmentLinksFor(owner, saved),
+    samePayments: await samePaymentsOf(owner, saved),
+  };
+}
+
 /** Links what was just saved to the commitment it pays, when certain (docs/decisions/0051-commitments-ecosystem.md). */
 export async function commitmentLinksFor(owner: { userId: number; userType: string }, ids: Array<number | undefined>) {
   const { matchSavedExpenses } = await import("./services/coach/commitments");
@@ -1133,7 +1149,7 @@ async function answerByReading(
   if (replayed || !result.saved.length) return result;
   const newlyAddedContact = await addMentionedContacts(savable, user.id, user.type);
   await afterLedgerWrite(owner, { spending: savable.some(item => item.type === "expense") });
-  return { ...result, newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, result.saved.map(entry => entry.id)) };
+  return { ...result, newlyAddedContact, ...(await toldAfterSave(owner, result.saved.map(entry => entry.id))) };
 }
 
 /** The category installment payments are filed under, read from the registry. */
@@ -1295,13 +1311,13 @@ export const expenseRouter = router({
       const result = await getDb().transaction(tx => commitPartialReadingInTx(tx, owner, input.classificationLogId));
       if (!result.replay) {
         await afterLedgerWrite(owner, { spending: true });
-        await commitmentLinksFor(owner, result.ids);
       }
+      const told = await toldAfterSave(owner, result.ids, result.replay);
       const pending = await getDb().select({ id: pendingClarifications.id, question: pendingClarifications.question })
         .from(pendingClarifications).where(and(eq(pendingClarifications.userId, owner.userId),
           eq(pendingClarifications.userType, owner.userType), eq(pendingClarifications.status, "pending"),
           inArray(pendingClarifications.id, result.questionIds))).orderBy(pendingClarifications.id);
-      return { savedIds: result.ids, questions: pending };
+      return { savedIds: result.ids, questions: pending, ...told };
     }),
 
   create: authedProcedure
@@ -1423,7 +1439,7 @@ export const expenseRouter = router({
         };
       }
 
-      return { success: true, id, newlyAddedContact: references.newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, [id]) };
+      return { success: true, id, newlyAddedContact: references.newlyAddedContact, ...(await toldAfterSave(owner, [id])) };
     }),
 
   batchCreate: authedProcedure
@@ -1583,7 +1599,7 @@ export const expenseRouter = router({
         ids,
         ...(inserted.length ? {} : { duplicate: true }),
         newlyAddedContact: references.find((reference) => reference.newlyAddedContact)?.newlyAddedContact || null,
-        commitmentLinks: await commitmentLinksFor(owner, insertedIds),
+        ...(await toldAfterSave(owner, insertedIds)),
       };
     }),
 
@@ -2186,11 +2202,10 @@ export const expenseRouter = router({
       // Rollups are read for this user only, so another user's business id finds nothing.
       const rollupBusiness = input.businessId ?? 0;
 
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = `v2:summary:g${gen}:${userId}:${userType}:${input.month}:${input.salaryDay || 0}:b${rollupBusiness}`;
 
-      return withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
+      const totals = await withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
         const { getFinancialMonthDayRange } =
           await import("./services/financial-month");
         const period = getFinancialMonthDayRange(
@@ -2229,6 +2244,8 @@ export const expenseRouter = router({
           count: Number(summary?.count || 0),
         };
       });
+      // Read before the totals, so a change made meanwhile shows as a newer version (`appConfig.get`).
+      return { ...totals, ledgerVersion: gen };
     }),
 
   getMonthlyStats: authedProcedure
@@ -2245,8 +2262,7 @@ export const expenseRouter = router({
       const userType = ctx.user!.type;
       
       const bizFilter = input.businessId !== undefined ? input.businessId : null;
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = CacheKeys.expenseStats(
         gen,
         userType,
@@ -2887,8 +2903,7 @@ export const expenseRouter = router({
       const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
       const rollupBusiness = input.businessId ?? 0;
 
-      const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
-      const gen = genRaw ? parseInt(genRaw, 10) : 0;
+      const gen = await ledgerVersion(userType, userId);
       const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
