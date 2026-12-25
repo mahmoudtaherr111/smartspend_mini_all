@@ -10,18 +10,18 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 6591ec0c | behind the English page | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-25 b78c12e0 | behind the English page | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 b78c12e0 | behind the English page | 13 | — | — | 8 | 1 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 6591ec0c | 2026-12-25 b78c12e0 | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 10 | — | — | 10 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 b78c12e0 | 2026-12-25 dcb29946 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 b78c12e0 | 2026-12-25 dcb29946 | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 b78c12e0 | behind the English page | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 b78c12e0 | behind the English page | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 b78c12e0 | behind the English page | 7 | — | — | 2 | 2 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 17 | — | — | 8 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 17 | **1** | — | 7 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 930f789e | 2026-12-25 930f789e | 10 | — | — | 8 | — |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 b78c12e0 | behind the English page | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-25 b78c12e0 | behind the English page | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 b78c12e0 | behind the English page | 11 | — | — | — | 6 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 b78c12e0 | 2026-12-25 b78c12e0 | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 10 | — | — | 3 | 1 |
 
 
