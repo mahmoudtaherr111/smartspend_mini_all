@@ -1,10 +1,10 @@
 {
   "api/admin-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 4
     },
     "no-console": {
-      "count": 3
+      "count": 1
     }
   },
   "api/admin-whatsapp-router.ts": {

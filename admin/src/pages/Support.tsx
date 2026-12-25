@@ -27,10 +27,15 @@ export function Support({ isAdmin }: { isAdmin: boolean }) {
   const [view, setView] = useState<(typeof VIEWS)[number]["status"]>("open");
   const [openId, setOpenId] = useState<number | null>(null);
   const [reply, setReply] = useState("");
-  const tickets = trpc.support.listAll.useQuery({ status: view, page: 1, limit: 50 });
+  const [mineOnly, setMineOnly] = useState(false);
+  // A page at a time, in the server's order: waiting tickets from the oldest.
+  const tickets = trpc.support.listAll.useInfiniteQuery(
+    { status: view, mine: mineOnly, limit: 50 },
+    { getNextPageParam: (last) => last.nextCursor },
+  );
+  const list = tickets.data?.pages.flatMap((page) => page.list) ?? [];
   const team = trpc.adminConsole.supportTeam.useQuery();
   const me = trpc.adminConsole.session.useQuery(undefined, { staleTime: Infinity });
-  const [mineOnly, setMineOnly] = useState(false);
   const assign = trpc.support.assign.useMutation({
     onSuccess: () => { toast.success("اتحفظ"); void utils.adminConsole.supportTeam.invalidate(); void utils.support.listAll.invalidate(); },
     onError: (error) => toast.error(error.message),
@@ -75,16 +80,13 @@ export function Support({ isAdmin }: { isAdmin: boolean }) {
         <Loading />
       ) : !tickets.data ? (
         <LoadError message="ماقدرناش نجيب التذاكر." onRetry={() => tickets.refetch()} />
-      ) : tickets.data.list.length === 0 ? (
+      ) : list.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {view === "open" ? "مفيش حد مستني رد. كله تمام." : "مفيش تذاكر هنا."}
+          {view === "open" && !mineOnly ? "مفيش حد مستني رد. كله تمام." : "مفيش تذاكر هنا."}
         </p>
       ) : (
         <ul className="space-y-3">
-          {[...tickets.data.list]
-            .filter((ticket) => !mineOnly || isMine(ticket.id))
-            .sort((a, b) => (view === "open" ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : 0))
-            .map((ticket) => (
+          {list.map((ticket) => (
               <li key={ticket.id} className="rounded-xl border bg-background p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -144,6 +146,11 @@ export function Support({ isAdmin }: { isAdmin: boolean }) {
               </li>
             ))}
         </ul>
+      )}
+      {tickets.hasNextPage && (
+        <Button className="mt-3" variant="outline" disabled={tickets.isFetchingNextPage} onClick={() => void tickets.fetchNextPage()}>
+          هات كمان ({list.length} من {tickets.data?.pages[0]?.total})
+        </Button>
       )}
     </div>
   );

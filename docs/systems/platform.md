@@ -47,7 +47,7 @@ storage, the contracts shared with the web app, and the retention job that prune
    ([accounts](accounts.md)). Redis sliding-window rate-limit fallback logs only the limiter prefix (`rateLimiterName`),
    never the full key.
 3. `authedProcedure` also notes, once per person per Cairo day, the platform and app version the request came from
-   (`noteAppSeen` in `api/lib/client-platform.ts`, never blocking the request). The procedure's builder applies its
+   (`noteAppSeen` in `api/lib/client-platform.ts`, never blocking the request). The console counts the versions in use from those events (`versionsInUse`, checked against `contracts/app-version.ts`). The procedure's builder applies its
    limit and checks: anonymous traffic 3,000 requests a minute per IP (mobile carriers put many customers behind one address),
    sign-in and registration 300 per quarter hour, a signed-in user 300 a minute, and an AI call another 100 a
    minute on top, and only after the person agreed to AI reading (`assertAiConsent`,

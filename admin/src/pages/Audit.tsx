@@ -4,16 +4,34 @@ import { Input } from "@admin/kit/input";
 import { trpc } from "@admin/lib/trpc";
 import { LoadError, Loading, PageHeader } from "../ui/states";
 import { AUDIT_ACTION, auditAction, cairoInputToIso, dayTime } from "../ui/words";
+import { LABELS } from "./AllSettings";
 
 const PAGE = 50;
 
 /** What a details value says, short: the server writes only ids, counts, switches and masked numbers here. */
 function details(value: unknown): string {
   if (!value || typeof value !== "object") return "";
-  return Object.entries(value as Record<string, unknown>)
+  const { changes, secretsChanged, ...rest } = value as { changes?: Record<string, { from: string; to: string }>; secretsChanged?: string[] };
+  if (changes || secretsChanged) return "";
+  return Object.entries(rest as Record<string, unknown>)
     .map(([key, item]) => `${key}: ${Array.isArray(item) ? item.join("، ") : typeof item === "object" && item !== null ? JSON.stringify(item) : String(item)}`)
     .join(" · ")
     .slice(0, 300);
+}
+
+const short = (value: string) => (value === "" ? "فاضي" : value.length > 80 ? `${value.slice(0, 80)}…` : value);
+
+/** A settings change, one line a key: the old value, an arrow, the new one (hovering shows both whole). A secret is only named. */
+export function SettingChanges({ details: value }: { details: unknown }) {
+  const { changes = {}, secretsChanged = [] } = (value ?? {}) as { changes?: Record<string, { from: string; to: string }>; secretsChanged?: string[] };
+  return (
+    <ul className="text-xs text-muted-foreground">
+      {Object.entries(changes).map(([key, { from, to }]) => (
+        <li key={key} title={`${from}\n← ${to}`}>{LABELS[key]?.label ?? key}: <bdi>{short(from)}</bdi> ← <bdi>{short(to)}</bdi></li>
+      ))}
+      {secretsChanged.map((key) => <li key={key}>{LABELS[key]?.label ?? key}: اتغيّر (القيمة سرية)</li>)}
+    </ul>
+  );
 }
 
 /** Every change an admin made, newest first, by action and day. */
@@ -58,6 +76,7 @@ export function Audit() {
                 <div className="min-w-0">
                   <div><b>{row.adminName}</b> {auditAction(row.action)}{row.targetId && row.targetType !== "system_settings" ? <span className="text-muted-foreground"> · {row.targetType} {row.targetId}</span> : null}</div>
                   {details(row.details) && <div className="text-xs text-muted-foreground" dir="auto">{details(row.details)}</div>}
+                  <SettingChanges details={row.details} />
                 </div>
                 <span className="text-xs text-muted-foreground">{dayTime(row.createdAt)}</span>
               </li>

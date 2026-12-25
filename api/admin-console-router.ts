@@ -1,7 +1,9 @@
-import { and, count, desc, eq, gt, gte, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { promptCacheBreakEvenPerHour } from "../contracts/ai-models";
 import { BILLING_PLANS } from "../contracts/plans";
+import { APP_VERSION } from "../contracts/app-version";
+import { PAYING_STATES, RENEWAL_MARGIN_MS } from "./lib/store-billing/entitlement";
 import {
   aiTokenLedgers,
   apiKeyErrors,
@@ -20,13 +22,14 @@ import {
   users,
 } from "../db/schema";
 import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
+import { arabicToEnglishNumbers } from "./lib/text-normalizer";
 import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
 import { changedAfterAutoSave } from "./services/recording/auto-save-watch";
 import { paceOf } from "./lib/understanding/pace";
 import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
-import { readClient } from "./lib/client-platform";
+import { minVersionImpact, readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
 import { businessDateKey, businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
@@ -43,6 +46,28 @@ import { loadServerStatus } from "./services/server-status";
 import { db } from "./queries/connection";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The store subscriptions a person is paying in at `now`: `grantsAccess` (api/lib/store-billing/entitlement.ts) as SQL. */
+function payingStorePurchases(now: Date) {
+  const margin = new Date(now.getTime() - RENEWAL_MARGIN_MS);
+  return and(
+    inArray(storePurchases.status, [...PAYING_STATES]),
+    gt(storePurchases.expiresAt, margin),
+    or(ne(storePurchases.status, "cancelled"), gt(storePurchases.expiresAt, now)),
+  );
+}
+
+/**
+ * A typed or pasted phone number as accounts store it (01xxxxxxxxx): Arabic digits, spaces, dashes and the country
+ * code, and the hidden marks and other dashes a paste carries, are all the same number. Anything that is not a number
+ * is left as typed.
+ */
+export function phoneSearchText(query: string): string {
+  const latin = arabicToEnglishNumbers(query).replace(/\p{Cf}/gu, "");
+  if (!/^\+?[\d\s().\p{Pd}\u2212]+$/u.test(latin)) return query;
+  // "+2 01…" and "+20 01…" both name the local number 01…
+  return latin.replace(/[^\d+]/g, "").replace(/^(?:\+|00)?20?(?=01)/, "");
+}
 
 const personRef = z.object({ type: z.enum(["oauth", "local"]), id: z.number().int().positive() });
 
@@ -172,7 +197,7 @@ export const adminConsoleRouter = router({
     }
 
     const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, keyErrors] = await Promise.all([
-      countOrNull(() => db.select({ count: count() }).from(storePurchases).where(eq(storePurchases.status, "active"))),
+      countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
       countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
       db
         .select({ createdAt: supportTickets.createdAt })
@@ -233,32 +258,70 @@ export const adminConsoleRouter = router({
     };
   }),
 
-  // Find a person by name, phone or email, across Google and phone accounts, newest first.
+  // Find a person by name, phone or email, or list those of a role or a plan, across Google and phone accounts,
+  // newest first. A page at a time: the cursor is the lowest id already shown of each kind of account.
   searchPeople: adminProcedure
-    .input(z.object({ query: z.string().trim().max(80).default(""), limit: z.number().int().min(1).max(100).default(30) }))
+    .input(
+      z.object({
+        query: z.string().trim().max(80).default(""),
+        /** "staff" is everyone who may open the console: admins and support. */
+        role: z.enum(["staff", "admin", "moderator"]).optional(),
+        plan: z.enum(["free", "pro", "ultra"]).optional(),
+        cursor: z.string().regex(/^\d*:\d*$/).nullish(),
+        limit: z.number().int().min(1).max(100).default(30),
+      }),
+    )
     .query(async ({ input }) => {
-      const term = `%${input.query.replace(/[%_]/g, "")}%`;
+      // Direction marks arrive with a paste and are no part of a name or an email.
+      const text = input.query.replace(/\p{Bidi_Control}/gu, "").trim();
+      // %, _ and \ are searched for as themselves.
+      const contains = (value: string) => `%${value.replace(/[%_\\]/g, "\\$&")}%`;
+      const term = contains(text);
+      const phoneTerm = contains(phoneSearchText(text));
+      const roles = input.role === "staff" ? ["admin", "moderator"] : input.role ? [input.role] : null;
+      const [googleBefore, phoneBefore] = (input.cursor ?? ":").split(":").map((id) => (id ? Number(id) : null));
       const [google, phone] = await Promise.all([
         db
           .select({ id: users.id, name: users.name, contact: users.email, plan: users.plan, role: users.role, createdAt: users.createdAt, lastSignInAt: users.lastSignInAt })
           .from(users)
-          .where(input.query ? or(like(users.name, term), like(users.email, term)) : undefined)
-          .orderBy(desc(users.createdAt))
-          .limit(input.limit),
+          .where(and(
+            text ? or(like(users.name, term), like(users.email, term)) : undefined,
+            roles ? inArray(users.role, roles) : undefined,
+            input.plan ? eq(users.plan, input.plan) : undefined,
+            googleBefore ? lt(users.id, googleBefore) : undefined,
+          ))
+          .orderBy(desc(users.id))
+          .limit(input.limit + 1),
         db
           .select({ id: localUsers.id, name: localUsers.name, contact: localUsers.phone, plan: localUsers.plan, role: localUsers.role, createdAt: localUsers.createdAt, lastSignInAt: localUsers.lastSignInAt })
           .from(localUsers)
-          .where(input.query ? or(like(localUsers.name, term), like(localUsers.phone, term), like(localUsers.email, term)) : undefined)
-          .orderBy(desc(localUsers.createdAt))
-          .limit(input.limit),
+          .where(and(
+            text ? or(like(localUsers.name, term), like(localUsers.phone, phoneTerm), like(localUsers.email, term)) : undefined,
+            roles ? inArray(localUsers.role, roles) : undefined,
+            input.plan ? eq(localUsers.plan, input.plan) : undefined,
+            phoneBefore ? lt(localUsers.id, phoneBefore) : undefined,
+          ))
+          .orderBy(desc(localUsers.id))
+          .limit(input.limit + 1),
       ]);
-      return [
-        ...google.map((row) => ({ ...row, type: "oauth" as const })),
-        ...phone.map((row) => ({ ...row, type: "local" as const })),
-      ]
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, input.limit);
+      // Merge the two lists from their heads, so each kind is taken in id order and the cursor skips nobody.
+      const people: ((typeof google)[number] & { type: "oauth" | "local" })[] = [];
+      let g = 0;
+      let l = 0;
+      while (people.length < input.limit && (g < google.length || l < phone.length)) {
+        const takeGoogle = l >= phone.length || (g < google.length && google[g].createdAt >= phone[l].createdAt);
+        people.push(takeGoogle ? { ...google[g++], type: "oauth" } : { ...phone[l++], type: "local" });
+      }
+      const more = g < google.length || l < phone.length;
+      const lastGoogle = g ? google[g - 1].id : googleBefore;
+      const lastPhone = l ? phone[l - 1].id : phoneBefore;
+      return { people, nextCursor: more ? `${lastGoogle ?? ""}:${lastPhone ?? ""}` : null };
     }),
+
+  // How many of the people using a platform's app now would be stopped by requiring this version.
+  minVersionImpact: adminProcedure
+    .input(z.object({ platform: z.enum(["android", "ios"]), version: z.string().regex(APP_VERSION) }))
+    .query(({ input }) => minVersionImpact(input.platform, input.version)),
 
   // Everything about one person on one page: who they are, what they recorded, what the AI cost for them, their
   // devices, subscriptions and tickets.
@@ -897,7 +960,7 @@ export const adminConsoleRouter = router({
   money: adminProcedure.query(async () => {
     const now = new Date();
     const monthStart = businessMonthRange().start;
-    const [byStatus, newThisMonth, endedThisMonth, latest, activeManualGrants, manualGrants, recentEvents] =
+    const [byStatus, active, newThisMonth, endedThisMonth, latest, activeManualGrants, manualGrants, recentEvents] =
       await Promise.all([
         db
           .select({
@@ -915,6 +978,11 @@ export const adminConsoleRouter = router({
             ),
           )
           .groupBy(storePurchases.store, storePurchases.storeProductId, storePurchases.status),
+        db
+          .select({ store: storePurchases.store, product: storePurchases.storeProductId, count: count() })
+          .from(storePurchases)
+          .where(payingStorePurchases(now))
+          .groupBy(storePurchases.store, storePurchases.storeProductId),
         countOrNull(() => db.select({ count: count() }).from(storePurchases).where(gte(storePurchases.createdAt, monthStart))),
         countOrNull(() =>
           db
@@ -975,9 +1043,6 @@ export const adminConsoleRouter = router({
       if (!plan) return 0;
       return plan.duration === "year" ? plan.amountCents / 100 / 12 : plan.amountCents / 100;
     };
-    const active = byStatus.filter(
-      (row) => row.status === "active" || row.status === "cancelled" || row.status === "in_grace_period",
-    );
     const names = await namesOf([...latest, ...manualGrants]);
     return {
       gateways: {

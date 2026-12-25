@@ -6,10 +6,12 @@ import { Label } from "@admin/kit/label";
 import { Switch } from "@admin/kit/switch";
 import { trpc } from "@admin/lib/trpc";
 import { SaveBar } from "../ui/SaveBar";
+import { useVersionGuard } from "../ui/VersionGuard";
 import { CeilingNeeds } from "./CeilingNeeds";
 import { Jobs } from "./Jobs";
 import { LoadError, Loading, PageHeader } from "../ui/states";
 import { auditAction, dayTime } from "../ui/words";
+import { SettingChanges } from "./Audit";
 
 // Each AI feature an admin can stop for everyone (api/lib/feature-switches.ts), in the words of the app.
 const SWITCHES = [
@@ -54,6 +56,8 @@ export function Operations() {
     },
     onError: (error) => toast.error(error.message),
   });
+
+  const guard = useVersionGuard((changed) => save.mutate(changed));
 
   const saved = (settings.data ?? {}) as Record<string, string>;
   const value = (key: string, fallback = "") => draft[key] ?? saved[key] ?? fallback;
@@ -153,23 +157,25 @@ export function Operations() {
           <p className="mt-3 text-sm text-muted-foreground">لسه محدش غيّر حاجة.</p>
         ) : (
           <ul className="mt-3 divide-y text-sm">
-            {audit.data.logs.map((log: { id: number; action: string; adminName?: string; targetType: string | null; targetId: string | null; createdAt: string | Date }) => (
+            {audit.data.logs.map((log: { id: number; action: string; adminName?: string; targetType: string | null; targetId: string | null; createdAt: string | Date; details?: unknown }) => (
               <li key={log.id} className="flex flex-wrap justify-between gap-2 py-2">
                 <span>
                   <b>{log.adminName || "أدمن"}</b> {auditAction(log.action)}
                   {log.targetId && log.targetType !== "system_settings" ? <span className="text-muted-foreground"> ({log.targetId})</span> : null}
                 </span>
                 <span className="text-xs text-muted-foreground">{dayTime(log.createdAt)}</span>
+                <div className="w-full"><SettingChanges details={log.details} /></div>
               </li>
             ))}
           </ul>
         )}
       </section>
 
+      {guard.dialog}
       <SaveBar
         changes={changes.length}
         busy={save.isPending}
-        onSave={() => save.mutate(Object.fromEntries(changes))}
+        onSave={() => guard.submit(Object.fromEntries(changes))}
         onDiscard={() => setDraft({})}
       />
     </div>

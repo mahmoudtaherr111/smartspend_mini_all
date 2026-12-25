@@ -140,7 +140,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   REORDER_AI_MODELS: "غيّر ترتيب الموديلات",
   RESOLVE_API_KEY_ERROR: "قفل خطأ مفتاح",
   CLEAR_ALL_API_KEY_ERRORS: "قفل كل أخطاء المفاتيح",
-  DELETE_LEARNED_RULE: "شال كلمة من القاموس",
+  DELETE_LEARNED_RULE: "شال حاجة التطبيق اتعلمها",
   RESOLVE_CLARIFICATION: "قفل سؤال",
   CREATE_NOTIFICATION_TEMPLATE: "عمل إشعار",
   UPDATE_NOTIFICATION_TEMPLATE: "عدّل إشعار",
@@ -185,4 +185,11 @@ export const AUDIT_ACTION: Record<string, string> = {
 /** An audit action in words: a known one by name, a procedure by its path. */
 export function auditAction(action: string): string {
   return AUDIT_ACTION[action] ?? (action.includes(".") ? `نفّذ ${action}` : action);
+}
+
+/** What requiring a version would do, from `adminConsole.minVersionImpact`, asked before saving it. */
+export function versionImpactText({ newest, stopped, total }: { newest: string | null; stopped: number; total: number }): string {
+  return newest === null
+    ? "مفيش ولا موبايل من النوع ده استعمل التطبيق آخر 7 أيام، فمش هنقدر نتأكد إن الإصدار ده موجود. لو لسه مش في المتجر، محدش هيعرف يفتح التطبيق."
+    : `ده هيوقف ${stopped} من ${total} موبايل استعملوا التطبيق آخر 7 أيام، لحد ما يحدّثوا.`;
 }

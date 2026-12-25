@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
 import { supportAssignments, supportTickets, users, localUsers, inAppNotifications } from "../db/schema";
 import { logAdminAction } from "./lib/admin-audit";
-import { eq, desc, and, sql, count, inArray } from "drizzle-orm";
+import { eq, desc, asc, and, sql, count, inArray, gt, lt } from "drizzle-orm";
 
 export const supportRouter = router({
   // ─── Create Ticket ───
@@ -97,26 +97,43 @@ export const supportRouter = router({
         .object({
           status: z.string().optional(),
           priority: z.string().optional(),
-          page: z.number().default(1),
-          limit: z.number().default(20),
+          /** Only the tickets the caller holds. */
+          mine: z.boolean().optional(),
+          /** The last ticket of the page before, as `nextCursor` gave it. */
+          cursor: z.string().regex(/^\d+$/).nullish(),
+          limit: z.number().int().min(1).max(100).default(20),
         })
         .optional(),
     )
-    .query(async ({ input }) => {
-      const { status, priority, page = 1, limit = 20 } = input ?? {};
-      const offset = (page - 1) * limit;
+    .query(async ({ ctx, input }) => {
+      const { status, priority, mine, cursor, limit = 20 } = input ?? {};
 
       const filters = [];
       if (status) filters.push(eq(supportTickets.status, status));
       if (priority) filters.push(eq(supportTickets.priority, priority));
+      if (mine) {
+        filters.push(
+          inArray(
+            supportTickets.id,
+            db
+              .select({ id: supportAssignments.ticketId })
+              .from(supportAssignments)
+              .where(and(eq(supportAssignments.staffId, ctx.user.id), eq(supportAssignments.staffType, ctx.user.type))),
+          ),
+        );
+      }
 
-      const list = await db
+      // Those still waiting read from the oldest, so whoever waited longest is first; every other view from the newest.
+      // Ids are given in the order tickets arrive, and the status index ends in the id.
+      const oldestFirst = status === "open";
+      const after = cursor ? (oldestFirst ? gt : lt)(supportTickets.id, Number(cursor)) : undefined;
+      const rows = await db
         .select()
         .from(supportTickets)
-        .where(filters.length > 0 ? and(...filters) : undefined)
-        .orderBy(desc(supportTickets.createdAt))
-        .limit(limit)
-        .offset(offset);
+        .where(and(...filters, after))
+        .orderBy(oldestFirst ? asc(supportTickets.id) : desc(supportTickets.id))
+        .limit(limit + 1);
+      const list = rows.slice(0, limit);
 
       const oauthIds = [...new Set(list.filter((t) => t.userType === "oauth").map((t) => t.userId))];
       const localIds = [...new Set(list.filter((t) => t.userType === "local").map((t) => t.userId))];
@@ -142,10 +159,12 @@ export const supportRouter = router({
         return { ...t, userName: info?.name || "مجهول", userAvatar: info?.avatar || "" };
       });
 
-      let totalQuery = db.select({ count: count() }).from(supportTickets).$dynamic();
-      if (filters.length > 0) totalQuery = totalQuery.where(and(...filters));
-      const total = await totalQuery;
-      return { list: enrichedList, total: total[0]?.count ?? 0, page, limit };
+      const total = await db.select({ count: count() }).from(supportTickets).where(and(...filters));
+      return {
+        list: enrichedList,
+        total: total[0]?.count ?? 0,
+        nextCursor: rows.length > limit ? String(list[list.length - 1].id) : null,
+      };
     }),
 
   // ─── Respond to Ticket (GAP-38) ───

@@ -28,6 +28,7 @@ import {
   usd,
   word,
 } from "../ui/words";
+import { Learned } from "./rules/Rules";
 
 function Section({ title, children, note }: { title: string; children: ReactNode; note?: string }) {
   return (
@@ -167,6 +168,9 @@ export function Person() {
           )}
         </Section>
 
+        <Section title="اللي التطبيق اتعلمه منه" note="من تصحيحاته وكلماته. لو محل بيتسجل غلط على طول، شيل السطر بتاعه من هنا.">
+          <Learned person={{ type, id }} />
+        </Section>
         <Section title="استهلاك الذكاء الشهر ده" note="كل نوع شغل والموديل اللي عمله: النداءات والتوكنز والتكلفة المتسجلة.">
           <PersonUsage type={type} id={id} />
           <div className="mt-3 flex flex-wrap gap-3 text-sm">

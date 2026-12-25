@@ -21,8 +21,8 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    router_adminConsole["adminConsole API · 20 procedures"]
-    router_admin["admin API · 33 procedures"]
+    router_adminConsole["adminConsole API · 21 procedures"]
+    router_admin["admin API · 32 procedures"]
     router_ads["ads API · 8 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
     router_analytics["analytics API · 4 procedures"]
@@ -47,6 +47,7 @@ flowchart LR
     tbl_support_tickets[("support_tickets")]
     tbl_system_settings[("system_settings")]
     tbl_user_analytics[("user_analytics")]
+    tbl_user_correction_rules[("user_correction_rules")]
     tbl_user_dictionaries[("user_dictionaries")]
     tbl_users[("users")]
   end
@@ -73,6 +74,7 @@ flowchart LR
   router_admin ==> tbl_pending_clarifications
   router_admin ==> tbl_pro_subscriptions
   router_admin ==> tbl_system_settings
+  router_admin ==> tbl_user_correction_rules
   router_admin ==> tbl_user_dictionaries
   router_admin ==> tbl_users
   router_adminConsole --> sys_ai_platform
@@ -137,16 +139,15 @@ _None._
 | `admin.checkProviderHealth` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | — |
 | `admin.createNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
 | `admin.deleteAiProvider` | mutation | `adminProcedure` | — | `ai_models`, `ai_providers` | — |
-| `admin.deleteLearnedRule` | mutation | `adminProcedure` | — | `user_dictionaries` | — |
+| `admin.deleteLearnedRule` | mutation | `adminProcedure` | `user_correction_rules`, `user_dictionaries` | `user_correction_rules`, `user_dictionaries` | — |
 | `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
 | `admin.deleteUser` | mutation | `adminProcedure` | — | — | — |
 | `admin.getAiModels` | query | `adminProcedure` | `ai_models` | — | — |
 | `admin.getAiProviders` | query | `adminProcedure` | `ai_providers` | — | — |
 | `admin.getApiKeyErrors` | query | `adminProcedure` | — | — | — |
 | `admin.getAuditLogs` | query | `adminProcedure` | `admin_audit_logs`, `local_users`, `users` | — | — |
-| `admin.getAvailableModels` | query | `adminProcedure` | — | — | — |
 | `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | — |
-| `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_dictionaries`, `users` | — | — |
+| `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_correction_rules`, `user_dictionaries`, `users` | — | — |
 | `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | — |
 | `admin.getNotificationSends` | query | `adminProcedure` | — | — | — |
 | `admin.getNotificationStats` | query | `adminProcedure` | — | — | — |
@@ -173,6 +174,7 @@ _None._
 | `adminConsole.growth` | query | `adminProcedure` | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | — |
 | `adminConsole.jobs` | query | `adminProcedure` | — | — | — |
 | `adminConsole.markAlertsRead` | mutation | `adminProcedure` | — | — | — |
+| `adminConsole.minVersionImpact` | query | `adminProcedure` | — | — | — |
 | `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | — |
 | `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | — |
 | `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
@@ -213,7 +215,7 @@ _None._
 | `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | — |
 | `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `More`, `Support` |
 | `support.getById` | query | `authedProcedure` | `support_tickets` | — | — |
-| `support.listAll` | query | `moderatorProcedure` | `local_users`, `support_tickets`, `users` | — | — |
+| `support.listAll` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `support_tickets`, `users` | — | — |
 | `support.listMine` | query | `authedProcedure` | `support_tickets` | — | `More`, `Support` |
 | `support.respond` | mutation | `moderatorProcedure` | `support_tickets` | `in_app_notifications`, `support_tickets` | — |
 
@@ -251,11 +253,12 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `sessions` | D | — | `adminConsole.person` |
 | `store_events` | E | — | `adminConsole.money` |
 | `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.today` |
-| `support_assignments` | A | `support.assign` | `adminConsole.supportTeam` |
+| `support_assignments` | A | `support.assign` | `adminConsole.supportTeam`, `support.listAll` |
 | `support_tickets` | A | `support.close`, `support.create`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.getById`, `support.listAll`, `support.listMine`, `support.respond` |
 | `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings` | `admin.setUserTokenLimit` |
 | `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth`, `analytics.getMyAnalytics` |
-| `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.getLearnedRules` |
+| `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
+| `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
 
 ## Outside systems

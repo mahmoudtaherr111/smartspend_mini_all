@@ -146,7 +146,7 @@ function SendNow() {
             <Input placeholder="دوّر بالاسم أو الرقم أو الإيميل" value={search} onChange={(e) => { setSearch(e.target.value); setPerson(null); }} />
             {person ? <p className="text-sm">هيوصل لـ <b>{person.name}</b></p> : (
               <ul className="divide-y rounded-md border text-sm">
-                {(people.data ?? []).slice(0, 6).map((row) => (
+                {(people.data?.people ?? []).slice(0, 6).map((row) => (
                   <li key={`${row.type}:${row.id}`}><button className="w-full p-2 text-start hover:bg-muted" onClick={() => setPerson({ id: row.id, type: row.type, name: row.name || "من غير اسم" })}>{row.name || "من غير اسم"} <span className="text-xs text-muted-foreground">{row.contact}</span></button></li>
                 ))}
               </ul>

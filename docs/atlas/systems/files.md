@@ -464,6 +464,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/ai-consent.ts` | [accounts](accounts.md) |
 | `contracts/ai-models.ts` | [platform](platform.md) |
 | `contracts/app-language.ts` | [platform](platform.md) |
+| `contracts/app-version.ts` | [platform](platform.md) |
 | `contracts/capture-intake.ts` | [platform](platform.md) |
 | `contracts/capture.ts` | [platform](platform.md) |
 | `contracts/categories.ts` | [platform](platform.md) |

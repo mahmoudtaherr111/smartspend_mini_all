@@ -216,6 +216,7 @@ flowchart LR
   mod_api_routers ==> tbl_user_budgets
   mod_api_routers ==> tbl_user_businesses
   mod_api_routers ==> tbl_user_contacts
+  mod_api_routers ==> tbl_user_correction_rules
   mod_api_routers ==> tbl_user_credentials
   mod_api_routers ==> tbl_user_dictionaries
   mod_api_routers ==> tbl_user_profiles
@@ -318,7 +319,7 @@ flowchart LR
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 6 |
 | `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 35 |
-| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 25 |
+| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 26 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 22 |
@@ -421,7 +422,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_budgets` | C | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_businesses` | A | `api-routers` | `api-routers` |
 | `user_contacts` | A | `api-routers` | `api-routers` |
-| `user_correction_rules` | F | `jobs` | `jobs` |
+| `user_correction_rules` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_credentials` | A | `api-routers` | `api-routers` |
 | `user_dictionaries` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_profiles` | A | `api-routers`, `platform` | `api-routers`, `jobs`, `platform` |
@@ -473,7 +474,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `DB_STATEMENT_TIMEOUT_MS` | yes | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | yes | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
-| `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
+| `GEMINI_API_KEY` | yes | `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
 | `GEMINI_MODEL_FREE` | yes | `api/lib/system-settings-registry.ts` |
 | `GEMINI_MODEL_PRO` | yes | `api/ai-setup-router.ts`, `api/goals-router.ts` |
 | `GEMINI_MODEL_REPORTS` | yes | `api/lib/system-settings-registry.ts` |
@@ -513,7 +514,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>78 files and declarations</summary>
+<details><summary>79 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -566,6 +567,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `contracts/agent-blocks.ts`
 - `contracts/ai-models.ts`
 - `contracts/app-language.ts`
+- `contracts/app-version.ts`
 - `contracts/capture-intake.ts`
 - `contracts/capture.ts`
 - `contracts/categories.ts`
