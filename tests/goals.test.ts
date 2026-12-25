@@ -11,7 +11,7 @@ import { businessDateKey } from "../api/lib/app-time";
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 
-const ID = 88_971;
+const ID = 88_964;
 const contextOf = (type: "local" | "oauth" = "local") => ({ user: { id: ID, type, role: "user", plan: "free", email: "o@example.com", name: "Owner" } });
 const caller = goalsRouter.createCaller(contextOf() as never);
 const sameIdOtherAccount = goalsRouter.createCaller(contextOf("oauth") as never);

@@ -18,8 +18,12 @@ import { businessDateKey } from "../api/lib/app-time";
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 
-const user = { userId: 88_971, userType: "local" };
-const context = { user: { id: user.userId, type: "local", role: "user", plan: "free", name: "Standing Test", email: null } } as never;
+// Five people take the tests in turn: one alone would come near the 300 requests a minute an account may make.
+const FIRST_ID = 8_896_700;
+let turn = 0;
+const user = { userId: FIRST_ID, userType: "local" };
+const signedIn = { id: user.userId, type: "local", role: "user", plan: "free", name: "Standing Test", email: null };
+const context = { user: signedIn } as never;
 const commitments = commitmentsRouter.createCaller(context);
 const coach = coachRouter.createCaller(context);
 const ledger = expenseRouter.createCaller(context);
@@ -36,6 +40,8 @@ async function clean() {
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));
 }
 beforeEach(async () => {
+  await clean();
+  user.userId = signedIn.id = FIRST_ID + (++turn % 5);
   await clean();
   if (process.env.RUN_DB_INTEGRATION !== "1") return;
   await db.insert(localUsers).values({ id: user.userId, phone: "syn-standing", name: "Synthetic", password: "synthetic" });
