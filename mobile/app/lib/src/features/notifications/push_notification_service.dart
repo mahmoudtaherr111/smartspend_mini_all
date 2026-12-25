@@ -289,13 +289,7 @@ class PushNotificationService {
   void _handleNotificationNavigation(Map<String, dynamic> data) {
     final route = resolveTargetRoute(data);
     if (route != null && route.isNotEmpty) {
-      try {
-        _ref.read(routerProvider).push(route);
-      } catch (e) {
-        if (kDebugMode) {
-          print('Navigation error from notification payload: $e');
-        }
-      }
+      openAppRoute(_ref.read(routerProvider), route);
     }
   }
 

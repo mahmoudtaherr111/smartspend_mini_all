@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -240,6 +242,25 @@ final appTabs = <AppTab>[
     ],
   ),
 ];
+
+/// Opens [route] from wherever the app is: what a notification, a card or a notice uses, whose destination may be a tab,
+/// a page inside a tab or a page of its own.
+///
+/// The tabs are one page of the root navigator, so a tab is opened by going to it, and a page inside a tab is pushed
+/// only while the tabs are what shows. Pushed over a page of its own, it would bring a second copy of the tabs under
+/// the same keys.
+void openAppRoute(GoRouter router, String route) {
+  final path = Uri.parse(route).path;
+  final isTab = appTabs.any((tab) => path == tab.path);
+  final insideTab = appTabs.any((tab) => path.startsWith('${tab.path}/'));
+  final matches = router.routerDelegate.currentConfiguration.matches;
+  final tabsShow = matches.isNotEmpty && matches.last is ShellRouteMatch;
+  if (isTab || (insideTab && !tabsShow)) {
+    router.go(route);
+  } else {
+    unawaited(router.push(route));
+  }
+}
 
 /// Where the session sends a [location], or null to let it open.
 ///

@@ -32,7 +32,8 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     // A limit prompt without its own action sends the person to the plan screen.
-    SmartSpendUpgradePrompt.defaultOnUpgrade = (ctx) => ctx.push('/more/plan');
+    SmartSpendUpgradePrompt.defaultOnUpgrade = (ctx) =>
+        openAppRoute(GoRouter.of(ctx), '/more/plan');
     SmartSpendUpgradePrompt.highlights = (ctx, reason) async => proHighlights(
       await ProviderScope.containerOf(
         ctx,

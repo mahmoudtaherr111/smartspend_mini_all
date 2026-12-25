@@ -8,6 +8,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/cairo_time.dart';
 import '../../core/deep_links.dart';
 import '../../l10n/app_localizations.dart';
+import '../../routing/app_router.dart';
 import 'notification_providers.dart';
 
 enum _InboxFilter { all, unread, admin }
@@ -51,9 +52,7 @@ class _NotificationInboxScreenState
     final targetRoute = resolveAppRoute(item.actionUrl);
     if (!mounted || targetRoute == null) return;
 
-    try {
-      unawaited(context.push(targetRoute));
-    } catch (_) {}
+    openAppRoute(GoRouter.of(context), targetRoute);
   }
 
   Future<void> _markAllRead() async {

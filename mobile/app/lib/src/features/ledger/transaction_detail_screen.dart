@@ -8,6 +8,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../routing/app_router.dart';
 import '../capture/capture_api.dart';
 import '../capture/not_mine_sheet.dart';
 import '../commitments/add_commitment_screen.dart';
@@ -439,7 +440,8 @@ class _Filled extends ConsumerWidget {
                     : inlineName(wallet.name),
                 onTap: wallet == null
                     ? null
-                    : () => context.push(
+                    : () => openAppRoute(
+                        GoRouter.of(context),
                         WalletDetailScreen.pathFor(entry.walletId!),
                       ),
               ),

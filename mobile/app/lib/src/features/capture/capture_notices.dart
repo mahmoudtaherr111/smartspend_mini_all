@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../routing/app_router.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/transaction_detail_screen.dart';
 import '../wallets/wallet_detail_screen.dart';
@@ -103,7 +104,7 @@ class _CaptureNoticesState extends ConsumerState<CaptureNotices> {
       context,
       message,
       actionLabel: target == null ? null : l10n.captureNoticeOpen,
-      onAction: target == null ? null : () => router.push(target),
+      onAction: target == null ? null : () => openAppRoute(router, target),
       messenger: ref.read(recordMessengerKeyProvider).currentState,
     );
   }
