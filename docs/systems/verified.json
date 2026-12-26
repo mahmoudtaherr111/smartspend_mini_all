@@ -512,7 +512,7 @@
         "api/services/ledger-writer.ts": "28e74c51fe88",
         "api/services/payment-evidence.ts": "b48adedb080c",
         "api/services/rollup-reconciliation.ts": "7cd68eaa29da",
-        "api/services/wallet-balance-now.ts": "e53be9375a43",
+        "api/services/wallet-balance-now.ts": "7dd348d2eb36",
         "api/services/wallet-balance-policy.ts": "511ddedfff22",
         "api/wallet-router.ts": "d4ec9c5f278d",
         "src/components/budgets/BudgetsPanel.tsx": "514a88e41280",
@@ -539,7 +539,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-25 59ba29f8",
+      "checked": "2026-12-26 78545527",
       "arabic": "44106c809d09",
       "arabicChecked": "2026-12-25 59ba29f8"
     },
