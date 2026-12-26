@@ -23,11 +23,12 @@ flowchart LR
     http__admin["GET /admin"]
     router_adminConsole["adminConsole API · 21 procedures"]
     router_admin["admin API · 32 procedures"]
-    router_ads["ads API · 8 procedures"]
+    router_ads["ads API · 7 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
     router_analytics["analytics API · 4 procedures"]
     router_export["export API · 1 procedure"]
     router_seo["seo API · 4 procedures"]
+    router_staffAccess["staffAccess API · 6 procedures"]
     router_support["support API · 7 procedures"]
   end
   subgraph g_tables["MySQL tables"]
@@ -43,6 +44,7 @@ flowchart LR
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
     tbl_seo_pages[("seo_pages")]
+    tbl_staff_second_steps[("staff_second_steps")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
     tbl_system_settings[("system_settings")]
@@ -77,6 +79,7 @@ flowchart LR
   router_admin ==> tbl_user_correction_rules
   router_admin ==> tbl_user_dictionaries
   router_admin ==> tbl_users
+  router_adminConsole --> sys_accounts
   router_adminConsole --> sys_ai_platform
   router_adminConsole --> sys_billing
   router_adminConsole --> sys_expense_capture
@@ -111,8 +114,13 @@ flowchart LR
   router_export -.-> tbl_local_users
   router_export -.-> tbl_users
   router_seo ==> tbl_seo_pages
+  router_staffAccess --> sys_accounts
+  router_staffAccess --> sys_ai_platform
+  router_staffAccess --> sys_platform
+  router_staffAccess ==> tbl_staff_second_steps
   router_support --> sys_accounts
   router_support --> sys_notifications
+  router_support --> sys_platform
   router_support -.-> tbl_local_users
   router_support -.-> tbl_users
   router_support ==> tbl_in_app_notifications
@@ -161,7 +169,7 @@ _None._
 | `admin.sendInstantNotification` | mutation | `adminProcedure` | — | — | — |
 | `admin.setUserTokenLimit` | mutation | `adminProcedure` | `system_settings` | `system_settings` | — |
 | `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
-| `admin.updateAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
+| `admin.updateAiProvider` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | — |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
 | `admin.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | — |
 | `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | `pro_subscriptions` | — |
@@ -188,12 +196,11 @@ _None._
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `users` | — | — |
 | `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | — |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | `classification_logs` | — | — |
-| `ads.click` | mutation | `authedProcedure` | — | `ad_clicks`, `ads` | `App shell` |
+| `ads.click` | mutation | `authedProcedure` | `ads` | `ad_clicks`, `ads` | `App shell` |
 | `ads.create` | mutation | `adminProcedure` | — | `ads` | — |
 | `ads.delete` | mutation | `adminProcedure` | — | `ad_clicks`, `ad_impressions`, `ads` | — |
-| `ads.impression` | mutation | `publicProcedure` | — | `ads` | — |
 | `ads.list` | query | `publicProcedure` | `ad_impressions`, `ads` | — | `App shell` |
-| `ads.recordImpression` | mutation | `publicProcedure` | `ad_impressions` | `ad_impressions`, `ads` | `App shell` |
+| `ads.recordImpression` | mutation | `authedProcedure` | `ads` | `ad_impressions`, `ads` | `App shell` |
 | `ads.stats` | query | `adminProcedure` | `ads` | — | — |
 | `ads.update` | mutation | `adminProcedure` | — | `ads` | — |
 | `aiSetup.discover` | mutation | `adminProcedure` | `ai_providers` | — | — |
@@ -211,6 +218,12 @@ _None._
 | `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | `Landing`, `More`, `PlanPage`, `Privacy`, `Pro`, `Settings`, `Support`, `Terms`, `UltraLounge`, `WalletsPage` |
 | `seo.list` | query | `adminProcedure` | `seo_pages` | — | — |
 | `seo.upsert` | mutation | `adminProcedure` | `seo_pages` | `seo_pages` | — |
+| `staffAccess.beginSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | — |
+| `staffAccess.confirmSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | — |
+| `staffAccess.lock` | mutation | `staffDoorProcedure` | — | — | — |
+| `staffAccess.resetForStaff` | mutation | `adminProcedure` | — | `staff_second_steps` | — |
+| `staffAccess.status` | query | `staffDoorProcedure` | `staff_second_steps` | — | — |
+| `staffAccess.verify` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | — |
 | `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | — |
 | `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | — |
 | `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `More`, `Support` |
@@ -232,11 +245,11 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `ad_clicks` | E | `ads.click`, `ads.delete` | — |
-| `ad_impressions` | E | `ads.delete`, `ads.recordImpression` | `ads.list`, `ads.recordImpression` |
+| `ad_impressions` | E | `ads.delete`, `ads.recordImpression` | `ads.list` |
 | `admin_audit_logs` | B | — | `admin.getAuditLogs` |
-| `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.impression`, `ads.recordImpression`, `ads.update` | `ads.list`, `ads.stats` |
+| `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.recordImpression`, `ads.update` | `ads.click`, `ads.list`, `ads.recordImpression`, `ads.stats` |
 | `ai_models` | A | `admin.deleteAiProvider`, `aiSetup.removeModel`, `aiSetup.reorder`, `aiSetup.saveModel` | `admin.getAiModels`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
-| `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
+| `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `admin.updateAiProvider`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
 | `ai_token_ledgers` | E | — | `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.person`, `adminConsole.personUsage`, `adminConsole.today` |
 | `api_key_errors` | E | — | `adminConsole.today` |
 | `capture_devices` | A | — | `adminConsole.person` |
@@ -251,6 +264,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `pro_subscriptions` | A | `admin.updateUserPlanV2` | `adminConsole.money`, `adminConsole.person` |
 | `seo_pages` | A | `seo.delete`, `seo.upsert` | `seo.getPage`, `seo.list`, `seo.upsert` |
 | `sessions` | D | — | `adminConsole.person` |
+| `staff_second_steps` | A | `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.resetForStaff`, `staffAccess.verify` | `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.status`, `staffAccess.verify` |
 | `store_events` | E | — | `adminConsole.money` |
 | `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.today` |
 | `support_assignments` | A | `support.assign` | `adminConsole.supportTeam`, `support.listAll` |
@@ -279,7 +293,7 @@ _None._
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/admin.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>11 files and declarations</summary>
+<details><summary>12 files and declarations</summary>
 
 - `api/admin-console-router.ts`
 - `api/admin-router.ts`
@@ -290,6 +304,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/export-router.ts#export.allUsers`
 - `api/export-router.ts#rest-of-file`
 - `api/seo-router.ts`
+- `api/staff-access-router.ts`
 - `api/support-router.ts`
 - `src/pages/Support.tsx`
 

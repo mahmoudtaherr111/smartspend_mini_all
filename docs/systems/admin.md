@@ -21,8 +21,11 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   the API alone, without the console, so `/admin/` answers 404 there.
 - The website keeps a redirect: an admin who opens `/admin` inside it is sent to `/admin/`, the console (`src/App.tsx`),
   and its service worker leaves `/admin/` to the server. It holds no admin screen.
-- `admin/src/App.tsx` asks `adminConsole.session` (moderators and admins); anyone else sees the sign-in page, Google
-  (`/api/auth/google/start?next=/admin/`) or a phone account, and a signed-in user without the role is told so.
+- `admin/src/App.tsx` asks `staffAccess.status` (`staffDoorProcedure`); signed-out visitors and non-staff see the
+  sign-in page (Google `/api/auth/google/start?next=/admin/` or phone+password), and signed-in staff complete an
+  authenticator-app second step (`api/staff-access-router.ts`, [decision 0100](../decisions/0100-staff-second-step.md))
+  before the console opens for `STAFF_SESSION_HOURS` (8 hours by default). When `ADMIN_ALLOWED_IPS` is configured,
+  `/admin` and all staff procedures answer only from those addresses or ranges.
 - The side list (`GROUPS` in `admin/src/shell/Shell.tsx`) puts the pages in seven groups, each page a short label with
   its hint on hover: «النهارده»; الناس («الحسابات», «الدعم»); التسجيلات («الجمل», «رسايل البنوك», «القاموس
   والأسئلة»); الذكاء والتكلفة («النداءات», «الموديلات», «الموصلات والمفاتيح»); الفلوس والباقات; النمو والتواصل; and
@@ -199,17 +202,17 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - `scripts/dev/seed-admin.ts` makes a phone admin on a throwaway database on port 3399.
 
 ## Who gets in
-- The console opens only on `adminConsole.session`, which the server answers from the verified session
-  (`moderatorProcedure`): a signed-out visitor sees the sign-in page and a signed-in user without the role is told so.
-  Nothing read from the browser decides it.
-- Every procedure of the console uses `adminProcedure` from `api/middleware.ts`. `api/admin-access.test.ts`
-  refuses users and moderators even on an Ultra plan, `api/admin-router.security.test.ts` walks the whole
-  router and checks that answers carry no password hashes or session tokens, and
-  `api/admin-authentication.security.test.ts` checks the session behind the role: a demoted admin, a revoked
-  session, an expired token and a forged signature are all refused.
+- The console opens only after the signed-in staff member passes their authenticator-app second step
+  (`staffAccess.status`, `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.verify`,
+  [decision 0100](../decisions/0100-staff-second-step.md)), which stamps `sessions.staff_until` for
+  `STAFF_SESSION_HOURS` (8 hours by default). Without an active second-step window — or from an IP outside
+  `ADMIN_ALLOWED_IPS` when set — every `adminProcedure` and `moderatorProcedure` answers `FORBIDDEN`.
+- `api/admin-access.test.ts`, `api/admin-router.security.test.ts`, `api/admin-authentication.security.test.ts`, and
+  `tests/staff-second-step.test.ts` verify role checks, second-step gating, one-time recovery codes, last-admin
+  protection (`assertOtherAdminRemains`, refusing demotion or deletion of the last admin and self-deletion), and read
+  auditing (`VIEW_PERSON`, `VIEW_PERSON_USAGE`, `VIEW_CLASSIFICATIONS`, `SEARCH_PEOPLE` without storing query text).
 - The `moderator` role answers support and nothing else: `support.listAll` and `support.respond` use
-  `moderatorProcedure` (decision 0041), and every other staff procedure stays `adminProcedure`; the security test
-  checks both sides.
+  `moderatorProcedure` (decision 0041), and every other staff procedure stays `adminProcedure`.
 
 ## The pieces
 | Piece | Where | What it does |
@@ -238,7 +241,9 @@ The legacy web-app admin page and tab components were deleted once every workflo
 - **Messaging one user.** The dialog in the users tab sends through WhatsApp (`adminWhatsapp.sendDirectMessage`,
   server side) or, for email, opens the admin's own mail application with a `mailto:` link: nothing is sent or
   recorded by the server.
-- **AI providers.** Keys are stored encrypted and listed masked; adding, editing or deleting a provider, or
+- **AI providers.** Keys are stored encrypted and listed masked; connector addresses are validated as public HTTPS URLs
+  (`assertSafePublicHttpsUrl`) on save and on call, and changing a connector's address or protocol in
+  `admin.updateAiProvider` requires supplying the API key again. Adding, editing or deleting a provider, or
   saving its models, refreshes the gateway cache that routes model calls ([AI providers and usage
   limits](ai-platform.md)). Each provider's card says which secret its key is sealed with — a warning while it is
   `JWT_SECRET`, in red when no configured secret opens it — and "تغيير المفتاح" saves a new key through
@@ -256,9 +261,10 @@ The legacy web-app admin page and tab components were deleted once every workflo
   closable only by its owner or an admin.
 
 ## Ads, SEO and usage events
-- `ads.list` is public: returns `[]` for admins or when the admin turned `feature_ads_<plan>` off, and otherwise returns active campaigns inside their dates for a placement, targeted at `all` or at the caller's own
-  plan — `free` for a visitor or a Free account, `pro` for Pro and Ultra (the `userPlan` the request names is ignored). `ads.update` edits title, text, links, placement, target plan, platform, daily cap, dates and active state (`admin/src/pages/comms/Ads.tsx`). `mobile/app/lib/src/features/ads/sponsored_card.dart` and `src/components/ads/AdBanner.tsx`
-  show one and count clicks through `ads.click`, which also stores a row in `ad_clicks`.
+- `ads.list` is public: returns `[]` for admins or when the admin turned `feature_ads_<plan>` off, and otherwise returns only the card fields (`id`, `title`, `content`, `imageUrl`, `linkUrl`) of active campaigns inside their dates for a placement, targeted at `all` or at the caller's own
+  plan — `free` for a visitor or a Free account, `pro` for Pro and Ultra (the `userPlan` the request names is ignored). `ads.recordImpression` requires a signed-in user, accepts `{ adId }`, checks that the campaign is active, and deduplicates once per user, campaign and clock hour on the server. `ads.click` also verifies the campaign is active before recording. `ads.update` edits title, text, links, placement, target plan, platform, daily cap, dates and active state (`admin/src/pages/comms/Ads.tsx`). `mobile/app/lib/src/features/ads/sponsored_card.dart` and `src/components/ads/AdBanner.tsx`
+  show one and report views and clicks.
+- Store test/sandbox purchases (`store_purchases.is_test = true`) are excluded from `adminConsole.money`, `adminConsole.today` active store counts, and `adminConsole.growth` subscription counts.
 - `seo.getPage` returns the saved metadata of a path, or a default Arabic title, description, keywords and
   canonical address; `SEOMeta` writes them into the document head of the public pages. `seo.sitemap` builds an
   XML sitemap of fixed routes and saved pages.

@@ -8,8 +8,9 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 
 | Variable | Required | Default | Read by |
 | --- | --- | --- | --- |
+| `ADMIN_ALLOWED_IPS` | no | — | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | no | — | `api/lib/redis-client.ts` |
-| `AI_GATEWAY_SECRET` | no | — | `api/lib/provider-key-crypto.ts`, `api/services/server-status.ts` |
+| `AI_GATEWAY_SECRET` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts`, `api/services/server-status.ts` |
 | `AI_GATEWAY_SECRET_PREVIOUS` | no | — | `api/lib/provider-key-crypto.ts` |
 | `ALERT_WEBHOOK_URL` | no | — | `api/services/admin-alerts.ts` |
 | `ALLOWED_ORIGINS` | no | — | `api/lib/origin-policy.ts` |
@@ -45,7 +46,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | no | — | `api/lib/store-billing/google-play-verifier.ts` |
 | `GOOGLE_REDIRECT_URI` | no | `http://localhost:3000/api/auth/google/callback` | `api/auth-router.ts` |
 | `GROQ_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/ai-consent.ts`, `api/lib/speech-routes.ts`, `api/lib/understanding/routes.ts`, `api/services/monthly-report.ts` |
-| `JWT_SECRET` | yes | — | `api/lib/capture/memory.ts`, `api/lib/login-protection.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/session-validation.ts`, `api/lib/store-billing/ledger.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
+| `JWT_SECRET` | yes | — | `api/lib/capture/memory.ts`, `api/lib/login-protection.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/session-validation.ts`, `api/lib/staff-totp.ts`, `api/lib/store-billing/ledger.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
 | `LOGIN_ACCOUNT_MAX_FAILURES` | no | `5` | `api/lib/login-protection.ts` |
 | `LOGIN_IP_BURST_MAX_FAILURES` | no | `10` | `api/lib/login-protection.ts` |
 | `LOGIN_IP_MAX_FAILURES` | no | `50` | `api/lib/login-protection.ts` |
@@ -65,6 +66,8 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `SENTRY_TRACES_SAMPLE_RATE` | no | `0.1` | `api/lib/error-reporting.ts` |
 | `SERVE_WEB_APP` | no | `false` | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | no | `100` | `api/queries/connection.ts` |
+| `STAFF_SESSION_HOURS` | no | `8` | `api/staff-access-router.ts` |
+| `STORE_TEST_ACCOUNTS` | no | — | `api/lib/store-billing/testers.ts` |
 | `SUPPORT_EMAIL` | no | — | `api/app-config-router.ts`, `api/public-pages.ts` |
 | `SUPPORT_WHATSAPP` | no | — | `api/app-config-router.ts`, `api/public-pages.ts` |
 | `TRUSTED_PROXY_HEADER` | no | `x-forwarded-for` | `api/lib/get-client-ip.ts` |

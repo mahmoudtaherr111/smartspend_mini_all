@@ -40,6 +40,7 @@
         "api/lib/password-guesses.ts",
         "api/local-auth-utils.ts",
         "api/lib/session-validation.ts",
+        "api/lib/staff-totp.ts",
         "api/lib/login-protection.ts"
       ]
     },

@@ -708,7 +708,7 @@ model {
       }
     }
     ads = router 'ads' {
-      description 'api/ads-router.ts — 8 procedures.'
+      description 'api/ads-router.ts — 7 procedures.'
       metadata {
         file 'api/ads-router.ts'
       }
@@ -742,16 +742,6 @@ model {
           procedureKind 'mutation'
         }
       }
-      impression = procedure 'ads.impression' {
-        #mutation #public #uncalled
-        technology 'publicProcedure'
-        description 'mutation · publicProcedure · no caller in src/'
-        metadata {
-          file 'api/ads-router.ts'
-          builder 'publicProcedure'
-          procedureKind 'mutation'
-        }
-      }
       list = procedure 'ads.list' {
         #query #public
         technology 'publicProcedure'
@@ -763,12 +753,12 @@ model {
         }
       }
       recordImpression = procedure 'ads.recordImpression' {
-        #mutation #public
-        technology 'publicProcedure'
-        description 'mutation · publicProcedure'
+        #mutation #authed
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure'
         metadata {
           file 'api/ads-router.ts'
-          builder 'publicProcedure'
+          builder 'authedProcedure'
           procedureKind 'mutation'
         }
       }
@@ -3193,6 +3183,72 @@ model {
         metadata {
           file 'api/session-router.ts'
           builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+    }
+    staffAccess = router 'staffAccess' {
+      description 'api/staff-access-router.ts — 6 procedures.'
+      metadata {
+        file 'api/staff-access-router.ts'
+      }
+      beginSetup = procedure 'staffAccess.beginSetup' {
+        #mutation #staffDoor #uncalled
+        technology 'staffDoorProcedure'
+        description 'mutation · staffDoorProcedure · no caller in src/'
+        metadata {
+          file 'api/staff-access-router.ts'
+          builder 'staffDoorProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      confirmSetup = procedure 'staffAccess.confirmSetup' {
+        #mutation #staffDoor #uncalled
+        technology 'staffDoorProcedure'
+        description 'mutation · staffDoorProcedure · no caller in src/'
+        metadata {
+          file 'api/staff-access-router.ts'
+          builder 'staffDoorProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      lock = procedure 'staffAccess.lock' {
+        #mutation #staffDoor #uncalled
+        technology 'staffDoorProcedure'
+        description 'mutation · staffDoorProcedure · no caller in src/'
+        metadata {
+          file 'api/staff-access-router.ts'
+          builder 'staffDoorProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      resetForStaff = procedure 'staffAccess.resetForStaff' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/staff-access-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      status = procedure 'staffAccess.status' {
+        #query #staffDoor #uncalled
+        technology 'staffDoorProcedure'
+        description 'query · staffDoorProcedure · no caller in src/'
+        metadata {
+          file 'api/staff-access-router.ts'
+          builder 'staffDoorProcedure'
+          procedureKind 'query'
+        }
+      }
+      verify = procedure 'staffAccess.verify' {
+        #mutation #staffDoor #uncalled
+        technology 'staffDoorProcedure'
+        description 'mutation · staffDoorProcedure · no caller in src/'
+        metadata {
+          file 'api/staff-access-router.ts'
+          builder 'staffDoorProcedure'
           procedureKind 'mutation'
         }
       }

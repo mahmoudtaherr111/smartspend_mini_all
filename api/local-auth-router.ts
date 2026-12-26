@@ -80,7 +80,7 @@ import {
   releaseLoginAttempt,
   setLoginRateLimitHeaders,
 } from "./lib/login-protection";
-import { invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
+import { assertOtherAdminRemains, invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
 
 // A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
 // verification path as incorrect passwords without deriving a hash during each request.
@@ -751,11 +751,15 @@ export const localAuthRouter = router({
 
   deleteUser: adminProcedure
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const userId = input.id;
       const userType = "local" as const;
+      if (ctx.user.id === userId && ctx.user.type === userType) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "ماينفعش تمسح حسابك بنفسك من هنا." });
+      }
 
       await db.transaction(async (tx) => {
+        await assertOtherAdminRemains({ userType, userId }, tx);
         await purgeUserData(tx, userId, userType);
       });
       // Without this a session resolved before the deletion keeps answering for the deleted account.
@@ -772,6 +776,9 @@ export const localAuthRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
+      if (input.role !== "admin") {
+        await assertOtherAdminRemains({ userType: "local", userId: input.id });
+      }
       await setRole("local", input.id, input.role);
       return { success: true };
     }),

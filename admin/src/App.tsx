@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { trpc } from "@admin/lib/trpc";
 import { Shell } from "./shell/Shell";
-import { SignIn } from "./pages/SignIn";
+import { SignIn, StaffSecondStep } from "./pages/SignIn";
 import { Support } from "./pages/Support";
 import { Today } from "./pages/Today";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -28,23 +28,36 @@ const People = lazy(() => import("./pages/People").then((page) => ({ default: pa
 const Person = lazy(() => import("./pages/Person").then((page) => ({ default: page.Person })));
 
 
-/** Only staff reach the console: anyone else sees the sign-in page, and a signed-in user without the role is told so. */
+/** Only staff reach the console: anyone else sees the sign-in page, and verified second-step sessions open the shell. */
 export default function App() {
-  const session = trpc.adminConsole.session.useQuery(undefined, {
+  const utils = trpc.useUtils();
+  const status = trpc.staffAccess.status.useQuery(undefined, {
     retry: false,
   });
   // A new page gets a fresh boundary, so one broken page never blocks the others.
   const location = useLocation();
 
-  if (session.isLoading) return <Loading full />;
-  if (!session.data) {
-    const code = session.error?.data?.code;
+  if (status.isLoading) return <Loading full />;
+  if (!status.data) {
+    const code = status.error?.data?.code;
     return <SignIn forbidden={code === "FORBIDDEN"} />;
   }
+  if (status.data.state !== "open") {
+    return (
+      <StaffSecondStep
+        state={status.data.state}
+        name={status.data.name}
+        onUnlocked={() => {
+          void utils.staffAccess.status.invalidate();
+          void utils.adminConsole.session.invalidate();
+        }}
+      />
+    );
+  }
 
-  const isAdmin = session.data.role === "admin";
+  const isAdmin = status.data.role === "admin";
   return (
-    <Shell name={session.data.name} isAdmin={isAdmin}>
+    <Shell name={status.data.name} isAdmin={isAdmin}>
       <ErrorBoundary key={location.pathname}>
         <Suspense fallback={<Loading />}>
           <Routes>

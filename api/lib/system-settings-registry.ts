@@ -461,6 +461,8 @@ export const SETTINGS: SettingDef[] = [
   // Native mobile store billing switches (Google Play on Android, App Store on iOS).
   { key: "store_google_play_enabled", default: "true" },
   { key: "store_app_store_enabled", default: "true" },
+  // Comma-separated accounts (`local:<id>`, `oauth:<id>`, email, or phone) allowed to use sandbox/test store purchases.
+  { key: "store_test_accounts", default: "" },
   // EGP per USD for the AI cost ledger's EGP column (api/lib/ai-pricing.ts); the admin updates it as the rate moves.
   { key: "usd_to_egp_rate", default: "48.5" },
 

@@ -10,8 +10,8 @@ import {
   validateActiveSessionToken,
   getCachedResolvedSession,
   cacheResolvedSession,
-  getAuthVersion,
   hashSessionToken,
+  type ActiveSession,
 } from "./lib/session-validation";
 import { sessionCookie } from "./local-auth-utils";
 import { createLogger } from "./lib/log";
@@ -26,6 +26,11 @@ export type UnifiedUser = {
   plan: "free" | "pro" | "ultra";
   type: "oauth" | "local";
   phone?: string | null;
+  /**
+   * Staff only: until when this session may use the admin console, in milliseconds. Set by the second step
+   * (api/staff-access-router.ts); a staff account without it is an ordinary account.
+   */
+  staffUntil?: number;
 };
 
 export type Context = {
@@ -39,6 +44,8 @@ export type Context = {
    * inside the server, which read Arabic.
    */
   language?: AppLanguage;
+  /** Which session signed the request in: the hash its row is kept under. Missing on calls made inside the server. */
+  sessionHash?: string;
   resHeaders?: Headers;
   /**
    * Set on a staff mutation (api/middleware.ts): `logAdminAction` marks it written, and the middleware records the
@@ -118,10 +125,10 @@ export async function createContext(
   }
 
   const language = getIncomingHeader(req, APP_LANGUAGE_HEADER);
-  let user: UnifiedUser | null;
+  let signedIn: SignedIn | null;
   try {
     // Everything a person opens begins with this: it does not wait behind other people's statistics.
-    user = await askingFirst(() => signedInUser(req, resHeaders));
+    signedIn = await askingFirst(() => signedInUser(req, resHeaders));
   } catch (error) {
     // Who is asking could not be looked up. That is "try again", never "signed out": on the second the app forgets the
     // session and asks for the password.
@@ -133,133 +140,73 @@ export async function createContext(
     });
   }
 
-  return { user, req, ip: getClientIp(req, directIp), ...(language ? { language: appLanguageOf(language) } : {}), resHeaders };
+  return {
+    user: signedIn?.user ?? null,
+    ...(signedIn ? { sessionHash: signedIn.sessionHash } : {}),
+    req,
+    ip: getClientIp(req, directIp),
+    ...(language ? { language: appLanguageOf(language) } : {}),
+    resHeaders,
+  };
+}
+
+/** The account a session belongs to, as a request knows it; null when the account is gone. */
+async function accountOf(session: ActiveSession): Promise<UnifiedUser | null> {
+  const row =
+    session.userType === "oauth"
+      ? await db.query.users.findFirst({ where: eq(users.id, session.userId) })
+      : await db.query.localUsers.findFirst({ where: eq(localUsers.id, session.userId) });
+  if (!row) return null;
+  const role = row.role as UnifiedUser["role"];
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    avatar: row.avatar,
+    role,
+    plan: row.plan as UnifiedUser["plan"],
+    type: session.userType,
+    ...("phone" in row ? { phone: row.phone } : {}),
+    ...(role !== "user" && session.staffUntil ? { staffUntil: session.staffUntil.getTime() } : {}),
+  };
+}
+
+type SignedIn = { user: UnifiedUser; sessionHash: string };
+
+/** Who a token signs in: from the cache with no database read, else from its session's row, which is then cached. */
+async function signedInBy(token: string, expectedUserType?: "oauth", onRead?: () => void): Promise<SignedIn | null> {
+  const { hex: sessionHash } = hashSessionToken(token);
+  const cached = await getCachedResolvedSession(sessionHash);
+  if (cached) return { user: cached.user, sessionHash };
+
+  const session = await validateActiveSessionToken(token, expectedUserType);
+  const user = session && (await accountOf(session));
+  if (!user) return null;
+  onRead?.();
+  await cacheResolvedSession(sessionHash, user, session.expiresAt, session.authVersion);
+  return { user, sessionHash };
 }
 
 /**
  * Whose request this is by its token or cookie; null when it carries none that opens a session. A cookie whose session
  * was read from the database is set again for another ninety days, so a browser in use never loses it.
  */
-async function signedInUser(req: HonoRequest | Request, resHeaders?: Headers): Promise<UnifiedUser | null> {
-  let user: UnifiedUser | null = null;
-
-  // 1. Try Local/WebAuthn/Bearer Auth FIRST (Authorization header takes precedence over cookie)
+async function signedInUser(req: HonoRequest | Request, resHeaders?: Headers): Promise<SignedIn | null> {
+  // The Authorization header comes before any cookie, and a request that carries one is never signed in by a cookie.
   const authHeader = getAuthHeader(req)?.trim();
-  const hasBearerHeader = Boolean(authHeader && /^Bearer(?:\s|$)/i.test(authHeader));
-  let token: string | undefined;
-  if (hasBearerHeader) {
-    token = authHeader!.replace(/^Bearer\s*/i, "").trim();
-  } else {
-    // If Authorization header is missing, check smartspend_token cookie (R8 Secure Cookie Migration)
-    const localCookieToken =
-      parseCookie(req, "smartspend_token") ||
-      parseCookie(req, "local_session");
-    if (localCookieToken) {
-      token = localCookieToken.trim();
-    }
+  if (authHeader && /^Bearer(?:\s|$)/i.test(authHeader)) {
+    const token = authHeader.replace(/^Bearer\s*/i, "").trim();
+    return token ? signedInBy(token) : null;
   }
 
-  if (token) {
-    const { hex: tokenHashHex } = hashSessionToken(token);
+  const ownToken = (parseCookie(req, "smartspend_token") || parseCookie(req, "local_session"))?.trim();
+  const signedIn = ownToken
+    ? await signedInBy(ownToken, undefined, () => resHeaders?.append("Set-Cookie", sessionCookie(ownToken, req)))
+    : null;
+  if (signedIn) return signedIn;
 
-    // Fast Path (P1): 0 MySQL queries when principal is warm in Redis
-    const cached = await getCachedResolvedSession(tokenHashHex);
-    if (cached) {
-      user = cached.user;
-    } else {
-      // Fallback: Verify active database session
-      const activeSession = await validateActiveSessionToken(token);
-      if (activeSession) {
-        if (activeSession.userType === "oauth") {
-          const dbUser = await db.query.users.findFirst({
-            where: eq(users.id, activeSession.userId),
-          });
-          if (dbUser) {
-            user = {
-              id: dbUser.id,
-              name: dbUser.name,
-              email: dbUser.email,
-              avatar: dbUser.avatar,
-              role: dbUser.role as "user" | "moderator" | "admin",
-              plan: dbUser.plan as "free" | "pro" | "ultra",
-              type: "oauth",
-            };
-          }
-        } else {
-          const dbUser = await db.query.localUsers.findFirst({
-            where: eq(localUsers.id, activeSession.userId),
-          });
-          if (dbUser) {
-            user = {
-              id: dbUser.id,
-              name: dbUser.name,
-              email: dbUser.email,
-              avatar: dbUser.avatar,
-              role: dbUser.role as "user" | "moderator" | "admin",
-              plan: dbUser.plan as "free" | "pro" | "ultra",
-              type: "local",
-              phone: dbUser.phone,
-            };
-          }
-        }
-
-        if (user) {
-          if (!hasBearerHeader) resHeaders?.append("Set-Cookie", sessionCookie(token, req));
-          const authver = await getAuthVersion(user.type, user.id);
-          await cacheResolvedSession(
-            tokenHashHex,
-            user,
-            activeSession.expiresAt,
-            authver,
-          );
-        }
-      }
-    }
-  }
-
-  // 2. Try Google OAuth (cookie) as secondary fallback ONLY when no explicit Bearer header was supplied
-  if (!user && !hasBearerHeader) {
-    const googleToken = parseCookie(req, "google_session");
-    if (googleToken) {
-      const { hex: tokenHashHex } = hashSessionToken(googleToken);
-
-      // Fast Path (P1): 0 MySQL queries when principal is warm in Redis
-      const cached = await getCachedResolvedSession(tokenHashHex);
-      if (cached) {
-        user = cached.user;
-      } else {
-        const activeSession = await validateActiveSessionToken(
-          googleToken,
-          "oauth",
-        );
-        if (activeSession) {
-          const dbUser = await db.query.users.findFirst({
-            where: eq(users.id, activeSession.userId),
-          });
-          if (dbUser) {
-            user = {
-              id: dbUser.id,
-              name: dbUser.name,
-              email: dbUser.email,
-              avatar: dbUser.avatar,
-              role: dbUser.role as "user" | "moderator" | "admin",
-              plan: dbUser.plan as "free" | "pro" | "ultra",
-              type: "oauth",
-            };
-
-            resHeaders?.append("Set-Cookie", sessionCookie(googleToken, req, "google_session"));
-            const authver = await getAuthVersion("oauth", user.id);
-            await cacheResolvedSession(
-              tokenHashHex,
-              user,
-              activeSession.expiresAt,
-              authver,
-            );
-          }
-        }
-      }
-    }
-  }
-
-  return user;
+  const googleToken = parseCookie(req, "google_session");
+  return googleToken
+    ? signedInBy(googleToken, "oauth", () => resHeaders?.append("Set-Cookie", sessionCookie(googleToken, req, "google_session")))
+    : null;
 }

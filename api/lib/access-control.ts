@@ -11,7 +11,8 @@
  * session are the operations in this file, they always invalidate what they must, and
  * `tests/knowledge/architecture.test.ts` refuses a write to `role`, `plan` or `sessions` anywhere else.
  */
-import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { and, count, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { localUsers, pushSubscriptions, sessions, userCredentials, users } from "../../db/schema";
 import { db } from "../queries/connection";
 
@@ -51,6 +52,66 @@ function sessionCacheKey(row: { tokenHash: string | null; token: string | null }
  * a column that changes what a session carries — this is the one line that keeps the cache honest.
  */
 export async function invalidatePrincipal(userType: SessionUserType, userId: number): Promise<void> {
+  await bumpAuthVersion(userType, userId);
+}
+
+/**
+ * Ensures at least one administrator account remains across `users` and `local_users` after demoting or deleting
+ * `target`. Refuses the operation if `target` is currently the only admin.
+ */
+export async function assertOtherAdminRemains(
+  target: { userType: SessionUserType; userId: number },
+  reader: Pick<typeof db, "select"> = db,
+): Promise<void> {
+  const [targetRow] =
+    target.userType === "oauth"
+      ? await reader.select({ role: users.role }).from(users).where(eq(users.id, target.userId)).limit(1)
+      : await reader.select({ role: localUsers.role }).from(localUsers).where(eq(localUsers.id, target.userId)).limit(1);
+  if (!targetRow || targetRow.role !== "admin") return;
+
+  const [oauthOthers, localOthers] = await Promise.all([
+    reader
+      .select({ count: count() })
+      .from(users)
+      .where(target.userType === "oauth" ? and(eq(users.role, "admin"), ne(users.id, target.userId)) : eq(users.role, "admin")),
+    reader
+      .select({ count: count() })
+      .from(localUsers)
+      .where(target.userType === "local" ? and(eq(localUsers.role, "admin"), ne(localUsers.id, target.userId)) : eq(localUsers.role, "admin")),
+  ]);
+  const remaining = Number(oauthOthers[0]?.count ?? 0) + Number(localOthers[0]?.count ?? 0);
+  if (remaining < 1) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "ماينفعش تشيل أو تمسح آخر أدمن. لازم يفضل أدمن واحد على الأقل.",
+    });
+  }
+}
+
+/**
+ * Stamps or clears `staff_until` on one session (decision 0100) and invalidates its cached principal so the console
+ * opens or locks on the very next request.
+ */
+export async function setSessionStaffUntil(
+  tokenHash: string,
+  userType: SessionUserType,
+  userId: number,
+  staffUntil: Date | null,
+): Promise<void> {
+  await db
+    .update(sessions)
+    .set({ staffUntil })
+    .where(and(eq(sessions.tokenHash, tokenHash), eq(sessions.userId, userId), eq(sessions.userType, userType)));
+  await cacheDel(CacheKeys.session(tokenHash));
+  await bumpAuthVersion(userType, userId);
+}
+
+/** Clears `staff_until` on every session of a staff member and invalidates their cached principals. */
+export async function clearStaffSessions(userType: SessionUserType, userId: number): Promise<void> {
+  await db
+    .update(sessions)
+    .set({ staffUntil: null })
+    .where(and(eq(sessions.userId, userId), eq(sessions.userType, userType)));
   await bumpAuthVersion(userType, userId);
 }
 

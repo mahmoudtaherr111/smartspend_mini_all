@@ -10,7 +10,7 @@ import { englishCategoryNames } from "../../../contracts/category-names";
 export const MOBILE_API_GENERATED_DIR = "mobile/packages/smartspend_api/lib/src/generated";
 
 /** Builders that only staff may call. The mobile app is for users, so their procedures stay out of its catalog. */
-const STAFF_BUILDERS = new Set(["adminProcedure", "moderatorProcedure"]);
+const STAFF_BUILDERS = new Set(["adminProcedure", "moderatorProcedure", "staffDoorProcedure"]);
 
 const KIND_CLASS: Record<string, string> = {
   query: "ApiQuery",

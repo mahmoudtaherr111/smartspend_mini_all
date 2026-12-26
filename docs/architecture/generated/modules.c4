@@ -76,7 +76,7 @@ model {
     api-routers = module 'tRPC routers and HTTP sub-apps' {
       description 'One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts.'
       metadata {
-        files '35'
+        files '36'
         paths 'api/*-router.ts'
       }
     }
@@ -90,14 +90,14 @@ model {
     auth = module 'Authentication and sessions' {
       description 'Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google’s signature, issuer, expiry, and an audience and authorized party that are the app’s own client ids).'
       metadata {
-        files '9'
-        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/services/account-security.ts, api/lib/current-session.ts, api/lib/password-guesses.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/login-protection.ts'
+        files '10'
+        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/services/account-security.ts, api/lib/current-session.ts, api/lib/password-guesses.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/staff-totp.ts, api/lib/login-protection.ts'
       }
     }
     billing = module 'Billing' {
       description 'Paymob checkout requests, webhook verification settings, the subscription grant that sets a user’s plan, and the per-plan catalog of limits and features read from the admin’s settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.'
       metadata {
-        files '13'
+        files '14'
         paths 'api/lib/paymob.ts, api/lib/subscription-service.ts, api/lib/plan-catalog.ts, api/lib/store-billing/**, api/services/plan-allowances.ts, api/services/plan-costs.ts, api/services/usual-costs.ts, api/lib/recordings-for.ts'
       }
     }

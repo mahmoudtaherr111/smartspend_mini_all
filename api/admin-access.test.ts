@@ -16,8 +16,21 @@ function caller(user: UnifiedUser | null) {
 }
 
 describe("administrator server access", () => {
+  const openUntil = () => Date.now() + 3_600_000;
   for (const type of ["oauth", "local"] as const) {
-    it(`allows a free-plan admin authenticated through ${type}`, async () => {
+    it(`allows a free-plan admin authenticated through ${type} with an active second step`, async () => {
+      await expect(
+        caller({
+          id: 42,
+          name: "Admin",
+          type,
+          role: "admin",
+          plan: "free",
+          staffUntil: openUntil(),
+        }).restricted(),
+      ).resolves.toBe("admin");
+    });
+    it(`rejects a ${type} admin whose session has not passed the second step or whose window expired`, async () => {
       await expect(
         caller({
           id: 42,
@@ -26,7 +39,17 @@ describe("administrator server access", () => {
           role: "admin",
           plan: "free",
         }).restricted(),
-      ).resolves.toBe("admin");
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller({
+          id: 42,
+          name: "Admin",
+          type,
+          role: "admin",
+          plan: "free",
+          staffUntil: Date.now() - 1000,
+        }).restricted(),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
     for (const role of ["user", "moderator"] as const) {
       it(`rejects ${type} ${role} even with an Ultra plan`, async () => {
@@ -37,6 +60,7 @@ describe("administrator server access", () => {
             type,
             role,
             plan: "ultra",
+            staffUntil: openUntil(),
           }).restricted(),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
       });

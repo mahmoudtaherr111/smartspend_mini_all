@@ -146,7 +146,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 - **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
 - **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
   [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); a message that asks to link is read before
-  any existing account match, and it reaches receipts and speech through
+  any existing account match, welcomes with the linked account's name and masked contact plus a «مش أنا» button that
+  unlinks immediately, and asks for confirmation before switching an already-linked WhatsApp to a different account. It reaches receipts and speech through
   the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`), summarizing
   Receipt Engine v2 category groups when a receipt needs confirmation instead of auto-saving. Lines that do not make up the
   total are not passed as a split: the assistant gets the total and is told that the lines do not match it. A turn whose words came

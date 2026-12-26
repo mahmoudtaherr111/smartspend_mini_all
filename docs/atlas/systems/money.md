@@ -90,6 +90,7 @@ flowchart LR
   job_nightly_rollup_reconciliation --> sys_platform
   job_taxonomy_migration --> sys_platform
   mod_coaching --> mod_ledger
+  mod_coaching --> sys_accounts
   mod_coaching --> sys_ai_center
   mod_coaching --> sys_bank_messages
   mod_coaching --> sys_expense_capture

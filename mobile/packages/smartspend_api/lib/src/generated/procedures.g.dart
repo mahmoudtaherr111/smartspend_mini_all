@@ -46,9 +46,8 @@ final class AdsProcedures {
   const AdsProcedures._();
 
   ApiMutation get click => const ApiMutation('ads.click', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get impression => const ApiMutation('ads.impression', builder: 'publicProcedure', hasInput: true);
   ApiQuery get list => const ApiQuery('ads.list', builder: 'publicProcedure', hasInput: true);
-  ApiMutation get recordImpression => const ApiMutation('ads.recordImpression', builder: 'publicProcedure', hasInput: true);
+  ApiMutation get recordImpression => const ApiMutation('ads.recordImpression', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `ai` router, `api/ai-router.ts`.

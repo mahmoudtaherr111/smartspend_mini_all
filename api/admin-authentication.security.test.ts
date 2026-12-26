@@ -46,6 +46,7 @@ let storedSession: {
   userId: number;
   userType: string;
   expiresAt: Date;
+  staffUntil?: Date | null;
 } | null;
 let databaseRole: string;
 
@@ -94,6 +95,7 @@ beforeEach(() => {
 async function sessionToken(
   type: "oauth" | "local",
   claims: Record<string, unknown> = {},
+  staffUntil: Date | null = new Date(Date.now() + 600_000),
 ) {
   const token = await sign(
     {
@@ -110,6 +112,7 @@ async function sessionToken(
     userId: 42,
     userType: type,
     expiresAt: new Date(Date.now() + 600_000),
+    staffUntil,
   };
   return token;
 }
@@ -133,6 +136,14 @@ describe("authentication boundary for administrative access", () => {
         type,
         role: "admin",
       });
+    });
+    it(`${type}: refuses an admin session without a verified second step`, async () => {
+      const token = await sessionToken(type, {}, null);
+      const headers =
+        type === "oauth"
+          ? { cookie: `google_session=${token}` }
+          : { authorization: `Bearer ${token}` };
+      await expect(access(headers)).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
     it(`${type}: ignores admin claims and headers when the database role is user`, async () => {
       const token = await sessionToken(type, { role: "admin", plan: "ultra" });

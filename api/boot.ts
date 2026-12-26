@@ -25,6 +25,8 @@ import {
 import cron from "node-cron";
 import { createOriginPolicy } from "./lib/origin-policy";
 import { applyOriginSecurity } from "./lib/http-origin-security";
+import { getClientIp } from "./lib/get-client-ip";
+import { isIpInAllowlist } from "./lib/proxy-list";
 import { databaseAnswers, db } from "./queries/connection";
 import { redisAnswers } from "./lib/redis-client";
 import { authChallenges } from "../db/schema";
@@ -412,6 +414,16 @@ app.use("*", async (c, next) => {
 
 // ─── CORS: supports monorepo mode (APP_URL) and separate-deploy mode (FRONTEND_URL) ───
 applyOriginSecurity(app, originPolicy);
+
+// When ADMIN_ALLOWED_IPS is set, the console itself is reachable only from those addresses or a private tunnel.
+const guardAdminConsoleNetwork = async (c: HonoContext, next: () => Promise<void>) => {
+  if (!isIpInAllowlist(getClientIp(c.req, directPeerAddress(c)), env.ADMIN_ALLOWED_IPS)) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  return next();
+};
+app.use("/admin", guardAdminConsoleNetwork);
+app.use("/admin/*", guardAdminConsoleNetwork);
 
 // Error handling
 app.onError((err, c) => {

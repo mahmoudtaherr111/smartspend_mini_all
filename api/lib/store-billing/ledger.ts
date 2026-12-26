@@ -17,6 +17,7 @@ import {
   type EntitlementState,
   type StoreId,
 } from "./entitlement";
+import { isAllowedTestBuyer } from "./testers";
 
 const log = createLogger("store-billing");
 
@@ -45,12 +46,15 @@ export interface StoreEvent {
   owner: StoreOwner | null;
   /** The value the purchase was made with: it names the account of a purchase no phone has reported. */
   accountToken?: string | null;
+  /** True when the store signed this purchase in its test or sandbox environment. */
+  isTest?: boolean;
 }
 
 export type StoreEventResult =
   | { outcome: "applied" | "replayed" | "stale"; state: EntitlementState; plan: string | null }
   | { outcome: "unknown_purchase" }
-  | { outcome: "owned_by_another_account" };
+  | { outcome: "owned_by_another_account" }
+  | { outcome: "test_purchase_not_allowed" };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -216,10 +220,15 @@ async function writeStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
     const owner: StoreOwner = purchase
       ? { userId: purchase.userId, userType: purchase.userType === "oauth" ? "oauth" : "local" }
       : buyer!;
+    const isTest = Boolean(event.isTest || purchase?.isTest);
+    if (isTest && !(await isAllowedTestBuyer(owner, tx))) {
+      return { outcome: "test_purchase_not_allowed" };
+    }
     const values = {
       storeProductId: event.productId,
       purchaseToken: event.purchaseToken,
       status: event.state,
+      isTest,
       expiresAt: event.expiresAt,
       lastEventAt: at,
     };

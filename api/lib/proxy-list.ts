@@ -19,3 +19,23 @@ export function readProxyList(value: string): { list: BlockList; unreadable: str
   }
   return { list, unreadable };
 }
+
+let cachedAllowlistSource: string | undefined;
+let cachedAllowlist: BlockList | null = null;
+
+/**
+ * Whether `ip` is permitted by an IP/CIDR allowlist (such as `ADMIN_ALLOWED_IPS`). When the allowlist is empty or
+ * unset, any address passes. IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are checked as IPv4.
+ */
+export function isIpInAllowlist(rawIp: string, allowlist: string | undefined): boolean {
+  const trimmed = (allowlist ?? "").trim();
+  if (!trimmed) return true;
+  if (cachedAllowlistSource !== trimmed) {
+    cachedAllowlist = readProxyList(trimmed).list;
+    cachedAllowlistSource = trimmed;
+  }
+  const normalized = rawIp.trim().replace(/^::ffff:/i, "");
+  const family = isIP(normalized);
+  if (!family || !cachedAllowlist) return false;
+  return cachedAllowlist.check(normalized, family === 6 ? "ipv6" : "ipv4");
+}

@@ -25,6 +25,7 @@ specification {
   tag public
   tag query
   tag receipts
+  tag staffDoor
   tag strictPublic
   tag trpc
   tag uncalled

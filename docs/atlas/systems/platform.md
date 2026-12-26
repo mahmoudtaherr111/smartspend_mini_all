@@ -89,6 +89,7 @@ flowchart LR
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_scheduled_job_runs[("scheduled_job_runs")]
     tbl_seo_pages[("seo_pages")]
+    tbl_staff_second_steps[("staff_second_steps")]
     tbl_subscription_catalog[("subscription_catalog")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
@@ -208,6 +209,7 @@ flowchart LR
   mod_api_routers ==> tbl_push_subscriptions
   mod_api_routers ==> tbl_scheduled_cashflows
   mod_api_routers ==> tbl_seo_pages
+  mod_api_routers ==> tbl_staff_second_steps
   mod_api_routers ==> tbl_subscription_catalog
   mod_api_routers ==> tbl_support_assignments
   mod_api_routers ==> tbl_support_tickets
@@ -318,7 +320,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 6 |
-| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 35 |
+| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 36 |
 | `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 26 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
@@ -412,6 +414,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `scheduled_job_runs` | E | `jobs`, `platform` | `platform` |
 | `seo_pages` | A | `api-routers` | `api-routers` |
 | `sessions` | D | — | `api-routers` |
+| `staff_second_steps` | A | `api-routers` | `api-routers` |
 | `store_events` | E | — | `api-routers` |
 | `store_purchases` | A | — | `api-routers`, `jobs` |
 | `subscription_catalog` | A | `api-routers` | `api-routers` |
@@ -459,6 +462,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `ADMIN_ALLOWED_IPS` | yes | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | yes | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | yes | `api/services/server-status.ts` |
 | `ALERT_WEBHOOK_URL` | yes | `api/services/admin-alerts.ts` |
@@ -501,6 +505,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `SENTRY_TRACES_SAMPLE_RATE` | yes | `api/lib/error-reporting.ts` |
 | `SERVE_WEB_APP` | yes | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | yes | `api/queries/connection.ts` |
+| `STAFF_SESSION_HOURS` | yes | `api/staff-access-router.ts` |
 | `STORAGE_DRIVER` | no | `api/services/storage/index.ts` |
 | `STORAGE_PUBLIC_URL` | no | `api/services/storage/s3-driver.ts` |
 | `SUPPORT_EMAIL` | yes | `api/app-config-router.ts` |

@@ -4,7 +4,10 @@ import {
   authedProcedure,
   adminProcedure,
   moderatorProcedure,
+  hasOpenStaffSession,
 } from "./middleware";
+import { env } from "./lib/env";
+import { isIpInAllowlist } from "./lib/proxy-list";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
 import { supportAssignments, supportTickets, users, localUsers, inAppNotifications } from "../db/schema";
@@ -79,7 +82,7 @@ export const supportRouter = router({
         ticket[0].userId !== ctx.user.id ||
         ticket[0].userType !== ctx.user.type
       ) {
-        if (ctx.user.role !== "admin") {
+        if (ctx.user.role !== "admin" || !hasOpenStaffSession(ctx.user) || !isIpInAllowlist(ctx.ip, env.ADMIN_ALLOWED_IPS)) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "غير مصرح لك بالوصول لهذه التذكرة",
@@ -301,7 +304,7 @@ export const supportRouter = router({
         ticket[0].userId !== ctx.user.id ||
         ticket[0].userType !== ctx.user.type
       ) {
-        if (ctx.user.role !== "admin") {
+        if (ctx.user.role !== "admin" || !hasOpenStaffSession(ctx.user) || !isIpInAllowlist(ctx.ip, env.ADMIN_ALLOWED_IPS)) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "غير مصرح لك بالوصول لهذه التذكرة",

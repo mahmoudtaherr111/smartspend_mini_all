@@ -163,8 +163,10 @@ push keys never offers an unusable permission prompt after sign-in.
   sessions on it (`replaceSessionsOfInstallation`), so the devices list shows a phone once.
 - **Resolving the caller** (`createContext`): a Bearer header first, then the `smartspend_token` or older
   `local_session` cookie, then the `google_session` cookie. The resolved user is cached in Redis for up to 15 minutes
-  under the token hash together with the user's auth version. Without a cached copy, the JWT is verified, the session
-  row must exist and be unexpired (`validateActiveSessionToken`), and the role and plan are read from the user table.
+  under the token hash together with the user's auth version. Without a cached copy, `validateActiveSessionToken` reads
+  the user's `authver` before loading the session row, verifies the JWT and unexpired row (including `staff_until` for
+  staff console access, [decision 0100](../decisions/0100-staff-second-step.md)), and caches under that earlier
+  `authver` so a session ended or role changed mid-request is never cached under the newer version.
   A database that cannot answer the lookup makes the request fail with 503, which the app treats as "try again" and
   keeps its session.
 - **Revocation.** `sessions`, `push_subscriptions` and capture devices share the phone's `installation_id` (sent via
@@ -215,7 +217,7 @@ Every HTTP request passes, in the order `api/boot.ts` mounts them:
 
 Then, per procedure:
 - **Client IP** (`getClientIp`): the socket address, or the one header named in `TRUSTED_PROXY_HEADER` when
-  `TRUST_PROXY` is on and the peer is loopback or listed in `TRUSTED_PROXY_IPS`, as an address or in a range (`api/lib/proxy-list.ts`).
+  `TRUST_PROXY` is on and the peer is loopback or listed in `TRUSTED_PROXY_IPS`, as an address or in a range (`api/lib/proxy-list.ts`). The same IP/CIDR matcher (`isIpInAllowlist`) enforces `ADMIN_ALLOWED_IPS` on `/admin` and staff procedures.
 - **Rate limits** (`api/middleware.ts`, `createRateLimiter`): per IP for public procedures, a stricter per-IP limit for
   registration, verification and passkey sign-in, and per user for signed-in and AI procedures; each limit counts both
   in Redis and in the process.
@@ -243,7 +245,7 @@ Then, per procedure:
   `profile.confirmPhoneChange` takes the code typed back and moves the account in one transaction that spends the challenge.
   Without WhatsApp configured the change is refused with a plain message.
 - `purgeUserData` first locks the identity row, which delayed memory writers also lock; it deletes, inside the caller's transaction, every user-owned row (conversations and memory, the ledger,
-  goals, contacts, sessions, passkeys, the profile, logs, voice usage, live calls with their incidents and a wait for a free call line, the capture
+  goals, contacts, sessions, staff second-step secrets (`staff_second_steps`), passkeys, the profile, logs, voice usage, live calls with their incidents and a wait for a free call line, the capture
   devices, consents, signals, events, monthly use, memory and pairs, the model's queue, the redacted message samples, a message an admin wrote to them alone, the cards and phrases it ignores, the
   WhatsApp messages sent to them, the messages they sent the assistant (`whatsapp_inbound`) and their WhatsApp link and consents, their commitments with their schedule items, overrides,
   learned hints, sent reminders and questions, and referrals, and the assignments of their support
