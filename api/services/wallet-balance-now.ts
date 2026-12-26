@@ -31,7 +31,7 @@ export interface WalletBalanceInput {
   balance: string | number | null;
   balanceObservedAt: Date | string | null;
   /** Who gave the balance (`user_wallets.balance_source`). */
-  balanceSource: string | null;
+  balanceSource?: string | null;
 }
 
 export interface WalletBalanceNow {
@@ -44,28 +44,19 @@ export interface WalletBalanceNow {
 const log = createLogger("wallets");
 const DAY = 24 * 3600 * 1000;
 const round = (value: number) => Math.round(value * 100) / 100;
+const isMessageBacked = (source: string | null | undefined) => source === "bank_message" || source === OPENED_AT_ZERO;
 
 /**
  * The entries of one account ([column] says on which side of a move it is) that came after its balance was known. An
  * entry whose day alone is known is stored at noon UTC, so on the balance's own day the time it was recorded decides.
- * A payment whose late message states an earlier day carries when that message was received
- * (`parsed_metadata.capture.receivedAt`, written by `api/lib/capture/intake.ts`). A balance from the bank's messages, or
- * the zero the app opened an account at, does not hold a payment received after it, whatever its day; one a person gave
- * after that day does.
  * The first bound is the range the index is read by.
  */
-export function entriesSinceBalance(column: Side, walletId: number, { at: observedAt, source }: GivenBalance): SQL {
-  const byMessages = source === "bank_message" || source === OPENED_AT_ZERO;
+export function entriesSinceBalance(column: Side, walletId: number, observedAt: Date): SQL {
   const noon = new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`);
   return and(
     eq(column, walletId),
-    gte(expenses.date, byMessages ? new Date(observedAt.getTime() - CAPTURE_SIGNAL_MAX_AGE_DAYS * DAY) : noon < observedAt ? noon : observedAt),
-    or(
-      and(eq(expenses.date, noon), gt(expenses.createdAt, observedAt)),
-      and(ne(expenses.date, noon), gt(expenses.date, observedAt)),
-      byMessages ? and(lt(expenses.date, observedAt), gt(expenses.createdAt, observedAt),
-        sql`JSON_UNQUOTE(JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.receivedAt')) > ${observedAt.toISOString()}`) : undefined,
-    ),
+    gte(expenses.date, noon < observedAt ? noon : observedAt),
+    or(and(eq(expenses.date, noon), gt(expenses.createdAt, observedAt)), and(ne(expenses.date, noon), gt(expenses.date, observedAt))),
   )!;
 }
 
@@ -81,24 +72,85 @@ export const SETTLED_AFTER_DAYS = 40;
 const SETTLE_AGAIN_DAYS = 90;
 
 /**
+ * Late bank-message payments dated before a message-backed balance but received after it: read by index over the
+ * narrow capture window and filtered in memory on `parsedMetadata.capture.receivedAt` so SQL never reads row JSON
+ * (decision 0095).
+ */
+async function lateCapturedMoved(
+  reader: Pick<typeof db, "select">,
+  owner: Owner,
+  wallets: Array<{ id: number; at: Date }>,
+  beforeTo?: Date,
+): Promise<Map<number, number>> {
+  if (!wallets.length) return new Map();
+  const byId = new Map(wallets.map(({ id, at }) => [id, at]));
+  const owned = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.status, "confirmed"), eq(expenses.source, "sms"));
+  const ranges = (column: Side) => or(...wallets.map(({ id, at }) => {
+    const noon = new Date(`${businessDateKey(at)}T12:00:00.000Z`);
+    const upper = beforeTo && beforeTo < at ? beforeTo : at;
+    return and(
+      eq(column, id),
+      gte(expenses.date, new Date(at.getTime() - CAPTURE_SIGNAL_MAX_AGE_DAYS * DAY)),
+      lt(expenses.date, upper),
+      ne(expenses.date, noon),
+      gt(expenses.createdAt, at),
+    )!;
+  }));
+  const [direct, counter] = await Promise.all([
+    reader.select({ walletId: expenses.walletId, amount: expenses.amount, movement: expenses.movement, parsedMetadata: expenses.parsedMetadata })
+      .from(expenses, { forceIndex: "expenses_owner_wallet_idx" })
+      .where(and(owned, ranges(expenses.walletId))),
+    reader.select({ walletId: expenses.counterWalletId, amount: expenses.amount, movement: expenses.movement, parsedMetadata: expenses.parsedMetadata })
+      .from(expenses, { forceIndex: "expenses_owner_movement_idx" })
+      .where(and(owned, inArray(expenses.movementKind, [...EXCLUDED_KINDS]), ranges(expenses.counterWalletId), sql`NOT (${expenses.walletId} <=> ${expenses.counterWalletId})`)),
+  ]);
+  const moved = new Map<number, number>();
+  for (const [rows, sign] of [[direct, 1], [counter, -1]] as const) {
+    for (const row of rows) {
+      const id = Number(row.walletId);
+      const observedAt = byId.get(id);
+      if (!observedAt) continue;
+      const receivedAt = (row.parsedMetadata as { capture?: { receivedAt?: unknown } } | null)?.capture?.receivedAt;
+      const receivedMs = typeof receivedAt === "string" ? Date.parse(receivedAt) : NaN;
+      if (!Number.isFinite(receivedMs) || receivedMs <= observedAt.getTime()) continue;
+      const delta = row.movement === "in" ? Math.abs(Number(row.amount)) : row.movement === "out" ? -Math.abs(Number(row.amount)) : 0;
+      if (delta === 0) continue;
+      moved.set(id, round((moved.get(id) ?? 0) + sign * delta));
+    }
+  }
+  return moved;
+}
+
+/**
  * How much the entries of these accounts moved each: the entries [after] an account's own bound, on both sides of a move.
  * One range of an index for each account: MySQL is told which, since for a long range it may read the whole ledger.
  */
-async function movedBy(reader: Pick<typeof db, "select">, owner: Owner, ids: number[], after: (column: Side, id: number) => SQL): Promise<Map<number, number>> {
+async function movedBy(
+  reader: Pick<typeof db, "select">,
+  owner: Owner,
+  ids: number[],
+  after: (column: Side, id: number) => SQL,
+  lateWallets: Array<{ id: number; at: Date }> = [],
+  beforeTo?: Date,
+): Promise<Map<number, number>> {
   const owned = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.status, "confirmed"));
   const ranges = (column: Side) => or(...ids.map((id) => after(column, id)));
   const signed = sql<string>`SUM(CASE ${expenses.movement} WHEN 'in' THEN ABS(${expenses.amount}) WHEN 'out' THEN -ABS(${expenses.amount}) ELSE 0 END)`;
   // A move between two of the person's own accounts sits on the paying one; the receiving one is its counter wallet
   // and moves the other way.
-  const [direct, counter] = await Promise.all([reader.select({ walletId: expenses.walletId, moved: signed }).from(expenses, { forceIndex: "expenses_owner_wallet_idx" })
-    .where(and(owned, ranges(expenses.walletId))).groupBy(expenses.walletId),
-  reader.select({ walletId: expenses.counterWalletId, moved: signed }).from(expenses, { forceIndex: "expenses_owner_movement_idx" })
-    .where(and(owned, inArray(expenses.movementKind, [...EXCLUDED_KINDS]), ranges(expenses.counterWalletId), sql`NOT (${expenses.walletId} <=> ${expenses.counterWalletId})`))
-    .groupBy(expenses.counterWalletId)]);
+  const [direct, counter, late] = await Promise.all([
+    reader.select({ walletId: expenses.walletId, moved: signed }).from(expenses, { forceIndex: "expenses_owner_wallet_idx" })
+      .where(and(owned, ranges(expenses.walletId))).groupBy(expenses.walletId),
+    reader.select({ walletId: expenses.counterWalletId, moved: signed }).from(expenses, { forceIndex: "expenses_owner_movement_idx" })
+      .where(and(owned, inArray(expenses.movementKind, [...EXCLUDED_KINDS]), ranges(expenses.counterWalletId), sql`NOT (${expenses.walletId} <=> ${expenses.counterWalletId})`))
+      .groupBy(expenses.counterWalletId),
+    lateCapturedMoved(reader, owner, lateWallets, beforeTo),
+  ]);
   const moved = new Map<number, number>();
   for (const [rows, sign] of [[direct, 1], [counter, -1]] as const) {
     for (const row of rows) moved.set(Number(row.walletId), round((moved.get(Number(row.walletId)) ?? 0) + sign * (Number(row.moved) || 0)));
   }
+  for (const [id, delta] of late) moved.set(id, round((moved.get(id) ?? 0) + delta));
   return moved;
 }
 
@@ -110,16 +162,17 @@ export async function walletBalancesNow(owner: Owner, wallets: WalletBalanceInpu
     const known = wallet.balance === null || wallet.balance === undefined || wallet.balance === "" ? null : Number(wallet.balance);
     result.set(wallet.id, { now: known === null || !Number.isFinite(known) ? null : round(known), moved: 0 });
     const at = wallet.balanceObservedAt ? new Date(wallet.balanceObservedAt) : null;
-    if (known !== null && at && !Number.isNaN(at.getTime())) observed.set(wallet.id, { at, source: wallet.balanceSource });
+    if (known !== null && at && !Number.isNaN(at.getTime())) observed.set(wallet.id, { at, source: wallet.balanceSource ?? null });
   }
   if (observed.size === 0) return result;
 
   const old = [...observed].filter(([, { at }]) => at.getTime() < now.getTime() - SETTLED_AFTER_DAYS * DAY).map(([id]) => id);
   const settled = await settledOf(db, owner, old, observed);
+  const lateWallets = [...observed].flatMap(([id, { at, source }]) => (!settled.has(id) && isMessageBacked(source) ? [{ id, at }] : []));
   const moved = await movedBy(db, owner, [...observed.keys()], (column, id) => {
     const part = settled.get(id);
-    return part ? and(eq(column, id), gte(expenses.date, part.to))! : entriesSinceBalance(column, id, observed.get(id)!);
-  });
+    return part ? and(eq(column, id), gte(expenses.date, part.to))! : entriesSinceBalance(column, id, observed.get(id)!.at);
+  }, lateWallets);
   for (const [id, entry] of result) {
     if (entry.now === null || !observed.has(id)) continue;
     entry.moved = round((settled.get(id)?.moved ?? 0) + (moved.get(id) ?? 0));
@@ -157,10 +210,11 @@ export async function settleBalances(owner: Owner, ids: number[], now = new Date
     const observed = new Map(rows.flatMap(({ id, at, source }) => (at && at.getTime() < to.getTime() - DAY ? [[id, { at, source }] as const] : [])));
     if (!observed.size) return;
     const before = await settledOf(tx, owner, [...observed.keys()], observed);
+    const lateWallets = [...observed].flatMap(([id, { at, source }]) => (!before.has(id) && isMessageBacked(source) ? [{ id, at }] : []));
     const moved = await movedBy(tx, owner, [...observed.keys()], (column, id) => {
       const part = before.get(id);
-      return and(part ? and(eq(column, id), gte(expenses.date, part.to)) : entriesSinceBalance(column, id, observed.get(id)!), lt(expenses.date, to))!;
-    });
+      return and(part ? and(eq(column, id), gte(expenses.date, part.to)) : entriesSinceBalance(column, id, observed.get(id)!.at), lt(expenses.date, to))!;
+    }, lateWallets, to);
     for (const [id, { at }] of observed) {
       const part = before.get(id);
       if (part && part.to >= to) continue;
