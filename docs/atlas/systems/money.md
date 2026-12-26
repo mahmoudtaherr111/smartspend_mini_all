@@ -125,6 +125,7 @@ flowchart LR
   mod_ledger -.-> tbl_capture_markers
   mod_ledger -.-> tbl_cashflow_settlements
   mod_ledger -.-> tbl_goal_contributions
+  mod_ledger -.-> tbl_installment_plans
   mod_ledger -.-> tbl_scheduled_cashflows
   mod_ledger -.-> tbl_user_profiles
   mod_ledger ==> tbl_capture_ai_jobs
@@ -174,10 +175,8 @@ flowchart LR
   router_expense --> sys_expense_capture
   router_expense --> sys_insights
   router_expense --> sys_platform
-  router_expense -.-> tbl_cashflow_settlements
   router_expense -.-> tbl_expense_daily_rollups
   router_expense -.-> tbl_expenses
-  router_expense -.-> tbl_scheduled_cashflows
   router_expense -.-> tbl_user_contacts
   router_expense -.-> tbl_user_wallets
   router_expense ==> tbl_classification_logs
@@ -235,87 +234,87 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `budget.create` | mutation | `authedProcedure` | — | `user_budgets` | `Home` |
-| `budget.delete` | mutation | `authedProcedure` | `user_budgets` | `user_budgets` | `Home` |
-| `budget.list` | query | `authedProcedure` | — | — | `Home` |
-| `budget.update` | mutation | `authedProcedure` | `user_budgets` | `user_budgets` | — |
-| `business.addCategory` | mutation | `businessProcedure` | `user_businesses` | `business_categories` | `More`, `Settings` |
-| `business.create` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `user_businesses` | `More`, `Settings` |
-| `business.delete` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `user_businesses`, `user_contacts` | `More`, `Settings` |
-| `business.get` | query | `businessProcedure` | `business_categories`, `user_businesses`, `user_contacts` | — | `Home`, `More`, `Settings` |
-| `business.linkContact` | mutation | `businessProcedure` | `user_businesses`, `user_contacts` | `user_contacts` | — |
-| `business.removeCategory` | mutation | `businessProcedure` | `business_categories`, `user_businesses` | `business_categories` | `More`, `Settings` |
-| `business.suggestCategories` | mutation | `businessAiProcedure` | — | — | `More`, `Settings` |
-| `business.types` | query | `businessProcedure` | — | — | — |
-| `business.update` | mutation | `businessProcedure` | `user_businesses` | `user_businesses` | `More`, `Settings` |
-| `business.updateCategory` | mutation | `businessProcedure` | `business_categories`, `user_businesses` | `business_categories` | — |
-| `coach.addCashflow` | mutation | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
-| `coach.cancelReminder` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.endPlan` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.overview` | query | `authedProcedure` | — | — | `More`, `PlanPage`, `WalletsPage` |
-| `coach.paymentSuggestions` | query | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
-| `coach.setReminder` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.setStepStatus` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.settle` | mutation | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
-| `coach.unsettle` | mutation | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
+| `budget.create` | mutation | `authedProcedure` | — | `user_budgets` | `app: BudgetFormSheet` |
+| `budget.delete` | mutation | `authedProcedure` | `user_budgets` | `user_budgets` | `app: BudgetsScreen` |
+| `budget.list` | query | `authedProcedure` | — | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BudgetsScreen`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: ExportScreen`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `budget.update` | mutation | `authedProcedure` | `user_budgets` | `user_budgets` | `app: BudgetFormSheet` |
+| `business.addCategory` | mutation | `businessProcedure` | `user_businesses` | `business_categories` | `app: BusinessScreen` |
+| `business.create` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `user_businesses` | `app: BusinessScreen` |
+| `business.delete` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `user_businesses`, `user_contacts` | `app: BusinessScreen`, `app: WalletDetailScreen` |
+| `business.get` | query | `businessProcedure` | `business_categories`, `user_businesses`, `user_contacts` | — | `app: BusinessScreen` |
+| `business.linkContact` | mutation | `businessProcedure` | `user_businesses`, `user_contacts` | `user_contacts` | `app: BusinessScreen` |
+| `business.removeCategory` | mutation | `businessProcedure` | `business_categories`, `user_businesses` | `business_categories` | `app: BusinessScreen` |
+| `business.suggestCategories` | mutation | `businessAiProcedure` | — | — | `app: BusinessScreen` |
+| `business.types` | query | `businessProcedure` | — | — | `app: BusinessScreen` |
+| `business.update` | mutation | `businessProcedure` | `user_businesses` | `user_businesses` | `app: BusinessScreen`, `app: CommitmentDetailScreen`, `app: EditTransactionSheet`, `app: QuickBalanceSheet`, `app: TransactionDetailScreen` |
+| `business.updateCategory` | mutation | `businessProcedure` | `business_categories`, `user_businesses` | `business_categories` | `app: BusinessScreen` |
+| `coach.addCashflow` | mutation | `commitmentsProcedure` | — | — | — |
+| `coach.cancelReminder` | mutation | `authedProcedure` | — | — | `app: CalendarScreen` |
+| `coach.endPlan` | mutation | `authedProcedure` | — | — | `app: CalendarScreen` |
+| `coach.overview` | query | `authedProcedure` | — | — | `app: CalendarScreen`, `app: DayTransactionsSheet` |
+| `coach.paymentSuggestions` | query | `commitmentsProcedure` | — | — | — |
+| `coach.setReminder` | mutation | `authedProcedure` | — | — | `app: CalendarScreen` |
+| `coach.setStepStatus` | mutation | `authedProcedure` | — | — | `app: CalendarScreen` |
+| `coach.settle` | mutation | `commitmentsProcedure` | — | — | — |
+| `coach.unsettle` | mutation | `commitmentsProcedure` | — | — | — |
 | `coach.updateCashflow` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.answer` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.create` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.defaults` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.detail` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.forSentence` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.link` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.linksFor` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.month` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.overview` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.pay` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.paymentsFor` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.questions` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.replaceItems` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.setOverride` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.setStatus` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.settlePast` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.subscriptions` | query | `commitmentsProcedure` | — | — | — |
-| `commitments.unlink` | mutation | `commitmentsProcedure` | — | — | — |
-| `commitments.update` | mutation | `commitmentsProcedure` | — | — | — |
-| `expense.createInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | `Home` |
-| `expense.delete` | mutation | `authedProcedure` | — | — | `Home` |
-| `expense.deleteInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | `Home` |
-| `expense.getById` | query | `authedProcedure` | — | — | — |
-| `expense.getDebtBalances` | query | `authedProcedure` | — | — | `Home` |
-| `expense.getMonthSummary` | query | `authedProcedure` | `expense_daily_rollups` | — | `Home` |
-| `expense.getMonthlyStats` | query | `authedProcedure` | `expense_daily_rollups`, `expenses` | — | `Home`, `More`, `Settings` |
-| `expense.getSeasonSpending` | query | `authedProcedure` | `expenses` | — | `Home` |
-| `expense.getYearlyStats` | query | `authedProcedure` | — | — | — |
-| `expense.list` | query | `authedProcedure` | `expenses` | — | `Home` |
-| `expense.listInstallmentPlans` | query | `authedProcedure` | `cashflow_settlements`, `expenses`, `installment_plans`, `scheduled_cashflows` | — | `Home` |
-| `expense.previewCategory` | query | `authedProcedure` | — | — | `Home` |
-| `expense.searchTransactions` | query | `authedProcedure` | `expenses`, `user_contacts`, `user_wallets` | — | `Home` |
-| `expense.update` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
-| `export.myExpenses` | mutation | `authedProcedure` | `expenses` | — | `More` |
-| `goals.addContribution` | mutation | `authedProcedure` | `financial_goals` | `goal_contributions` | — |
-| `goals.analyze` | mutation | `goalAnalysisProcedure` | `financial_goals` | `financial_goals` | `Home` |
-| `goals.contributions` | query | `authedProcedure` | `goal_contributions` | — | — |
-| `goals.create` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | `Home` |
-| `goals.delete` | mutation | `authedProcedure` | — | `financial_goals`, `goal_contributions`, `user_budgets` | — |
-| `goals.list` | query | `authedProcedure` | `financial_goals` | — | `Home` |
-| `goals.removeContribution` | mutation | `authedProcedure` | — | `goal_contributions` | — |
-| `goals.setStatus` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | — |
-| `goals.update` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | — |
-| `profile.addContact` | mutation | `authedProcedure` | — | `user_contacts` | `More`, `Settings` |
-| `profile.deleteContact` | mutation | `authedProcedure` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
-| `profile.listContacts` | query | `authedProcedure` | `expenses`, `user_contacts` | — | `Home`, `More`, `PlanPage`, `Settings` |
-| `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
-| `profile.updateContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `More`, `Settings` |
-| `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `More`, `WalletsPage` |
-| `wallet.deleteWallet` | mutation | `authedProcedure` | — | — | `More`, `WalletsPage` |
-| `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
-| `wallet.getWalletTransactions` | query | `authedProcedure` | — | — | `More`, `WalletsPage` |
-| `wallet.getWallets` | query | `authedProcedure` | `user_wallets` | — | `More`, `WalletsPage` |
-| `wallet.mergeWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_events`, `user_wallets` | — |
-| `wallet.reviewWallet` | mutation | `authedProcedure` | `user_wallets` | — | — |
-| `wallet.seenDigits` | query | `authedProcedure` | `capture_events`, `user_wallets` | — | — |
-| `wallet.updateWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | — |
+| `commitments.answer` | mutation | `commitmentsProcedure` | — | — | `app: DuePrompt`, `app: PendingCaptureSheet` |
+| `commitments.create` | mutation | `commitmentsProcedure` | — | — | `app: CommitmentDetailScreen` |
+| `commitments.defaults` | query | `commitmentsProcedure` | — | — | `app: CommitmentDetailScreen` |
+| `commitments.detail` | query | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.forSentence` | query | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.link` | mutation | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt`, `app: TransactionDetailScreen` |
+| `commitments.linksFor` | query | `commitmentsProcedure` | — | — | `app: DuePrompt`, `app: PendingCaptureSheet` |
+| `commitments.month` | query | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.overview` | query | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.pay` | mutation | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.paymentsFor` | query | `commitmentsProcedure` | — | — | `app: CommitmentDetailScreen` |
+| `commitments.questions` | query | `commitmentsProcedure` | — | — | `app: DuePrompt`, `app: OnboardingQuestionsScreen`, `app: RecordScreen` |
+| `commitments.replaceItems` | mutation | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.setOverride` | mutation | `commitmentsProcedure` | — | — | `app: CommitmentDetailScreen` |
+| `commitments.setStatus` | mutation | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.settlePast` | mutation | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.subscriptions` | query | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.unlink` | mutation | `commitmentsProcedure` | — | — | `app: CalendarScreen`, `app: CommitmentDetailScreen`, `app: WhatsappScreen` |
+| `commitments.update` | mutation | `commitmentsProcedure` | — | — | `app: BusinessScreen`, `app: CommitmentDetailScreen`, `app: EditTransactionSheet`, `app: QuickBalanceSheet`, `app: TransactionDetailScreen` |
+| `expense.createInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | — |
+| `expense.delete` | mutation | `authedProcedure` | — | — | `app: BusinessScreen`, `app: WalletDetailScreen` |
+| `expense.deleteInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | — |
+| `expense.getById` | query | `authedProcedure` | — | — | `app: EditTransactionSheet`, `app: ManualRecordSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
+| `expense.getDebtBalances` | query | `authedProcedure` | — | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `expense.getMonthSummary` | query | `authedProcedure` | `expense_daily_rollups` | — | `app: EditTransactionSheet`, `app: ManualRecordSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
+| `expense.getMonthlyStats` | query | `authedProcedure` | `expense_daily_rollups`, `expenses` | — | `app: AiCompareView`, `app: AiReportView`, `app: CalendarScreen`, `app: CategoryTransactionsScreen`, `app: StatsScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
+| `expense.getSeasonSpending` | query | `authedProcedure` | `expenses` | — | `app: SeasonsScreen` |
+| `expense.getYearlyStats` | query | `authedProcedure` | — | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `expense.list` | query | `authedProcedure` | `expenses` | — | `app: AiCenterScreen`, `app: CalendarScreen` |
+| `expense.listInstallmentPlans` | query | `authedProcedure` | — | — | — |
+| `expense.previewCategory` | query | `authedProcedure` | — | — | `app: EditTransactionSheet`, `app: ManualRecordSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
+| `expense.searchTransactions` | query | `authedProcedure` | `expenses`, `user_contacts`, `user_wallets` | — | `app: EditTransactionSheet`, `app: ManualRecordSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
+| `expense.update` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `export.myExpenses` | mutation | `authedProcedure` | `expenses` | — | `app: ExportScreen` |
+| `goals.addContribution` | mutation | `authedProcedure` | `financial_goals` | `goal_contributions` | `app: GoalDetailSheet`, `app: GoalFormSheet`, `app: GoalsScreen` |
+| `goals.analyze` | mutation | `goalAnalysisProcedure` | `financial_goals` | `financial_goals` | `app: GoalDetailSheet` |
+| `goals.contributions` | query | `authedProcedure` | `goal_contributions` | — | `app: GoalDetailSheet` |
+| `goals.create` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | `app: GoalFormSheet` |
+| `goals.delete` | mutation | `authedProcedure` | — | `financial_goals`, `goal_contributions`, `user_budgets` | `app: GoalDetailSheet` |
+| `goals.list` | query | `authedProcedure` | `financial_goals` | — | `app: GoalDetailSheet`, `app: GoalFormSheet`, `app: GoalsScreen` |
+| `goals.removeContribution` | mutation | `authedProcedure` | — | `goal_contributions` | `app: GoalDetailSheet`, `app: GoalFormSheet`, `app: GoalsScreen` |
+| `goals.setStatus` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | `app: CalendarScreen`, `app: CommitmentDetailScreen`, `app: GoalDetailSheet` |
+| `goals.update` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | `app: GoalFormSheet` |
+| `profile.addContact` | mutation | `authedProcedure` | — | `user_contacts` | `app: AddContactSheet` |
+| `profile.deleteContact` | mutation | `authedProcedure` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `app: DeleteContactDialog` |
+| `profile.listContacts` | query | `authedProcedure` | `expenses`, `user_contacts` | — | `app: AddContactSheet`, `app: ContactsScreen`, `app: DeleteContactDialog`, `app: MergeContactsSheet`, `app: PersonTransactionsSheet`, `app: TransactionDetailScreen` |
+| `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `app: MergeContactsSheet` |
+| `profile.updateContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `app: AddContactSheet` |
+| `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `app: BusinessScreen` |
+| `wallet.deleteWallet` | mutation | `authedProcedure` | — | — | `app: BusinessScreen`, `app: WalletDetailScreen` |
+| `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `app: AiCompareView`, `app: AiReportView`, `app: CalendarScreen`, `app: CategoryTransactionsScreen`, `app: StatsScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
+| `wallet.getWalletTransactions` | query | `authedProcedure` | — | — | `app: RecordScreen` |
+| `wallet.getWallets` | query | `authedProcedure` | `user_wallets` | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `wallet.mergeWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_events`, `user_wallets` | `app: WalletDetailScreen` |
+| `wallet.reviewWallet` | mutation | `authedProcedure` | `user_wallets` | — | `app: WalletDetailScreen` |
+| `wallet.seenDigits` | query | `authedProcedure` | `capture_events`, `user_wallets` | — | `app: WalletDetailScreen` |
+| `wallet.updateWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `app: BusinessScreen`, `app: CommitmentDetailScreen`, `app: EditTransactionSheet`, `app: QuickBalanceSheet`, `app: TransactionDetailScreen` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -337,7 +336,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_ai_jobs` | D | `ledger` | — |
 | `capture_events` | E | `ledger`, `wallet.mergeWallet` | `ledger`, `wallet.seenDigits` |
 | `capture_markers` | A | `wallet.createWallet`, `wallet.updateWallet` | `ledger`, `wallet.createWallet`, `wallet.updateWallet` |
-| `cashflow_settlements` | C | `coaching` | `coaching`, `expense.listInstallmentPlans`, `ledger` |
+| `cashflow_settlements` | C | `coaching` | `coaching`, `ledger` |
 | `classification_logs` | E | `expense.update` | `expense.update` |
 | `coaching_plans` | C | `coaching` | `coaching` |
 | `coaching_steps` | C | `coaching` | `coaching` |
@@ -347,16 +346,16 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
 | `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `ledger` |
-| `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
+| `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.searchTransactions`, `export.myExpenses`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus`, `goals.update` | `goals.addContribution`, `goals.analyze`, `goals.create`, `goals.list`, `goals.setStatus`, `goals.update` |
 | `goal_contributions` | C | `goals.addContribution`, `goals.delete`, `goals.removeContribution` | `goals.contributions`, `ledger` |
 | `in_app_notifications` | D | `coaching` | `coaching` |
-| `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
+| `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `ledger` |
 | `ledger_commitment_jobs` | D | `coaching`, `ledger` | `coaching` |
 | `ledger_day_checks` | D | `ledger` | `ledger` |
 | `local_users` | A | `ledger` | `coaching`, `ledger` |
 | `pending_clarifications` | D | — | `coaching` |
-| `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `expense.listInstallmentPlans`, `ledger`, `profile.deleteContact` |
+| `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `ledger`, `profile.deleteContact` |
 | `subscription_catalog` | A | — | `coaching` |
 | `system_settings` | A | `ledger` | `ledger` |
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |

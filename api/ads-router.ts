@@ -155,17 +155,6 @@ export const adsRouter = router({
       }
     }),
 
-  // ─── Track Impression (Legacy) ───
-  impression: publicProcedure
-    .input(z.object({ adId: z.number() }))
-    .mutation(async ({ input }) => {
-      await db
-        .update(ads)
-        .set({ impressions: sql`impressions + 1` })
-        .where(eq(ads.id, input.adId));
-      return { success: true };
-    }),
-
   // ─── Track Click ───
   click: authedProcedure
     .input(z.object({ adId: z.number() }))

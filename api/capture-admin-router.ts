@@ -26,7 +26,7 @@ import {
   subscriptionInput,
   syncCaptureSeed,
 } from "./lib/capture/catalog";
-import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, captureTimeline, previewBulkUndo, resumeSource } from "./lib/capture/operations";
+import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, previewBulkUndo, resumeSource } from "./lib/capture/operations";
 import { READ_AGAIN_MAX, readGivenUpAgain } from "./lib/capture/ai-queue";
 import { db } from "./queries/connection";
 import { simulateCaptureMessage } from "./lib/capture/simulator";
@@ -210,11 +210,6 @@ export const captureAdminRouter = router({
       });
       return { success: true };
     }),
-
-  /** One user's capture for support: phones and their health, consents, use, latest payments and model jobs. */
-  timeline: adminProcedure
-    .input(z.object({ userType: z.enum(["local", "oauth"]), userId: z.number().int().positive() }))
-    .query(async ({ input }) => captureTimeline(input)),
 
   /**
    * Senders the catalog does not know yet (decision 0069), from the messages of the last 30 days: the sender id as the

@@ -2,6 +2,7 @@
  * Every number the call is allowed to say: what tools returned, what the call opened with, and what the user said.
  * The spoken-number check compares the assistant's words against this ledger.
  */
+import { foldArabicLetters } from "../../../../contracts/arabic-text";
 import { roundForSpeech, spellAmount } from "./spoken";
 
 export type FactSource =
@@ -32,14 +33,14 @@ export type FactMetric =
 
 /** Explicit financial nouns only; silence about the subject is not evidence of a different subject. */
 export function factMetric(text: string): FactMetric | undefined {
-  const normalized = text.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه")
+  const normalized = foldArabicLetters(text)
     // A salary day defines a period, not the subject of the figure: "مصروف الأكل من يوم المرتب" is spending.
-    .replace(/(?:^|\s)(?:من|لحد|حتى|قبل|بعد)\s+(?:يوم|ميعاد|موعد|تاريخ|نزول)\s+(?:ال)?(?:مرتب|راتب|قبض)(?:ك|ي|نا|ها)?(?=\s|$)/g, " ");
+    .replace(/(?:^|\s)(?:من|لحد|حتي|قبل|بعد)\s+(?:يوم|ميعاد|موعد|تاريخ|نزول)\s+(?:ال)?(?:مرتب|راتب|قبض)(?:ك|ي|نا|ها)?(?=\s|$)/g, " ");
   const nouns: Array<[FactMetric, RegExp]> = [
     ["spending", /مصروف|مصاريف|صرفت|اجمالي الصرف/],
     ["income", /مرتب|راتب|دخل|قبضت/],
     // "معاك" is a balance ("فاضل معاك ألف"), but not after a verb of reaching a sum: "عملت معاكي 265" is the spending.
-    ["balance", /رصيد|ارصده|ارصدة|(?<!(?:عملت|عملو|جت|جات|طلعت|كلفت|وصلت|خلصت|بقت|بقى)\s)معا(?:ك|يا)/],
+    ["balance", /رصيد|ارصده|(?<!(?:عملت|عملو|جت|جات|طلعت|كلفت|وصلت|خلصت|بقت|بقي)\s)معا(?:ك|يا)/],
     ["debt", /ديون|دين|سلف|مديون/],
     ["budget", /ميزاني/],
     ["goal", /هدف|اهداف/],

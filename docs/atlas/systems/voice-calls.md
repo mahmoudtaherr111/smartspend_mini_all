@@ -103,22 +103,22 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `voice.adminCalls` | query | `adminProcedure` | `voice_calls` | — | — |
-| `voice.adminDeleteOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
-| `voice.adminDeleteProject` | mutation | `adminProcedure` | — | `voice_projects` | — |
-| `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | — |
-| `voice.adminProjects` | query | `adminProcedure` | `voice_projects` | — | — |
-| `voice.adminSaveProject` | mutation | `adminProcedure` | `voice_projects` | `voice_projects` | — |
-| `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
-| `voice.adminStats` | query | `adminProcedure` | — | — | — |
-| `voice.adminTestProject` | mutation | `adminProcedure` | `voice_projects` | — | — |
-| `voice.adminTotals` | query | `adminProcedure` | `voice_calls` | — | — |
-| `voice.adminUserLimits` | query | `adminProcedure` | — | — | — |
-| `voice.adminVoices` | query | `adminProcedure` | — | — | — |
-| `voice.eligibility` | query | `authedProcedure` | — | — | — |
-| `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | — |
-| `voice.notifyWhenFree` | mutation | `authedProcedure` | — | — | — |
-| `voice.startCall` | mutation | `authedProcedure` | — | — | — |
+| `voice.adminCalls` | query | `adminProcedure` | `voice_calls` | — | `admin: VoiceCallsTable` |
+| `voice.adminDeleteOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | `admin: VoiceOverrides` |
+| `voice.adminDeleteProject` | mutation | `adminProcedure` | — | `voice_projects` | `admin: VoiceProjects` |
+| `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | `admin: VoiceOverrides` |
+| `voice.adminProjects` | query | `adminProcedure` | `voice_projects` | — | `admin: VoiceProjects` |
+| `voice.adminSaveProject` | mutation | `adminProcedure` | `voice_projects` | `voice_projects` | `admin: VoiceProjects` |
+| `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | `admin: VoiceOverrides` |
+| `voice.adminStats` | query | `adminProcedure` | — | — | `admin: VoiceTotals` |
+| `voice.adminTestProject` | mutation | `adminProcedure` | `voice_projects` | — | `admin: VoiceProjects` |
+| `voice.adminTotals` | query | `adminProcedure` | `voice_calls` | — | `admin: VoiceTotals` |
+| `voice.adminUserLimits` | query | `adminProcedure` | — | — | `admin: UserLimits`, `admin: VoiceOverrides` |
+| `voice.adminVoices` | query | `adminProcedure` | — | — | `admin: VoiceSettings` |
+| `voice.eligibility` | query | `authedProcedure` | — | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
+| `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
+| `voice.notifyWhenFree` | mutation | `authedProcedure` | — | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
+| `voice.startCall` | mutation | `authedProcedure` | — | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 

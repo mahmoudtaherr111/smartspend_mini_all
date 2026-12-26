@@ -86,8 +86,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   and the mobile versions in use, from the `app_seen` events `noteAppSeen` (`api/lib/client-platform.ts`) writes once
   per person per Cairo day from `authedProcedure`, read from the app's user agent
   (`SmartSpend-Mobile (android; production; 1.4.0)`), kept 30 days like other usage events; store subscriptions by
-  store and status. `analytics.getDashboardStats` also reads `totalExpenses`, `totalAmount`, `totalIncome`, and
-  `todayExpenses` (all confirmed transactions dated today) from `expense_daily_rollups`.
+  store and status.
 - The retention and activation queries name the outer table in full inside their subqueries: a bare column there
   resolved to the subquery's own row, which made «رجعوا بعد أسبوع» and the activation counts wrong.
 - «الدعم» (`admin/src/pages/Support.tsx`): the oldest waiting ticket first, how long each has waited, the person's
@@ -152,7 +151,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   minimum activity) and the last 100 sent; the WhatsApp number — whether it is configured, consent and today's
   delivery, the code, report and marketing switches, the templates and their review at Meta, the outbox with masked
   numbers, and a reply within the 24-hour window; and the sponsored card's campaigns with views, presses and their
-  rate. `adminWhatsapp.broadcastTemplate` has no screen on purpose: the three templates are transactional.
+  rate.
 - «سجل الأدمن» (`admin/src/pages/Audit.tsx`, `admin.getAuditLogs`): every audit entry, filtered by action and Cairo
   day, 50 a page, each action in words (`auditAction` in `admin/src/ui/words.ts`); «التشغيل» shows the last 30. Every
   staff mutation is in it: one without an entry of its own is recorded by `api/middleware.ts` by its procedure and
@@ -298,16 +297,13 @@ Checked against the code; each one names where it lives.
    not every procedure of `api/admin-router.ts` calls it yet, and a failed write of the trail does not stop the action.
 2. **Gap.** Nothing backs up the database from the console; backups are the server's scripts
    ([deploy](../guides/deploy.md)).
-3. **Gap.** No screen edits SEO pages (`seo.upsert`, `seo.list` and `seo.delete` have no caller); the sitemap is served
+3. **Gap.** No screen edits SEO pages (`seo.upsert` and `seo.delete` have no caller); the sitemap is served
    at `/sitemap.xml` from the app's address.
 4. **Gap.** Ads show only in the mobile app (`mobile/app/lib/src/features/ads/sponsored_card.dart`), which records
    impressions and clicks; the website shows none.
-5. **Gap.** Procedures outside `admin` without a screen: the discount codes (store billing has none),
-   `support.getById` and every statistic of `analytics`. The 25 `admin` procedures the old in-website console used and
-   no screen called were removed on 2026-12-11; every procedure left in `api/admin-router.ts` has a caller in `admin/`.
-   `tests/knowledge/architecture.test.ts` does not enforce that yet; `api/admin-router.security.test.ts` checks that
-   every `admin` and `adminConsole` procedure refuses anyone who is not an admin (a moderator gets `adminConsole.session`
-   and `adminConsole.supportTeam`), and that the people search and a person's page leave out passwords, identities and
+5. **Gap.** Procedures in `api/admin-router.ts` and `api/admin-console-router.ts` are checked by
+   `api/admin-router.security.test.ts` so every `admin` and `adminConsole` procedure refuses anyone who is not an admin (a moderator gets `adminConsole.session`
+   and `adminConsole.supportTeam`), and the people search and a person's page leave out passwords, identities and
    session tokens.
 
 ## Voice capacity and release controls

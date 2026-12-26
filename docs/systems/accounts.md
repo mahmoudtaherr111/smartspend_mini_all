@@ -48,7 +48,7 @@ A new password, changed or reset, takes the added Google account off and the not
 2. The start route builds the redirect address from the request's origin, which must be an allowed web origin, sets a
    random `oauth_state` cookie and the redirect address for ten minutes, and redirects to Google
    (`api/auth-router.ts#buildGoogleAuthorizationUrl`).
-3. The callback route compares the state with the cookie in constant time and calls `auth.googleCallback`, which
+3. The callback route compares the state with the cookie in constant time and calls `completeGoogleOAuthCallback` (`api/auth-router.ts`), which
    exchanges the code, finds the user by Google id or creates one (with a `referral_code` kept for later offers), updates the last sign-in and
    creates a session.
 4. The route sets the `google_session` cookie (HttpOnly, seven days) and redirects to the dashboard; any failure
@@ -133,9 +133,7 @@ when the person hides it behind a WhatsApp username.
    and marks the challenge verified. A wrong code is counted in the same statement that checks the limit, so five wrong
    codes close the challenge even when guessed in parallel; the answer says how many tries are left, then asks for a
    new code.
-4. `localAuth.register` then takes the ticket; `localAuth.verifyOtp` does the same for an existing account and returns
-   a session. It asks for the password too, five tries per 15 minutes, and tells the account when it is signed in on
-   another installation or was left for 90 days (`codeAloneIsNotEnough`). Both spend the challenge with a conditional delete, so a ticket works once. Challenges nobody
+4. `localAuth.register` then takes the ticket and spends the challenge with a conditional delete, so a ticket works once. Challenges nobody
    finished are deleted by the nightly `daily-auth-cleanup`.
 
 The Login screen shows a six-box code field (`autocomplete="one-time-code"`) that confirms itself when full, the time
@@ -358,8 +356,7 @@ Checked against the code; each one names where it lives.
    number.
 3. **Gap.** Changing a phone number and seeing sessions have screens in the mobile app only; the website shows the number
    read-only and has no sessions screen. A phone change needs WhatsApp to be configured.
-5. **Gap.** The `localAuth` admin procedures and `session.trackEvent` have no screen or caller.
-6. **Security.** The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in
+4. **Security.** The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in
    `localStorage`, so it stops a passer-by and not anyone who can open the browser's tools (`src/lib/biometricAuth.ts`).
 7. **Gap.** Google sign-in in the mobile app is off until it is configured on both sides: `GOOGLE_ANDROID_CLIENT_IDS` or
    `GOOGLE_IOS_CLIENT_IDS` on the server, `GOOGLE_SERVER_CLIENT_ID` (and on iOS `GOOGLE_IOS_CLIENT_ID` with the reversed id
@@ -367,8 +364,7 @@ Checked against the code; each one names where it lives.
 8. **Gap.** In the mobile app Turnstile runs in a web view loaded as the API's origin, so the site key must list the
    API's host. A build without `TURNSTILE_SITE_KEY` sends no token, and a production server with verification on then
    refuses its sign-ups, as known issue 2 says for the web.
-9. **Gap.** The mobile app has no passkey sign-in, and neither the app nor the web's Login screen offers WhatsApp
-    sign-in (`localAuth.verifyOtp`).
+9. **Gap.** The mobile app has no passkey sign-in.
 
 ## Related systems
 - [Notifications and WhatsApp](notifications.md): the WhatsApp Cloud API that sends the codes, and push subscriptions.

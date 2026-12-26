@@ -6,6 +6,7 @@
  * high-risk action without them; the chat reads the same list to recognise them in a typed reply. Adding an action
  * that cannot be undone means adding its phrase here and marking it high in `actionRisk`.
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import type { ActionDraft } from "../ai-kernel/types";
 import type { RuntimeActionName } from "./types";
 
@@ -22,15 +23,7 @@ export const HIGH_RISK_CONFIRMATION_PHRASES: readonly string[] = [
 
 /** How a typed confirmation is compared: diacritics, hamza, ya, ta marbuta, punctuation and spacing do not count. */
 export function normalizeConfirmation(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[ً-ْـ]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
+  return foldArabic(value.normalize("NFKC"))
     .replace(/[«»"'؟?،,.!]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

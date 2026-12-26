@@ -8,6 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { builtIndexScriptHashes, httpsRedirect, securityHeaders } from "./lib/security-headers";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
+import { completeGoogleOAuthCallback } from "./auth-router";
 import { createContext } from "./context";
 import { createVoiceAppCalls as createAppCallsForAgent, unifiedUser as agentUser } from "./services/voice/app-calls";
 import { registerAgentApp } from "./services/agent/app";
@@ -554,14 +555,14 @@ app.get("/api/auth/google/callback", async (c) => {
   );
 
   try {
-    const caller = appRouter.createCaller(
+    const result = await completeGoogleOAuthCallback(
+      {
+        code,
+        redirectUri: redirectUriCookie,
+        state: c.req.query("state"),
+      },
       await createContext({ req: c.req, directIp: directPeerAddress(c) }),
     );
-    const result = await caller.auth.googleCallback({
-      code,
-      redirectUri: redirectUriCookie,
-      state: c.req.query("state"),
-    });
 
     // Set cookie and redirect to frontend
     c.header(

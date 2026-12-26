@@ -15,16 +15,14 @@
  *  3. normalizeArabicEgyptian() — same + ث→س, ذ→ز, ظ→ز, tatweel removal (for RAG/search)
  */
 
-/** Standard Arabic normalization (tashkeel, alef, ya, ta marbuta, hamza) */
+import { foldArabicLetters } from "../../contracts/arabic-text";
+
+/**
+ * Standard Arabic normalization (tashkeel, alef, ya, ta marbuta, hamza). Learned rules are stored under it
+ * (`correctionPattern`), so what it returns for a word stays as it is.
+ */
 export function normalizeArabic(text: string): string {
-  return String(text || "")
-    .replace(/[\u064B-\u065F\u0670]/g, "")
-    .replace(/[إأآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
-    .trim();
+  return foldArabicLetters(String(text || "")).trim();
 }
 
 /** Compact: same as normalizeArabic + removes ALL whitespace (for hash/compare) */

@@ -10,7 +10,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, lte, sql, type SQL } from "dri
 import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
 import { balanceGiven } from "../../lib/capture/wallet-links";
-import { normalizeArabic } from "../../lib/unified-normalizer";
+import { contactKey } from "../../lib/names/contact-name";
 import { db } from "../../queries/connection";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { walletBalancePolicies } from "../wallet-balance-policy";
@@ -162,12 +162,11 @@ export async function listCashflows(user: CoachUser): Promise<ScheduleRow[]> {
 
 /** Exact normalized names only: overlapping or duplicate names need the user's choice, never a fuzzy guess. */
 export async function resolveCashflowContact(user: CoachUser, input: { id?: number; name?: string }) {
-  const key = (name: string) => normalizeArabic(name).toLocaleLowerCase().replace(/\s+/g, " ");
   const rows = await db.select({ id: userContacts.id, name: userContacts.name, relation: userContacts.relation }).from(userContacts).where(and(
     eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType), isNull(userContacts.archivedAt),
     ...(input.id !== undefined ? [eq(userContacts.id, input.id)] : []),
   ));
-  const matches = input.name ? rows.filter((row) => key(row.name) === key(input.name!)) : rows;
+  const matches = input.name ? rows.filter((row) => contactKey(row.name) === contactKey(input.name!)) : rows;
   if (matches.length > 1) return { error: "الاسم ده متسجل أكتر من مرة. اسأل مين المقصود من الاختيارات، من غير تخمين ولا قراءة أرقام الأشخاص.", choices: matches.slice(0, 10).map((row) => ({ contact_id: row.id, name: row.name, relation: row.relation })) };
   if (!matches.length) return input.id !== undefined
     ? { error: "الشخص ده مش موجود بالاسم والرقم دول في جهات اتصالك. راجع الشخص قبل المسودة." }

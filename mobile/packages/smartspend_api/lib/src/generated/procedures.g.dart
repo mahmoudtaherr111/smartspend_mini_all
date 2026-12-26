@@ -46,7 +46,6 @@ final class AdsProcedures {
   const AdsProcedures._();
 
   ApiMutation get click => const ApiMutation('ads.click', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get impression => const ApiMutation('ads.impression', builder: 'publicProcedure', hasInput: true);
   ApiQuery get list => const ApiQuery('ads.list', builder: 'publicProcedure', hasInput: true);
   ApiMutation get recordImpression => const ApiMutation('ads.recordImpression', builder: 'publicProcedure', hasInput: true);
 }
@@ -61,7 +60,6 @@ final class AiProcedures {
   ApiQuery get getAllowances => const ApiQuery('ai.getAllowances', builder: 'authedProcedure');
   ApiQuery get getCachedMonthlyInsights => const ApiQuery('ai.getCachedMonthlyInsights', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getUserLimits => const ApiQuery('ai.getUserLimits', builder: 'authedProcedure');
-  ApiMutation get learnWord => const ApiMutation('ai.learnWord', builder: 'authedProcedure', hasInput: true);
   ApiMutation get parseExpense => const ApiMutation('ai.parseExpense', builder: 'aiProcedure', hasInput: true);
   ApiMutation get parseVoiceExpense => const ApiMutation('ai.parseVoiceExpense', builder: 'aiProcedure', hasInput: true);
 }
@@ -70,7 +68,6 @@ final class AiProcedures {
 final class AnalyticsProcedures {
   const AnalyticsProcedures._();
 
-  ApiQuery get getMyAnalytics => const ApiQuery('analytics.getMyAnalytics', builder: 'authedProcedure');
   ApiMutation get trackEvent => const ApiMutation('analytics.trackEvent', builder: 'authedProcedure', hasInput: true);
 }
 
@@ -93,7 +90,6 @@ final class AssistantProcedures {
 final class AuthProcedures {
   const AuthProcedures._();
 
-  ApiMutation get googleCallback => const ApiMutation('auth.googleCallback', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get googleUrl => const ApiQuery('auth.googleUrl', builder: 'publicProcedure');
   ApiMutation get linkGoogle => const ApiMutation('auth.linkGoogle', builder: 'authedProcedure', hasInput: true);
   ApiMutation get logout => const ApiMutation('auth.logout', builder: 'authedProcedure');
@@ -139,7 +135,6 @@ final class CaptureProcedures {
   ApiMutation get answerQuestion => const ApiMutation('capture.answerQuestion', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerSamePayment => const ApiMutation('capture.answerSamePayment', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerWalletOffer => const ApiMutation('capture.answerWalletOffer', builder: 'authedProcedure', hasInput: true);
-  ApiQuery get atmCash => const ApiQuery('capture.atmCash', builder: 'authedProcedure');
   ApiQuery get autoOffers => const ApiQuery('capture.autoOffers', builder: 'authedProcedure');
   ApiMutation get deleteMyData => const ApiMutation('capture.deleteMyData', builder: 'authedProcedure');
   ApiQuery get devices => const ApiQuery('capture.devices', builder: 'authedProcedure');
@@ -304,7 +299,6 @@ final class LocalAuthProcedures {
   ApiQuery get me => const ApiQuery('localAuth.me', builder: 'publicProcedure');
   ApiMutation get register => const ApiMutation('localAuth.register', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get resetPassword => const ApiMutation('localAuth.resetPassword', builder: 'strictPublicProcedure', hasInput: true);
-  ApiMutation get verifyOtp => const ApiMutation('localAuth.verifyOtp', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get waitingPasswordReset => const ApiQuery('localAuth.waitingPasswordReset', builder: 'authedProcedure');
 }
 
@@ -339,15 +333,12 @@ final class ProfileProcedures {
   ApiMutation get deleteMyAccount => const ApiMutation('profile.deleteMyAccount', builder: 'authedProcedure', hasInput: true);
   ApiMutation get dismissOnboarding => const ApiMutation('profile.dismissOnboarding', builder: 'authedProcedure');
   ApiQuery get getInAppNotifications => const ApiQuery('profile.getInAppNotifications', builder: 'authedProcedure');
-  ApiQuery get getMyProfile => const ApiQuery('profile.getMyProfile', builder: 'authedProcedure');
   ApiQuery get getNextOnboardingQuestion => const ApiQuery('profile.getNextOnboardingQuestion', builder: 'authedProcedure');
-  ApiQuery get getQuestions => const ApiQuery('profile.getQuestions', builder: 'authedProcedure');
   ApiQuery get getSmartProfile => const ApiQuery('profile.getSmartProfile', builder: 'authedProcedure');
   ApiQuery get listContacts => const ApiQuery('profile.listContacts', builder: 'authedProcedure', hasInput: true);
   ApiMutation get markAllInAppNotificationsRead => const ApiMutation('profile.markAllInAppNotificationsRead', builder: 'authedProcedure');
   ApiMutation get markInAppNotificationRead => const ApiMutation('profile.markInAppNotificationRead', builder: 'authedProcedure', hasInput: true);
   ApiMutation get mergeContacts => const ApiMutation('profile.mergeContacts', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get refreshInferences => const ApiMutation('profile.refreshInferences', builder: 'authedProcedure', hasInput: true);
   ApiMutation get requestPhoneChange => const ApiMutation('profile.requestPhoneChange', builder: 'authedProcedure', hasInput: true);
   ApiMutation get savePushSubscription => const ApiMutation('profile.savePushSubscription', builder: 'authedProcedure', hasInput: true);
   ApiMutation get submitOnboardingAnswer => const ApiMutation('profile.submitOnboardingAnswer', builder: 'authedProcedure', hasInput: true);
@@ -371,7 +362,6 @@ final class SessionProcedures {
   ApiQuery get listMine => const ApiQuery('session.listMine', builder: 'authedProcedure');
   ApiMutation get revokeMine => const ApiMutation('session.revokeMine', builder: 'authedProcedure', hasInput: true);
   ApiMutation get revokeOthers => const ApiMutation('session.revokeOthers', builder: 'authedProcedure');
-  ApiMutation get trackEvent => const ApiMutation('session.trackEvent', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `support` router, `api/support-router.ts`.
@@ -380,7 +370,6 @@ final class SupportProcedures {
 
   ApiMutation get close => const ApiMutation('support.close', builder: 'authedProcedure', hasInput: true);
   ApiMutation get create => const ApiMutation('support.create', builder: 'authedProcedure', hasInput: true);
-  ApiQuery get getById => const ApiQuery('support.getById', builder: 'authedProcedure', hasInput: true);
   ApiQuery get listMine => const ApiQuery('support.listMine', builder: 'authedProcedure');
 }
 

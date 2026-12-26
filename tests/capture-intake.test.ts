@@ -30,6 +30,7 @@ import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
 import { readCaptureWithModel } from "../api/lib/capture/model-reader";
 import { simulateCaptureMessage } from "../api/lib/capture/simulator";
+import { atmCashSetting } from "../api/lib/capture/wallet-links";
 
 // The model, answered here from the invented messages' own shape: no network.
 const model = vi.hoisted(() => ({ fail: 0, calls: 0, delay: 0 }));
@@ -1067,7 +1068,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       await send(sms("signal-atm-01", "تم سحب 2,000 جم من ماكينة الصراف ببطاقتك رقم 1234", "CIB"));
       const [first] = await ledger();
       expect((first.parsedMetadata as { capture: { details: { atmChoicePending?: boolean } } }).capture.details.atmChoicePending).toBe(true);
-      expect(await caller.atmCash()).toEqual({ on: null });
+      expect(await atmCashSetting(owner)).toBeNull();
       const answered = await caller.answerAtmCash({ on: true });
       expect(answered.applied).toBe(1);
       const cash = (await walletsNow()).find((wallet) => wallet.name === "كاش");

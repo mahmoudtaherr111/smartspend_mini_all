@@ -3,7 +3,7 @@ import { env } from "./lib/env";
 import { router, publicProcedure, adminProcedure } from "./middleware";
 import { db } from "./queries/connection";
 import { seoPages } from "../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 export const seoRouter = router({
   // ─── Get Page SEO ───
@@ -56,11 +56,6 @@ export const seoRouter = router({
       }
       return { success: true };
     }),
-
-  // ─── List All SEO Pages ───
-  list: adminProcedure.query(async () => {
-    return await db.select().from(seoPages).orderBy(seoPages.path).limit(100);
-  }),
 
   // ─── Delete SEO Page ───
   delete: adminProcedure

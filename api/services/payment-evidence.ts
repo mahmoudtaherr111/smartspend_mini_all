@@ -3,7 +3,7 @@
  * from a mobile wallet never comes out of the person's cash. An entry it cannot tell is left on no account rather than
  * on cash when any way of paying other than cash is named; the person can name the account on the entry.
  */
-import { normalizeArabic } from "../lib/unified-normalizer";
+import { foldArabic } from "../../contracts/arabic-text";
 
 const CASH_METHODS = new Set(["cash", "كاش", "نقدي", "نقدا"]);
 
@@ -44,7 +44,7 @@ const PAID_ELSEWHERE = [
   pattern(`${FROM}(?:${BANKS})${END}`),
 ];
 
-const plain = (text: string) => normalizeArabic(text).replace(/ـ/g, "").replace(/ڤ/g, "ف").replace(/ئ/g, "ي").replace(/\s+/g, " ").toLowerCase();
+const plain = (text: string) => foldArabic(text).trim().replace(/ڤ/g, "ف").replace(/\s+/g, " ");
 
 /** The way of paying the entry carries on itself: its own, or the one read off its receipt. */
 export function statedPaymentMethod(entry: { paymentMethod?: string | null; parsedMetadata?: Record<string, unknown> | null }): "cash" | "other" | null {

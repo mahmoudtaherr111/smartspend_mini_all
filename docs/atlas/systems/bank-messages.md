@@ -25,8 +25,8 @@ flowchart LR
     job_cashflow_cutover["Job · cashflow-cutover"]
     job_cashflow_cutover_at_boot["Job · cashflow-cutover-at-boot"]
     job_seed_capture_catalog["Job · seed-capture-catalog"]
-    router_captureAdmin["captureAdmin API · 16 procedures"]
-    router_capture["capture API · 29 procedures"]
+    router_captureAdmin["captureAdmin API · 15 procedures"]
+    router_capture["capture API · 28 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_capture_ai_reader["Message model reading"]
@@ -153,51 +153,49 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `capture.activity` | query | `authedProcedure` | — | — | `Home` |
-| `capture.answer` | mutation | `authedProcedure` | — | — | `Home` |
-| `capture.answerAtmCash` | mutation | `authedProcedure` | — | — | — |
-| `capture.answerOwnPair` | mutation | `authedProcedure` | — | — | — |
-| `capture.answerQuestion` | mutation | `authedProcedure` | — | — | `Home` |
-| `capture.answerSamePayment` | mutation | `authedProcedure` | — | — | — |
+| `capture.activity` | query | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: PendingCaptureSheet`, `app: RecordScreen` |
+| `capture.answer` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: PendingCaptureSheet` |
+| `capture.answerAtmCash` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
+| `capture.answerOwnPair` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
+| `capture.answerQuestion` | mutation | `authedProcedure` | — | — | — |
+| `capture.answerSamePayment` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
 | `capture.answerWalletOffer` | mutation | `authedProcedure` | — | — | — |
-| `capture.atmCash` | query | `authedProcedure` | — | — | — |
 | `capture.autoOffers` | query | `authedProcedure` | — | — | — |
-| `capture.deleteMyData` | mutation | `authedProcedure` | — | — | — |
-| `capture.devices` | query | `authedProcedure` | — | — | — |
-| `capture.ignore` | mutation | `authedProcedure` | — | — | — |
-| `capture.ignoreAccount` | mutation | `authedProcedure` | — | — | — |
-| `capture.ignoreTarget` | query | `authedProcedure` | — | — | — |
-| `capture.ignored` | query | `authedProcedure` | — | — | — |
-| `capture.iosShortcuts` | query | `authedProcedure` | — | — | — |
-| `capture.nextQuestion` | mutation | `authedProcedure` | — | — | `Home` |
-| `capture.pending` | query | `authedProcedure` | — | — | — |
-| `capture.registerDevice` | mutation | `authedProcedure` | — | — | — |
-| `capture.revokeDevice` | mutation | `authedProcedure` | — | — | — |
-| `capture.samePayments` | query | `authedProcedure` | — | — | — |
+| `capture.deleteMyData` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
+| `capture.devices` | query | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
+| `capture.ignore` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
+| `capture.ignoreAccount` | mutation | `authedProcedure` | — | — | `app: NotMineSheet` |
+| `capture.ignoreTarget` | query | `authedProcedure` | — | — | `app: NotMineSheet` |
+| `capture.ignored` | query | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.iosShortcuts` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: WalletDetailScreen` |
+| `capture.nextQuestion` | mutation | `authedProcedure` | — | — | — |
+| `capture.pending` | query | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.registerDevice` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.revokeDevice` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.samePayments` | query | `authedProcedure` | — | — | `app: EditTransactionSheet`, `app: ManualRecordSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
 | `capture.setAuto` | mutation | `authedProcedure` | — | — | — |
-| `capture.setConsent` | mutation | `authedProcedure` | — | — | — |
-| `capture.setWalletKind` | mutation | `authedProcedure` | — | — | `More`, `WalletsPage` |
-| `capture.sources` | query | `authedProcedure` | — | — | — |
-| `capture.status` | query | `authedProcedure` | — | — | `Home`, `More`, `WalletsPage` |
-| `capture.unignore` | mutation | `authedProcedure` | — | — | — |
-| `capture.walletKind` | query | `authedProcedure` | — | — | `More`, `WalletsPage` |
+| `capture.setConsent` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.setWalletKind` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: PendingCaptureSheet` |
+| `capture.sources` | query | `authedProcedure` | — | — | `app: CaptureSettingsScreen`, `app: NotMineSheet`, `app: TransactionDetailScreen`, `app: WalletDetailScreen`, `app: WalletsScreen` |
+| `capture.status` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: IosSetupScreen` |
+| `capture.unignore` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
+| `capture.walletKind` | query | `authedProcedure` | — | — | — |
 | `capture.walletOffers` | query | `authedProcedure` | — | — | — |
-| `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | — |
-| `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | — |
-| `captureAdmin.funnel` | query | `adminProcedure` | — | — | — |
-| `captureAdmin.readAgain` | mutation | `adminProcedure` | — | — | — |
-| `captureAdmin.refreshMissingSubscriptionLogos` | mutation | `adminProcedure` | — | — | — |
-| `captureAdmin.refreshSubscriptionLogo` | mutation | `adminProcedure` | `subscription_catalog` | — | — |
-| `captureAdmin.restoreSeed` | mutation | `adminProcedure` | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | — |
-| `captureAdmin.resumeSource` | mutation | `adminProcedure` | — | — | — |
-| `captureAdmin.saveSource` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | — |
-| `captureAdmin.saveSubscription` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | — |
-| `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | — |
-| `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | — |
-| `captureAdmin.simulate` | mutation | `adminProcedure` | — | — | — |
-| `captureAdmin.syncSeed` | mutation | `adminProcedure` | — | — | — |
-| `captureAdmin.timeline` | query | `adminProcedure` | — | — | — |
-| `captureAdmin.unknownSenders` | query | `adminProcedure` | `capture_signals` | — | — |
+| `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
+| `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | `admin: Sources`, `admin: Subscriptions` |
+| `captureAdmin.funnel` | query | `adminProcedure` | — | — | `admin: Numbers` |
+| `captureAdmin.readAgain` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
+| `captureAdmin.refreshMissingSubscriptionLogos` | mutation | `adminProcedure` | — | — | `admin: Subscriptions` |
+| `captureAdmin.refreshSubscriptionLogo` | mutation | `adminProcedure` | `subscription_catalog` | — | `admin: Subscriptions` |
+| `captureAdmin.restoreSeed` | mutation | `adminProcedure` | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | `admin: Sources` |
+| `captureAdmin.resumeSource` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
+| `captureAdmin.saveSource` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | `admin: Sources` |
+| `captureAdmin.saveSubscription` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `admin: Subscriptions` |
+| `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | `admin: Sources` |
+| `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `admin: Subscriptions` |
+| `captureAdmin.simulate` | mutation | `adminProcedure` | — | — | `admin: MessageTest` |
+| `captureAdmin.syncSeed` | mutation | `adminProcedure` | — | — | `admin: Sources` |
+| `captureAdmin.unknownSenders` | query | `adminProcedure` | `capture_signals` | — | `admin: UnknownSenders` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 

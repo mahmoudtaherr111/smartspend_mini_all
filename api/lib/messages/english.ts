@@ -237,7 +237,6 @@ export const ENGLISH: Record<string, string> = {
   "التوثيق ده اتستخدم قبل كده": "This verification was already used",
   "رقم التليفون أو الباسورد غلط": "Wrong phone number or password",
   "برجاء توثيق رقم التليفون عبر واتساب أولاً": "Please verify the phone number over WhatsApp first",
-  "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.": "For your account's safety, enter your password along with the code to sign in.",
   // api/services/account-security.ts
   "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو اطلب كود جديد بعد {} ساعة.": "For your account's safety, we notified the device signed in to it. Approve from there, or ask for a new code in {} hours.",
   "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو استنى كام ساعة واطلب كود جديد.": "For your account's safety, we notified the device signed in to it. Approve from there, or wait a few hours and ask for a new code.",
@@ -248,8 +247,6 @@ export const ENGLISH: Record<string, string> = {
   "صاحب الرقم أكّده بكود واتساب. مصاريفك زي ما هي. ضيف رقمك من «الملف الشخصي» عشان تعرف تدخل حسابك بعدين.": "The number's owner confirmed it with a WhatsApp code. Your expenses are as they were. Add your number in \"Profile\" so you can sign in later.",
   // api/local-auth-router.ts
   "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.": "This number already has an account. If it's yours, sign in with the password or use \"Forgot password?\" and you'll find your expenses as they were.",
-  "محاولة دخول بكود واتساب": "A sign-in try with a WhatsApp code",
-  "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
   "اتغيّر باسورد حسابك": "Your password was changed",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية وفكينا ربط حساب Google. تقدر تربطه تاني من «الملف الشخصي».":

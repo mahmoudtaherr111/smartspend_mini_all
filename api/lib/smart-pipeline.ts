@@ -1,3 +1,4 @@
+import { foldArabicLetters } from "../../contracts/arabic-text";
 import { normalizeV2 } from "./normalizer-v2";
 import { runRuleEngine, SUB_CATEGORY_MAP } from "./rule-engine";
 import { CATEGORY_DICTIONARY } from "./lexicon/dictionary";
@@ -2205,13 +2206,7 @@ async function classifyAdmittedEvents(
   for (const item of normalizedFinalItems) {
     if (item.category === "متنوعات" && item.description) {
       // Use item.description directly to prevent context leakage (e.g. gym shoes)
-      const rawWords = item.description
-        .replace(/[\u064B-\u065F\u0670]/g, "")
-        .replace(/[إأآٱ]/g, "ا")
-        .replace(/ى/g, "ي")
-        .replace(/ة/g, "ه")
-        .replace(/ؤ/g, "و")
-        .replace(/ئ/g, "ي")
+      const rawWords = foldArabicLetters(item.description)
         .toLowerCase()
         .split(/\s+/)
         .filter(Boolean);

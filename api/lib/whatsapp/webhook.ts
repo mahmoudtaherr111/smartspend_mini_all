@@ -6,6 +6,7 @@
  * People can hide their number behind a WhatsApp username (2026): an incoming message then names a business-scoped
  * user id and may have no phone number, so nothing here assumes one.
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /** The `hub.challenge` to echo when Meta subscribes with our token, or null to refuse. */
@@ -172,9 +173,9 @@ export type ConsentAsk = "stop_offers" | "ask_stop_all" | "stop_all" | "keep";
 export const STOP_ALL_PAYLOAD = "consent:stop_all";
 export const KEEP_PAYLOAD = "consent:keep";
 
-/** Alef with a hamza typed or not, spaces and a closing full stop make no difference. */
+/** Hamza, ة and ى typed or not, spaces and a closing full stop make no difference. */
 export function plainWords(text: string): string {
-  return text.trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/[.!]+$/, "").replace(/\s+/g, " ").trim();
+  return foldArabic(text).trim().replace(/[.!]+$/, "").replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -184,8 +185,8 @@ export function plainWords(text: string): string {
 const STOP_OFFERS = new Set([
   "stop", "unsubscribe", "الغاء الاشتراك", "ايقاف الرسايل", "ايقاف الرسائل", "وقف الرسايل", "وقف الرسائل",
   "ايقاف العروض", "وقف العروض",
-]);
-const STOP_ALL = new Set(["stop all", "ايقاف كل الرسايل", "ايقاف كل الرسائل", "وقف كل الرسايل", "وقف كل الرسائل"]);
+].map(plainWords));
+const STOP_ALL = new Set(["stop all", "ايقاف كل الرسايل", "ايقاف كل الرسائل", "وقف كل الرسايل", "وقف كل الرسائل"].map(plainWords));
 
 export function consentAsk(event: { text?: string; payload?: string }): ConsentAsk | null {
   if (event.payload === STOP_ALL_PAYLOAD) return "stop_all";

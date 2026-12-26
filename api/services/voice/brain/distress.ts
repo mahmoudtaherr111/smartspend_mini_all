@@ -7,6 +7,7 @@
  *
  * The numbers: 16328 is the Ministry of Health's mental health line (day and night), 123 the ambulance, 122 the police.
  */
+import { foldArabic } from "../../../../contracts/arabic-text";
 import type { AppLanguage } from "../../../../contracts/app-language";
 import type { VoiceCard } from "../../../../contracts/voice-protocol";
 
@@ -16,14 +17,7 @@ export type Distress = "self_harm" | "danger";
 export const HELP_LINES: readonly number[] = [16328, 123, 122];
 
 const fold = (text: string): string =>
-  text
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ؤ/g, "و")
+  foldArabic(text.normalize("NFKC"))
     .replace(/[’`]/g, "'")
     .replace(/\s+/g, " ")
     .trim();

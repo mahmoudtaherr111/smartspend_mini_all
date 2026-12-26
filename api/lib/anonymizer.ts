@@ -12,6 +12,8 @@
  * Arabic letters are not word characters to JavaScript, so `\b` is useless here; boundaries are lookarounds on letters
  * and digits, and digits are matched in ASCII, Arabic-Indic and Persian forms.
  */
+import { foldArabic, westernDigits } from "../../contracts/arabic-text";
+
 
 const D = "[0-9\\u0660-\\u0669\\u06F0-\\u06F9]";
 const NO_DIGIT_BEFORE = `(?<!${D})`;
@@ -39,11 +41,7 @@ export interface RedactedText {
   findings: RedactionFindings;
 }
 
-export function asciiDigits(value: string): string {
-  return value
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
-}
+export const asciiDigits = westernDigits;
 
 /** Replaces the captured group, which every pattern here ends with, and keeps the words before it. */
 function maskTail(match: string, group: string, marker: string): string {
@@ -363,15 +361,6 @@ const LATIN_NOT_NAME = new Set(
     "paymob apple google visa mastercard nbk adib saib emirates faisal credit agricole ahly cairo"
   ).split(" "),
 );
-
-/** Folded the way the matcher compares (أإآ→ا, ة→ه, ى→ي, no tatweel or diacritics). */
-function foldArabic(word: string): string {
-  return word
-    .replace(/[ً-ْـ]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي");
-}
 
 const ARABIC_NOT_NAME = new Set(
   (

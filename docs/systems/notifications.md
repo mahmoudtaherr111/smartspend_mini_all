@@ -188,8 +188,7 @@ runs; a stored template still holding the previous default title and body is upd
 Messages use Meta's Cloud API. Verification and queued messages use the outbox below; an admin direct text sends
 through the client first, then writes its log (`api/admin-whatsapp-router.ts`). The unofficial client is gone. Verification codes are sent in Meta's authentication template and typed back ([accounts](accounts.md),
 [decision 0038](../decisions/0038-whatsapp-cloud-api.md)). The monthly report of [insights](insights.md) is queued only
-for people whose `whatsapp_contacts` row holds their reports consent, and an admin broadcast
-(`adminWhatsapp.broadcastTemplate`) sends an approved template only to people who agreed to that kind and did not opt out.
+for people whose `whatsapp_contacts` row holds their reports consent and who have not opted out.
 
 ## WhatsApp on Meta's Cloud API
 The owner chose Meta's official WhatsApp Business Platform ([decision 0038](../decisions/0038-whatsapp-cloud-api.md)).

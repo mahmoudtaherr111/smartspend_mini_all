@@ -4,6 +4,8 @@
  * so talk about what the user recorded before ("آخر حاجة سجلتها كانت أكل") is left alone. The model gets a note
  * to put it right at once; the incident records only that it happened, never the sentence.
  */
+import { foldArabicLetters } from "../../../../contracts/arabic-text";
+
 
 /** Past-tense "recorded / done" as the assistant says it about its own action, without diacritics. */
 const DONE_CLAIM =
@@ -29,7 +31,7 @@ export function claimsDone(text: string): boolean {
 const ACTED = /^\s*(?:(?:تمام|حاضر|خلاص|اوك|ماشي|اكيد|انا|كده|من عنيا|من عيني)[\s،,:]+)*و?(?:شلت|شيلت|لغيت|مسحت|عدلت|غيرت|وقفت|ضفت|نقلت|ظبطت)(?:لك|هالك|ها|ه|هم)?(?=$|[\s،,.])/;
 
 export function claimsActed(text: string): boolean {
-  return !/[?؟]\s*$/.test(text) && ACTED.test(text.replace(DIACRITICS, "").replace(/[أإآ]/g, "ا"));
+  return !/[?؟]\s*$/.test(text) && ACTED.test(foldArabicLetters(text));
 }
 
 /** The same claim in an English answer (decision 0088): "Recorded", "I've saved it", never "nothing is recorded yet". */
@@ -140,10 +142,7 @@ const FAILURE_CLAIM =
 
 /** Whether the words claim a technical failure ("حصل عطل", "مشكلة في السيستم"), however they are spelled. */
 export function claimsFailure(text: string): boolean {
-  const normalized = text
-    .replace(DIACRITICS, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ة/g, "ه");
+  const normalized = foldArabicLetters(text);
   // Only an explicit technical claim: a bare "عطل" or inability to reach a goal is ordinary financial speech.
   return FAILURE_CLAIM.test(normalized);
 }

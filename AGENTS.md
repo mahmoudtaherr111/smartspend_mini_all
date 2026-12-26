@@ -36,10 +36,9 @@ Never quote a count from memory or from an old document; read it from `docs/atla
 | Something to pick up, with its own issue | the GitHub issues labelled `agent-ready`, opened from that page |
 | Who else is changing this repository right now, and whether they touch your files | `npm run who` |
 | Which systems a file belongs to (shared files are split by procedure, route and job) | `docs/atlas/systems/files.md` |
-| Which procedures exist, who may call them, which tables they touch, which screens call them | `docs/atlas/api.md` |
+| Which procedures exist, who may call them, which tables they touch, which app screens and console pages call them | `docs/atlas/api.md` |
 | Tables, storage classes, relations, who reads and writes each table | `docs/atlas/database.md` |
 | HTTP routes, webhooks, SSE, WebSocket, scheduled jobs, middleware order | `docs/atlas/entrypoints.md` |
-| Browser routes, route guards, procedures per page | `docs/atlas/frontend.md` |
 | Code modules, what each one does, their dependencies, external systems | `docs/atlas/modules.md` |
 | Environment variables | `docs/atlas/env.md` |
 | Impact questions ("who writes expenses?") or one journey as a diagram | the `likec4` MCP server, or `npm run arch`; see `docs/architecture/README.md` |

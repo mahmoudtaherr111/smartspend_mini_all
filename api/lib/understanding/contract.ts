@@ -20,6 +20,7 @@
  *
  * Why: docs/decisions/0052-understanding-engine.md.
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import { MOVEMENT_KINDS, type MovementKind } from "../../../contracts/ledger-movement";
 import { TAXONOMY_CATEGORY_IDS } from "../../../contracts/taxonomy";
 import { arabicIndicToAscii } from "../arabic-number-parser";
@@ -225,11 +226,10 @@ export function clausesByAmount(sentence: string, events: ReadonlyArray<{ amount
     return sentence.slice(bounds[rank], bounds[rank + 1]).replace(/^[\s،,؛;]+|[\s،,؛;.]+$/g, "");
   };
   const clauses = at.map(clauseOf);
-  const fold = (value: string) => value.replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
   // The event's own words must be in its clause, not in another event's.
   for (const [i, event] of events.entries()) {
-    const word = fold(event.what).split(/\s+/).find((part) => part.length > 1);
-    if (word && !fold(clauses[i]).includes(word) && clauses.some((clause) => fold(clause).includes(word))) return null;
+    const word = foldArabic(event.what).split(/\s+/).find((part) => part.length > 1);
+    if (word && !foldArabic(clauses[i]).includes(word) && clauses.some((clause) => foldArabic(clause).includes(word))) return null;
   }
   return clauses.every(Boolean) ? clauses : null;
 }

@@ -390,6 +390,27 @@ describe("money_query", () => {
     expect(vi.mocked(getFinanceTransactions)).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ transactionTypes: ["income"] }));
   });
 
+  it("never tells one person's loan as another's whose name it is part of, and says whose names are recorded", async () => {
+    const debt = (name: string, contactId: number, balance: number) => ({ name, contactId, balance, lent: balance, received: 0, count: 1, lastDate: "2026-09-21" });
+    const labels = async (people: ReturnType<typeof debt>[], person: string) => {
+      ctx.app.debts = vi.fn(async () => ({ people, owedToYou: 0, youOwe: 0, gam3eya: { paid: 0, received: 0, held: 0, installments: 0 } }));
+      const { response } = await moneyQuery.run({ metric: "total", person }, ctx);
+      return { labels: (response.facts as Array<{ label: string }>).map((fact) => fact.label), coverage: String(response.coverage) };
+    };
+    for (const [recorded, asked] of [["علياء", "علي"], ["أم علي", "علي"], ["علي", "أم علي"], ["علي", "علياء"]]) {
+      const answer = await labels([debt(recorded, 9, 500)], asked);
+      expect(answer.labels, `${asked} beside ${recorded}`).toEqual([]);
+      expect(answer.coverage).toContain(`مفيش حد متسجل باسم «${asked}»`);
+      expect(answer.coverage).toContain(recorded);
+    }
+    // Typed another way, or by the first name of the only one who has it, it is that person's loan.
+    expect((await labels([debt("مؤمن", 9, 500)], "مومن")).labels).toEqual(["مؤمن عليه ليك (سلف)"]);
+    expect((await labels([debt("كريم حسن", 9, 500)], "كريم")).labels).toEqual(["كريم حسن عليه ليك (سلف)"]);
+    // The loan beside a total is the same contact's, not another أحمد's.
+    expect((await labels([debt("أحمد سمير", 8, 900), debt("أحمد", 3, 500)], "أحمد")).labels).toContain("أحمد عليه ليك (سلف)");
+    expect((await labels([debt("أحمد سمير", 8, 900)], "أحمد")).labels.join()).not.toContain("سلف");
+  });
+
   it("answers a recorded person's name sent as words to search as a question about that person", async () => {
     ctx.app.debts = vi.fn(async () => ({
       people: [{ name: "أحمد", balance: -800, lent: 0, received: 800, count: 1, lastDate: "2026-09-21" }],
@@ -404,7 +425,7 @@ describe("money_query", () => {
     ctx.app.debts = vi.fn(async () => ({ people: [], owedToYou: 0, youOwe: 0, gam3eya: { paid: 0, received: 0, held: 0, installments: 0 } }));
     for (const metric of ["transactions", "average"]) {
       const result = await moneyQuery.run({ metric, person: "Khaled", type: "income" }, ctx);
-      expect(String(result.response.coverage)).toContain("الأسماء المتسجلة: أحمد، خالد");
+      expect(String(result.response.coverage)).toContain("الأسماء المتسجلة: خالد، أحمد");
     }
   });
 

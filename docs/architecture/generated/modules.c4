@@ -62,8 +62,8 @@ model {
     ai-providers = module 'AI provider access' {
       description 'Provider clients (Claude through Anthropic’s SDK, Gemini through Google’s, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, prompt caching at each provider (a Gemini context cache, Claude and GPT-5.6 cache marks, an OpenAI cache key) once a prompt is busy enough to pay for it, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own.'
       metadata {
-        files '17'
-        paths 'api/lib/ai-gateway.ts, api/lib/anthropic-client.ts, api/lib/ai-pricing.ts, api/lib/ai-ledger.ts, api/lib/embedding-provider.ts, api/lib/provider-key-crypto.ts, api/lib/ai-provider-registry.ts, api/lib/llm-provider-chain.ts, api/lib/llm-router.ts, api/lib/groq-client.ts, api/lib/fireworks-client.ts, api/lib/deepseek-client.ts, api/lib/model-mapper.ts, api/lib/speech-routes.ts, api/lib/feature-routes.ts, api/lib/prompt-cache.ts, api/lib/provider-health.ts'
+        files '16'
+        paths 'api/lib/ai-gateway.ts, api/lib/anthropic-client.ts, api/lib/ai-pricing.ts, api/lib/ai-ledger.ts, api/lib/embedding-provider.ts, api/lib/provider-key-crypto.ts, api/lib/ai-provider-registry.ts, api/lib/llm-provider-chain.ts, api/lib/llm-router.ts, api/lib/groq-client.ts, api/lib/fireworks-client.ts, api/lib/model-mapper.ts, api/lib/speech-routes.ts, api/lib/feature-routes.ts, api/lib/prompt-cache.ts, api/lib/provider-health.ts'
       }
     }
     api-core = module 'API server core' {
@@ -81,10 +81,10 @@ model {
       }
     }
     arabic-nlp = module 'Arabic and Egyptian text processing' {
-      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog’s ChatGPT (decision 0074) and speech-to-text corrections.'
+      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog’s ChatGPT (decision 0074), the single contact-name matcher shared by saving and chat/voice queries (decision 0103) and speech-to-text corrections.'
       metadata {
-        files '12'
-        paths 'api/lib/names/name-key.ts, api/lib/names/brand-names.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
+        files '13'
+        paths 'api/lib/names/name-key.ts, api/lib/names/brand-names.ts, api/lib/names/contact-name.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
       }
     }
     auth = module 'Authentication and sessions' {
@@ -254,7 +254,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '26'
+        files '27'
         paths 'contracts/**'
       }
     }

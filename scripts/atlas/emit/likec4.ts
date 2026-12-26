@@ -176,7 +176,7 @@ export function renderLikeC4(graph: AtlasGraph): Map<string, string> {
   const shellFqn = `${CONTAINERS.web}.shell`;
   const pageFqn = (name: string) => `${CONTAINERS.pages}.${safeId(name)}`;
   const calledProcedures = new Set(
-    frontend.calls.filter((call) => call.procedure).map((call) => `${call.router}.${call.procedure}`),
+    graph.clients.calls.filter((call) => call.procedure).map((call) => `${call.router}.${call.procedure}`),
   );
 
   // ── Elements ─────────────────────────────────────────────────────────────────
@@ -232,7 +232,7 @@ export function renderLikeC4(graph: AtlasGraph): Map<string, string> {
           ...(called ? [] : [tag("uncalled")]),
         ],
         technology: procedure.builder,
-        description: `${procedure.kind} · ${procedure.builder}${called ? "" : " · no caller in src/"}`,
+        description: `${procedure.kind} · ${procedure.builder}${called ? "" : " · no caller in mobile/ or admin/src"}`,
         metadata: metadataOf([
           ["file", procedure.file],
           ["builder", procedure.builder],

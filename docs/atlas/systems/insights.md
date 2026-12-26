@@ -24,7 +24,7 @@ flowchart LR
     job_yearly_report["Job · yearly-report"]
     router_ai["ai API · 4 procedures"]
     router_export["export API · 1 procedure"]
-    router_profile["profile API · 7 procedures"]
+    router_profile["profile API · 5 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_ai_insights["AI insights and reports"]
@@ -32,10 +32,8 @@ flowchart LR
   end
   subgraph g_tables["MySQL tables"]
     tbl_ai_summaries[("ai_summaries")]
-    tbl_expenses[("expenses")]
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
-    tbl_onboarding_questions[("onboarding_questions")]
     tbl_profile_learning_events[("profile_learning_events")]
     tbl_user_budgets[("user_budgets")]
     tbl_user_contacts[("user_contacts")]
@@ -74,11 +72,7 @@ flowchart LR
   router_export -.-> tbl_ai_summaries
   router_profile --> mod_ai_insights
   router_profile --> sys_ai_center
-  router_profile --> sys_money
   router_profile --> sys_platform
-  router_profile -.-> tbl_expenses
-  router_profile -.-> tbl_onboarding_questions
-  router_profile ==> tbl_monthly_behavior_snapshots
   router_profile ==> tbl_user_profiles
   screens_accounts --> router_profile
   screens_ai_center --> router_ai
@@ -98,18 +92,16 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `ai.compareMonths` | mutation | `aiProcedure` | — | — | `AICenter` |
-| `ai.generateMonthlyInsights` | mutation | `aiProcedure` | `ai_summaries` | `ai_summaries` | `AICenter` |
-| `ai.generateYearlyInsights` | mutation | `aiProcedure` | — | — | — |
-| `ai.getCachedMonthlyInsights` | query | `authedProcedure` | `ai_summaries` | — | `AICenter` |
-| `export.monthlyReportHtml` | mutation | `proReportProcedure` | `ai_summaries` | — | `AICenter` |
-| `profile.dismissOnboarding` | mutation | `authedProcedure` | — | `user_profiles` | `Home` |
-| `profile.getNextOnboardingQuestion` | query | `authedProcedure` | `user_profiles` | — | `Home`, `More`, `Settings` |
-| `profile.getQuestions` | query | `authedProcedure` | `onboarding_questions` | — | — |
-| `profile.getSmartProfile` | query | `authedProcedure` | — | — | `App shell`, `Home`, `More`, `Settings` |
-| `profile.refreshInferences` | mutation | `authedProcedure` | `expenses` | `monthly_behavior_snapshots` | — |
-| `profile.submitOnboardingAnswer` | mutation | `authedProcedure` | — | — | `Home`, `More`, `Settings` |
-| `profile.updateSmartProfile` | mutation | `authedProcedure` | — | — | `App shell`, `More`, `Settings` |
+| `ai.compareMonths` | mutation | `aiProcedure` | — | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
+| `ai.generateMonthlyInsights` | mutation | `aiProcedure` | `ai_summaries` | `ai_summaries` | `app: AiReportView` |
+| `ai.generateYearlyInsights` | mutation | `aiProcedure` | — | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
+| `ai.getCachedMonthlyInsights` | query | `authedProcedure` | `ai_summaries` | — | `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView` |
+| `export.monthlyReportHtml` | mutation | `proReportProcedure` | `ai_summaries` | — | `app: AiReportView` |
+| `profile.dismissOnboarding` | mutation | `authedProcedure` | — | `user_profiles` | `app: OnboardingQuestionsScreen` |
+| `profile.getNextOnboardingQuestion` | query | `authedProcedure` | `user_profiles` | — | `app: DeleteAccountSheet` |
+| `profile.getSmartProfile` | query | `authedProcedure` | — | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `profile.submitOnboardingAnswer` | mutation | `authedProcedure` | — | — | `app: OnboardingQuestionsScreen` |
+| `profile.updateSmartProfile` | mutation | `authedProcedure` | — | — | `app: MoneyPreferencesScreen`, `app: NotificationSettingsScreen`, `app: ProfileScreen` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -126,10 +118,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `ai_summaries` | C | `ai.generateMonthlyInsights` | `ai.generateMonthlyInsights`, `ai.getCachedMonthlyInsights`, `export.monthlyReportHtml` |
-| `expenses` | B | — | `profile.refreshInferences` |
 | `local_users` | A | — | `ai-insights` |
-| `monthly_behavior_snapshots` | C | `ai-insights`, `profile.refreshInferences` | — |
-| `onboarding_questions` | A | — | `profile.getQuestions` |
+| `monthly_behavior_snapshots` | C | `ai-insights` | — |
 | `profile_learning_events` | E | `ai-insights` | `ai-insights` |
 | `user_budgets` | C | `ai-insights` | — |
 | `user_contacts` | A | `ai-insights` | `ai-insights` |
@@ -161,7 +151,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/insights.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>29 files and declarations</summary>
+<details><summary>27 files and declarations</summary>
 
 - `api/ai-router.ts#ai.compareMonths`
 - `api/ai-router.ts#ai.generateMonthlyInsights`
@@ -179,9 +169,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/report-wait.ts`
 - `api/profile-router.ts#profile.dismissOnboarding`
 - `api/profile-router.ts#profile.getNextOnboardingQuestion`
-- `api/profile-router.ts#profile.getQuestions`
 - `api/profile-router.ts#profile.getSmartProfile`
-- `api/profile-router.ts#profile.refreshInferences`
 - `api/profile-router.ts#profile.submitOnboardingAnswer`
 - `api/profile-router.ts#profile.updateSmartProfile`
 - `api/profile-router.ts#rest-of-file`

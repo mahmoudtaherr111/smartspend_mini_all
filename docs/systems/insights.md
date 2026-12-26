@@ -220,8 +220,7 @@ Checked against the code; each one names where it lives.
 3. **Debt.** `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns
    with `ALTER TABLE` when a read fails, outside the migrations in `db/`.
 4. **Debt.** `monthly_behavior_snapshots` is written and nothing reads it.
-5. **Debt.** Unused code: `profile.getQuestions` and the `onboarding_questions` table it reads are not part of the
-   question flow; `profile.refreshInferences` is called by no screen.
+5. **Debt.** `onboarding_questions` is kept in `db/schema.ts` and is not part of the question flow.
 
 ## Related systems
 - [AI Center](ai-center.md): hosts the analysis tab and owns the finance layer the facts come from.

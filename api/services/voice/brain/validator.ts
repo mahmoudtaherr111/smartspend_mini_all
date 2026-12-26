@@ -6,6 +6,7 @@
  * plainly meant to be, the model gets a correction note at once and says the right number; otherwise the
  * mismatch is only recorded, because a correction without a known truth would be a guess of our own.
  */
+import { foldArabicLetters } from "../../../../contracts/arabic-text";
 import { isKnownNumberWord, parseArabicNumbers } from "../../../lib/arabic-number-parser";
 import {
   factMetric,
@@ -38,11 +39,10 @@ const HUNDRED_ALONE = /^(مي[ةه]|مائ[ةه]|مئ[ةه])$/;
 
 /** A bounded guard for explicit record claims; proposals and attributed user speech remain repeatable. */
 function claimsRecordedAmount(before: string, after: string): boolean {
-  const normalize = (text: string) => text.replace(/\p{M}/gu, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
-  const clause = normalize(before.split(/[،؛.!؟?\n]/).at(-1)?.slice(-180) ?? "");
+  const clause = foldArabicLetters(before.split(/[،؛.!؟?\n]/).at(-1)?.slice(-180) ?? "");
   if (/(?:^|\s)(?:لو|افترض|هنعدل|هعدل|هنغير|هغير|هنقلل|هقلل|هنخلي|هخلي|مقترح)(?=\s|$)/.test(clause) ||
-    /(?:انت|انتي)\s+(?:قلت|قلتي)|حسب كلامك|على كلامك/.test(clause)) return false;
-  const context = clause + " " + normalize(after.split(/[،؛.!؟?\n]/)[0].trim().split(/\s+/).slice(0, 3).join(" "));
+    /(?:انت|انتي)\s+(?:قلت|قلتي)|حسب كلامك|علي كلامك/.test(clause)) return false;
+  const context = clause + " " + foldArabicLetters(after.split(/[،؛.!؟?\n]/)[0].trim().split(/\s+/).slice(0, 3).join(" "));
   return /(?:^|\s)(?:المسجل|المتسجل|المسجله|المتسجله|السجل|بياناتك)(?=\s|$)/.test(context);
 }
 

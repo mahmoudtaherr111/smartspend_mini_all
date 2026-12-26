@@ -3,8 +3,7 @@
 This PWA keeps building in CI and is never deployed (decision 0050). The unified Android and iOS phone app is
 the Flutter app in `mobile/`.
 
-Facts: `docs/atlas/frontend.md` (browser routes, guards, the procedures each page calls, and mutation hooks
-that are never invoked). Diagram: `npm run arch`, view `web`.
+Facts: `docs/atlas/api.md` and `docs/atlas/modules.md`. Diagram: `npm run arch`, view `web`.
 
 What a screen does end to end, with its known issues: the system pages in `docs/systems/` — the shell itself
 is `docs/systems/web-app.md`. Find the system of a file in `docs/atlas/systems/files.md` before editing it.

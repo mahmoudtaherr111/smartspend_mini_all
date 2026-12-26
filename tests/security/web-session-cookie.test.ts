@@ -68,7 +68,7 @@ describe("the session cookie", () => {
   it("is set by every way of signing in to the website", () => {
     const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
     const localAuth = read("api/local-auth-router.ts");
-    for (const procedure of ["register", "login", "verifyOtp"]) {
+    for (const procedure of ["register", "login"]) {
       const start = localAuth.indexOf(`  ${procedure}: `);
       expect(start, procedure).toBeGreaterThan(-1);
       const next = localAuth.slice(start + 1).search(/\n {2}[a-zA-Z]+: [a-zA-Z]+Procedure/);

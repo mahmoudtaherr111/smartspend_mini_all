@@ -7,6 +7,7 @@
  * It runs as soon as a call ends on the server that ran it (gateway/index.ts), and `sweepCallMemories` (a background
  * job in api/boot.ts) picks up calls a restart or a failed model call left behind while their words are still there.
  */
+import { foldWords } from "../../../contracts/arabic-text";
 import { isPersonaId, PERSONAS } from "../personas";
 import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { aiMemoryItems, voiceCalls } from "../../../db/schema";
@@ -135,13 +136,8 @@ export function forgottenOf(lines: TranscriptLine[]): string[] {
 /** The words of a text, folded, for comparing a new fact with something forgotten. */
 function wordsOf(text: string): Set<string> {
   return new Set(
-    text
-      .replace(/[\u064B-\u0652]/g, "")
-      .replace(/[أإآ]/g, "ا")
-      .replace(/ى/g, "ي")
-      .replace(/ة/g, "ه")
-      .replace(/[^\p{L}\p{N}\s]/gu, " ")
-      .split(/\s+/)
+    foldWords(text)
+      .split(" ")
       .filter((word) => word.length > 1),
   );
 }

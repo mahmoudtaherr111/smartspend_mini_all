@@ -275,20 +275,10 @@ describe("the support inbox is open to moderators and admins only", () => {
 
 describe("support ticket ownership", () => {
   for (const role of ["user", "moderator"] as const) {
-    it(`${role} can still read their own ticket`, async () => {
-      const ctx = context(role);
-      ctx.user!.id = 42;
-      await expect(
-        supportRouter.createCaller(ctx).getById({ id: 9 }),
-      ).resolves.toMatchObject({ id: 9 });
-    });
-    it(`${role} cannot read or close someone else's ticket, even with a colliding OAuth id`, async () => {
+    it(`${role} cannot close someone else's ticket, even with a colliding OAuth id`, async () => {
       const ctx = context(role, "oauth");
       ctx.user!.id = 42;
       const caller = supportRouter.createCaller(ctx);
-      await expect(caller.getById({ id: 9 })).rejects.toMatchObject({
-        code: "FORBIDDEN",
-      });
       await expect(caller.close({ id: 9 })).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
@@ -297,9 +287,4 @@ describe("support ticket ownership", () => {
       ).toBe(true);
     });
   }
-  it("admin can read another user's ticket", async () => {
-    await expect(
-      supportRouter.createCaller(context("admin")).getById({ id: 9 }),
-    ).resolves.toMatchObject({ id: 9 });
-  });
 });

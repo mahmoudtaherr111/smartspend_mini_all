@@ -2,8 +2,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, adminProcedure } from "./middleware";
 import { getDb } from "./queries/connection";
-import { localUsers, systemSettings, users, whatsappContacts, whatsappMessages } from "../db/schema";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { localUsers, systemSettings, whatsappContacts, whatsappMessages } from "../db/schema";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { logAdminAction } from "./lib/admin-audit";
 import { createLogger, phoneTail } from "./lib/log";
 import {
@@ -15,7 +15,6 @@ import {
   type BusinessNumber,
 } from "./lib/whatsapp/client";
 import { PRODUCT_TEMPLATES } from "./lib/whatsapp/templates";
-import { enqueueMessage } from "./lib/whatsapp/outbox";
 import { getSystemSettings, invalidateSettingsCache } from "./lib/settings-cache";
 import { startOfBusinessDay } from "./lib/app-time";
 
@@ -146,28 +145,6 @@ export const adminWhatsappRouter = router({
     };
   }),
 
-  toggleOtpVerification: adminProcedure
-    .input(z.object({ enabled: z.boolean() }))
-    .mutation(async ({ input, ctx }) => {
-      await getDb()
-        .insert(systemSettings)
-        .values({
-          key: "whatsapp_otp_enabled",
-          value: input.enabled ? "true" : "false",
-        })
-        .onDuplicateKeyUpdate({
-          set: { value: input.enabled ? "true" : "false" },
-        });
-      invalidateSettingsCache();
-      await logAdminAction(ctx, {
-        action: "TOGGLE_WHATSAPP_OTP",
-        targetType: "whatsapp_setting",
-        targetId: "whatsapp_otp_enabled",
-        details: { enabled: input.enabled },
-      });
-      return { success: true };
-    }),
-
   updateSettings: adminProcedure
     .input(
       z.object({
@@ -278,84 +255,6 @@ export const adminWhatsappRouter = router({
       }
     }),
 
-  broadcastTemplate: adminProcedure
-    .input(
-      z.object({
-        templateName: z.string().min(1),
-        parameters: z.array(z.string()).default([]),
-        userFilter: z.enum(["all_opted_in", "reports_opted_in", "marketing_opted_in"]).default("marketing_opted_in"),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      const db = getDb();
-      const condition =
-        input.userFilter === "reports_opted_in"
-          ? and(eq(whatsappContacts.reportsConsent, true), isNull(whatsappContacts.optedOutAt))
-          : and(eq(whatsappContacts.marketingConsent, true), isNull(whatsappContacts.optedOutAt));
-
-      const contacts = await db
-        .select({
-          userId: whatsappContacts.userId,
-          userType: whatsappContacts.userType,
-        })
-        .from(whatsappContacts)
-        .where(condition);
-
-      if (contacts.length === 0) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "لا يوجد مستخدمين مؤهلين وموافقين على الاستلام بهذا التصنيف",
-        });
-      }
-
-      // Batch fetch local phone numbers in a single query with inArray to eliminate N+1 queries
-      const localContactUserIds = contacts.filter((c) => c.userType === "local").map((c) => c.userId);
-      const localPhoneMap = new Map<number, string>();
-      if (localContactUserIds.length > 0) {
-        const localRows = await db
-          .select({ id: localUsers.id, phone: localUsers.phone })
-          .from(localUsers)
-          .where(inArray(localUsers.id, localContactUserIds));
-        for (const row of localRows) {
-          if (row.phone) localPhoneMap.set(row.id, row.phone);
-        }
-      }
-
-      let enqueuedCount = 0;
-      for (const c of contacts) {
-        const phone = c.userType === "local" ? localPhoneMap.get(c.userId) ?? null : null;
-        if (!phone) continue;
-
-        const outcome = await enqueueMessage({
-          owner: { userId: c.userId, userType: c.userType as "local" | "oauth" },
-          to: phone,
-          purpose: "broadcast",
-          message: {
-            name: input.templateName,
-            language: "ar",
-            body: input.parameters,
-          },
-        });
-        if (outcome.enqueued) enqueuedCount++;
-      }
-
-      await logAdminAction(ctx, {
-        action: "BROADCAST_WHATSAPP_TEMPLATE",
-        targetType: "whatsapp_template",
-        targetId: input.templateName,
-        details: {
-          userFilter: input.userFilter,
-          enqueuedCount,
-        },
-      });
-
-      return {
-        success: true,
-        enqueuedCount,
-        message: `تمت إضافة ${enqueuedCount} رسالة إلى صندوق الإرسال بنجاح.`,
-      };
-    }),
-
   getOutboxLog: adminProcedure
     .input(
       z
@@ -397,53 +296,4 @@ export const adminWhatsappRouter = router({
         recipient: r.recipient ? `***${phoneTail(r.recipient)}` : null,
       }));
     }),
-
-  getUsers: adminProcedure.query(async () => {
-    const db = getDb();
-    const localList = await db
-      .select({
-        id: localUsers.id,
-        name: localUsers.name,
-        phone: localUsers.phone,
-        email: localUsers.email,
-        plan: localUsers.plan,
-      })
-      .from(localUsers);
-
-    const oauthList = await db
-      .select({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        plan: users.plan,
-      })
-      .from(users);
-
-    return [
-      ...localList.map((u) => ({ ...u, userType: "local" as const })),
-      ...oauthList.map((u) => ({ ...u, phone: null, userType: "oauth" as const })),
-    ];
-  }),
-
-  // Stubs for deprecated legacy socket actions to ensure backward compatibility
-  startService: adminProcedure.mutation(async () => {
-    return { success: true, message: "تم الانتقال إلى WhatsApp Cloud API الرسمي؛ الخدمة تعمل تلقائياً عبر السحابة." };
-  }),
-
-  stopService: adminProcedure.mutation(async () => {
-    return { success: true, message: "خدمة WhatsApp Cloud API مدارة سحابياً ولا تتطلب تشغيل أو إيقاف محلي." };
-  }),
-
-  broadcastMessage: adminProcedure
-    .input(z.object({ text: z.string().min(1) }))
-    .mutation(async () => {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "تم إيقاف الإرسال العشوائي القديم. يرجى استخدام القوالب المعتمدة رسمياً عبر broadcastTemplate.",
-      });
-    }),
-
-  clearQueue: adminProcedure.mutation(async () => {
-    return { success: true, message: "صندوق الإرسال السحابي يدار تلقائياً." };
-  }),
 });
