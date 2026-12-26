@@ -11,11 +11,11 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-25 80cca48e | 2026-12-25 b78c12e0 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-25 59ba29f8 | behind the English page | 11 | — | — | 9 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-25 59ba29f8 | 2026-12-25 59ba29f8 | 11 | — | — | 9 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 dfa13fa7 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 5e0cf260 | 2026-12-25 dcb29946 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 c14d99b4 | 2026-12-25 5e0cf260 | 12 | — | — | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 59ba29f8 | behind the English page | 17 | — | — | 8 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-25 59ba29f8 | 2026-12-25 59ba29f8 | 17 | — | — | 8 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 9b34ac6f | 2026-12-25 b78c12e0 | 17 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 80cca48e | 2026-12-25 b78c12e0 | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 80cca48e | 2026-12-25 80cca48e | 10 | — | — | 8 | — |
