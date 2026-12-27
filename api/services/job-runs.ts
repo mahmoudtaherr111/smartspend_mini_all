@@ -30,13 +30,20 @@ export function errorClass(error: unknown): string {
   return String(typeof code === "string" && code ? code : typeof name === "string" && name ? name : "Error").slice(0, 120);
 }
 
-export async function recordJobRun(run: { jobName: string; startedAt: Date; durationMs: number; error?: unknown }): Promise<void> {
+export async function recordJobRun(run: {
+  jobName: string;
+  startedAt: Date;
+  durationMs: number;
+  status?: "ok" | "failed" | "interrupted";
+  error?: unknown;
+}): Promise<void> {
+  const status = run.error !== undefined ? "failed" : (run.status ?? "ok");
   try {
     await db.insert(scheduledJobRuns).values({
       jobName: run.jobName.slice(0, 80),
       startedAt: run.startedAt,
       durationMs: Math.max(0, Math.round(run.durationMs)),
-      status: run.error === undefined ? "ok" : "failed",
+      status,
       errorName: run.error === undefined ? null : errorClass(run.error),
       host: HOST,
     });
@@ -70,16 +77,34 @@ export function cronIntervalMinutes(expression: string): number | null {
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /**
- * Latest scheduled Cairo fire time at or before `now` for fixed-minute hourly, daily, weekly and monthly cron
- * expressions. Returns null for continuous schedules that retry within minutes on their own.
+ * Latest scheduled Cairo fire time at or before `now` for fixed-minute hourly, daily, daily hour-window, weekly and
+ * monthly cron expressions. Returns null for continuous schedules that retry within minutes on their own.
  */
 export function lastScheduledFireAt(expression: string, now = new Date()): Date | null {
   const [minuteStr, hourStr, domStr, monthStr, dowStr] = expression.trim().split(/\s+/);
-  if (monthStr !== "*" || !/^\d+$/.test(minuteStr ?? "")) return null;
-  const minute = Number(minuteStr);
+  if (monthStr !== "*") return null;
   const label = businessTimeLabel(now); // YYYY-MM-DD HH:mm
   const today = label.slice(0, 10);
   const hourNow = Number(label.slice(11, 13));
+  const minuteNow = Number(label.slice(14, 16));
+
+  const hourRange = /^(\d+)-(\d+)$/.exec(hourStr ?? "");
+  const stepMatch = /^\*\/(\d+)$/.exec(minuteStr ?? "");
+  const minuteStep = minuteStr === "*" ? 1 : stepMatch ? Number(stepMatch[1]) : null;
+  if (hourRange && minuteStep !== null && minuteStep > 0 && domStr === "*" && dowStr === "*") {
+    const startHour = Number(hourRange[1]);
+    const endHour = Number(hourRange[2]);
+    if (hourNow >= startHour && hourNow <= endHour) {
+      const flooredMinute = Math.floor(minuteNow / minuteStep) * minuteStep;
+      return parseBusinessInstant(`${today}T${pad2(hourNow)}:${pad2(flooredMinute)}`);
+    }
+    const lastMinuteInHour = Math.floor(59 / minuteStep) * minuteStep;
+    const day = hourNow > endHour ? today : addDays(today, -1);
+    return parseBusinessInstant(`${day}T${pad2(endHour)}:${pad2(lastMinuteInHour)}`);
+  }
+
+  if (!/^\d+$/.test(minuteStr ?? "")) return null;
+  const minute = Number(minuteStr);
 
   if (hourStr === "*" && domStr === "*" && dowStr === "*") {
     const thisHour = parseBusinessInstant(`${today}T${pad2(hourNow)}:${pad2(minute)}`);
@@ -113,9 +138,15 @@ export function lastScheduledFireAt(expression: string, now = new Date()): Date 
   return null;
 }
 
+/** Wait between automatic catch-up retries after a failure, and maximum failed attempts per missed fire. */
+export const CATCH_UP_FAILURE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+export const CATCH_UP_MAX_FAILURES = 3;
+
 /**
  * Checks fixed-schedule jobs against their last successful run and invokes any whose latest scheduled fire time was
  * missed while the server was down or busy. Uses the caller's lock runner so multiple replicas never double-run.
+ * Backs off after failures (6 hours between retries, at most 3 failures per missed schedule) while immediately
+ * resuming runs that stopped cleanly during shutdown (`status = 'interrupted'`).
  */
 export async function catchUpMissedJobs(
   now: Date,
@@ -158,6 +189,22 @@ export async function catchUpMissedJobs(
       const hourNow = Number(businessDateKey(now) ? businessTimeLabel(now).slice(11, 13) : "0");
       if (hourNow < 20 || hourNow > 21) continue;
     }
+    const failureSince = new Date(Math.max(lastOk ?? 0, lastFire.getTime() - 60_000));
+    const recentFailures = await db
+      .select({ startedAt: scheduledJobRuns.startedAt })
+      .from(scheduledJobRuns)
+      .where(
+        and(
+          eq(scheduledJobRuns.jobName, jobName),
+          eq(scheduledJobRuns.status, "failed"),
+          gte(scheduledJobRuns.startedAt, failureSince),
+        ),
+      )
+      .orderBy(desc(scheduledJobRuns.startedAt))
+      .limit(CATCH_UP_MAX_FAILURES);
+    if (recentFailures.length >= CATCH_UP_MAX_FAILURES) continue;
+    const latestFailureAt = recentFailures[0]?.startedAt ? new Date(recentFailures[0].startedAt).getTime() : null;
+    if (latestFailureAt !== null && now.getTime() - latestFailureAt < CATCH_UP_FAILURE_COOLDOWN_MS) continue;
     try {
       const ran = await runJob(jobName, runner);
       if (ran) caughtUp.push(jobName);
@@ -186,7 +233,7 @@ export interface JobOverview {
   late: boolean;
 }
 
-/** Every scheduled job and every job that ran in the last 14 days, with its last run and its last day. */
+/** Every scheduled job and every job that ran in the last 45 days, with its last run and its last day. */
 export async function loadJobOverview(now = new Date()): Promise<{ jobs: JobOverview[]; recorded: boolean }> {
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   let stats: Array<{ jobName: string; runs: number; failures: number }> = [];

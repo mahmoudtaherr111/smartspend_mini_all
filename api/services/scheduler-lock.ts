@@ -29,6 +29,9 @@ export interface JobFailureReport {
   failed?: number;
   errors?: number;
   remaining?: number;
+  templatesOk?: number;
+  templatesFailed?: number;
+  interrupted?: boolean;
 }
 
 export class JobPartialFailureError extends Error {
@@ -50,6 +53,15 @@ export class JobPartialFailureError extends Error {
 export function excessiveJobFailure(outcome: unknown): { done: number; failed: number } | null {
   if (!outcome || typeof outcome !== "object") return null;
   const record = outcome as Record<string, unknown>;
+  if (typeof record.templatesFailed === "number" && Number.isFinite(record.templatesFailed) && record.templatesFailed > 0) {
+    const templatesOk =
+      typeof record.templatesOk === "number" && Number.isFinite(record.templatesOk) && record.templatesOk > 0
+        ? record.templatesOk
+        : 0;
+    if (templatesOk === 0 || record.templatesFailed / (templatesOk + record.templatesFailed) >= 0.1) {
+      return { done: templatesOk, failed: record.templatesFailed };
+    }
+  }
   const failedRaw =
     typeof record.failed === "number" ? record.failed : typeof record.errors === "number" ? record.errors : 0;
   if (!Number.isFinite(failedRaw) || failedRaw <= 0) return null;
@@ -66,6 +78,12 @@ export function excessiveJobFailure(outcome: unknown): { done: number; failed: n
   const done = Number.isFinite(doneRaw) && doneRaw > 0 ? doneRaw : 0;
   if (done === 0 || failedRaw / (done + failedRaw) >= 0.1) return { done, failed: failedRaw };
   return null;
+}
+
+/** Whether a job stopped early for graceful shutdown and still has remaining work to resume after restart. */
+function isJobInterrupted(outcome: unknown): boolean {
+  if (!outcome || typeof outcome !== "object") return false;
+  return (outcome as Record<string, unknown>).interrupted === true;
 }
 
 /**
@@ -99,7 +117,12 @@ async function runLocked(jobName: string, task: () => Promise<unknown>): Promise
       if (failure) {
         throw new JobPartialFailureError(jobName, failure.done, failure.failed);
       }
-      await recordJobRun({ jobName, startedAt, durationMs: Date.now() - startedAt.getTime() });
+      await recordJobRun({
+        jobName,
+        startedAt,
+        durationMs: Date.now() - startedAt.getTime(),
+        status: isJobInterrupted(outcome) ? "interrupted" : "ok",
+      });
       return true;
     } catch (error) {
       await recordJobRun({ jobName, startedAt, durationMs: Date.now() - startedAt.getTime(), error });

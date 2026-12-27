@@ -575,6 +575,13 @@
       "when": 1798202615969,
       "tag": "0081_staff_second_step_and_test_purchases",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "5",
+      "when": 1798413007458,
+      "tag": "0084_users_last_streak_at_idx",
+      "breakpoints": true
     }
   ]
 }

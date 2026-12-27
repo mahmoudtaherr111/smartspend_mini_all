@@ -330,39 +330,57 @@ export async function purgeInactiveMemories(now: Date, retentionDays: number, ba
 
 type OwnerRow = { user_id: number; user_type: string };
 
+const CANDIDATE_BATCH_CAP = 50_000;
+
 /**
- * The users the pass should look at tonight, at most `max`: those with something to expire, over a cap, a payday or
- * income memory still to move, a digest to rewrite, or a change in the last day and a half. A user none of these
- * reaches has nothing the writers' own cap enforcement did not already settle.
+ * The users the pass should look at tonight, at most `max` in deterministic `(userType, userId)` order (optionally
+ * starting strictly after `after`): those with something to expire, over a cap, a payday or income memory still to
+ * move, a digest to rewrite, or a change in the last day and a half. A user none of these reaches has nothing the
+ * writers' own cap enforcement did not already settle.
  */
-export async function candidateUsers(now: Date, limits: MemoryLimits, max: number): Promise<MemoryOwner[]> {
+export async function candidateUsers(
+  now: Date,
+  limits: MemoryLimits,
+  max: number,
+  after?: MemoryOwner,
+): Promise<MemoryOwner[]> {
   const found = new Map<string, MemoryOwner>();
   const add = (rows: OwnerRow[]) => {
     for (const row of rows) {
-      if (found.size >= max) return;
       found.set(`${row.user_type}:${row.user_id}`, { userId: Number(row.user_id), userType: String(row.user_type) });
     }
   };
+  const cursor = after
+    ? sql` AND (user_type > ${after.userType} OR (user_type = ${after.userType} AND user_id > ${after.userId}))`
+    : sql``;
   const run = async (query: ReturnType<typeof sql>) =>
     ((await db.execute(query)) as unknown as [OwnerRow[]])[0] ?? [];
   const routedSlots = Object.keys(PROFILE_ROUTES);
 
   add(await run(sql`SELECT DISTINCT user_id, user_type FROM ai_memory_items
-    WHERE status = 'active' AND section = 'episode' AND JSON_EXTRACT(metadata, '$.refine') = TRUE LIMIT ${max}`));
+    WHERE status = 'active' AND section = 'episode' AND JSON_EXTRACT(metadata, '$.refine') = TRUE${cursor}
+    ORDER BY user_type ASC, user_id ASC LIMIT ${max}`));
   add(await run(sql`SELECT DISTINCT user_id, user_type FROM ai_memory_items
     WHERE status = 'active' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.slot')) IN (${sql.join(routedSlots.map((slot) => sql`${slot}`), sql`, `)})
-      AND JSON_EXTRACT(metadata, '$.profileConflict') IS NULL LIMIT ${max}`));
+      AND JSON_EXTRACT(metadata, '$.profileConflict') IS NULL${cursor}
+    ORDER BY user_type ASC, user_id ASC LIMIT ${max}`));
   add(await run(sql`SELECT DISTINCT user_id, user_type FROM ai_memory_items
-    WHERE status = 'active' AND valid_until < ${now} LIMIT ${max}`));
+    WHERE status = 'active' AND valid_until < ${now}${cursor}
+    ORDER BY user_type ASC, user_id ASC LIMIT ${max}`));
   for (const section of MEMORY_SECTIONS) {
     const cap = capOf(section, limits);
     if (cap === null) continue;
     add(await run(sql`SELECT user_id, user_type FROM ai_memory_items
-      WHERE status = 'active' AND section = ${section} GROUP BY user_id, user_type HAVING COUNT(*) > ${cap} LIMIT ${max}`));
+      WHERE status = 'active' AND section = ${section}${cursor}
+      GROUP BY user_type, user_id HAVING COUNT(*) > ${cap}
+      ORDER BY user_type ASC, user_id ASC LIMIT ${max}`));
   }
   add(await run(sql`SELECT DISTINCT user_id, user_type FROM ai_memory_items
-    WHERE status = 'active' AND updated_at >= ${new Date(now.getTime() - 36 * 3_600_000)} LIMIT ${max}`));
-  return [...found.values()];
+    WHERE status = 'active' AND updated_at >= ${new Date(now.getTime() - 36 * 3_600_000)}${cursor}
+    ORDER BY user_type ASC, user_id ASC LIMIT ${max}`));
+  return [...found.values()]
+    .sort((a, b) => (a.userType < b.userType ? -1 : a.userType > b.userType ? 1 : a.userId - b.userId))
+    .slice(0, max);
 }
 
 export interface ConsolidationTotals {
@@ -393,11 +411,15 @@ export interface ConsolidationOptions {
   /** Run whatever the hour (a test, or an admin starting it). */
   force?: boolean;
   ask?: DigestAsk;
+  timeBudgetMs?: number;
+  isStopping?: () => boolean;
+  batchCap?: number;
 }
 
 /**
- * The job. Returns null when it did not run (switched off, or not the admin's hour); otherwise the counts. Loops in
- * pages within a time budget so large backlogs finish without fixed nightly ceilings, and reports any remaining users.
+ * The job. Returns null when it did not run (switched off, or not the admin's hour); otherwise the counts. Loads
+ * candidates in bounded, cursor-ordered batches within a time budget and reports exact remaining users on early stop
+ * without re-scanning during shutdown.
  */
 export async function runMemoryConsolidation(options: ConsolidationOptions = {}): Promise<ConsolidationTotals | null> {
   const now = options.now ?? new Date();
@@ -408,10 +430,10 @@ export async function runMemoryConsolidation(options: ConsolidationOptions = {})
   if (!options.force && Number(businessTimeLabel(now).slice(11, 13)) !== wanted) return null;
 
   const limits = memoryLimitsFrom(settings);
-  const pageSize = Math.min(2000, Math.max(1, Number(settings.memory_consolidation_max_users) || 300));
+  const batchCap = Math.max(1, options.batchCap ?? CANDIDATE_BATCH_CAP);
   const budget = { calls: Math.min(500, Math.max(0, Number(settings.memory_digest_max_calls) || 0)) };
-  const deadline = Date.now() + CONSOLIDATION_TIME_BUDGET_MS;
-  const seen = new Set<string>();
+  const deadline = Date.now() + (options.timeBudgetMs ?? CONSOLIDATION_TIME_BUDGET_MS);
+  const isStopping = options.isStopping ?? schedulerIsStopping;
   const totals: ConsolidationTotals = {
     users: 0,
     failed: 0,
@@ -433,19 +455,24 @@ export async function runMemoryConsolidation(options: ConsolidationOptions = {})
     purged: 0,
   };
 
+  let cursor: MemoryOwner | undefined;
+  let stoppedEarly = false;
+
   for (;;) {
-    if (schedulerIsStopping() || Date.now() >= deadline) {
-      const pending = await candidateUsers(now, limits, pageSize + seen.size);
-      totals.remaining = pending.filter((owner) => !seen.has(`${owner.userType}:${owner.userId}`)).length;
+    if (isStopping() || Date.now() >= deadline) {
+      stoppedEarly = true;
       break;
     }
-    const candidates = await candidateUsers(now, limits, pageSize + seen.size);
-    const batch = candidates.filter((owner) => !seen.has(`${owner.userType}:${owner.userId}`)).slice(0, pageSize);
-    if (batch.length === 0) break;
+    const candidates = await candidateUsers(now, limits, batchCap, cursor);
+    if (candidates.length === 0) break;
 
-    for (const owner of batch) {
-      if (schedulerIsStopping() || Date.now() >= deadline) break;
-      seen.add(`${owner.userType}:${owner.userId}`);
+    for (let i = 0; i < candidates.length; i += 1) {
+      if (isStopping() || Date.now() >= deadline) {
+        totals.remaining = candidates.length - i;
+        stoppedEarly = true;
+        break;
+      }
+      const owner = candidates[i];
       try {
         const counts = await consolidateUser(owner, limits, now);
         totals.users += 1;
@@ -472,12 +499,16 @@ export async function runMemoryConsolidation(options: ConsolidationOptions = {})
         log.warn({ event: "memory.consolidation_user_failed", err: error }, "A user's memory was not consolidated");
       }
     }
-    if (batch.length < pageSize) break;
+    if (stoppedEarly || candidates.length < batchCap) break;
+    cursor = candidates[candidates.length - 1];
   }
-  totals.purged = await purgeInactiveMemories(now, limits.inactiveRetentionDays).catch((error: unknown) => {
-    log.warn({ event: "memory.purge_failed", err: error }, "Old memories were not purged");
-    return 0;
-  });
+
+  if (!isStopping() && Date.now() < deadline) {
+    totals.purged = await purgeInactiveMemories(now, limits.inactiveRetentionDays).catch((error: unknown) => {
+      log.warn({ event: "memory.purge_failed", err: error }, "Old memories were not purged");
+      return 0;
+    });
+  }
   log.info({ event: "memory.consolidated", ...totals }, "Memory consolidated");
   return totals;
 }

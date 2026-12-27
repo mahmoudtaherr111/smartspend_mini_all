@@ -120,15 +120,17 @@ when `whatsapp_reports_enabled` is `false`.
 4. The closed month's figures come from the finance layer (`getFinanceSummary`, `getFinanceBreakdown`), with no model:
    the template carries the month's name («نوفمبر 2026», or «25 نوفمبر – 24 ديسمبر» for a payday month), what was
    spent and the largest category. They are kept in `monthly_reports` (one row per person and month, no written
-   analysis: the analysis is written when the person opens it in the app). People already reported in the last 20 days
-   are excluded in the candidate query; those whose WhatsApp contact existed before their cycle closed stay due until
-   sent even past the initial three-day window. `whatsapp_report_max_per_run` bounds each hourly batch, and
-   `whatsapp_report_daily_limit` (when set) caps total monthly reports queued per Cairo day.
+   analysis: the analysis is written when the person opens it in the app). Default calendar-month accounts already
+   reported since the current Cairo month started are excluded in the candidate query (custom payday accounts are
+   checked against their exact `cycle.closedAt`); those whose WhatsApp contact existed before their cycle closed stay
+   due until sent even past the initial three-day window. `whatsapp_report_max_per_run` bounds each hourly batch, and
+   `whatsapp_report_daily_limit` (when set, editable in the admin WhatsApp reports panel) caps total monthly reports
+   queued per Cairo day.
 
 `yearly-report` (`api/jobs/yearly-report-job.ts#runYearlyReportJob`, hourly, same hours, off with
 `whatsapp_yearly_report_enabled`) sends `smartspend_yearly_report` to a person on a paid plan with reports consent on
 the anniversary of their first paid month (`pro_subscriptions` or `store_purchases`), once a year, with the year's
-records, spending and largest category.
+records, spending and largest category, and returns per-user `failed` counts alongside `due` and `queued`.
 
 ## The smart profile
 - **Shape.** One `user_profiles` row per user: basic information, financial information (income, its sources, the
@@ -160,7 +162,9 @@ records, spending and largest category.
   knows how to address the user. The profile screen
   (`src/components/profile/ProfileScreen.tsx`) shows and edits the same fields with the same control.
 - **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for accounts
-  active since the prior month (paged from `users`/`local_users` by `last_streak_at`, without scanning `expenses`), over
+  active since the prior month (paged from `users`/`local_users` by `last_streak_at` or `expense_daily_rollups`, so
+  automatic capture and chat entries are included without scanning `expenses`, with a resumable cursor in shared state
+  and an `interrupted` status on clean shutdown so `job-catch-up` finishes remaining accounts after restart), over
   their own last closed month: the calendar month that ended, or the last whole one from payday to payday. It reads confirmed personal rows of that month and the one before it, skips month-over-month
   comparison when recording began inside the previous month, groups days and weekdays by the Cairo date
   (`businessDateKey`, `businessWeekday`), builds the behaviour snapshot via `financialBucket`, saves the inferred

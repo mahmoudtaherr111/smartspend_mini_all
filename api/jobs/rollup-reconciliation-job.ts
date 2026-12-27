@@ -54,10 +54,10 @@ export async function runRollupReconciliationJob(options: { trailingDays?: numbe
   let failed = 0;
 
   const check = async (userId: number, userType: string, spans: Array<{ from: string; to: string }>) => {
-    checked.add(`${userType}:${userId}`);
     let repaired = 0;
     try {
       for (const span of spans) repaired += (await reconcileRollupsForRange(userId, userType, span.from, span.to)).repairedDays;
+      checked.add(`${userType}:${userId}`);
     } catch (err) {
       // An account deleted meanwhile has no totals to check, and its marks went with it.
       if (err instanceof TRPCError && err.code === "UNAUTHORIZED") {

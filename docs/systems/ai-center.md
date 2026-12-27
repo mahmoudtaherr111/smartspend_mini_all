@@ -298,8 +298,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 - **The nightly pass** (`api/services/ai-memory/consolidation.ts`, job `memory-consolidation`, ticking hourly and running in
   the Cairo hour `memory_consolidation_hour`, 3 by default; off with `memory_consolidation_enabled`). For users with
   something to do (an end date passed, a section over its cap, a payday or income memory still to move, a digest to
-  rewrite, a change in the last day and a half), paged in batches of `memory_consolidation_max_users` within a five-minute
-  time budget while reporting any remaining users: it expires what is past its
+  rewrite, a change in the last day and a half), loaded in deterministic `(userType, userId)` cursor-ordered batches
+  within a five-minute time budget while reporting exact remaining users on early stop without re-querying during
+  shutdown: it expires what is past its
   end (a finished follow-up closes), keeps the newest statement of a slot, merges repeats in a section (same words
   or nearly, same numbers), moves old payday and income memories to the profile (or flags one the profile disagrees with
   and cannot date as `metadata.profileConflict`, which the brief leaves out), enforces the caps, rewrites a joined

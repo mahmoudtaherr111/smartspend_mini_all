@@ -3,7 +3,7 @@
  * spread evening notices, paged daily jobs, missed-run catch-up, and failure reporting.
  * Needs MySQL (`npm run test:db`).
  */
-import { between, inArray, sql } from "drizzle-orm";
+import { and, between, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ready = process.env.RUN_DB_INTEGRATION === "1";
@@ -14,8 +14,12 @@ const {
   captureDevices,
   coachingPlans,
   coachingSteps,
+  expenseDailyRollups,
+  expenses,
   inAppNotifications,
+  ledgerDayChecks,
   localUsers,
+  monthlyBehaviorSnapshots,
   notificationLogs,
   proSubscriptions,
   scheduledJobRuns,
@@ -24,18 +28,21 @@ const {
   whatsappContacts,
   whatsappMessages,
 } = await import("../db/schema");
-const { businessDateKey, parseBusinessInstant } = await import("../api/lib/app-time");
+const { businessDateKey, parseBusinessInstant, previousBusinessMonth } = await import("../api/lib/app-time");
 const { db } = await import("../api/queries/connection");
 const { invalidateSettingsCache } = await import("../api/lib/settings-cache");
+const { stateDel } = await import("../api/lib/redis-client");
 const { processOutbox, reapStuckSending, SENDING_TIMEOUT_MS } = await import("../api/lib/whatsapp/outbox");
 const { runMonthlyReportJob } = await import("../api/jobs/monthly-report-job");
 const { runRenewalReminders, runSubscriptionExpiryJob } = await import("../api/jobs/subscription-expiry-job");
 const { runMonthlyBehaviorJob } = await import("../api/jobs/monthly-behavior-job");
-const { checkAndTriggerSmartActivityNotifications } = await import("../api/notification-engine");
+const { RETENTION_POLICIES } = await import("../api/jobs/data-retention-job");
+const { checkAndTriggerSmartActivityNotifications, smartActivitySlotStateKey } = await import("../api/notification-engine");
 const { deliverDueReminders } = await import("../api/services/coach/plans");
 const { runSilentDevices } = await import("../api/lib/capture/care");
-const { runMemoryConsolidation } = await import("../api/services/ai-memory/consolidation");
+const { candidateUsers, runMemoryConsolidation } = await import("../api/services/ai-memory/consolidation");
 const { catchUpMissedJobs, loadJobOverview, registerJobSchedule } = await import("../api/services/job-runs");
+const { withScheduledJobLock } = await import("../api/services/scheduler-lock");
 const { addDays } = await import("../api/services/coach/schedule");
 
 const BASE = 88_500_000;
@@ -58,9 +65,22 @@ async function cleanup() {
   await db.delete(aiMemoryItems).where(between(aiMemoryItems.userId, BASE, RANGE_END));
   await db.delete(inAppNotifications).where(between(inAppNotifications.userId, BASE, RANGE_END));
   await db.delete(notificationLogs).where(between(notificationLogs.userId, BASE, RANGE_END));
+  await db.delete(monthlyBehaviorSnapshots).where(between(monthlyBehaviorSnapshots.userId, BASE, RANGE_END));
+  await db.delete(expenseDailyRollups).where(between(expenseDailyRollups.userId, BASE, RANGE_END));
+  await db.delete(ledgerDayChecks).where(between(ledgerDayChecks.userId, BASE, RANGE_END));
+  await db.delete(expenses).where(between(expenses.userId, BASE, RANGE_END));
   await db.delete(userProfiles).where(between(userProfiles.userId, BASE, RANGE_END));
-  await db.delete(scheduledJobRuns).where(inArray(scheduledJobRuns.jobName, ["test-catchup-monthly", "test-catchup-done"]));
+  await db.delete(scheduledJobRuns).where(inArray(scheduledJobRuns.jobName, [
+    "test-catchup-monthly",
+    "test-catchup-done",
+    "test-catchup-backoff",
+    "test-catchup-late-monthly",
+    "test-behavior-interrupt",
+  ]));
   await db.delete(localUsers).where(between(localUsers.id, BASE, RANGE_END));
+  await stateDel(smartActivitySlotStateKey(businessDateKey()));
+  await stateDel(`job:monthly-behavior:cursor:${previousBusinessMonth()}`);
+  await stateDel("job:monthly-behavior:cursor:2026-11");
 }
 
 async function seedUsers(ids: number[], over: Partial<typeof localUsers.$inferInsert> = {}) {
@@ -188,6 +208,39 @@ describe.runIf(ready)("WhatsApp monthly report daily limit and eligibility", () 
       await invalidateSettingsCache();
     }
   });
+
+  it("delivers next month's report on day 1 even when the previous month's report was delayed past day 11", async () => {
+    const delayedPrev = BASE + 13;
+    await seedUsers([delayedPrev], { plan: "pro" });
+    await db.insert(whatsappContacts).values({
+      userId: delayedPrev,
+      userType: "local",
+      waNumber: "201000088513",
+      reportsConsent: true,
+      createdAt: parseBusinessInstant("2026-10-15T10:00"),
+    });
+    // November's report was delayed by a cap and sent on Dec 15 (17 days before Jan 1).
+    await db.insert(whatsappMessages).values({
+      userId: delayedPrev,
+      userType: "local",
+      recipient: "201000088513",
+      purpose: "report",
+      templateName: "smartspend_monthly_report",
+      status: "sent",
+      createdAt: parseBusinessInstant("2026-12-15T11:00"),
+    });
+    await db.insert(systemSettings).values([
+      { key: "whatsapp_reports_enabled", value: "true" },
+      { key: "whatsapp_report_max_per_run", value: "200" },
+      { key: "feature_whatsapp_report_pro", value: "true" },
+    ]).onDuplicateKeyUpdate({ set: { value: sql`VALUES(value)` } });
+    await invalidateSettingsCache();
+
+    // On Jan 1, December's report must be queued right away (not delayed by a 20-day rolling cutoff).
+    const jan1 = parseBusinessInstant("2027-01-01T10:30");
+    const run = await runMonthlyReportJob(jan1);
+    expect(run.queued).toBe(1);
+  });
 });
 
 describe.runIf(ready)("atomic subscription expiry and full renewal paging", () => {
@@ -273,7 +326,7 @@ describe.runIf(ready)("paged daily jobs report zero remaining", () => {
     expect(res.remaining).toBe(0);
   }, 60_000);
 
-  it("consolidates memory for all due users across multiple pages", async () => {
+  it("consolidates memory deterministically with cursor paging and accurate remaining on early stop", async () => {
     const ids = Array.from({ length: 5 }, (_, i) => BASE + 40 + i);
     await seedUsers(ids);
     const expired = new Date(Date.now() - 86_400_000);
@@ -287,9 +340,32 @@ describe.runIf(ready)("paged daily jobs report zero remaining", () => {
     ]).onDuplicateKeyUpdate({ set: { value: sql`VALUES(value)` } });
     await invalidateSettingsCache();
     try {
-      const res = await runMemoryConsolidation({ force: true, now: new Date() });
+      // Deterministic cursor paging across candidateUsers without overlapping or dropping owners.
+      const now = new Date();
+      const limits = { profile: 25, boundary: 25, thread: 25, episode: 25, note: 25, inactiveRetentionDays: 30 };
+      const page1 = await candidateUsers(now, limits, 2);
+      expect(page1).toHaveLength(2);
+      const page2 = await candidateUsers(now, limits, 2, page1[1]);
+      expect(page2).toHaveLength(2);
+      const page3 = await candidateUsers(now, limits, 2, page2[1]);
+      expect(page3).toHaveLength(1);
+      expect([...page1, ...page2, ...page3].map((o) => o.userId)).toEqual(ids);
+
+      // Early stop after 2 of 5 users (even though candidates.length < batchCap) reports exact remaining = 3.
+      let checks = 0;
+      const stopped = await runMemoryConsolidation({
+        force: true,
+        now,
+        isStopping: () => ++checks > 3, // 1 outer check + 2 users allowed, 3rd user triggers stop
+      });
+      expect(stopped).not.toBeNull();
+      expect(stopped!.users).toBe(2);
+      expect(stopped!.remaining).toBe(3);
+
+      // Resuming finishes the remaining 3 users with remaining = 0.
+      const res = await runMemoryConsolidation({ force: true, now });
       expect(res).not.toBeNull();
-      expect(res!.users).toBe(5);
+      expect(res!.users).toBe(3);
       expect(res!.remaining).toBe(0);
     } finally {
       await db.delete(systemSettings).where(inArray(systemSettings.key, ["memory_consolidation_max_users"]));
@@ -322,28 +398,151 @@ describe.runIf(ready)("evening activity notices spread across two hours", () => 
       .where(between(inAppNotifications.userId, BASE + 100, BASE + 219));
     expect(Number(totalRow.count)).toBe(120);
   }, 60_000);
+
+  it("catches up missed minute slots within the evening window after a brief outage", async () => {
+    // Pick 4 accounts whose MOD(id, 120) are 13, 14, 15, 16.
+    const alignedBase = BASE + 240 - ((BASE + 240) % 120); // MOD 120 === 0
+    const ids = [alignedBase + 13, alignedBase + 14, alignedBase + 15, alignedBase + 16];
+    const today = businessDateKey();
+    const yesterday = parseBusinessInstant(`${addDays(today, -1)}T18:00`);
+    await seedUsers(ids, { lastStreakAt: yesterday, currentStreak: 2 });
+
+    // Start at slot 13 (20:13): catches up 0..13 (only our slot-13 user exists).
+    const at13 = await checkAndTriggerSmartActivityNotifications(parseBusinessInstant(`${today}T20:13`), { spread: true });
+    expect(at13.ok).toBe(1);
+    expect(at13.templatesFailed).toBe(0);
+
+    // Simulate outage during 20:14 and 20:15 (slots 14 and 15 skipped). Next tick at 20:16 catches up slots 14, 15, 16.
+    const at16 = await checkAndTriggerSmartActivityNotifications(parseBusinessInstant(`${today}T20:16`), { spread: true });
+    expect(at16.ok).toBe(3);
+    expect(at16.templatesFailed).toBe(0);
+
+    const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` }).from(inAppNotifications)
+      .where(inArray(inAppNotifications.userId, ids));
+    expect(Number(totalRow.count)).toBe(4);
+  });
 });
 
 describe.runIf(ready)("monthly behavior job without scanning expenses", () => {
-  it("selects active users from account timestamps instead of scanning expenses", async () => {
-    const [active, dormant] = [BASE + 50, BASE + 51];
-    await seedUsers([active], { lastStreakAt: new Date() });
+  it("includes auto-capture-only users via daily rollups and skips dormant accounts", async () => {
+    const [streakUser, autoCaptureUser, dormant] = [BASE + 50, BASE + 51, BASE + 52];
+    const month = "2026-11";
+    await seedUsers([streakUser], { lastStreakAt: new Date("2026-11-15T12:00:00Z") });
+    // Auto-capture / chat-action user: last_streak_at is NULL, confirmed spend recorded in rollups + expenses.
+    await seedUsers([autoCaptureUser], { lastStreakAt: null });
     await seedUsers([dormant], { lastStreakAt: new Date("2020-01-01T00:00:00Z") });
-    const res = await runMonthlyBehaviorJob();
+
+    await db.insert(expenses).values({
+      userId: autoCaptureUser,
+      userType: "local",
+      type: "expense",
+      amount: "450.00",
+      category: "أكل وشرب",
+      subCategory: "عام",
+      description: "auto bank purchase",
+      source: "capture",
+      date: new Date("2026-11-12T10:00:00Z"),
+      status: "confirmed",
+      movement: "out",
+    });
+    await db.insert(expenseDailyRollups).values({
+      userId: autoCaptureUser,
+      userType: "local",
+      businessId: 0,
+      day: "2026-11-12",
+      expense: "450.00",
+      txnCount: 1,
+    });
+
+    const res = await runMonthlyBehaviorJob({ month, ignoreCursor: true });
     expect(res.errors).toBe(0);
     expect(res.failed).toBe(0);
-    expect(res.usersProcessed).toBeGreaterThanOrEqual(1);
+    expect(res.interrupted).toBe(false);
+    expect(res.usersProcessed).toBeGreaterThanOrEqual(2);
+
+    const snapshots = await db
+      .select({ userId: monthlyBehaviorSnapshots.userId, totalExpense: monthlyBehaviorSnapshots.totalExpense })
+      .from(monthlyBehaviorSnapshots)
+      .where(and(inArray(monthlyBehaviorSnapshots.userId, [autoCaptureUser, dormant]), eq(monthlyBehaviorSnapshots.month, month)));
+    expect(snapshots.map((row) => row.userId)).toEqual([autoCaptureUser]);
+    expect(Number(snapshots[0].totalExpense)).toBe(450);
+  });
+
+  it("records interrupted status on shutdown and resumes remaining users on catch-up", async () => {
+    const [u1, u2] = [BASE + 55, BASE + 56];
+    const month = "2026-11";
+    await seedUsers([u1, u2], { lastStreakAt: new Date("2026-11-15T12:00:00Z") });
+    await db.insert(expenses).values([
+      {
+        userId: u1, userType: "local", type: "expense", amount: "200.00", category: "أكل وشرب",
+        subCategory: "عام", description: "first", source: "manual", date: new Date("2026-11-10T10:00:00Z"),
+        status: "confirmed", movement: "out",
+      },
+      {
+        userId: u2, userType: "local", type: "expense", amount: "300.00", category: "مواصلات",
+        subCategory: "عام", description: "second", source: "manual", date: new Date("2026-11-11T10:00:00Z"),
+        status: "confirmed", movement: "out",
+      },
+    ]);
+
+    registerJobSchedule("test-behavior-interrupt", "0 1 1 * *");
+    // Seed a prior ok run from October so recordingSince predates Dec 1.
+    await db.insert(scheduledJobRuns).values({
+      jobName: "test-behavior-interrupt",
+      startedAt: new Date("2026-10-31T23:00:00Z"),
+      durationMs: 100,
+      status: "ok",
+      host: "test",
+    });
+
+    // First run stops after processing 1 user (simulating SIGTERM mid-run).
+    let stopChecks = 0;
+    await withScheduledJobLock("test-behavior-interrupt", () =>
+      runMonthlyBehaviorJob({ month, isStopping: () => ++stopChecks > 3 }), // outer check + u1 check, stop before u2
+    );
+
+    const afterInterrupt = await db
+      .select({ status: scheduledJobRuns.status })
+      .from(scheduledJobRuns)
+      .where(eq(scheduledJobRuns.jobName, "test-behavior-interrupt"));
+    expect(afterInterrupt.some((r) => r.status === "interrupted")).toBe(true);
+
+    const snapsMid = await db
+      .select({ userId: monthlyBehaviorSnapshots.userId })
+      .from(monthlyBehaviorSnapshots)
+      .where(and(inArray(monthlyBehaviorSnapshots.userId, [u1, u2]), eq(monthlyBehaviorSnapshots.month, month)));
+    expect(snapsMid.map((r) => r.userId)).toEqual([u1]);
+
+    // After restart, catchUpMissedJobs immediately resumes (no failure backoff for interrupted runs) and finishes u2.
+    const dec1At0110 = new Date("2026-11-30T23:10:00Z");
+    const caught = await catchUpMissedJobs(
+      dec1At0110,
+      new Map([["test-behavior-interrupt", () => runMonthlyBehaviorJob({ month })]]),
+      withScheduledJobLock,
+    );
+    expect(caught).toEqual(["test-behavior-interrupt"]);
+
+    const snapsDone = await db
+      .select({ userId: monthlyBehaviorSnapshots.userId })
+      .from(monthlyBehaviorSnapshots)
+      .where(and(inArray(monthlyBehaviorSnapshots.userId, [u1, u2]), eq(monthlyBehaviorSnapshots.month, month)));
+    expect(snapsDone.map((r) => r.userId).sort((a, b) => a - b)).toEqual([u1, u2]);
   });
 });
 
 describe.runIf(ready)("late detection and missed-run catch-up", () => {
-  it("flags fixed-minute hourly jobs late after two hours and catches up a missed monthly run", async () => {
+  it("keeps job history long enough to flag monthly jobs late past 32 days and catches up missed runs", async () => {
+    const retention = RETENTION_POLICIES.find((p) => p.tableName === "scheduled_job_runs");
+    expect(retention?.retainDays).toBeGreaterThanOrEqual(40);
+
     registerJobSchedule("test-catchup-monthly", "0 1 1 * *");
     registerJobSchedule("test-catchup-done", "0 1 1 * *");
-    const recordingStart = new Date("2026-11-30T22:00:00Z"); // 2026-12-01 00:00 Cairo
+    registerJobSchedule("test-catchup-late-monthly", "0 1 1 * *");
+    const recordingStart = new Date("2026-10-25T00:00:00Z"); // 36+ days before Dec 1
     const novRun = new Date("2026-10-31T23:00:00Z"); // 2026-11-01 01:00 Cairo
     const decRun = new Date("2026-11-30T23:00:00Z"); // 2026-12-01 01:00 Cairo
     await db.insert(scheduledJobRuns).values([
+      { jobName: "test-catchup-late-monthly", startedAt: recordingStart, durationMs: 100, status: "ok", host: "test" },
       { jobName: "test-catchup-monthly", startedAt: novRun, durationMs: 100, status: "ok", host: "test" },
       { jobName: "test-catchup-done", startedAt: decRun, durationMs: 100, status: "ok", host: "test" },
     ]);
@@ -364,12 +563,51 @@ describe.runIf(ready)("late detection and missed-run catch-up", () => {
     expect(caught).toEqual(["test-catchup-monthly"]);
     expect(ran).toEqual(["test-catchup-monthly"]);
 
-    // Fixed-minute hourly job with no run for 2h10m is late.
+    // Monthly job whose last ok run was 36 days ago (> 32d allowedGap) is flagged late,
+    // and a fixed-minute hourly job with no run for 2h10m is late too.
     registerJobSchedule("monthly-report-generation", "5 * * * *");
-    const overview = await loadJobOverview(new Date(recordingStart.getTime() + 130 * 60_000));
+    const overview = await loadJobOverview(dec1At0110);
+    const lateMonthly = overview.jobs.find((job) => job.jobName === "test-catchup-late-monthly");
+    expect(lateMonthly?.late).toBe(true);
+
     const reportJob = overview.jobs.find((job) => job.jobName === "monthly-report-generation");
     expect(reportJob?.intervalMinutes).toBe(60);
     expect(reportJob?.late).toBe(true);
+  });
+
+  it("backs off failing catch-up jobs for 6 hours and stops after 3 failures for the same fire", async () => {
+    registerJobSchedule("test-catchup-backoff", "0 1 1 * *");
+    const novRun = new Date("2026-10-31T23:00:00Z"); // prior ok run
+    const fail1 = new Date("2026-11-30T23:07:00Z"); // failed at 01:07 Cairo on Dec 1
+    await db.insert(scheduledJobRuns).values([
+      { jobName: "test-catchup-backoff", startedAt: novRun, durationMs: 100, status: "ok", host: "test" },
+      { jobName: "test-catchup-backoff", startedAt: fail1, durationMs: 50, status: "failed", errorName: "Error", host: "test" },
+    ]);
+
+    const runners = new Map([["test-catchup-backoff", async () => ({ done: 1, failed: 0 })]]);
+    const runSpy = vi.fn(async () => true);
+
+    // 1 hour after failure (< 6h cooldown): skipped.
+    const after1h = await catchUpMissedJobs(new Date(fail1.getTime() + 60 * 60_000), runners, runSpy);
+    expect(after1h).toEqual([]);
+    expect(runSpy).not.toHaveBeenCalled();
+
+    // 6h05m after failure (>= 6h cooldown, only 1 failure < 3): retried.
+    const after6h = await catchUpMissedJobs(new Date(fail1.getTime() + 365 * 60_000), runners, runSpy);
+    expect(after6h).toEqual(["test-catchup-backoff"]);
+    expect(runSpy).toHaveBeenCalledTimes(1);
+
+    // Record 2 more failures (total 3 for this Dec 1 fire): even 12 hours later it must not auto-retry again.
+    const fail2 = new Date(fail1.getTime() + 365 * 60_000);
+    const fail3 = new Date(fail2.getTime() + 365 * 60_000);
+    await db.insert(scheduledJobRuns).values([
+      { jobName: "test-catchup-backoff", startedAt: fail2, durationMs: 50, status: "failed", errorName: "Error", host: "test" },
+      { jobName: "test-catchup-backoff", startedAt: fail3, durationMs: 50, status: "failed", errorName: "Error", host: "test" },
+    ]);
+    runSpy.mockClear();
+    const afterCap = await catchUpMissedJobs(new Date(fail3.getTime() + 12 * 3_600_000), runners, runSpy);
+    expect(afterCap).toEqual([]);
+    expect(runSpy).not.toHaveBeenCalled();
   });
 });
 

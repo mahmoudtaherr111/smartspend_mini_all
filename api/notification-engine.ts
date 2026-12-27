@@ -12,6 +12,7 @@ import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
 import { notificationAllowed, notificationType } from "../contracts/notification-types";
 import { recordSends } from "./lib/send-health";
+import { stateGet, stateSet } from "./lib/redis-client";
 
 const log = createLogger("notifications");
 
@@ -891,9 +892,30 @@ async function activityTargets(
 ): Promise<ActivityTarget[]> {
   const found: ActivityTarget[] = [];
   for (const [type, table] of [["oauth", users], ["local", localUsers]] as const) {
-    for (let lastId = 0; ;) {
-      const chunk = await db
-        .select({ id: table.id, name: table.name, plan: table.plan, currentStreak: table.currentStreak })
+    let cursorStreak: Date | null = null;
+    let cursorId = 0;
+    for (;;) {
+      const cursor: SQL | undefined =
+        cursorStreak === null
+          ? undefined
+          : or(
+              gt(table.lastStreakAt, cursorStreak),
+              and(eq(table.lastStreakAt, cursorStreak), gt(table.id, cursorId)),
+            );
+      const chunk: Array<{
+        id: number;
+        name: string | null;
+        plan: string;
+        currentStreak: number | null;
+        lastStreakAt: Date | null;
+      }> = await db
+        .select({
+          id: table.id,
+          name: table.name,
+          plan: table.plan,
+          currentStreak: table.currentStreak,
+          lastStreakAt: table.lastStreakAt,
+        })
         .from(table)
         .leftJoin(notificationLogs, and(
           eq(notificationLogs.userId, table.id),
@@ -901,12 +923,17 @@ async function activityTargets(
           eq(notificationLogs.templateId, templateId),
           gte(notificationLogs.sentAt, notSince),
         ))
-        .where(and(gt(table.id, lastId), who(table), isNull(notificationLogs.id)))
-        .orderBy(asc(table.id))
+        .where(and(cursor, who(table), isNull(notificationLogs.id)))
+        .orderBy(asc(table.lastStreakAt), asc(table.id))
         .limit(chunkSize);
-      for (const user of chunk) found.push({ ...user, type });
+      for (const user of chunk) {
+        found.push({ id: user.id, name: user.name, plan: user.plan, currentStreak: user.currentStreak, type });
+      }
       if (chunk.length < chunkSize) break;
-      lastId = chunk[chunk.length - 1].id;
+      const last = chunk[chunk.length - 1];
+      if (!last.lastStreakAt) break;
+      cursorStreak = last.lastStreakAt;
+      cursorId = last.id;
     }
   }
   return found;
@@ -914,6 +941,20 @@ async function activityTargets(
 
 /** Minutes across which the evening activity notices are spread by account id (20:00–21:59 Cairo). */
 export const ACTIVITY_SPREAD_MINUTES = 120;
+/** Maximum missed slots caught up in a single minute tick after downtime, keeping traffic smooth. */
+const ACTIVITY_MAX_SLOTS_PER_RUN = 15;
+const ACTIVITY_SLOT_STATE_TTL_SECONDS = 6 * 3600;
+
+export function smartActivitySlotStateKey(cairoDay: string): string {
+  return `smart-activity:last-slot:${cairoDay}`;
+}
+
+export interface SmartActivityResult {
+  ok: number;
+  failed: number;
+  templatesOk: number;
+  templatesFailed: number;
+}
 
 /**
  * The evening's activity notices. They go by Cairo days, never by hours: `last_streak_at` is the first save of a
@@ -921,20 +962,52 @@ export const ACTIVITY_SPREAD_MINUTES = 120;
  * three separate groups, so nobody gets two of them in one evening.
  *
  * When `spread` is true (the scheduled job running during 20:00–21:59 Cairo), each account is processed in its own
- * minute slot (`id % 120`) so no single minute carries more than ~1% of the evening's traffic.
+ * minute slot (`id % 120`) so no single minute carries more than ~1% of the evening's traffic. The last completed
+ * slot for the Cairo evening is kept in shared state so a brief deploy or missed minute catches up missed slots on
+ * the next tick without dropping accounts.
  */
 export async function checkAndTriggerSmartActivityNotifications(
   now = new Date(),
-  options: { spread?: boolean } = {},
-): Promise<{ ok: number; failed: number }> {
+  options: { spread?: boolean; ignoreSlotState?: boolean } = {},
+): Promise<SmartActivityResult> {
   let slotFilter: ((table: typeof users | typeof localUsers) => SQL | undefined) | undefined;
+  let stateKeyToAdvance: string | null = null;
+  let slotToAdvance: number | null = null;
+
   if (options.spread) {
     const label = businessTimeLabel(now); // YYYY-MM-DD HH:mm
+    const cairoDay = label.slice(0, 10);
     const hour = Number(label.slice(11, 13));
     const minute = Number(label.slice(14, 16));
-    if (hour < 20 || hour > 21) return { ok: 0, failed: 0 };
-    const slot = (hour - 20) * 60 + minute;
-    slotFilter = (table) => sql`MOD(${table.id}, ${ACTIVITY_SPREAD_MINUTES}) = ${slot}`;
+    if (hour < 20 || hour > 21) return { ok: 0, failed: 0, templatesOk: 0, templatesFailed: 0 };
+    const currentSlot = (hour - 20) * 60 + minute;
+    let fromSlot = currentSlot;
+    let toSlot = currentSlot;
+
+    if (!options.ignoreSlotState) {
+      const stateKey = smartActivitySlotStateKey(cairoDay);
+      const rawLast = await stateGet(stateKey);
+      const lastCompleted = rawLast !== null ? Number.parseInt(rawLast, 10) : NaN;
+      if (Number.isInteger(lastCompleted) && lastCompleted >= 0 && lastCompleted < ACTIVITY_SPREAD_MINUTES) {
+        if (lastCompleted === currentSlot) {
+          return { ok: 0, failed: 0, templatesOk: 0, templatesFailed: 0 };
+        }
+        if (lastCompleted < currentSlot) {
+          fromSlot = lastCompleted + 1;
+          toSlot = Math.min(currentSlot, fromSlot + ACTIVITY_MAX_SLOTS_PER_RUN - 1);
+        }
+      } else if (currentSlot > 0) {
+        fromSlot = 0;
+        toSlot = Math.min(currentSlot, ACTIVITY_MAX_SLOTS_PER_RUN - 1);
+      }
+      stateKeyToAdvance = stateKey;
+      slotToAdvance = toSlot;
+    }
+
+    slotFilter =
+      fromSlot === toSlot
+        ? (table) => sql`MOD(${table.id}, ${ACTIVITY_SPREAD_MINUTES}) = ${fromSlot}`
+        : (table) => sql`MOD(${table.id}, ${ACTIVITY_SPREAD_MINUTES}) BETWEEN ${fromSlot} AND ${toSlot}`;
   }
 
   await seedDefaultTemplates();
@@ -954,7 +1027,8 @@ export async function checkAndTriggerSmartActivityNotifications(
     );
 
   let ok = 0;
-  let failed = 0;
+  let templatesOk = 0;
+  let templatesFailed = 0;
   const runTemplate = async (
     eventType: string,
     notSince: Date,
@@ -966,8 +1040,9 @@ export async function checkAndTriggerSmartActivityNotifications(
       if (!entry) return;
       const targets = await activityTargets(entry.template.id, notSince, (table) => who(table, entry.segment));
       ok += (await triggerTemplateNotificationsBatch(entry.template, targets, vars)) ?? 0;
+      templatesOk += 1;
     } catch (error) {
-      failed += 1;
+      templatesFailed += 1;
       log.error({ err: error, event: "notifications.activity_failed", eventType }, "Smart activity notifications failed");
     }
   };
@@ -996,5 +1071,9 @@ export async function checkAndTriggerSmartActivityNotifications(
     (user) => ({ name: user.name || "المستخدم" }),
   );
 
-  return { ok, failed };
+  if (templatesFailed === 0 && stateKeyToAdvance !== null && slotToAdvance !== null) {
+    await stateSet(stateKeyToAdvance, ACTIVITY_SLOT_STATE_TTL_SECONDS, String(slotToAdvance));
+  }
+
+  return { ok, failed: templatesFailed, templatesOk, templatesFailed };
 }

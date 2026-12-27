@@ -13,8 +13,8 @@
  */
 import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { PLAN_IDS, isPlanFeatureEnabled } from "../../contracts/plan-features";
-import { localUsers, monthlyReports, users, whatsappContacts, whatsappMessages } from "../../db/schema";
-import { previousBusinessMonth, startOfBusinessDay } from "../lib/app-time";
+import { localUsers, monthlyReports, userProfiles, users, whatsappContacts, whatsappMessages } from "../../db/schema";
+import { businessMonthRange, previousBusinessMonth, startOfBusinessDay } from "../lib/app-time";
 import { createLogger } from "../lib/log";
 import { getSystemSettings } from "../lib/settings-cache";
 import { enqueueMessage } from "../lib/whatsapp/outbox";
@@ -84,11 +84,12 @@ interface Candidate {
   contactCreatedAt: Date | null;
 }
 
-/** Excludes people who already received a monthly report in the last 20 days, keeping idle runs fast. */
+/** Excludes calendar-month accounts already reported since the current month started, keeping idle runs fast. */
 async function candidates(reportPlans: string[], now: Date): Promise<Candidate[]> {
   const db = getDb();
-  const recentCutoff = new Date(now.getTime() - 20 * DAY_MS);
-  // Only people who agreed to reports, did not opt out, and have not been reported yet in this cycle.
+  const monthStart = businessMonthRange(now).start;
+  // Only people who agreed to reports, did not opt out, and (for default calendar-month cycles) have not already
+  // received a report in the current Cairo month. Custom payday accounts are checked per exact cycle.closedAt below.
   const consented = await db
     .select({
       userId: whatsappContacts.userId,
@@ -107,7 +108,18 @@ async function candidates(reportPlans: string[], now: Date): Promise<Candidate[]
             AND wm.user_type = ${whatsappContacts.userType}
             AND wm.purpose = 'report'
             AND wm.template_name = ${MONTHLY_REPORT_TEMPLATE.name}
-            AND wm.created_at >= ${recentCutoff}
+            AND wm.created_at >= ${monthStart}
+            AND NOT EXISTS (
+              SELECT 1 FROM ${userProfiles} up
+              WHERE up.user_id = ${whatsappContacts.userId}
+                AND up.user_type = ${whatsappContacts.userType}
+                AND (
+                  (JSON_TYPE(JSON_EXTRACT(up.financial_info, '$.salaryDay')) IN ('INTEGER', 'DOUBLE')
+                    AND CAST(JSON_EXTRACT(up.financial_info, '$.salaryDay') AS UNSIGNED) > 1)
+                  OR (JSON_TYPE(JSON_EXTRACT(up.preferences, '$.salaryDay')) IN ('INTEGER', 'DOUBLE')
+                    AND CAST(JSON_EXTRACT(up.preferences, '$.salaryDay') AS UNSIGNED) > 1)
+                )
+            )
         )`,
       ),
     );
