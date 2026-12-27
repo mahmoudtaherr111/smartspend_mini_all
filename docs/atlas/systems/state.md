@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 87 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 today; security items are skipped while the repository is public). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -16,7 +16,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 21a5ff53 | 2026-12-27 863b6eaf | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-27 21a5ff53 | 2026-12-27 58abec9d | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 58abec9d | 2026-12-27 58abec9d | 17 | **1** | — | 6 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 a068ec9b | 2026-12-27 58abec9d | 17 | **1** | — | 6 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-27 58abec9d | 2026-12-27 58abec9d | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 21a5ff53 | behind the English page | 7 | — | — | 5 | — |
