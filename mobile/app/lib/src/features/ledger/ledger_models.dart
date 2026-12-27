@@ -109,6 +109,8 @@ final class ParsedItem {
     this.walletId,
     this.businessId,
     this.source,
+    this.placeHint,
+    this.paymentMethod,
     this.reviewReasons = const [],
     this.purposeLabels,
     this.purpose,
@@ -117,35 +119,39 @@ final class ParsedItem {
     this.receiptMeta,
   });
 
-  factory ParsedItem.fromJson(Map<String, Object?> json) => ParsedItem(
-    amount: readAmount(json['amount']) ?? 0,
-    type: json['type'] as String? ?? 'expense',
-    category: json['category'] as String? ?? '',
-    subCategory: json['subCategory'] as String?,
-    description: json['description'] as String?,
-    date: json['date'] as String?,
-    direction: json['direction'] as String?,
-    contactId: (json['contactId'] as num?)?.toInt(),
-    personName: json['person_mentioned'] as String?,
-    personRelationship: json['person_relationship'] as String?,
-    walletId: (json['walletId'] as num?)?.toInt(),
-    businessId: (json['businessId'] as num?)?.toInt(),
-    source: json['source'] as String?,
-    reviewReasons: switch (json['reviewReasons']) {
-      final List<Object?> reasons => reasons.whereType<String>().toList(),
-      _ => const [],
-    },
-    readingItemId: json['readingItemId'] as String?,
-    clientRequestId: json['clientRequestId'] as String?,
-    purpose: SpendingPurpose.fromJson(json['purpose']),
-    purposeLabels: switch (json['purposeLabels']) {
-      final Map<String, Object?> labels => ParsedPurposeLabels.fromJson(labels),
-      _ => null,
-    },
-    receiptMeta: json['receiptMeta'] is Map<String, Object?>
-        ? json['receiptMeta'] as Map<String, Object?>
+  factory ParsedItem.fromDto(ParsedItemDto dto) => ParsedItem(
+    amount: dto.amount,
+    type: dto.type,
+    category: dto.category,
+    subCategory: dto.subCategory,
+    description: dto.description,
+    date: dto.date,
+    direction: dto.direction,
+    contactId: dto.contactId,
+    personName: dto.personMentioned,
+    personRelationship: dto.personRelationship,
+    walletId: dto.walletId,
+    businessId: dto.businessId,
+    source: dto.source,
+    placeHint: dto.placeHint,
+    paymentMethod: dto.paymentMethod,
+    reviewReasons: dto.reviewReasons ?? const [],
+    readingItemId: dto.readingItemId,
+    clientRequestId: dto.clientRequestId,
+    purpose: dto.purpose != null
+        ? SpendingPurpose(
+            category: dto.purpose!.category,
+            sub: dto.purpose!.sub,
+          )
         : null,
+    purposeLabels: dto.purposeLabels != null
+        ? ParsedPurposeLabels.fromDto(dto.purposeLabels!)
+        : null,
+    receiptMeta: dto.receiptMeta,
   );
+
+  factory ParsedItem.fromJson(Map<String, Object?> json) =>
+      ParsedItem.fromDto(ParsedItemDto.fromJson(json));
 
   final num amount;
 
@@ -164,6 +170,8 @@ final class ParsedItem {
   final int? walletId;
   final int? businessId;
   final String? source;
+  final String? placeHint;
+  final String? paymentMethod;
   final List<String> reviewReasons;
   final ParsedPurposeLabels? purposeLabels;
   final SpendingPurpose? purpose;
@@ -188,6 +196,8 @@ final class ParsedItem {
     'walletId': walletId,
     'businessId': ?businessId,
     'source': source,
+    'placeHint': ?placeHint,
+    'paymentMethod': ?paymentMethod,
     if (reviewReasons.isNotEmpty) 'reviewReasons': reviewReasons,
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     'purpose': ?purpose?.toJson(),
@@ -213,6 +223,8 @@ final class ParsedItem {
           walletId: walletId,
           businessId: businessId,
           source: source,
+          placeHint: placeHint,
+          paymentMethod: paymentMethod,
           reviewReasons: reviewReasons,
           purposeLabels: purposeLabels,
           purpose: purpose,
@@ -245,6 +257,8 @@ final class ParsedItem {
     walletId: walletId,
     businessId: businessId,
     source: source,
+    placeHint: placeHint,
+    paymentMethod: paymentMethod,
     reviewReasons: reviewReasons,
     purposeLabels: filing == null ? purposeLabels : null,
     purpose: filing == null ? purpose : filing.purpose,
@@ -271,6 +285,8 @@ final class ParsedItem {
           walletId: walletId,
           businessId: businessId,
           source: source,
+          placeHint: placeHint,
+          paymentMethod: paymentMethod,
           reviewReasons: reviewReasons,
           purposeLabels: purposeLabels,
           purpose: purpose,
@@ -320,6 +336,8 @@ ParsedItem savedItemOf(LedgerEntry entry) => ParsedItem(
   category: entry.category,
   subCategory: entry.subCategory,
   description: entry.description,
+  placeHint: entry.placeHint,
+  paymentMethod: entry.paymentMethod,
   purposeLabels: entry.purposeLabels,
 );
 
@@ -339,29 +357,71 @@ final class ParseResult {
     this.askAbout,
   });
 
-  factory ParseResult.fromJson(Map<String, Object?> json) => ParseResult(
-    decision: switch (json['decision']) {
+  factory ParseResult.fromDto(ParseExpenseDto dto) => ParseResult(
+    decision: switch (dto.decision) {
       'auto_save' => ParseDecision.autoSave,
       'clarify' => ParseDecision.clarify,
       _ => ParseDecision.review,
     },
-    items: [
-      for (final item in json['items'] as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) ParsedItem.fromJson(item),
-    ],
-    clarificationQuestion: json['clarificationQuestion'] as String?,
-    clarificationId: (json['clarificationId'] as num?)?.toInt(),
-    classificationLogId: (json['classificationLogId'] as num?)?.toInt(),
-    alertMessage: json['alertMessage'] as String?,
-    partialReady: json['partialReady'] == true,
-    transcript: switch (json['text']) {
-      final String value when value.trim().isNotEmpty => value.trim(),
-      _ => null,
-    },
-    restateSentence: json['restateSentence'] == true,
-    noticeOnly: json['noticeOnly'] == true,
-    askAbout: json['askAbout'] as String?,
+    items: [for (final item in dto.items) ParsedItem.fromDto(item)],
+    clarificationQuestion: dto.clarificationQuestion,
+    clarificationId: dto.clarificationId,
+    classificationLogId: dto.classificationLogId,
+    alertMessage: dto.alertMessage,
+    partialReady: dto.partialReady ?? false,
+    transcript: dto.text.trim().isNotEmpty ? dto.text.trim() : null,
+    restateSentence: dto.restateSentence ?? false,
+    noticeOnly: dto.noticeOnly ?? false,
+    askAbout: dto.askAbout,
   );
+
+  factory ParseResult.fromJson(Map<String, Object?> json) {
+    final decision = requireString(json, 'decision', type: 'ParseResult');
+    final rawItems = requireList(json, 'items', type: 'ParseResult');
+    final rawText = optionalString(json, 'text', type: 'ParseResult');
+    return ParseResult(
+      decision: switch (decision) {
+        'auto_save' => ParseDecision.autoSave,
+        'clarify' => ParseDecision.clarify,
+        _ => ParseDecision.review,
+      },
+      items: [
+        for (final item in rawItems)
+          requireDto(
+            item,
+            ParsedItem.fromJson,
+            type: 'ParseResult',
+            field: 'items',
+          ),
+      ],
+      clarificationQuestion: optionalString(
+        json,
+        'clarificationQuestion',
+        type: 'ParseResult',
+      ),
+      clarificationId: optionalInt(
+        json,
+        'clarificationId',
+        type: 'ParseResult',
+      ),
+      classificationLogId: optionalInt(
+        json,
+        'classificationLogId',
+        type: 'ParseResult',
+      ),
+      alertMessage: optionalString(json, 'alertMessage', type: 'ParseResult'),
+      partialReady:
+          optionalBool(json, 'partialReady', type: 'ParseResult') ?? false,
+      transcript: rawText != null && rawText.trim().isNotEmpty
+          ? rawText.trim()
+          : null,
+      restateSentence:
+          optionalBool(json, 'restateSentence', type: 'ParseResult') ?? false,
+      noticeOnly:
+          optionalBool(json, 'noticeOnly', type: 'ParseResult') ?? false,
+      askAbout: optionalString(json, 'askAbout', type: 'ParseResult'),
+    );
+  }
 
   final ParseDecision decision;
   final List<ParsedItem> items;
@@ -585,6 +645,8 @@ final class LedgerEntry {
     this.businessId,
     this.status,
     this.clientRequestId,
+    this.bundlePrincipal,
+    this.bundleFeeId,
     this.bundleFee,
     this.bundleTotal,
   });
@@ -633,6 +695,8 @@ final class LedgerEntry {
       businessId: dto.businessId,
       status: dto.status,
       clientRequestId: dto.clientRequestId,
+      bundlePrincipal: dto.bundle?.principalAmount,
+      bundleFeeId: dto.bundle?.feeId,
       bundleFee: dto.bundle?.feeAmount,
       bundleTotal: dto.bundle?.totalAmount,
       date: parsedDate,
@@ -704,6 +768,8 @@ final class LedgerEntry {
 
   final String? status;
   final String? clientRequestId;
+  final num? bundlePrincipal;
+  final int? bundleFeeId;
   final num? bundleFee;
   final num? bundleTotal;
   num get displayAmount => bundleTotal ?? amount.abs();
@@ -764,9 +830,9 @@ final class LedgerEntry {
     'source': source ?? 'manual',
     'walletId': walletId,
     'contactId': contactId,
-    'movementKind': ?movementKind,
-    'movement': ?movement,
-    'parentExpenseId': ?parentExpenseId,
+    'movementKind': movementKind,
+    'movement': movement,
+    'parentExpenseId': parentExpenseId,
     if (parsedMetadata != null) 'parsedMetadata': parsedMetadata,
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     if (reportPurposeCategoryId != null)
@@ -777,12 +843,13 @@ final class LedgerEntry {
     if (needsOwnPair) 'needsOwnPair': true,
     if (needsSameCheck) 'needsSameCheck': true,
     if (needsAtmChoice) 'needsAtmChoice': true,
-    'businessId': ?businessId,
-    'status': ?status,
-    if (clientRequestId != null) 'clientRequestId': clientRequestId,
+    'businessId': businessId,
+    'status': status,
+    'clientRequestId': clientRequestId,
     if (bundleTotal != null)
       'bundle': {
-        'principalAmount': amount.abs(),
+        'principalAmount': bundlePrincipal ?? amount.abs(),
+        'feeId': bundleFeeId,
         'feeAmount': bundleFee ?? 0,
         'totalAmount': bundleTotal,
       },

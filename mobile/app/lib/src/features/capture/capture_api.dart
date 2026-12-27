@@ -251,32 +251,24 @@ final class NotMinePreview {
     this.moneyIn = 0,
   });
 
-  factory NotMinePreview.fromJson(Map<String, Object?> json) {
-    final past = json['past'];
-    final money = past is Map<String, Object?>
-        ? past
-        : const <String, Object?>{};
-    num amount(Object? value) => switch (value) {
-      final num number => number,
-      final String text => num.tryParse(text) ?? 0,
-      _ => 0,
-    };
-    return NotMinePreview(
-      walletId: (json['walletId'] as num?)?.toInt(),
-      walletName: json['walletName'] as String?,
-      sourceSlug: json['sourceSlug'] as String?,
-      sender: json['sender'] as String?,
-      digits: [
-        for (final digits in (json['digits'] as List<Object?>? ?? const []))
-          if (digits is String && digits.isNotEmpty) digits,
-      ],
-      mark: json['mark'] as String?,
-      wholeSender: json['wholeSender'] == true,
-      pastCount: (money['count'] as num?)?.toInt() ?? 0,
-      moneyOut: amount(money['moneyOut']),
-      moneyIn: amount(money['moneyIn']),
-    );
-  }
+  factory NotMinePreview.fromDto(NotMinePreviewDto dto) => NotMinePreview(
+    walletId: dto.walletId,
+    walletName: dto.walletName,
+    sourceSlug: dto.sourceSlug,
+    sender: dto.sender,
+    digits: [
+      for (final digits in dto.digits)
+        if (digits.isNotEmpty) digits,
+    ],
+    mark: dto.mark,
+    wholeSender: dto.wholeSender,
+    pastCount: dto.past.count,
+    moneyOut: dto.past.moneyOut,
+    moneyIn: dto.past.moneyIn,
+  );
+
+  factory NotMinePreview.fromJson(Map<String, Object?> json) =>
+      NotMinePreview.fromDto(NotMinePreviewDto.fromJson(json));
 
   /// The person's account for this card: removing the past removes it too.
   final int? walletId;
@@ -526,7 +518,7 @@ class CaptureApi {
       input: target.input,
     );
     return NotMinePreview.fromJson(
-      data is Map<String, Object?> ? data : const {},
+      requirePayloadObject(data, type: 'NotMinePreviewDto'),
     );
   }
 

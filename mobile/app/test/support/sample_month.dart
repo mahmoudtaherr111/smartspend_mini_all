@@ -12,9 +12,17 @@ void answerSampleMonth(FakeApi api) {
     String? description,
     String? sub,
     String? rawText,
+    String? placeHint,
+    String? paymentMethod,
     String source = 'ai_parsed',
     int? walletId,
     int? contactId,
+    int? businessId,
+    int? parentExpenseId,
+    String? movementKind,
+    String? movement,
+    String? status = 'confirmed',
+    String? clientRequestId,
     int daysAgo = 0,
     int hour = 13,
   }) => {
@@ -25,9 +33,17 @@ void answerSampleMonth(FakeApi api) {
     'subCategory': sub,
     'description': description,
     'rawText': rawText,
+    'placeHint': placeHint,
+    'paymentMethod': paymentMethod,
     'source': source,
     'walletId': walletId,
     'contactId': contactId,
+    'businessId': businessId,
+    'parentExpenseId': parentExpenseId,
+    'movementKind': movementKind,
+    'movement': movement,
+    'status': status,
+    'clientRequestId': clientRequestId,
     'date': DateTime(
       now.year,
       now.month,
@@ -133,7 +149,7 @@ void answerSampleMonth(FakeApi api) {
               (type == null || row['type'] == type))
             row,
       ];
-      return {'items': filtered, 'total': filtered.length};
+      return {'items': filtered, 'nextCursor': null, 'total': filtered.length};
     })
     ..answer('expense.getById', (input) {
       final map = input is Map ? input : const <Object?, Object?>{};
@@ -145,7 +161,13 @@ void answerSampleMonth(FakeApi api) {
     ..answer('expense.searchTransactions', (input) {
       final map = input is Map ? input : const <Object?, Object?>{};
       final query = (map['query'] as String? ?? '').trim().toLowerCase();
-      if (query.isEmpty) return {'items': const <Object?>[]};
+      if (query.isEmpty) {
+        return {
+          'items': const <Object?>[],
+          'nextCursor': null,
+          'searchedFrom': null,
+        };
+      }
       return {
         'items': [
           for (final row in entries)
@@ -159,6 +181,8 @@ void answerSampleMonth(FakeApi api) {
             ))
               row,
         ],
+        'nextCursor': null,
+        'searchedFrom': null,
       };
     })
     ..answer(
@@ -187,6 +211,12 @@ void answerSampleMonth(FakeApi api) {
         'totalIncome': 15000,
         'dailyAverage': 152,
         'totalTxnCount': 23,
+        'count': 23,
+        'automatedExpense': 96,
+        'automatedIncome': 0,
+        'netFlow': 10749.5,
+        'firstEntryMonth':
+            '${now.year}-${now.month.toString().padLeft(2, '0')}',
         'categoryBreakdown': [
           {'name': 'أكل وشرب', 'value': 1680, 'count': 11},
           {'name': 'فواتير', 'value': 1250, 'count': 2},
@@ -195,12 +225,28 @@ void answerSampleMonth(FakeApi api) {
           {'name': 'اشتراكات', 'value': 260, 'count': 2},
           {'name': 'ترفيه', 'value': 200.5, 'count': 1},
         ],
+        'purposeBreakdown': [
+          {'name': 'أكل وشرب', 'value': 1680, 'count': 11},
+          {'name': 'فواتير', 'value': 1250, 'count': 2},
+          {'name': 'مواصلات', 'value': 540, 'count': 6},
+          {'name': 'تسوق', 'value': 320, 'count': 1},
+          {'name': 'اشتراكات', 'value': 260, 'count': 2},
+          {'name': 'ترفيه', 'value': 200.5, 'count': 1},
+        ],
+        'dayTrend': const <Object?>[],
+        'dayOfWeekTrend': const <Object?>[],
         'comparativeAnalysis': {
-          'previousMonth': {'totalExpense': 4830, 'totalIncome': 15000},
+          'previousMonth': {
+            'totalExpense': 4830,
+            'totalIncome': 15000,
+            'netFlow': 10170,
+          },
         },
         'behavioralInsights': {
           'expenseChangePercent': -12,
-
+          'incomeChangePercent': 0,
+          'spendingIncreased': false,
+          'comparison': {'days': null, 'current': 4250.5, 'previous': 4830},
           'topSpendingDay': {
             'date': DateTime(
               now.year,
@@ -221,6 +267,8 @@ void answerSampleMonth(FakeApi api) {
           'name': 'كارت CIB',
           'provider': 'CIB',
           'balance': '24350.00',
+          'currentBalance': 24350.0,
+          'balanceMoved': 0,
           'lastFourDigits': '4821',
           'balanceObservedAt': DateTime(
             now.year,
@@ -228,12 +276,25 @@ void answerSampleMonth(FakeApi api) {
             now.day,
             9,
           ).toUtc().toIso8601String(),
+          'balanceKind': 'unknown',
+          'cashBalanceIncluded': true,
+          'captureSourceSlug': null,
+          'captureMark': null,
+          'captureSender': null,
+          'extraDigits': const <String>[],
+          'fromMessages': null,
+          'creditLimit': null,
+          'creditPosition': false,
+          'owed': null,
+          'available': null,
         },
         {
           'id': 2,
           'name': 'فودافون كاش',
           'provider': 'VodafoneCash',
           'balance': '1820.50',
+          'currentBalance': 1820.5,
+          'balanceMoved': 0,
           'lastFourDigits': null,
           'balanceObservedAt': DateTime(
             now.year,
@@ -241,14 +302,38 @@ void answerSampleMonth(FakeApi api) {
             now.day - 3,
             18,
           ).toUtc().toIso8601String(),
+          'balanceKind': 'unknown',
+          'cashBalanceIncluded': true,
+          'captureSourceSlug': null,
+          'captureMark': null,
+          'captureSender': null,
+          'extraDigits': const <String>[],
+          'fromMessages': null,
+          'creditLimit': null,
+          'creditPosition': false,
+          'owed': null,
+          'available': null,
         },
         {
           'id': 3,
           'name': 'InstaPay',
           'provider': 'InstaPay',
           'balance': '6200.00',
+          'currentBalance': 6200.0,
+          'balanceMoved': 0,
           'lastFourDigits': null,
           'balanceObservedAt': null,
+          'balanceKind': 'unknown',
+          'cashBalanceIncluded': true,
+          'captureSourceSlug': null,
+          'captureMark': null,
+          'captureSender': null,
+          'extraDigits': const <String>[],
+          'fromMessages': null,
+          'creditLimit': null,
+          'creditPosition': false,
+          'owed': null,
+          'available': null,
         },
       ],
     )
@@ -274,6 +359,7 @@ void answerSampleMonth(FakeApi api) {
     ..answer(
       'ai.parseExpense',
       (_) => {
+        'text': 'قهوة 50 وأوبر 120',
         'decision': 'review',
         'items': [
           {

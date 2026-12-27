@@ -281,10 +281,10 @@ class Commitment {
     direction: dto.direction,
     title: dto.title,
     amount: dto.amount,
-    amountVaries: dto.amountVaries ?? false,
+    amountVaries: dto.amountVaries,
     estimatedAmount: dto.estimatedAmount,
-    recurrence: dto.recurrence ?? 'monthly',
-    intervalCount: dto.intervalCount ?? 1,
+    recurrence: dto.recurrence,
+    intervalCount: dto.intervalCount,
     startDay: _nonEmpty(dto.startDay),
     endDay: _nonEmpty(dto.endDay),
     occurrenceCount: dto.occurrenceCount,
@@ -294,17 +294,17 @@ class Commitment {
     beneficiaryName: _nonEmpty(dto.beneficiaryName),
     paymentMethod: _nonEmpty(dto.paymentMethod),
     gam3eyaTurn: dto.gam3eyaTurn,
-    status: dto.status ?? 'active',
+    status: dto.status,
     remindDaysBefore: dto.remindDaysBefore,
     remindHour: dto.remindHour,
-    remindersEnabled: dto.remindersEnabled ?? true,
+    remindersEnabled: dto.remindersEnabled,
     catalog: dto.catalog != null ? CatalogBrand.fromDto(dto.catalog!) : null,
     sayHint: _nonEmpty(dto.sayHint),
     progress: CommitmentProgress.fromDto(dto.progress),
     payoutDay: _nonEmpty(dto.payout?.dueDay),
     payoutAmount: dto.payout?.amount,
     items: [
-      for (final item in dto.items ?? const <CommitmentScheduleItemDto>[])
+      for (final item in dto.items)
         (
           dueDay: item.dueDay,
           amount: item.amount,
@@ -469,7 +469,7 @@ class PossiblePayment {
     amount: dto.amount,
     category: dto.category,
     description: _nonEmpty(dto.description),
-    date: DateTime.tryParse(dto.date ?? '')?.toLocal(),
+    date: DateTime.tryParse(dto.date)?.toLocal(),
   );
 
   factory PossiblePayment.fromJson(Map<String, Object?> json) =>

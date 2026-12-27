@@ -31,6 +31,11 @@ function memberName(name: string): string {
   return DART_RESERVED.has(name) ? `${name}$` : name;
 }
 
+function dtoFieldName(key: string): string {
+  const camel = key.replace(/_+([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+  return memberName(camel);
+}
+
 function className(routerKey: string): string {
   const words = routerKey.split(/[^a-zA-Z0-9]+/).filter(Boolean);
   return `${words.map((word) => word[0].toUpperCase() + word.slice(1)).join("")}Procedures`;
@@ -112,14 +117,21 @@ type FieldKind =
   | { kind: "dto"; name: string }
   | { kind: "map" }
   | { kind: "unknown" }
-  | { kind: "list"; element: FieldKind };
+  | { kind: "list"; element: FieldKind; elementNullable: boolean };
 
-function unwrapZod(schema: ZodLike): { inner: ZodLike; nullable: boolean } {
+type FieldPresence = "required" | "requiredNullable" | "optional";
+
+function unwrapZod(schema: ZodLike): { inner: ZodLike; nullable: boolean; optional: boolean } {
   let current = schema;
   let nullable = false;
+  let optional = false;
   while (current?.def) {
     const type = current.def.type;
-    if (type === "optional" || type === "nullable" || type === "default") {
+    if (type === "optional" || type === "default") {
+      optional = true;
+      if (!current.def.innerType) break;
+      current = current.def.innerType;
+    } else if (type === "nullable") {
       nullable = true;
       if (!current.def.innerType) break;
       current = current.def.innerType;
@@ -127,7 +139,7 @@ function unwrapZod(schema: ZodLike): { inner: ZodLike; nullable: boolean } {
       break;
     }
   }
-  return { inner: current, nullable };
+  return { inner: current, nullable, optional };
 }
 
 function hasTag(schema: ZodLike, tag: string): boolean {
@@ -147,11 +159,22 @@ function classifyZod(schema: ZodLike, dtoBySchema: Map<unknown, string>): FieldK
   const type = schema.def?.type;
   if (type === "number") return schema.isInt ? { kind: "int" } : { kind: "num" };
   if (type === "string" || type === "enum") return { kind: "string" };
+  if (type === "literal") {
+    const raw = schema as { value?: unknown; def?: { values?: unknown[] } };
+    const val = raw.value ?? raw.def?.values?.[0];
+    if (typeof val === "boolean") return { kind: "bool" };
+    if (typeof val === "number") return Number.isInteger(val) ? { kind: "int" } : { kind: "num" };
+    return { kind: "string" };
+  }
   if (type === "boolean") return { kind: "bool" };
   if (type === "record" || type === "object") return { kind: "map" };
   if (type === "array" && schema.def?.element) {
-    const { inner } = unwrapZod(schema.def.element);
-    return { kind: "list", element: classifyZod(inner, dtoBySchema) };
+    const unwrapped = unwrapZod(schema.def.element);
+    return {
+      kind: "list",
+      element: classifyZod(unwrapped.inner, dtoBySchema),
+      elementNullable: unwrapped.nullable || unwrapped.optional,
+    };
   }
   return { kind: "unknown" };
 }
@@ -176,26 +199,38 @@ function dartTypeOf(kind: FieldKind, nullable: boolean): string {
       case "unknown":
         return "Object?";
       case "list":
-        return `List<${dartTypeOf(kind.element, false)}>`;
+        return `List<${dartTypeOf(kind.element, kind.elementNullable)}>`;
     }
   })();
   if (base === "Object?") return base;
   return nullable ? `${base}?` : base;
 }
 
-function decodeListExpr(listVar: string, elem: FieldKind, dtoName: string, key: string): string {
+function decodeListExpr(
+  listVar: string,
+  elem: FieldKind,
+  elementNullable: boolean,
+  dtoName: string,
+  key: string,
+): string {
+  const nullPrefix = elementNullable ? "if (item == null) null else " : "";
   switch (elem.kind) {
     case "dto":
-      return `[for (final item in ${listVar}) requireDto(item, ${elem.name}.fromJson, type: '${dtoName}', field: '${key}')]`;
+      return elementNullable
+        ? `[for (final item in ${listVar}) requireNullableDto(item, ${elem.name}.fromJson, type: '${dtoName}', field: '${key}')]`
+        : `[for (final item in ${listVar}) requireDto(item, ${elem.name}.fromJson, type: '${dtoName}', field: '${key}')]`;
+    case "wireDate":
     case "string":
-      return `[for (final item in ${listVar}) if (item is String) item else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'String', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+      return `[for (final item in ${listVar}) ${nullPrefix}if (item is String) item else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: '${elementNullable ? "String?" : "String"}', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+    case "bool":
+      return `[for (final item in ${listVar}) ${nullPrefix}if (item is bool) item else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: '${elementNullable ? "bool?" : "bool"}', actual: item == null ? 'null' : item.runtimeType.toString())]`;
     case "int":
-      return `[for (final item in ${listVar}) if (item is num && item.isFinite) item.toInt() else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'int', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+      return `[for (final item in ${listVar}) ${nullPrefix}if (readExactInt(item) case final int value) value else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: '${elementNullable ? "int?" : "int"}', actual: item == null ? 'null' : item.runtimeType.toString())]`;
     case "money":
     case "num":
-      return `[for (final item in ${listVar}) if (readAmount(item) case final num value) value else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'amount', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+      return `[for (final item in ${listVar}) ${nullPrefix}if (readAmount(item) case final num value) value else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: '${elementNullable ? "amount?" : "amount"}', actual: item == null ? 'null' : item.runtimeType.toString())]`;
     case "map":
-      return `[for (final item in ${listVar}) if (item is Map<String, Object?>) item else if (item is Map) Map<String, Object?>.from(item) else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'Map<String, Object?>', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+      return `[for (final item in ${listVar}) ${nullPrefix}if (item is Map<String, Object?>) item else if (item is Map) Map<String, Object?>.from(item) else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: '${elementNullable ? "Map<String, Object?>?" : "Map<String, Object?>"}', actual: item == null ? 'null' : item.runtimeType.toString())]`;
     case "unknown":
       return listVar;
     default:
@@ -203,34 +238,45 @@ function decodeListExpr(listVar: string, elem: FieldKind, dtoName: string, key: 
   }
 }
 
-function decodeExpr(kind: FieldKind, nullable: boolean, dtoName: string, key: string): string {
+function decoderFn(base: string, presence: FieldPresence): string {
+  switch (presence) {
+    case "required":
+      return `require${base}`;
+    case "requiredNullable":
+      return `requireNullable${base}`;
+    case "optional":
+      return `optional${base}`;
+  }
+}
+
+function decodeExpr(kind: FieldKind, presence: FieldPresence, dtoName: string, key: string): string {
   const args = `json, '${key}', type: '${dtoName}'`;
   switch (kind.kind) {
     case "money":
-      return nullable ? `optionalAmount(${args})` : `requireAmount(${args})`;
+      return `${decoderFn("Amount", presence)}(${args})`;
     case "int":
-      return nullable ? `optionalInt(${args})` : `requireInt(${args})`;
+      return `${decoderFn("Int", presence)}(${args})`;
     case "num":
-      return nullable ? `optionalNum(${args})` : `requireNum(${args})`;
+      return `${decoderFn("Num", presence)}(${args})`;
     case "wireDate":
     case "string":
-      return nullable ? `optionalString(${args})` : `requireString(${args})`;
+      return `${decoderFn("String", presence)}(${args})`;
     case "bool":
-      return nullable ? `optionalBool(${args})` : `requireBool(${args})`;
+      return `${decoderFn("Bool", presence)}(${args})`;
     case "map":
-      return nullable ? `optionalObject(${args})` : `requireObject(${args})`;
+      return `${decoderFn("Object", presence)}(${args})`;
     case "unknown":
       return `json['${key}']`;
     case "dto":
-      return nullable
-        ? `switch (optionalObject(${args})) { final map? => ${kind.name}.fromJson(map), null => null }`
-        : `${kind.name}.fromJson(requireObject(${args}))`;
+      return presence === "required"
+        ? `${kind.name}.fromJson(requireObject(${args}))`
+        : `switch (${decoderFn("Object", presence)}(${args})) { final map? => ${kind.name}.fromJson(map), null => null }`;
     case "list": {
-      if (nullable) {
-        const mapped = decodeListExpr("list", kind.element, dtoName, key);
-        return `switch (optionalList(${args})) { final list? => ${mapped}, null => null }`;
+      if (presence === "required") {
+        return decodeListExpr(`requireList(${args})`, kind.element, kind.elementNullable, dtoName, key);
       }
-      return decodeListExpr(`requireList(${args})`, kind.element, dtoName, key);
+      const mapped = decodeListExpr("list", kind.element, kind.elementNullable, dtoName, key);
+      return `switch (${decoderFn("List", presence)}(${args})) { final list? => ${mapped}, null => null }`;
     }
   }
 }
@@ -240,9 +286,10 @@ function encodeExpr(kind: FieldKind, field: string, nullable: boolean): string {
     return nullable ? `${field}?.toJson()` : `${field}.toJson()`;
   }
   if (kind.kind === "list" && kind.element.kind === "dto") {
+    const itemExpr = kind.elementNullable ? "item?.toJson()" : "item.toJson()";
     return nullable
-      ? `if (${field} != null) [for (final item in ${field}!) item.toJson()]`
-      : `[for (final item in ${field}) item.toJson()]`;
+      ? `${field} == null ? null : [for (final item in ${field}!) ${itemExpr}]`
+      : `[for (final item in ${field}) ${itemExpr}]`;
   }
   return field;
 }
@@ -255,7 +302,7 @@ function renderContracts(): string {
   const out: string[] = [
     "// GENERATED by `npm run atlas` from `contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts`.",
     "// Do not edit: the next run overwrites this file.",
-    "// Every required field fails loudly with ApiContractException when missing or mistyped.",
+    "// Every required field (including required-nullable fields) fails loudly with ApiContractException when missing or mistyped.",
     "",
     "// `npm run atlas` compares this file byte for byte, so the Dart formatter leaves it as written.",
     "// dart format off",
@@ -278,13 +325,15 @@ function renderContracts(): string {
         return !hasTag(rawField, "smartspend:webOnly") && !hasTag(inner, "smartspend:webOnly");
       })
       .map(([key, rawField]) => {
-        const { inner, nullable: zodNullable } = unwrapZod(rawField);
+        const { inner, nullable: zodNullable, optional: zodOptional } = unwrapZod(rawField);
         const dartOptional = hasTag(rawField, "smartspend:dartOptional") || hasTag(inner, "smartspend:dartOptional");
-        const nullable = zodNullable || dartOptional;
+        const optional = zodOptional || dartOptional;
+        const presence: FieldPresence = optional ? "optional" : zodNullable ? "requiredNullable" : "required";
+        const dartNullable = optional || zodNullable;
         const kind = classifyZod(inner, dtoBySchema);
-        const dartName = memberName(key);
-        const dartType = dartTypeOf(kind, nullable);
-        return { key, dartName, dartType, kind, nullable };
+        const dartName = dtoFieldName(key);
+        const dartType = dartTypeOf(kind, dartNullable);
+        return { key, dartName, dartType, kind, presence, dartNullable };
       });
 
     out.push(
@@ -293,25 +342,28 @@ function renderContracts(): string {
       `final class ${dtoName} {`,
       `  const ${dtoName}({`,
       ...fields.map((f) =>
-        f.nullable || f.dartType === "Object?" ? `    this.${f.dartName},` : `    required this.${f.dartName},`,
+        f.dartNullable || f.dartType === "Object?" ? `    this.${f.dartName},` : `    required this.${f.dartName},`,
       ),
       "  });",
       "",
       `  factory ${dtoName}.fromJson(Map<String, Object?> json) => ${dtoName}(`,
-      ...fields.map((f) => `    ${f.dartName}: ${decodeExpr(f.kind, f.nullable, dtoName, f.key)},`),
+      ...fields.map((f) => `    ${f.dartName}: ${decodeExpr(f.kind, f.presence, dtoName, f.key)},`),
       "  );",
       "",
       ...fields.map((f) => `  final ${f.dartType} ${f.dartName};`),
       "",
       "  Map<String, Object?> toJson() => {",
       ...fields.map((f) => {
-        if (f.kind.kind === "list" && f.kind.element.kind === "dto" && f.nullable) {
-          return `    if (${f.dartName} != null) '${f.key}': [for (final item in ${f.dartName}!) item.toJson()],`;
+        if (f.presence === "optional" || f.dartType === "Object?") {
+          if (f.kind.kind === "list" && f.kind.element.kind === "dto") {
+            const itemExpr = f.kind.elementNullable ? "item?.toJson()" : "item.toJson()";
+            return `    if (${f.dartName} != null) '${f.key}': [for (final item in ${f.dartName}!) ${itemExpr}],`;
+          }
+          const value = encodeExpr(f.kind, f.dartName, f.dartNullable);
+          return `    if (${f.dartName} != null) '${f.key}': ${value},`;
         }
-        const value = encodeExpr(f.kind, f.dartName, f.nullable);
-        return f.nullable || f.dartType === "Object?"
-          ? `    if (${f.dartName} != null) '${f.key}': ${value},`
-          : `    '${f.key}': ${value},`;
+        const value = encodeExpr(f.kind, f.dartName, f.dartNullable);
+        return `    '${f.key}': ${value},`;
       }),
       "  };",
       "}",

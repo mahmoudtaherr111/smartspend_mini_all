@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../l10n/app_localizations.dart';
 
@@ -14,12 +15,15 @@ class SeasonCategorySpending {
   final double amount;
   final int count;
 
-  factory SeasonCategorySpending.fromJson(Map<String, Object?> json) =>
+  factory SeasonCategorySpending.fromDto(SeasonCategorySpendingDto dto) =>
       SeasonCategorySpending(
-        category: (json['category'] as String?)?.trim() ?? '',
-        amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
-        count: (json['count'] as num?)?.toInt() ?? 0,
+        category: dto.category.trim(),
+        amount: dto.amount.toDouble(),
+        count: dto.count,
       );
+
+  factory SeasonCategorySpending.fromJson(Map<String, Object?> json) =>
+      SeasonCategorySpending.fromDto(SeasonCategorySpendingDto.fromJson(json));
 }
 
 @immutable
@@ -34,12 +38,15 @@ class PreviousSeasonSpending {
   final String endDay;
   final double total;
 
-  factory PreviousSeasonSpending.fromJson(Map<String, Object?> json) =>
+  factory PreviousSeasonSpending.fromDto(PreviousSeasonSpendingDto dto) =>
       PreviousSeasonSpending(
-        startDay: (json['startDay'] as String?)?.trim() ?? '',
-        endDay: (json['endDay'] as String?)?.trim() ?? '',
-        total: (json['total'] as num?)?.toDouble() ?? 0.0,
+        startDay: dto.startDay.trim(),
+        endDay: dto.endDay.trim(),
+        total: dto.total.toDouble(),
       );
+
+  factory PreviousSeasonSpending.fromJson(Map<String, Object?> json) =>
+      PreviousSeasonSpending.fromDto(PreviousSeasonSpendingDto.fromJson(json));
 }
 
 @immutable
@@ -69,26 +76,23 @@ class SeasonSpending {
     return (((total - previous!.total) / previous!.total) * 100).round();
   }
 
-  factory SeasonSpending.fromJson(Map<String, Object?> json) {
-    final rawCategories = json['byCategory'] as List<Object?>? ?? const [];
-    final prevJson = json['previous'] as Map<String, Object?>?;
-    return SeasonSpending(
-      season: (json['season'] as String?)?.trim() ?? '',
-      label: (json['label'] as String?)?.trim() ?? '',
-      startDay: (json['startDay'] as String?)?.trim() ?? '',
-      endDay: (json['endDay'] as String?)?.trim() ?? '',
-      total: (json['total'] as num?)?.toDouble() ?? 0.0,
-      count: (json['count'] as num?)?.toInt() ?? 0,
-      byCategory: [
-        for (final item in rawCategories)
-          if (item is Map<String, Object?>)
-            SeasonCategorySpending.fromJson(item),
-      ],
-      previous: prevJson != null
-          ? PreviousSeasonSpending.fromJson(prevJson)
-          : null,
-    );
-  }
+  factory SeasonSpending.fromDto(SeasonSpendingDto dto) => SeasonSpending(
+    season: dto.season.trim(),
+    label: dto.label.trim(),
+    startDay: dto.startDay.trim(),
+    endDay: dto.endDay.trim(),
+    total: dto.total.toDouble(),
+    count: dto.count,
+    byCategory: [
+      for (final item in dto.byCategory) SeasonCategorySpending.fromDto(item),
+    ],
+    previous: dto.previous != null
+        ? PreviousSeasonSpending.fromDto(dto.previous!)
+        : null,
+  );
+
+  factory SeasonSpending.fromJson(Map<String, Object?> json) =>
+      SeasonSpending.fromDto(SeasonSpendingDto.fromJson(json));
 }
 
 /// The seasons the screen offers, by the ids `ai.getSeasonSpending` takes.

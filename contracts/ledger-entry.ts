@@ -153,13 +153,43 @@ export const ENTRY_DOMAIN_COLUMN_KEYS = [
 
 export type EntryDomainColumnKey = (typeof ENTRY_DOMAIN_COLUMN_KEYS)[number];
 
+/** Compact domain columns selected for multi-year streaming exports (omits off-page `TEXT` `rawText`). */
+export const ENTRY_EXPORT_COLUMN_KEYS = [
+  "id",
+  "type",
+  "amount",
+  "category",
+  "subCategory",
+  "purposeCategoryId",
+  "purposeSubId",
+  "purposeVersion",
+  "description",
+  "placeHint",
+  "paymentMethod",
+  "source",
+  "contactId",
+  "walletId",
+  "businessId",
+  "counterWalletId",
+  "movementKind",
+  "movement",
+  "date",
+] as const satisfies ReadonlyArray<EntryDomainColumnKey>;
+
+export type EntryExportColumnKey = (typeof ENTRY_EXPORT_COLUMN_KEYS)[number];
+
+/** Free-text columns scanned for brand lookup and closest-word suggestions. */
+export const ENTRY_FREE_TEXT_COLUMNS = [
+  "description",
+  "rawText",
+  "placeHint",
+] as const satisfies ReadonlyArray<EntryDomainColumnKey>;
+
 /** Text columns of a ledger entry scanned by search and chat lookups. */
 export const ENTRY_SEARCH_TEXT_COLUMNS = [
   "category",
   "subCategory",
-  "description",
-  "rawText",
-  "placeHint",
+  ...ENTRY_FREE_TEXT_COLUMNS,
 ] as const satisfies ReadonlyArray<EntryDomainColumnKey>;
 
 /**
@@ -183,18 +213,18 @@ export const ledgerEntryOutputSchema = z.object({
   contactId: z.number().int().nullable(),
   businessId: z.number().int().nullable(),
   parentExpenseId: z.number().int().nullable(),
-  counterWalletId: z.number().int().nullable(),
-  classificationLogId: z.number().int().nullable(),
+  counterWalletId: z.number().int().nullable().describe("smartspend:dartOptional"),
+  classificationLogId: z.number().int().nullable().describe("smartspend:dartOptional"),
   movementKind: z.string().nullable(),
   movement: z.string().nullable(),
   status: z.string().nullable(),
   clientRequestId: z.string().nullable(),
   date: wireDateSchema,
-  createdAt: wireDateSchema.nullable(),
-  updatedAt: wireDateSchema.nullable(),
-  purposeCategoryId: z.string().nullable(),
-  purposeSubId: z.string().nullable(),
-  purposeVersion: z.string().nullable(),
+  createdAt: wireDateSchema.nullable().describe("smartspend:dartOptional"),
+  updatedAt: wireDateSchema.nullable().describe("smartspend:dartOptional"),
+  purposeCategoryId: z.string().nullable().describe("smartspend:dartOptional"),
+  purposeSubId: z.string().nullable().describe("smartspend:dartOptional"),
+  purposeVersion: z.string().nullable().describe("smartspend:dartOptional"),
   parsedMetadata: z.unknown().nullable().optional(),
   reportPurposeCategoryId: z.string().nullable().optional(),
   reportPurposeSubId: z.string().nullable().optional(),

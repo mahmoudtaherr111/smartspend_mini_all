@@ -15,14 +15,8 @@ import 'support/test_app.dart';
 
 FakeApi _api() => FakeApi()
   ..answer('localAuth.me', (_) => phoneUser())
-  ..answer(
-    'profile.getSmartProfile',
-    (_) => {'userId': 42, 'preferences': <String, Object?>{}},
-  )
-  ..answer(
-    'profile.getMyProfile',
-    (_) => {'userId': 42, 'preferences': <String, Object?>{}},
-  )
+  ..answer('profile.getSmartProfile', (_) => sampleSmartProfile())
+  ..answer('profile.getMyProfile', (_) => sampleSmartProfile())
   ..answer('profile.getInAppNotifications', (_) => <Object?>[]);
 
 const _push = ForegroundPush(
@@ -184,7 +178,7 @@ void main() {
     ) async {
       final preferences = <String, Object?>{};
       Map<String, Object?> profile(Object? _) => {
-        'userId': 42,
+        ...sampleSmartProfile(),
         'preferences': preferences,
       };
       final api = _api()
@@ -249,6 +243,7 @@ void main() {
       ..answer(
         'ai.parseExpense',
         (_) => {
+          'text': 'طلبات 185',
           'decision': 'auto_save',
           'items': [
             {

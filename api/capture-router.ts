@@ -15,7 +15,7 @@ import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { CAPTURE_ACTIONS, CAPTURE_CONSENT_SCOPES } from "../contracts/capture-intake";
 import { CAPTURE_WALLET_KINDS } from "../contracts/capture";
-import { captureActivityItemOutputSchema } from "../contracts/mobile-outputs";
+import { captureActivityItemOutputSchema, notMinePreviewOutputSchema } from "../contracts/mobile-outputs";
 import { getCaptureCatalog, sourcesForPhones } from "./lib/capture/catalog";
 import { CAPTURE_CONSENT_TEXT_VERSION, captureConsentsOf, setCaptureConsent } from "./lib/capture/consent";
 import { listCaptureDevices, registerCaptureDevice, revokeCaptureDevice } from "./lib/capture/devices";
@@ -146,7 +146,10 @@ export const captureRouter = router({
     }),
 
   /** What «مش بتاعي» would ignore (an account, a transaction's card, or digits with their bank) and what was recorded from it. */
-  ignoreTarget: authedProcedure.input(ignoreTargetInput).query(async ({ ctx, input }) => ignorePreview(ownerOf(ctx), input)),
+  ignoreTarget: authedProcedure
+    .input(ignoreTargetInput)
+    .output(notMinePreviewOutputSchema)
+    .query(async ({ ctx, input }) => ignorePreview(ownerOf(ctx), input)),
 
   /** Ignores that card from now on; with `removePast`, its recorded rows and its account go too (decision 0084). */
   ignoreAccount: authedProcedure

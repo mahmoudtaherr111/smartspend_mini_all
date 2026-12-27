@@ -110,19 +110,19 @@ void main() {
       // Answer expense.getById with orphaned walletId 999 and contactId 888
       api.answer(
         'expense.getById',
-        (_) => {
-          'id': 99,
-          'amount': '250.00',
-          'type': 'expense',
-          'category': 'تسوق',
-          'subCategory': 'ملابس',
-          'description': 'Zara',
-          'rawText': 'زارا 250 جنيه',
-          'source': 'ai_parsed',
-          'walletId': 999, // Unknown wallet
-          'contactId': 888, // Unknown contact
-          'date': DateTime.now().toUtc().toIso8601String(),
-        },
+        (_) => sampleLedgerEntry(
+          id: 99,
+          amount: '250.00',
+          type: 'expense',
+          category: 'تسوق',
+          subCategory: 'ملابس',
+          description: 'Zara',
+          rawText: 'زارا 250 جنيه',
+          source: 'ai_parsed',
+          walletId: 999, // Unknown wallet
+          contactId: 888, // Unknown contact
+          date: DateTime.now().toUtc().toIso8601String(),
+        ),
       );
 
       final app = await _openAppWithSample(tester, api);

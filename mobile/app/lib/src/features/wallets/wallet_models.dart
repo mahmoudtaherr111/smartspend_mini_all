@@ -65,7 +65,7 @@ final class Wallet {
       kind: WalletKind.of(provider),
       balance: dto.balance,
       current: dto.currentBalance,
-      balanceMoved: dto.balanceMoved ?? 0,
+      balanceMoved: dto.balanceMoved,
       lastFour: switch (dto.lastFourDigits) {
         final String digits when digits.isNotEmpty => digits,
         _ => null,
@@ -75,8 +75,8 @@ final class Wallet {
         _ => null,
       },
       provider: provider,
-      balanceKind: dto.balanceKind ?? 'unknown',
-      cashBalanceIncluded: dto.cashBalanceIncluded ?? true,
+      balanceKind: dto.balanceKind,
+      cashBalanceIncluded: dto.cashBalanceIncluded,
       captureSourceSlug: switch (dto.captureSourceSlug) {
         final String slug when slug.isNotEmpty => slug,
         _ => null,
@@ -90,7 +90,7 @@ final class Wallet {
         _ => null,
       },
       extraDigits: [
-        for (final digits in dto.extraDigits ?? const <String>[])
+        for (final digits in dto.extraDigits)
           if (digits.isNotEmpty) digits,
       ],
       fromMessages: switch (dto.fromMessages) {
@@ -99,7 +99,7 @@ final class Wallet {
         _ => null,
       },
       creditLimit: dto.creditLimit,
-      creditPosition: dto.creditPosition ?? false,
+      creditPosition: dto.creditPosition,
       owed: dto.owed,
       available: dto.available,
     );

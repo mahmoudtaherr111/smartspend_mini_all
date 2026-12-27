@@ -11,13 +11,11 @@ class BudgetApi {
   final TrpcClient _client;
 
   Future<List<BudgetStatus>> listBudgets() async {
-    final response = _object(await _client.query(Procedures.budget.list));
-    final raw = response['budgets'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(BudgetStatus.fromJson)
-        .toList();
+    final data = await _client.query(Procedures.budget.list);
+    final dto = BudgetListDto.fromJson(
+      requirePayloadObject(data, type: 'BudgetListDto'),
+    );
+    return [for (final item in dto.budgets) BudgetStatus.fromDto(item)];
   }
 
   Future<int> createBudget({

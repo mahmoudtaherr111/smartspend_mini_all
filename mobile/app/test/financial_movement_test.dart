@@ -3,16 +3,20 @@ import 'package:smartspend_app/src/features/ledger/category_style.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import 'support/test_app.dart';
+
 void main() {
-  LedgerEntry read(String? kind, String? movement) => LedgerEntry.fromJson({
-    'id': 1,
-    'amount': '100.00',
-    'type': 'income',
-    'category': 'تحويل',
-    'date': '2026-10-20T10:00:00Z',
-    'movementKind': kind,
-    'movement': movement,
-  });
+  LedgerEntry read(String? kind, String? movement) => LedgerEntry.fromJson(
+    sampleLedgerEntry(
+      id: 1,
+      amount: '100.00',
+      type: 'income',
+      category: 'تحويل',
+      date: '2026-10-20T10:00:00Z',
+      movementKind: kind,
+      movement: movement,
+    ),
+  );
 
   test(
     'keeps the financial meaning through offline serialization and editing',

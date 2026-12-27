@@ -199,8 +199,14 @@ void main() {
         },
       );
 
-      api.answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
-      api.answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
+      api.answer(
+        'expense.searchTransactions',
+        (_) => {'items': <Object?>[], 'nextCursor': null, 'searchedFrom': null},
+      );
+      api.answer(
+        'expense.list',
+        (_) => {'items': <Object?>[], 'total': 0, 'nextCursor': null},
+      );
 
       final app = TestApp(token: 'test-token', api: api);
       await app.pump(tester);
@@ -321,17 +327,17 @@ void main() {
         );
         api.answer(
           'expense.getById',
-          (_) => {
-            'id': 42,
-            'amount': '680.00',
-            'type': 'expense',
-            'category': 'تحويل',
-            'subCategory': 'دين/سلفة',
-            'description': 'سلفت أحمد',
-            'date': '2026-12-17T03:30:00.000Z',
-            'movementKind': 'loan',
-            'movement': 'out',
-          },
+          (_) => sampleLedgerEntry(
+            id: 42,
+            amount: '680.00',
+            type: 'expense',
+            category: 'تحويل',
+            subCategory: 'دين/سلفة',
+            description: 'سلفت أحمد',
+            date: '2026-12-17T03:30:00.000Z',
+            movementKind: 'loan',
+            movement: 'out',
+          ),
         );
         api.answer('wallet.getWallets', (_) => <Object?>[]);
 
@@ -381,19 +387,20 @@ void main() {
           'expense.list',
           (_) => {
             'items': [
-              {
-                'id': 42,
-                'amount': '680.00',
-                'type': 'expense',
-                'category': 'تحويل',
-                'subCategory': 'دين/سلفة',
-                'description': 'سلفت أحمد',
-                'date': '2026-12-17T03:30:00.000Z',
-                'movementKind': 'loan',
-                'movement': 'out',
-              },
+              sampleLedgerEntry(
+                id: 42,
+                amount: '680.00',
+                type: 'expense',
+                category: 'تحويل',
+                subCategory: 'دين/سلفة',
+                description: 'سلفت أحمد',
+                date: '2026-12-17T03:30:00.000Z',
+                movementKind: 'loan',
+                movement: 'out',
+              ),
             ],
             'total': 1,
+            'nextCursor': null,
           },
         );
 
@@ -451,16 +458,16 @@ void main() {
           listInput = input as Map<String, Object?>?;
           return {
             'items': [
-              {
-                'id': 11,
-                'amount': '500.00',
-                'type': 'transfer',
-                'category': 'تحويل',
-                'subCategory': 'دين/سلفة',
-                'description': 'سلفة قديمة',
-                'date': '2026-06-01T10:00:00.000Z',
-                'contactId': 7,
-              },
+              sampleLedgerEntry(
+                id: 11,
+                amount: '500.00',
+                type: 'transfer',
+                category: 'تحويل',
+                subCategory: 'دين/سلفة',
+                description: 'سلفة قديمة',
+                date: '2026-06-01T10:00:00.000Z',
+                contactId: 7,
+              ),
             ],
             'nextCursor': null,
             'total': null,
@@ -468,16 +475,15 @@ void main() {
         });
 
         // The server's search takes «على» for «علي»: only an entry that names him is shown.
-        Map<String, Object?> mention(int id, String words) => {
-          'id': id,
-          'amount': '25.00',
-          'type': 'expense',
-          'category': 'أكل وشرب',
-          'subCategory': 'قهوة',
-          'description': words,
-          'date': '2026-06-02T10:00:00.000Z',
-          'contactId': null,
-        };
+        Map<String, Object?> mention(int id, String words) => sampleLedgerEntry(
+          id: id,
+          amount: '25.00',
+          type: 'expense',
+          category: 'أكل وشرب',
+          subCategory: 'قهوة',
+          description: words,
+          date: '2026-06-02T10:00:00.000Z',
+        );
         api.answer(
           'expense.searchTransactions',
           (_) => {
@@ -487,6 +493,7 @@ void main() {
               mention(14, 'اشتراك عليا'),
             ],
             'nextCursor': null,
+            'searchedFrom': null,
           },
         );
 
@@ -517,18 +524,17 @@ void main() {
           listInput = input as Map<String, Object?>?;
           return {
             'items': [
-              {
-                'id': 21,
-                'amount': '400.00',
-                'type': 'expense',
-                'category': 'تحويل',
-                'subCategory': 'دين/سلفة',
-                'description': 'سلفة من غير اسم',
-                'date': '2026-08-01T10:00:00.000Z',
-                'contactId': null,
-                'movementKind': 'loan',
-                'movement': 'out',
-              },
+              sampleLedgerEntry(
+                id: 21,
+                amount: '400.00',
+                type: 'expense',
+                category: 'تحويل',
+                subCategory: 'دين/سلفة',
+                description: 'سلفة من غير اسم',
+                date: '2026-08-01T10:00:00.000Z',
+                movementKind: 'loan',
+                movement: 'out',
+              ),
             ],
             'nextCursor': null,
             'total': null,

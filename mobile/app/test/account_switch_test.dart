@@ -79,32 +79,32 @@ void main() {
           'expense.searchTransactions',
           (_) => {
             'items': [
-              {
-                'id': 1,
-                'amount': '185.00',
-                'type': 'expense',
-                'category': 'أكل وشرب',
-                'description': 'Talabat',
-                'date': '2026-10-18T10:00:00.000Z',
-              },
+              sampleLedgerEntry(
+                id: 1,
+                amount: '185.00',
+                type: 'expense',
+                category: 'أكل وشرب',
+                description: 'Talabat',
+                date: '2026-10-18T10:00:00.000Z',
+              ),
             ],
+            'nextCursor': null,
+            'searchedFrom': null,
           },
         )
         ..answer(
           'budget.list',
           (_) => {
             'budgets': [
-              {
-                'id': 1,
-                'title': 'مصيف',
-                'monthlyLimit': '1000',
-                'currentSpent': 0,
-                'percentage': 0,
-                'isExceeded': false,
-                'isNearLimit': false,
-                'cycleStart': '2026-09-30T22:00:00.000Z',
-                'cycleEnd': '2026-10-31T22:00:00.000Z',
-              },
+              sampleBudget(
+                id: 1,
+                title: 'مصيف',
+                monthlyLimit: '1000',
+                currentSpent: 0,
+                percentage: 0,
+                isExceeded: false,
+                isNearLimit: false,
+              ),
             ],
           },
         )

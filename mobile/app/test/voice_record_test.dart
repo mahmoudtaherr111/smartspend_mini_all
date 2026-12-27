@@ -253,6 +253,7 @@ void main() {
       ..answer(
         'ai.parseVoiceExpense',
         (_) => {
+          'text': 'دفعت 150 سوبرماركت',
           'decision': 'review',
           'classificationLogId': 789,
           'items': [

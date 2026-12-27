@@ -3,13 +3,17 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_app/src/features/ai/ai_models.dart';
 import 'package:smartspend_app/src/features/budgets/budget_models.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_models.dart';
 import 'package:smartspend_app/src/features/capture/capture_activity_api.dart';
+import 'package:smartspend_app/src/features/capture/capture_api.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_models.dart';
 import 'package:smartspend_app/src/features/contacts/contact_models.dart';
 import 'package:smartspend_app/src/features/goals/goal_models.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
+import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
+import 'package:smartspend_app/src/features/seasons/season_models.dart';
 import 'package:smartspend_app/src/features/stats/stats_models.dart';
 import 'package:smartspend_app/src/features/wallets/wallet_models.dart';
 
@@ -45,19 +49,65 @@ void main() {
     );
   });
 
-  test('decodes every recorded server response through generated DTOs and app models', () {
+  test('decodes every recorded server response through generated DTOs and app models with non-empty nested payloads', () async {
     // Ledger
     final listPage = LedgerPage.fromJson(_asMap(fixtures['expense.list']));
     expect(listPage.entries, isNotEmpty);
+    final bundledInList = listPage.entries.firstWhere(
+      (e) => e.bundleTotal != null,
+    );
+    expect(bundledInList.bundlePrincipal, 185);
+    expect(bundledInList.bundleFee, 15);
+    expect(bundledInList.bundleTotal, 200);
+    expect(bundledInList.purposeLabels, isNotNull);
 
     final single = LedgerEntry.fromJson(_asMap(fixtures['expense.getById']));
     expect(single.amount, greaterThan(0));
     expect(single.placeHint, 'كشري التحرير');
     expect(single.paymentMethod, 'card');
-    // Offline round-trip preserves shared entry fields.
-    final roundTrip = LedgerEntry.fromJson(single.toJson());
-    expect(roundTrip.placeHint, 'كشري التحرير');
-    expect(roundTrip.paymentMethod, 'card');
+    expect(single.bundlePrincipal, 185);
+    expect(single.bundleFee, 15);
+    expect(single.bundleTotal, 200);
+    expect(single.purposeLabels, isNotNull);
+
+    // Offline FileLedgerStore round-trip preserves placeHint, paymentMethod, and bundle principal/fee/total.
+    final tempDir = await Directory.systemTemp.createTemp(
+      'smartspend_contract_',
+    );
+    addTearDown(() => tempDir.delete(recursive: true));
+    final store = FileLedgerStore(() async => tempDir);
+    final summary = MonthSummary.fromJson(
+      _asMap(fixtures['expense.getMonthSummary']),
+    );
+    final stats = MonthStats.fromJson(
+      _asMap(fixtures['expense.getMonthlyStats']),
+    );
+    final wallets = [
+      for (final raw in _asList(fixtures['wallet.getWallets']))
+        Wallet.fromJson(raw),
+    ];
+    await store.write(
+      StoredLedger(
+        accountKey: 'local:88994',
+        recent: listPage,
+        summaryMonth: '2026-12',
+        summary: summary,
+        statsByMonth: {'2026-12': stats},
+        wallets: wallets,
+      ),
+    );
+    final restored = await store.read();
+    final restoredSingle = restored.recent!.entries.firstWhere(
+      (e) => e.id == single.id,
+    );
+    expect(restoredSingle.placeHint, 'كشري التحرير');
+    expect(restoredSingle.paymentMethod, 'card');
+    expect(restoredSingle.bundlePrincipal, 185);
+    expect(restoredSingle.bundleFee, 15);
+    expect(restoredSingle.bundleTotal, 200);
+    expect(restored.summary!.expense, summary.expense);
+    expect(restored.statsByMonth['2026-12']!.expense, stats.expense);
+    expect(restored.wallets!.first.balance, wallets.first.balance);
 
     final search = SearchPage.fromJson(
       _asMap(fixtures['expense.searchTransactions']),
@@ -70,15 +120,9 @@ void main() {
     ];
     expect(byReq, isNotEmpty);
 
-    final summary = MonthSummary.fromJson(
-      _asMap(fixtures['expense.getMonthSummary']),
-    );
     expect(summary.expense, greaterThan(0));
     expect(MonthSummary.fromJson(summary.toJson()).expense, summary.expense);
 
-    final stats = MonthStats.fromJson(
-      _asMap(fixtures['expense.getMonthlyStats']),
-    );
     expect(stats.expense, greaterThan(0));
     expect(MonthStats.fromJson(stats.toJson()).expense, stats.expense);
 
@@ -97,9 +141,23 @@ void main() {
     );
     expect(debtsOverview.totalLent, debts.owedToYou);
 
+    // Server stub currently returns null for `expense.previewCategory`; verify both null live response and strict DTO decode.
     if (fixtures['expense.previewCategory'] != null) {
       CategoryPreview.fromJson(_asMap(fixtures['expense.previewCategory']));
     }
+    final preview = CategoryPreview.fromJson(const {
+      'amount': 100,
+      'category': 'أكل وشرب',
+      'subCategory': 'مطاعم',
+      'itemCount': 1,
+    });
+    expect(preview.amount, 100);
+
+    final season = SeasonSpending.fromJson(
+      _asMap(fixtures['expense.getSeasonSpending']),
+    );
+    expect(season.total, greaterThan(0));
+    expect(season.byCategory, isNotEmpty);
 
     // Commitments
     final overview = CommitmentsOverview.fromJson(
@@ -112,6 +170,7 @@ void main() {
       _asMap(fixtures['commitments.detail']),
     );
     expect(detail.commitment.title, 'Netflix');
+    expect(detail.dates.any((d) => d.settlements.isNotEmpty), isTrue);
 
     final monthDates = [
       for (final raw in _asList(fixtures['commitments.month']))
@@ -125,13 +184,21 @@ void main() {
     ];
     expect(subs, isNotEmpty);
 
-    CommitmentsDefaultsDto.fromJson(_asMap(fixtures['commitments.defaults']));
+    final defaults = CommitmentsDefaultsDto.fromJson(
+      _asMap(fixtures['commitments.defaults']),
+    );
+    expect(defaults.remindDaysBefore, greaterThanOrEqualTo(0));
 
-    for (final raw in _asList(fixtures['commitments.paymentsFor'])) {
-      PossiblePayment.fromJson(raw);
-    }
+    final payments = [
+      for (final raw in _asList(fixtures['commitments.paymentsFor']))
+        PossiblePayment.fromJson(raw),
+    ];
+    expect(payments, isNotEmpty);
 
-    CommitmentQuestions.fromJson(_asMap(fixtures['commitments.questions']));
+    final questions = CommitmentQuestions.fromJson(
+      _asMap(fixtures['commitments.questions']),
+    );
+    expect(questions.links, isNotEmpty);
 
     final links = [
       for (final raw in _asList(fixtures['commitments.linksFor']))
@@ -144,10 +211,6 @@ void main() {
     }
 
     // Wallets
-    final wallets = [
-      for (final raw in _asList(fixtures['wallet.getWallets']))
-        Wallet.fromJson(raw),
-    ];
     expect(wallets, isNotEmpty);
     expect(
       Wallet.fromJson(wallets.first.toJson()).balance,
@@ -169,8 +232,11 @@ void main() {
       _asMap(fixtures['coach.overview']),
     );
     expect(coach.position.walletsCount, greaterThan(0));
+    expect(coach.plan, isNotNull);
+    expect(coach.plan!.steps, isNotEmpty);
+    expect(coach.due.any((d) => d.settlements.isNotEmpty), isTrue);
 
-    // Budgets, Goals, Contacts, Capture Activity
+    // Budgets, Goals, Contacts, Smart Profile, Capture, Compare Months
     final budgetList = BudgetListDto.fromJson(_asMap(fixtures['budget.list']));
     expect(budgetList.budgets, isNotEmpty);
     final budget = BudgetStatus.fromDto(budgetList.budgets.first);
@@ -180,6 +246,7 @@ void main() {
     expect(goalsList.goals, isNotEmpty);
     final goal = Goal.fromDto(goalsList.goals.first);
     expect(goal.targetAmount, 30000);
+    expect(goal.savedAmount, 5000);
 
     final contactList = ContactListDto.fromJson(
       _asMap(fixtures['profile.listContacts']),
@@ -188,8 +255,30 @@ void main() {
     final contact = ContactSummary.fromDto(contactList.contacts.first);
     expect(contact.name, 'أحمد علي');
 
-    for (final raw in _asList(fixtures['capture.activity'])) {
-      CaptureActivityItem.fromJson(raw);
-    }
+    final smartProfile = SmartProfileSummary.fromJson(
+      _asMap(fixtures['profile.getSmartProfile']),
+    );
+    expect(smartProfile.monthlyIncome, 15000);
+    expect(smartProfile.profileCompleted, isTrue);
+
+    final activity = [
+      for (final raw in _asList(fixtures['capture.activity']))
+        CaptureActivityItem.fromJson(raw),
+    ];
+    expect(activity, isNotEmpty);
+
+    final notMine = NotMinePreview.fromJson(
+      _asMap(fixtures['capture.ignoreTarget']),
+    );
+    expect(notMine.walletId, isNotNull);
+    expect(notMine.pastCount, greaterThan(0));
+
+    final comparison = MonthComparison.fromJson(
+      _asMap(fixtures['ai.compareMonths']),
+      firstMonth: '2026-12',
+      secondMonth: '2026-11',
+    );
+    expect(comparison.hasFigures, isTrue);
+    expect(comparison.first!.expense, greaterThan(0));
   });
 }

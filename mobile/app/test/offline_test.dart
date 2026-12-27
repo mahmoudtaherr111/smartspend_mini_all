@@ -14,7 +14,12 @@ import 'support/test_app.dart';
 Map<String, Object?> _parsed(
   String decision,
   List<Map<String, Object?>> items,
-) => {'decision': decision, 'items': items, 'classificationLogId': 901};
+) => {
+  'text': 'قهوة 50',
+  'decision': decision,
+  'items': items,
+  'classificationLogId': 901,
+};
 
 Map<String, Object?> _item(num amount, String category) => {
   'amount': amount,
@@ -302,16 +307,16 @@ void main() {
             for (final raw in input! as List) {
               final row = Map<String, Object?>.from(raw as Map);
               final id = nextId++;
-              serverRows[id] = {
-                'id': id,
-                'amount': row['amount'],
-                'type': row['type'],
-                'category': row['category'],
-                'subCategory': row['subCategory'],
-                'description': row['description'],
-                'date': '2026-12-16T10:00:00.000Z',
-                'clientRequestId': row['clientRequestId'],
-              };
+              serverRows[id] = sampleLedgerEntry(
+                id: id,
+                amount: row['amount']!,
+                type: row['type']! as String,
+                category: row['category']! as String,
+                subCategory: row['subCategory'] as String?,
+                description: row['description'] as String?,
+                date: '2026-12-16T10:00:00.000Z',
+                clientRequestId: row['clientRequestId'] as String?,
+              );
               ids.add(id);
             }
             if (++batchCalls == 1) throw http.ClientException('Lost reply');
@@ -365,16 +370,15 @@ void main() {
           ..answer(
             'expense.byClientRequestIds',
             (_) => [
-              {
-                'id': 5,
-                'amount': 40,
-                'type': 'expense',
-                'category': 'أكل وشرب',
-                'subCategory': 'عام',
-                'description': 'قهوة',
-                'date': at,
-                'clientRequestId': 'a',
-              },
+              sampleLedgerEntry(
+                id: 5,
+                amount: 40,
+                category: 'أكل وشرب',
+                subCategory: 'عام',
+                description: 'قهوة',
+                date: at,
+                clientRequestId: 'a',
+              ),
             ],
           )
           ..answer('expense.update', (_) => {'success': true});
@@ -433,16 +437,16 @@ void main() {
           )
           ..answer('expense.create', (input) {
             final row = Map<String, Object?>.from(input! as Map);
-            serverRows[1] = {
-              'id': 1,
-              'amount': row['amount'],
-              'type': row['type'],
-              'category': row['category'],
-              'subCategory': row['subCategory'],
-              'description': row['description'],
-              'date': '2026-12-16T10:00:00.000Z',
-              'clientRequestId': row['clientRequestId'],
-            };
+            serverRows[1] = sampleLedgerEntry(
+              id: 1,
+              amount: row['amount']!,
+              type: row['type']! as String,
+              category: row['category']! as String,
+              subCategory: row['subCategory'] as String?,
+              description: row['description'] as String?,
+              date: '2026-12-16T10:00:00.000Z',
+              clientRequestId: row['clientRequestId'] as String?,
+            );
             if (++createCalls == 1) throw http.ClientException('Lost reply');
             return {'id': 1};
           })
@@ -501,16 +505,16 @@ void main() {
           )
           ..answer('expense.create', (input) {
             final row = Map<String, Object?>.from(input! as Map);
-            serverRows[1] = {
-              'id': 1,
-              'amount': row['amount'],
-              'type': row['type'],
-              'category': row['category'],
-              'subCategory': row['subCategory'],
-              'description': row['description'],
-              'date': '2026-12-16T10:00:00.000Z',
-              'clientRequestId': row['clientRequestId'],
-            };
+            serverRows[1] = sampleLedgerEntry(
+              id: 1,
+              amount: row['amount']!,
+              type: row['type']! as String,
+              category: row['category']! as String,
+              subCategory: row['subCategory'] as String?,
+              description: row['description'] as String?,
+              date: '2026-12-16T10:00:00.000Z',
+              clientRequestId: row['clientRequestId'] as String?,
+            );
             throw http.ClientException('Lost reply');
           })
           ..answer('expense.byClientRequestIds', (input) {

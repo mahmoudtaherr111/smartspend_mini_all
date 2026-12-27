@@ -1122,11 +1122,13 @@ model {
   smartspend.api.trpc.ai.compareMonths -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.ai.compareMonths -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.ai.compareMonths -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.ai.compareMonths -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.ai.generateMonthlyInsights -[reads]-> smartspend.mysql.ai_summaries
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.ai.generateMonthlyInsights -[writes]-> smartspend.mysql.ai_summaries
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.ai.generateYearlyInsights -[uses]-> smartspend.api.modules.ai-insights
@@ -1142,10 +1144,12 @@ model {
   smartspend.api.trpc.ai.getUserLimits -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.ai.getUserLimits -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.ai.parseExpense -[uses]-> smartspend.api.modules.understanding
+  smartspend.api.trpc.ai.parseExpense -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.ai.parseVoiceExpense -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.ai.parseVoiceExpense -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.ai.parseVoiceExpense -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.ai.parseVoiceExpense -[uses]-> smartspend.api.modules.understanding
+  smartspend.api.trpc.ai.parseVoiceExpense -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.aiSetup.discover -[reads]-> smartspend.mysql.ai_providers
   smartspend.api.trpc.aiSetup.discover -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.aiSetup.overview -[reads]-> smartspend.mysql.ai_models
@@ -1261,6 +1265,7 @@ model {
   smartspend.api.trpc.capture.ignore -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.ignoreAccount -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.ignoreTarget -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.ignoreTarget -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.ignored -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.iosShortcuts -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.nextQuestion -[uses]-> smartspend.api.modules.capture-intake
@@ -1478,6 +1483,7 @@ model {
   smartspend.api.trpc.expense.getPendingClarifications -[reads]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.expense.getSeasonSpending -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.getSeasonSpending -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.expense.getSeasonSpending -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.shared.contracts
@@ -1555,6 +1561,7 @@ model {
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.receipt-parsing
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.localAuth.answerPasswordReset -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.changePassword -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.changePassword -[uses]-> smartspend.api.modules.auth
@@ -1635,6 +1642,7 @@ model {
   smartspend.api.trpc.profile.getNextOnboardingQuestion -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.profile.getNextOnboardingQuestion -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.profile.getSmartProfile -[uses]-> smartspend.api.modules.ai-insights
+  smartspend.api.trpc.profile.getSmartProfile -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.profile.listContacts -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.profile.listContacts -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.listContacts -[uses]-> smartspend.shared.contracts

@@ -13,9 +13,7 @@ void main() {
       api.answer('localAuth.me', (_) => phoneUser());
       api.answer(
         'profile.getSmartProfile',
-        (_) => {
-          'identity': {'currentStreak': 0},
-        },
+        (_) => sampleSmartProfile(currentStreak: 0),
       );
 
       final app = TestApp(token: 'test-token', api: api);
@@ -34,9 +32,7 @@ void main() {
         api.answer('localAuth.me', (_) => phoneUser());
         api.answer(
           'profile.getSmartProfile',
-          (_) => {
-            'identity': {'currentStreak': 7},
-          },
+          (_) => sampleSmartProfile(currentStreak: 7),
         );
 
         final app = TestApp(token: 'test-token', api: api);
@@ -55,9 +51,7 @@ void main() {
       api.answer('localAuth.me', (_) => phoneUser());
       api.answer(
         'profile.getSmartProfile',
-        (_) => {
-          'identity': {'currentStreak': 14},
-        },
+        (_) => sampleSmartProfile(currentStreak: 14),
       );
 
       final app = TestApp(token: 'test-token', api: api);

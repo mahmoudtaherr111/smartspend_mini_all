@@ -12,6 +12,7 @@ import {
   debtsSummaryOutputSchema,
   monthStatsOutputSchema,
   monthSummaryOutputSchema,
+  seasonSpendingOutputSchema,
   yearlyStatsOutputSchema,
 } from "../contracts/mobile-outputs";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
@@ -2014,6 +2015,7 @@ export const expenseRouter = router({
    */
   getSeasonSpending: authedProcedure
     .input(z.object({ season: z.enum(SEASON_IDS), year: z.number().int().min(2000).max(2100).optional() }))
+    .output(seasonSpendingOutputSchema)
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;

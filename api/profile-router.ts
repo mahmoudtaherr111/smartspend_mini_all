@@ -1,5 +1,5 @@
 import { westernDigits } from "../contracts/arabic-text";
-import { contactListOutputSchema } from "../contracts/mobile-outputs";
+import { contactListOutputSchema, smartProfileOutputSchema } from "../contracts/mobile-outputs";
 import { createHash } from "node:crypto";
 import { translateNotice } from "./lib/messages/translate";
 import { z } from "zod";
@@ -307,7 +307,7 @@ export const profileRouter = router({
       return { success: true };
     }),
 
-  getSmartProfile: authedProcedure.query(async ({ ctx }) => {
+  getSmartProfile: authedProcedure.output(smartProfileOutputSchema).query(async ({ ctx }) => {
     return await getSmartProfile(ctx.user.id, ctx.user.type);
   }),
 

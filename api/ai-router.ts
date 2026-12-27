@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { translateLabel, translateText } from "./lib/messages/translate";
 import { monthlySummaryPeriod } from "./services/report-language";
+import {
+  compareMonthsOutputSchema,
+  monthlyInsightsOutputSchema,
+  parseExpenseOutputSchema,
+} from "../contracts/mobile-outputs";
 import { router, authedProcedure, aiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -130,6 +135,7 @@ export const aiRouter = router({
         recordedAt: z.string().max(40).optional(),
       }),
     )
+    .output(parseExpenseOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const startTime = Date.now();
       return readSentence({
@@ -218,6 +224,7 @@ export const aiRouter = router({
         recordedAt: z.string().max(40).optional(),
       }),
     )
+    .output(parseExpenseOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const startTime = Date.now();
       
@@ -321,6 +328,7 @@ export const aiRouter = router({
         forceRefresh: z.boolean().optional().default(false),
       }),
     )
+    .output(monthlyInsightsOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const settings = await getSystemSettings();
       if (settings[`${asPlan(ctx.user.plan)}_ai_analysis`] === "false") {
@@ -453,6 +461,7 @@ export const aiRouter = router({
         model: z.enum(["flash", "pro", "ultra", "gemma"]).default("flash"),
       }),
     )
+    .output(compareMonthsOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const startedAt = Date.now();
       const settings = await getSystemSettings();

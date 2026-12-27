@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/src/internals.dart' show Override;
@@ -125,7 +127,11 @@ void main() {
         fakeApi.answer('ai.generateMonthlyInsights', (_) {
           made = true;
           return {
-            'insights': {'response_text': 'صرفت الشهر ده 1,170 ج.م.'},
+            'insights': jsonEncode({
+              'response_text': 'صرفت الشهر ده 1,170 ج.م.',
+            }),
+            'cached': false,
+            'model': 'gemini',
           };
         });
 
@@ -209,11 +215,12 @@ void main() {
           'ai.generateMonthlyInsights',
           (_) => {
             'model': 'backend',
+            'cached': false,
             'persisted': false,
-            'insights': {
+            'insights': jsonEncode({
               'response_text':
                   'ده التحليل الأساسي، لأن رصيد الذكاء الاصطناعي للشهر ده خلص.',
-            },
+            }),
           },
         );
 
@@ -261,10 +268,11 @@ void main() {
           'ai.generateMonthlyInsights',
           (_) => {
             'model': 'backend',
+            'cached': false,
             'persisted': false,
-            'insights': {
+            'insights': jsonEncode({
               'response_text': 'الذكاء الاصطناعي مش متاح دلوقتي، ده الأساسي.',
-            },
+            }),
           },
         );
 
@@ -569,6 +577,7 @@ void main() {
       fakeApi.answer(
         'ai.compareMonths',
         (_) => {
+          'comparison': 'مقارنة',
           'data': {'month1': totals(spent), 'month2': totals(6000)},
         },
       );

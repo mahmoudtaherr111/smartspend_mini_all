@@ -65,22 +65,23 @@ FakeApi _api() {
     })
     ..answer(
       'expense.getById',
-      (_) => {
-        'id': 12,
-        'amount': '100.25',
-        'type': 'expense',
-        'category': 'تحويل',
-        'subCategory': 'تحويل بنكي',
-        'description': 'إرسال إلى Sara · CIB',
-        'source': 'sms',
-        'needsPurpose': true,
-        'movementKind': 'personal_transfer',
-        'movement': 'out',
-        'date': DateTime.now().toUtc().toIso8601String(),
-      },
+      (_) => sampleLedgerEntry(
+        id: 12,
+        amount: '100.25',
+        category: 'تحويل',
+        subCategory: 'تحويل بنكي',
+        description: 'إرسال إلى Sara · CIB',
+        source: 'sms',
+        movementKind: 'personal_transfer',
+        movement: 'out',
+        date: DateTime.now().toUtc().toIso8601String(),
+      )..['needsPurpose'] = true,
     )
     ..answer('expense.update', (_) => {'success': true})
-    ..answer('expense.list', (_) => {'items': <Object?>[], 'total': 0})
+    ..answer(
+      'expense.list',
+      (_) => {'items': <Object?>[], 'nextCursor': null, 'total': 0},
+    )
     ..answer(
       'expense.getMonthSummary',
       (_) => {'totalIncome': 0, 'totalExpense': 100.25, 'count': 1},
@@ -138,6 +139,7 @@ void main() {
             {
               'key': 'job:9',
               'state': 'failed',
+              'amountEgp': null,
               'reason': 'expired',
               'source': 'cib',
               'sourceName': {'ar': 'البنك التجاري الدولي', 'en': 'CIB'},
@@ -271,7 +273,12 @@ void noticeTests() {
         ..answer(
           'capture.activity',
           (_) => [
-            {'key': 'job:9', 'state': 'failed', 'reason': 'unreadable'},
+            {
+              'key': 'job:9',
+              'state': 'failed',
+              'amountEgp': null,
+              'reason': 'unreadable',
+            },
           ],
         ),
     );
@@ -287,36 +294,37 @@ FakeApi _detailApi(Map<String, Object?> flags) => _api()
   ..answer(
     'expense.getById',
     (_) => {
-      'id': 12,
-      'amount': '100.25',
-      'type': 'expense',
-      'category': 'تحويل',
-      'subCategory': 'تحويل بنكي',
-      'description': 'إرسال إلى Sara · CIB',
-      'source': 'sms',
+      ...sampleLedgerEntry(
+        id: 12,
+        amount: '100.25',
+        category: 'تحويل',
+        subCategory: 'تحويل بنكي',
+        description: 'إرسال إلى Sara · CIB',
+        source: 'sms',
+        movementKind: 'personal_transfer',
+        movement: 'out',
+        date: DateTime.now().toUtc().toIso8601String(),
+      ),
       ...flags,
-      'movementKind': 'personal_transfer',
-      'movement': 'out',
-      'date': DateTime.now().toUtc().toIso8601String(),
     },
   )
   ..answer(
     'wallet.getWallets',
     (_) => [
-      {
-        'id': 4,
-        'name': 'CIB Visa',
-        'provider': 'Visa',
-        'balance': '5000.00',
-        'lastFourDigits': '1234',
-      },
-      {
-        'id': 5,
-        'name': 'NBE',
-        'provider': 'Visa',
-        'balance': '2000.00',
-        'lastFourDigits': '1234',
-      },
+      sampleWallet(
+        id: 4,
+        name: 'CIB Visa',
+        provider: 'Visa',
+        balance: '5000.00',
+        lastFourDigits: '1234',
+      ),
+      sampleWallet(
+        id: 5,
+        name: 'NBE',
+        provider: 'Visa',
+        balance: '2000.00',
+        lastFourDigits: '1234',
+      ),
     ],
   )
   ..answer('capture.answerOwnPair', (_) => {'result': 'own'})
@@ -352,7 +360,9 @@ void accountQuestionTests() {
             'walletId': null,
             'walletName': null,
             'sourceSlug': 'cib',
+            'sender': null,
             'digits': ['9876'],
+            'mark': null,
             'wholeSender': false,
             'past': {'count': 1, 'moneyOut': '100.25', 'moneyIn': '0.00'},
           },

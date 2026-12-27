@@ -19,6 +19,7 @@ import {
   ledgerPageOutputSchema,
 } from "../contracts/ledger-entry";
 import {
+  MOBILE_AI_OUTPUT_PROCEDURES,
   MOBILE_DTO_SCHEMAS,
   MOBILE_OUTPUT_PROCEDURES,
   budgetListOutputSchema,
@@ -32,7 +33,13 @@ import {
   walletOutputSchema,
   yearlyStatsOutputSchema,
 } from "../contracts/mobile-outputs";
-import { entryColumns, entryFullColumns, entrySearchColumnsOf, type EntryColumnRow } from "../api/services/ledger-columns";
+import {
+  entryColumns,
+  entryExportColumns,
+  entryFullColumns,
+  entrySearchColumnsOf,
+  type EntryColumnRow,
+} from "../api/services/ledger-columns";
 import { rowText } from "../api/services/finance-semantic-layer/resolvers";
 import { expenses } from "../db/schema";
 import { appRouter } from "../api/router";
@@ -123,21 +130,31 @@ describe("shared ledger entry contract", () => {
     const searchSrc = fs.readFileSync(path.join(ROOT, "api/lib/ledger-search.ts"), "utf8");
 
     expect(bundlesSrc).toContain("entryFullColumns");
-    expect(exportSrc).toContain(".select(entryColumns)");
+    expect(exportSrc).toContain(".select(entryExportColumns)");
+    expect(entryExportColumns).not.toHaveProperty("rawText");
+    expect(entryExportColumns).toHaveProperty("placeHint");
+    expect(entryExportColumns).toHaveProperty("paymentMethod");
     expect(resolversSrc).toContain(".select(entryColumns)");
     expect(resolversSrc).toContain("ENTRY_SEARCH_TEXT_COLUMNS");
+    expect(resolversSrc).toContain("entryFreeTextValues");
+    expect(resolversSrc).toContain("entrySearchTextValues");
     expect(searchSrc).toContain("entrySearchColumnsOf");
   });
 });
 
 describe("mobile tRPC output contracts", () => {
-  it("mounts every MOBILE_OUTPUT_PROCEDURES entry on appRouter with a runtime .output() validator", () => {
+  it("mounts every MOBILE_OUTPUT_PROCEDURES and MOBILE_AI_OUTPUT_PROCEDURES entry on appRouter with a runtime .output() validator", () => {
     const dart = fs.readFileSync(DART_CONTRACTS_PATH, "utf8");
     for (const [procPath, dtoName] of Object.entries(MOBILE_OUTPUT_PROCEDURES)) {
       const proc = getRouterProcedure(procPath);
       expect(proc, `Missing procedure ${procPath} on appRouter`).toBeDefined();
       expect(proc?._def?.output, `Procedure ${procPath} must attach .output(...)`).toBeDefined();
       expect(dart).toContain(`'${procPath}': '${dtoName}'`);
+    }
+    for (const procPath of Object.keys(MOBILE_AI_OUTPUT_PROCEDURES)) {
+      const proc = getRouterProcedure(procPath);
+      expect(proc, `Missing AI procedure ${procPath} on appRouter`).toBeDefined();
+      expect(proc?._def?.output, `Procedure ${procPath} must attach .output(...)`).toBeDefined();
     }
     for (const dtoName of Object.keys(MOBILE_DTO_SCHEMAS)) {
       expect(dart).toContain(`final class ${dtoName}`);

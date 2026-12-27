@@ -25,15 +25,15 @@ void main() {
       answerSampleMonth(api);
       api.answer(
         'expense.getMonthlyStats',
-        (_) => {
-          'totalExpense': 6000,
-          'totalIncome': 18000,
-          'dailyAverage': 200,
-          'totalTxnCount': 15,
-          'categoryBreakdown': [
+        (_) => sampleMonthStats(
+          totalExpense: 6000,
+          totalIncome: 18000,
+          dailyAverage: 200,
+          totalTxnCount: 15,
+          categoryBreakdown: [
             {'name': 'أكل وشرب', 'value': 4000, 'count': 10},
           ],
-          'dayOfWeekTrend': [
+          dayOfWeekTrend: [
             {'name': 'السبت', 'amount': 800},
             {'name': 'الأحد', 'amount': 400},
             {'name': 'الإثنين', 'amount': 600},
@@ -42,7 +42,7 @@ void main() {
             {'name': 'الخميس', 'amount': 2500},
             {'name': 'الجمعة', 'amount': 500},
           ],
-        },
+        ),
       );
 
       await _openStatsScreen(tester, api);
@@ -70,19 +70,19 @@ void main() {
     answerSampleMonth(api);
     api.answer(
       'expense.getMonthlyStats',
-      (_) => {
-        'totalExpense': 4000,
-        'totalIncome': 0,
-        'dailyAverage': 133,
-        'totalTxnCount': 12,
-        'categoryBreakdown': [
+      (_) => sampleMonthStats(
+        totalExpense: 4000,
+        totalIncome: 0,
+        dailyAverage: 133,
+        totalTxnCount: 12,
+        categoryBreakdown: [
           {'name': 'أكل وشرب', 'value': 2000, 'count': 6},
         ],
-        'behavioralInsights': {
-          'expenseChangePercent': -20,
-          'comparison': {'days': 8, 'current': 4000, 'previous': 5000},
-        },
-      },
+        expenseChangePercent: -20,
+        comparisonDays: 8,
+        comparisonCurrent: 4000,
+        comparisonPrevious: 5000,
+      ),
     );
 
     await _openStatsScreen(tester, api);
@@ -99,30 +99,30 @@ void main() {
       answerSampleMonth(api);
       api.answer(
         'expense.getMonthlyStats',
-        (_) => {
-          'totalExpense': 7500,
-          'totalIncome': 10000,
-          'dailyAverage': 250,
-          'totalTxnCount': 20,
-          'categoryBreakdown': [
+        (_) => sampleMonthStats(
+          totalExpense: 7500,
+          totalIncome: 10000,
+          dailyAverage: 250,
+          totalTxnCount: 20,
+          categoryBreakdown: [
             {'name': 'أكل وشرب', 'value': 5000, 'count': 10},
           ],
-        },
+        ),
       );
       api.answer(
         'budget.list',
         (_) => {
           'budgets': [
-            {
-              'id': 1,
-              'title': 'ميزانية الشهر العامة',
-              'category': null,
-              'monthlyLimit': 6000,
-              'currentSpent': 7500,
-              'percentage': 125,
-              'isExceeded': true,
-              'isNearLimit': true,
-            },
+            sampleBudget(
+              id: 1,
+              title: 'ميزانية الشهر العامة',
+              category: null,
+              monthlyLimit: 6000,
+              currentSpent: 7500,
+              percentage: 125,
+              isExceeded: true,
+              isNearLimit: true,
+            ),
           ],
         },
       );
@@ -256,15 +256,15 @@ void main() {
     answerSampleMonth(api);
     api.answer(
       'expense.getMonthlyStats',
-      (_) => {
-        'totalExpense': 1170,
-        'totalIncome': 0,
-        'dailyAverage': 39,
-        'totalTxnCount': 3,
-        'categoryBreakdown': [
+      (_) => sampleMonthStats(
+        totalExpense: 1170,
+        totalIncome: 0,
+        dailyAverage: 39,
+        totalTxnCount: 3,
+        categoryBreakdown: [
           {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
         ],
-      },
+      ),
     );
 
     await _openStatsScreen(tester, api);
@@ -280,32 +280,32 @@ void main() {
       answerSampleMonth(api);
       api.answer(
         'expense.getMonthlyStats',
-        (_) => {
-          'totalExpense': 1170,
-          'totalIncome': 15000,
-          'dailyAverage': 39,
-          'totalTxnCount': 8,
-          'categoryBreakdown': [
+        (_) => sampleMonthStats(
+          totalExpense: 1170,
+          totalIncome: 15000,
+          dailyAverage: 39,
+          totalTxnCount: 8,
+          categoryBreakdown: [
             {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
           ],
-        },
+        ),
       );
       api.answer(
         'budget.list',
         (_) => {
           'budgets': [
-            {
-              'id': 3,
-              'title': 'البقالة',
-              'category': null,
-              'purposeCategoryId': 'groceries',
-              'purposeCategory': 'بقالة وتموين',
-              'monthlyLimit': 500,
-              'currentSpent': 800,
-              'percentage': 160,
-              'isExceeded': true,
-              'isNearLimit': true,
-            },
+            sampleBudget(
+              id: 3,
+              title: 'البقالة',
+              category: null,
+              purposeCategoryId: 'groceries',
+              purposeCategory: 'بقالة وتموين',
+              monthlyLimit: 500,
+              currentSpent: 800,
+              percentage: 160,
+              isExceeded: true,
+              isNearLimit: true,
+            ),
           ],
         },
       );
@@ -342,20 +342,22 @@ void main() {
   );
 
   test('a month cached for offline keeps every card\'s data', () {
-    final stats = MonthStats.fromJson({
-      'totalExpense': 1170,
-      'totalIncome': 0,
-      'dailyAverage': 39,
-      'totalTxnCount': 6,
-      'automatedExpense': 300,
-      'dayOfWeekTrend': [
-        {'name': 'الخميس', 'amount': 920},
-      ],
-      'behavioralInsights': {
-        'expenseChangePercent': 5,
-        'comparison': {'days': 8, 'current': 105, 'previous': 100},
-      },
-    });
+    final stats = MonthStats.fromJson(
+      sampleMonthStats(
+        totalExpense: 1170,
+        totalIncome: 0,
+        dailyAverage: 39,
+        totalTxnCount: 6,
+        automatedExpense: 300,
+        dayOfWeekTrend: [
+          {'name': 'الخميس', 'amount': 920},
+        ],
+        expenseChangePercent: 5,
+        comparisonDays: 8,
+        comparisonCurrent: 105,
+        comparisonPrevious: 100,
+      ),
+    );
     final cached = MonthStats.fromJson(stats.toJson());
     expect(cached.dayOfWeekTrend.single.amount, 920);
     expect(cached.automatedExpense, 300);
@@ -369,10 +371,10 @@ void main() {
     answerSampleMonth(api);
     api.answer(
       'profile.getSmartProfile',
-      (_) => {
-        'profileCompleted': true,
-        'financialInfo': {'salaryDay': 25},
-      },
+      (_) => sampleSmartProfile(
+        profileCompleted: true,
+        financialInfo: {'salaryDay': 25},
+      ),
     );
 
     await _openStatsScreen(tester, api);
@@ -392,6 +394,8 @@ void main() {
     expect(find.textContaining('يوم القبض المحفوظ: يوم 25'), findsOneWidget);
 
     // «تقدر تغيره من هنا»: the row opens where payday and income are corrected.
+    await tester.ensureVisible(find.text('ملفك الذكي وخصوصيتك'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ملفك الذكي وخصوصيتك'));
     await tester.pumpAndSettle();
     expect(find.byType(MoneyPreferencesScreen), findsOneWidget);
@@ -408,14 +412,13 @@ void main() {
         if (input is Map && input['month'] is String) {
           requestedMonths.add(input['month'] as String);
         }
-        return {
-          'totalExpense': 2000,
-          'totalIncome': 10000,
-          'dailyAverage': 100,
-          'totalTxnCount': 5,
-          'firstEntryMonth': '2018-01',
-          'categoryBreakdown': <Map<String, Object?>>[],
-        };
+        return sampleMonthStats(
+          totalExpense: 2000,
+          totalIncome: 10000,
+          dailyAverage: 100,
+          totalTxnCount: 5,
+          firstEntryMonth: '2018-01',
+        );
       });
 
       await _openStatsScreen(tester, api);

@@ -80,17 +80,20 @@ final class MonthStats {
     Set<int> withoutEntries = const {},
   }) {
     final insights = dto.behavioralInsights;
-    final previous = dto.comparativeAnalysis?.previousMonth;
-    final compared = insights?.comparison;
-    final topDay = insights?.topSpendingDay;
-    final recurring = insights?.mostRecurringExpense;
-    final breakdown = dto.purposeBreakdown ?? dto.categoryBreakdown ?? const [];
+    final previous = dto.comparativeAnalysis.previousMonth;
+    final compared = insights.comparison;
+    final topDay = insights.topSpendingDay;
+    final recurring = insights.mostRecurringExpense;
+    final breakdown =
+        dto.purposeBreakdown.isNotEmpty || dto.categoryBreakdown.isEmpty
+        ? dto.purposeBreakdown
+        : dto.categoryBreakdown;
     final categories = [
       for (final raw in breakdown)
         CategoryAmount(
           name: raw.name,
           amount: raw.value,
-          count: raw.count ?? 0,
+          count: raw.count,
           purposeCategoryId: raw.category?.kind == 'purpose'
               ? raw.category?.id
               : null,
@@ -100,28 +103,24 @@ final class MonthStats {
         ),
     ];
     final dayTrend = [
-      for (final raw in dto.dayTrend ?? const <DayTrendPointDto>[])
-        DayTrendPoint(
-          date: raw.date,
-          amount: raw.amount,
-          income: raw.income ?? 0,
-        ),
+      for (final raw in dto.dayTrend)
+        DayTrendPoint(date: raw.date, amount: raw.amount, income: raw.income),
     ];
     final dayOfWeekTrend = [
-      for (final raw in dto.dayOfWeekTrend ?? const <WeekdayTrendPointDto>[])
+      for (final raw in dto.dayOfWeekTrend)
         WeekdayTrendPoint(name: raw.name, amount: raw.amount),
     ];
     return MonthStats(
       expense: dto.totalExpense,
       income: dto.totalIncome,
       dailyAverage: dto.dailyAverage,
-      count: dto.totalTxnCount ?? dto.count ?? 0,
-      previousExpense: previous?.totalExpense ?? 0,
+      count: dto.totalTxnCount,
+      previousExpense: previous.totalExpense,
       categories: categories,
-      changePercent: insights?.expenseChangePercent?.round(),
-      comparisonDays: compared?.days,
-      comparisonCurrent: compared?.current ?? 0,
-      comparisonPrevious: compared?.previous ?? 0,
+      changePercent: insights.expenseChangePercent?.round(),
+      comparisonDays: compared.days,
+      comparisonCurrent: compared.current,
+      comparisonPrevious: compared.previous,
       topDay: switch (topDay?.date) {
         final String date => DateTime.tryParse(date),
         _ => null,
@@ -131,9 +130,9 @@ final class MonthStats {
       mostRecurringCount: recurring?.count,
       dayTrend: dayTrend,
       dayOfWeekTrend: dayOfWeekTrend,
-      automatedExpense: dto.automatedExpense ?? 0,
-      automatedIncome: dto.automatedIncome ?? 0,
-      netFlow: dto.netFlow ?? 0,
+      automatedExpense: dto.automatedExpense,
+      automatedIncome: dto.automatedIncome,
+      netFlow: dto.netFlow,
       firstEntryMonth: switch (dto.firstEntryMonth) {
         final String month when month.isNotEmpty => month,
         _ => null,
@@ -192,9 +191,15 @@ final class MonthStats {
     'dailyAverage': dailyAverage,
     'firstEntryMonth': firstEntryMonth,
     'totalTxnCount': count,
+    'count': count,
     'categoryBreakdown': [for (final category in categories) category.toJson()],
+    'purposeBreakdown': [for (final category in categories) category.toJson()],
     'comparativeAnalysis': {
-      'previousMonth': {'totalExpense': previousExpense},
+      'previousMonth': {
+        'totalExpense': previousExpense,
+        'totalIncome': 0,
+        'netFlow': -previousExpense,
+      },
     },
     'dayTrend': [
       for (final day in dayTrend)
@@ -209,21 +214,20 @@ final class MonthStats {
     'netFlow': netFlow,
     'behavioralInsights': {
       'expenseChangePercent': changePercent,
+      'incomeChangePercent': null,
+      'spendingIncreased': changePercent == null ? null : changePercent! > 0,
       'comparison': {
         'days': comparisonDays,
         'current': comparisonCurrent,
         'previous': comparisonPrevious,
       },
-      if (topDay != null || topDayAmount != null)
-        'topSpendingDay': {
-          'date': topDay?.toIso8601String(),
-          'amount': topDayAmount,
-        },
-      if (mostRecurring != null || mostRecurringCount != null)
-        'mostRecurringExpense': {
-          'name': mostRecurring,
-          'count': mostRecurringCount,
-        },
+      'topSpendingDay': topDay != null && topDayAmount != null
+          ? {'date': topDay!.toIso8601String(), 'amount': topDayAmount}
+          : null,
+      'mostRecurringExpense':
+          mostRecurring != null && mostRecurringCount != null
+          ? {'name': mostRecurring, 'count': mostRecurringCount}
+          : null,
     },
   };
 }
@@ -406,33 +410,47 @@ final class SmartProfileSummary {
     this.streak = 0,
   });
 
-  factory SmartProfileSummary.fromJson(Map<String, Object?> json) {
-    final financial =
-        json['financialInfo'] as Map<String, Object?>? ?? const {};
-    final legacy = json['legacy'] as Map<String, Object?>? ?? const {};
-    final gamification =
-        json['gamification'] as Map<String, Object?>? ?? const {};
-
+  factory SmartProfileSummary.fromDto(SmartProfileDto dto) {
+    final financial = dto.financialInfo;
     final monthlyIncome =
-        readAmount(financial['monthlyIncome']) ??
-        readAmount(legacy['monthlyIncome']);
-    final salaryDay = (financial['salaryDay'] as num?)?.toInt();
+        optionalAmount(
+          financial,
+          'monthlyIncome',
+          type: 'SmartProfileFinancialInfo',
+        ) ??
+        dto.legacy.monthlyIncome;
+    final salaryDay = optionalInt(
+      financial,
+      'salaryDay',
+      type: 'SmartProfileFinancialInfo',
+    );
     final financialGoal =
-        (financial['primaryGoal'] as String?) ??
-        (legacy['financialGoal'] as String?);
+        optionalString(
+          financial,
+          'primaryGoal',
+          type: 'SmartProfileFinancialInfo',
+        ) ??
+        dto.legacy.financialGoal;
     final personality =
-        (financial['spendingStyle'] as String?) ??
-        (legacy['financialPersonality'] as String?);
+        optionalString(
+          financial,
+          'spendingStyle',
+          type: 'SmartProfileFinancialInfo',
+        ) ??
+        dto.legacy.financialPersonality;
 
     return SmartProfileSummary(
       monthlyIncome: monthlyIncome,
       salaryDay: salaryDay,
       financialGoal: financialGoal,
       personality: personality,
-      profileCompleted: json['profileCompleted'] == true,
-      streak: (gamification['currentStreak'] as num?)?.toInt() ?? 0,
+      profileCompleted: dto.profileCompleted,
+      streak: dto.gamification.currentStreak,
     );
   }
+
+  factory SmartProfileSummary.fromJson(Map<String, Object?> json) =>
+      SmartProfileSummary.fromDto(SmartProfileDto.fromJson(json));
 
   final num? monthlyIncome;
   final int? salaryDay;

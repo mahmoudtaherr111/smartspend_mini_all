@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 
 import '../ledger_models.dart';
 
@@ -39,15 +40,18 @@ final class ReceiptTotals {
   final num discount;
   final num adjustment;
 
-  factory ReceiptTotals.fromJson(Map<String, Object?> json) => ReceiptTotals(
-    finalTotal: (json['finalTotal'] as num?) ?? 0,
-    subtotal: json['subtotal'] as num?,
-    tax: (json['tax'] as num?) ?? 0,
-    serviceCharge: (json['serviceCharge'] as num?) ?? 0,
-    deliveryFee: (json['deliveryFee'] as num?) ?? 0,
-    discount: (json['discount'] as num?) ?? 0,
-    adjustment: (json['adjustment'] as num?) ?? 0,
+  factory ReceiptTotals.fromDto(ReceiptTotalsDto dto) => ReceiptTotals(
+    finalTotal: dto.finalTotal,
+    subtotal: dto.subtotal,
+    tax: dto.tax,
+    serviceCharge: dto.serviceCharge,
+    deliveryFee: dto.deliveryFee,
+    discount: dto.discount,
+    adjustment: dto.adjustment,
   );
+
+  factory ReceiptTotals.fromJson(Map<String, Object?> json) =>
+      ReceiptTotals.fromDto(ReceiptTotalsDto.fromJson(json));
 }
 
 /// One purchased line item from a receipt (`receiptV2.items`).
@@ -75,24 +79,23 @@ final class ReceiptLineItem {
   final SpendingPurpose? purpose;
   final ParsedPurposeLabels? purposeLabels;
 
+  factory ReceiptLineItem.fromDto(ReceiptLineItemDto dto) => ReceiptLineItem(
+    id: dto.id,
+    name: dto.name,
+    quantity: dto.quantity,
+    rawAmount: dto.rawAmount,
+    allocatedAmount: dto.allocatedAmount,
+    category: dto.category,
+    subCategory: dto.subCategory,
+    purpose: SpendingPurpose(
+      category: dto.purpose.category,
+      sub: dto.purpose.sub,
+    ),
+    purposeLabels: ParsedPurposeLabels.fromDto(dto.purposeLabels),
+  );
+
   factory ReceiptLineItem.fromJson(Map<String, Object?> json) =>
-      ReceiptLineItem(
-        id: json['id'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        quantity: json['quantity'] as num?,
-        rawAmount: (json['rawAmount'] as num?) ?? 0,
-        allocatedAmount:
-            (json['allocatedAmount'] as num?) ??
-            (json['rawAmount'] as num?) ??
-            0,
-        category: json['category'] as String? ?? 'عام',
-        subCategory: json['subCategory'] as String? ?? 'عام',
-        purpose: SpendingPurpose.fromJson(json['purpose']),
-        purposeLabels: switch (json['purposeLabels']) {
-          final Map<String, Object?> map => ParsedPurposeLabels.fromJson(map),
-          _ => null,
-        },
-      );
+      ReceiptLineItem.fromDto(ReceiptLineItemDto.fromJson(json));
 }
 
 /// Items of a mixed receipt grouped by main Taxonomy v2 category.
@@ -122,28 +125,25 @@ final class ReceiptCategoryGroup {
   final ParsedPurposeLabels? purposeLabels;
   final List<String> itemIds;
 
-  factory ReceiptCategoryGroup.fromJson(Map<String, Object?> json) =>
+  factory ReceiptCategoryGroup.fromDto(ReceiptCategoryGroupDto dto) =>
       ReceiptCategoryGroup(
-        id: json['id'] as String? ?? '',
-        category: json['category'] as String? ?? 'عام',
-        subCategory: json['subCategory'] as String? ?? 'عام',
-        description: json['description'] as String? ?? '',
-        rawAmount: (json['rawAmount'] as num?) ?? 0,
-        allocatedAmount:
-            (json['allocatedAmount'] as num?) ??
-            (json['rawAmount'] as num?) ??
-            0,
-        itemCount: (json['itemCount'] as num?)?.toInt() ?? 1,
-        purpose: SpendingPurpose.fromJson(json['purpose']),
-        purposeLabels: switch (json['purposeLabels']) {
-          final Map<String, Object?> map => ParsedPurposeLabels.fromJson(map),
-          _ => null,
-        },
-        itemIds: switch (json['itemIds']) {
-          final List<Object?> raw => raw.whereType<String>().toList(),
-          _ => const [],
-        },
+        id: dto.id,
+        category: dto.category,
+        subCategory: dto.subCategory,
+        description: dto.description,
+        rawAmount: dto.rawAmount,
+        allocatedAmount: dto.allocatedAmount,
+        itemCount: dto.itemCount,
+        purpose: SpendingPurpose(
+          category: dto.purpose.category,
+          sub: dto.purpose.sub,
+        ),
+        purposeLabels: ParsedPurposeLabels.fromDto(dto.purposeLabels),
+        itemIds: dto.itemIds,
       );
+
+  factory ReceiptCategoryGroup.fromJson(Map<String, Object?> json) =>
+      ReceiptCategoryGroup.fromDto(ReceiptCategoryGroupDto.fromJson(json));
 }
 
 /// Structured Receipt Engine v2 payload returned alongside legacy fields by `image.parseReceipt`.
@@ -183,49 +183,35 @@ final class ReceiptV2 {
   final List<ReceiptLineItem> items;
   final List<ReceiptCategoryGroup> categoryGroups;
 
-  factory ReceiptV2.fromJson(Map<String, Object?> json) {
-    final rawModes = switch (json['availableModes']) {
-      final List<Object?> list =>
-        list.map(ReceiptMode.fromWire).toSet().toList(),
-      _ => const [ReceiptMode.single],
-    };
+  factory ReceiptV2.fromDto(ReceiptV2Dto dto) {
+    final rawModes = dto.availableModes
+        .map(ReceiptMode.fromWire)
+        .toSet()
+        .toList();
     return ReceiptV2(
-      receiptGroupId: json['receiptGroupId'] as String? ?? '',
-      docType: json['docType'] as String? ?? 'other',
-      merchant: json['merchant'] as String?,
-      description: json['description'] as String? ?? '',
-      receiptDate: json['receiptDate'] as String?,
-      dateSuggested: json['dateSuggested'] as String?,
-      dateOld: json['dateOld'] == true,
-      paymentMethod: json['paymentMethod'] as String?,
-      totals: switch (json['totals']) {
-        final Map<String, Object?> map => ReceiptTotals.fromJson(map),
-        _ => const ReceiptTotals(finalTotal: 0),
-      },
-      mathStatus: json['mathStatus'] as String? ?? 'total_only',
-      warnings: switch (json['warnings']) {
-        final List<Object?> list => list.whereType<String>().toList(),
-        _ => const [],
-      },
-      recommendedMode: ReceiptMode.fromWire(json['recommendedMode']),
+      receiptGroupId: dto.receiptGroupId,
+      docType: dto.docType,
+      merchant: dto.merchant,
+      description: dto.description,
+      receiptDate: dto.receiptDate,
+      dateSuggested: dto.dateSuggested,
+      dateOld: dto.dateOld,
+      paymentMethod: dto.paymentMethod,
+      totals: ReceiptTotals.fromDto(dto.totals),
+      mathStatus: dto.mathStatus,
+      warnings: dto.warnings,
+      recommendedMode: ReceiptMode.fromWire(dto.recommendedMode),
       availableModes: rawModes.isEmpty ? const [ReceiptMode.single] : rawModes,
-      items: switch (json['items']) {
-        final List<Object?> list => [
-          for (final entry in list)
-            if (entry is Map<String, Object?>) ReceiptLineItem.fromJson(entry),
-        ],
-        _ => const [],
-      },
-      categoryGroups: switch (json['categoryGroups']) {
-        final List<Object?> list => [
-          for (final entry in list)
-            if (entry is Map<String, Object?>)
-              ReceiptCategoryGroup.fromJson(entry),
-        ],
-        _ => const [],
-      },
+      items: [for (final item in dto.items) ReceiptLineItem.fromDto(item)],
+      categoryGroups: [
+        for (final group in dto.categoryGroups)
+          ReceiptCategoryGroup.fromDto(group),
+      ],
     );
   }
+
+  factory ReceiptV2.fromJson(Map<String, Object?> json) =>
+      ReceiptV2.fromDto(ReceiptV2Dto.fromJson(json));
 
   /// The same receipt with the line for what was not read (`rest`, `RECEIPT_REST_ID` on the server) named [name].
   ReceiptV2 withRestNamed(String name) {
@@ -429,27 +415,29 @@ final class ReceiptData {
   final ParsedPurposeLabels? purposeLabels;
   final ReceiptV2? v2;
 
-  factory ReceiptData.fromJson(Map<String, Object?> json) {
-    return ReceiptData(
-      amount: json['amount'] as num? ?? 0,
-      description: json['description'] as String? ?? '',
-      category: json['category'] as String? ?? 'عام',
-      subCategory: json['subCategory'] as String?,
-      type: json['type'] as String? ?? 'expense',
-      direction: json['direction'] as String?,
-      merchant: json['merchant'] as String?,
-      confidence: json['confidence'] as num? ?? 1.0,
-      ocrText: json['ocrText'] as String?,
-      expenseId: json['expenseId'] as int?,
-      purpose: SpendingPurpose.fromJson(json['purpose']),
-      purposeLabels: switch (json['purposeLabels']) {
-        final Map<String, Object?> map => ParsedPurposeLabels.fromJson(map),
-        _ => null,
-      },
-      v2: switch (json['receiptV2']) {
-        final Map<String, Object?> map => ReceiptV2.fromJson(map),
-        _ => null,
-      },
-    );
-  }
+  factory ReceiptData.fromDto(ParseReceiptDto dto) => ReceiptData(
+    amount: dto.amount,
+    description: dto.description,
+    category: dto.category,
+    subCategory: dto.subCategory,
+    type: dto.type,
+    direction: dto.direction,
+    merchant: dto.merchant,
+    confidence: dto.confidence,
+    ocrText: dto.ocrText,
+    expenseId: dto.expenseId,
+    purpose: dto.purpose != null
+        ? SpendingPurpose(
+            category: dto.purpose!.category,
+            sub: dto.purpose!.sub,
+          )
+        : null,
+    purposeLabels: dto.purposeLabels != null
+        ? ParsedPurposeLabels.fromDto(dto.purposeLabels!)
+        : null,
+    v2: dto.receiptV2 != null ? ReceiptV2.fromDto(dto.receiptV2!) : null,
+  );
+
+  factory ReceiptData.fromJson(Map<String, Object?> json) =>
+      ReceiptData.fromDto(ParseReceiptDto.fromJson(json));
 }

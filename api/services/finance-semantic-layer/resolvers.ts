@@ -7,7 +7,7 @@ import { walletBalancesNow } from "../wallet-balance-now";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { ledgerBucketSql } from "../ledger-semantics";
 import { ENTRY_SEARCH_TEXT_COLUMNS } from "../../../contracts/ledger-entry";
-import { entryColumns, type EntryColumnRow } from "../ledger-columns";
+import { entryColumns, entryFreeTextValues, entrySearchTextValues, type EntryColumnRow } from "../ledger-columns";
 import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { goalFigures, savedByGoal } from "../goal-savings";
 import { classificationLogs, financialGoals, expenses, userContacts, userProfiles, userWallets } from "../../../db/schema";
@@ -445,7 +445,7 @@ export async function brandLookup(text: string): Promise<{ version: string; slug
     names: (row) => {
       let named = seen.get(row.id);
       if (named === undefined) {
-        const words = [row.description, row.rawText, row.placeHint].filter(Boolean).join(" ");
+        const words = entryFreeTextValues(row).join(" ");
         named = catalogBrandIn(catalog, words)?.slug === brand.slug;
         seen.set(row.id, named);
       }
@@ -846,8 +846,8 @@ export function closestRecordWord(needle: string, rows: ExpenseRow[]): string | 
   const max = needle.length >= 7 ? 2 : 1;
   const words = new Set<string>();
   for (const row of rows) {
-    for (const value of [row.description, row.placeHint, row.rawText]) {
-      for (const word of normalizeLookupText(String(value ?? "")).split(/[\s,.،]+/)) if (word.length >= 3) words.add(word);
+    for (const value of entryFreeTextValues(row)) {
+      for (const word of normalizeLookupText(value).split(/[\s,.،]+/)) if (word.length >= 3) words.add(word);
     }
   }
   let best: string | undefined;
@@ -1150,7 +1150,7 @@ export async function getTransactionLookup(
   const scored = candidates
     .map((row, index) => {
       const haystack = normalizeLookupText([
-        row.description, row.rawText, row.category, row.subCategory, row.placeHint,
+        ...entrySearchTextValues(row),
         financeRowCategoryName(row), financeRowSubCategory(row),
       ].filter(Boolean).join(" "));
       const tokenScore = tokens.reduce((score, token) => score + (haystack.includes(token) ? 1 : 0), 0);

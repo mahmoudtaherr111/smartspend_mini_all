@@ -99,15 +99,13 @@ void main() {
           'goals.list',
           (_) => {
             'goals': [
-              {
-                'id': 101,
-                'title': 'شراء لابتوب برمجة',
-                'description': 'ماك بوك للعمل الحر',
-                'targetAmount': 60000,
-                'status': 'active',
-                'savedAmount': 0,
-                'lastAnalyzedAt': '2026-10-31T10:00:00Z',
-                'aiPlan': {
+              sampleGoal(
+                id: 101,
+                title: 'شراء لابتوب برمجة',
+                description: 'ماك بوك للعمل الحر',
+                targetAmount: 60000,
+                lastAnalyzedAt: '2026-10-31T10:00:00Z',
+                aiPlan: {
                   'insight': 'تقدر توصل لهدفك خلال 4 شهور لو وفرت 15,000 ج.م شهرياً من مصاريف الترفيه.',
                   'plan': [
                     'تخصيص 500 ج.م أسبوعياً من مصاريف الأكل بالخارج',
@@ -116,7 +114,7 @@ void main() {
                   'weekly_actions': ['فرملة طلبات التوصيل لمرة واحدة أسبوعياً'],
                   'alerts': ['انتبه لعروض الجمعة البيضاء لتوفير 10% من السعر'],
                 },
-              },
+              ),
             ],
             'isPro': true,
           },
@@ -155,13 +153,7 @@ void main() {
           'goals.list',
           (_) => {
             'goals': [
-              {
-                'id': 102,
-                'title': 'صندوق الطوارئ',
-                'targetAmount': 20000,
-                'status': 'active',
-                'savedAmount': 0,
-              },
+              sampleGoal(id: 102, title: 'صندوق الطوارئ', targetAmount: 20000),
             ],
             'isPro': false,
           },
@@ -201,21 +193,13 @@ void main() {
     ) async {
       final long = 'ن' * 139;
       final goals = <Map<String, Object?>>[
-        {
-          'id': 1,
-          'title': 'عمرة',
-          'description': long,
-          'targetAmount': '40000',
-          'status': 'active',
-          'savedAmount': 0,
-        },
-        {
-          'id': 2,
-          'title': 'لابتوب',
-          'targetAmount': '10000',
-          'status': 'active',
-          'savedAmount': 0,
-        },
+        sampleGoal(
+          id: 1,
+          title: 'عمرة',
+          description: long,
+          targetAmount: '40000',
+        ),
+        sampleGoal(id: 2, title: 'لابتوب', targetAmount: '10000'),
       ];
       Map<Object?, Object?>? change;
       final api = FakeApi()
@@ -292,13 +276,7 @@ void main() {
           (_) => {
             'goals': [
               for (final (id, title) in [(1, 'عمرة'), (2, 'لابتوب')])
-                {
-                  'id': id,
-                  'title': title,
-                  'targetAmount': '40000',
-                  'status': 'active',
-                  'savedAmount': 0,
-                },
+                sampleGoal(id: id, title: title, targetAmount: '40000'),
             ],
             'isPro': false,
           },
@@ -348,15 +326,7 @@ void main() {
         ..answer(
           'goals.list',
           (_) => {
-            'goals': [
-              {
-                'id': 1,
-                'title': 'عمرة',
-                'targetAmount': '40000',
-                'status': 'active',
-                'savedAmount': 0,
-              },
-            ],
+            'goals': [sampleGoal(id: 1, title: 'عمرة', targetAmount: '40000')],
             'isPro': false,
           },
         )
@@ -385,27 +355,9 @@ void main() {
           'goals.list',
           (_) => {
             'goals': [
-              {
-                'id': 1,
-                'title': 'هدف 1',
-                'targetAmount': 5000,
-                'status': 'active',
-                'savedAmount': 0,
-              },
-              {
-                'id': 2,
-                'title': 'هدف 2',
-                'targetAmount': 10000,
-                'status': 'active',
-                'savedAmount': 0,
-              },
-              {
-                'id': 3,
-                'title': 'هدف 3',
-                'targetAmount': 15000,
-                'status': 'active',
-                'savedAmount': 0,
-              },
+              sampleGoal(id: 1, title: 'هدف 1', targetAmount: 5000),
+              sampleGoal(id: 2, title: 'هدف 2', targetAmount: 10000),
+              sampleGoal(id: 3, title: 'هدف 3', targetAmount: 15000),
             ],
             'isPro': false,
           },
@@ -438,15 +390,14 @@ void main() {
         'goals.list',
         (_) => {
           'goals': [
-            {
-              'id': 5,
-              'title': 'عمرة',
-              'targetAmount': '40000.00',
-              'status': 'active',
-              'savedAmount': saved,
-              'remainingAmount': 40000 - saved,
-              'monthlyNeeded': 3800,
-            },
+            sampleGoal(
+              id: 5,
+              title: 'عمرة',
+              targetAmount: '40000.00',
+              savedAmount: saved,
+              remainingAmount: 40000 - saved,
+              monthlyNeeded: 3800,
+            ),
           ],
           'isPro': false,
         },

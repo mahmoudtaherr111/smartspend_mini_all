@@ -16,6 +16,7 @@ import {
   moneyValueSchema,
   parsedPurposeLabelsSchema,
   searchPageOutputSchema,
+  selectedPurposeSchema,
   wireDateSchema,
 } from "./ledger-entry";
 
@@ -47,16 +48,18 @@ export const categorySelectorSchema = z.object({
 export const categoryAmountOutputSchema = z.object({
   name: z.string(),
   value: moneyNumberSchema,
-  count: z.number().int().optional(),
+  count: z.number().int(),
   prevValue: z.number().optional().describe("smartspend:webOnly"),
+  previous: z.number().optional().describe("smartspend:webOnly"),
   changePercent: z.number().nullable().optional().describe("smartspend:webOnly"),
+  children: z.array(z.unknown()).optional().describe("smartspend:webOnly"),
   category: categorySelectorSchema.nullable().optional(),
 });
 
 export const dayTrendPointOutputSchema = z.object({
   date: z.string(),
   amount: moneyNumberSchema,
-  income: moneyNumberSchema.optional(),
+  income: moneyNumberSchema,
 });
 
 export const weekdayTrendPointOutputSchema = z.object({
@@ -65,58 +68,69 @@ export const weekdayTrendPointOutputSchema = z.object({
 });
 
 export const monthStatsComparisonOutputSchema = z.object({
-  days: z.number().int().nullable().optional(),
-  current: moneyNumberSchema.optional(),
-  previous: moneyNumberSchema.optional(),
+  days: z.number().int().nullable(),
+  current: moneyNumberSchema,
+  previous: moneyNumberSchema,
   changePercent: z.number().nullable().optional().describe("smartspend:webOnly"),
 });
 
 export const topSpendingDayOutputSchema = z.object({
-  date: z.string().nullable().optional(),
-  amount: moneyNumberSchema.nullable().optional(),
+  date: z.string(),
+  amount: moneyNumberSchema,
 });
 
 export const mostRecurringExpenseOutputSchema = z.object({
-  name: z.string().nullable().optional(),
-  count: z.number().int().nullable().optional(),
+  name: z.string(),
+  count: z.number().int(),
+  value: moneyNumberSchema.optional().describe("smartspend:webOnly"),
 });
 
 export const behavioralInsightsOutputSchema = z.object({
-  expenseChangePercent: z.number().nullable().optional(),
-  incomeChangePercent: z.number().nullable().optional(),
-  spendingIncreased: z.boolean().nullable().optional(),
-  comparison: monthStatsComparisonOutputSchema.nullable().optional(),
-  topSpendingDay: topSpendingDayOutputSchema.nullable().optional(),
-  mostRecurringExpense: mostRecurringExpenseOutputSchema.nullable().optional(),
+  expenseChangePercent: z.number().nullable(),
+  incomeChangePercent: z.number().nullable(),
+  spendingIncreased: z.boolean().nullable(),
+  comparison: monthStatsComparisonOutputSchema,
+  topSpendingDay: topSpendingDayOutputSchema.nullable(),
+  mostRecurringExpense: mostRecurringExpenseOutputSchema.nullable(),
   personality: z.unknown().optional().describe("smartspend:webOnly"),
 });
 
 export const previousMonthStatsOutputSchema = z.object({
   totalExpense: moneyNumberSchema,
-  totalIncome: moneyNumberSchema.optional(),
-  netFlow: moneyNumberSchema.optional(),
+  totalIncome: moneyNumberSchema,
+  netFlow: moneyNumberSchema,
+});
+
+export const categoryChangeOutputSchema = z.object({
+  name: z.string(),
+  current: moneyNumberSchema,
+  previous: moneyNumberSchema,
+  changePercent: z.number().nullable(),
 });
 
 export const comparativeAnalysisOutputSchema = z.object({
-  previousMonth: previousMonthStatsOutputSchema.nullable().optional(),
+  previousMonth: previousMonthStatsOutputSchema,
+  trend: z.enum(["new", "up", "down", "flat"]).describe("smartspend:webOnly"),
+  categoryChanges: z.array(categoryChangeOutputSchema).describe("smartspend:webOnly"),
+  subCategoryChanges: z.array(categoryChangeOutputSchema).describe("smartspend:webOnly"),
 });
 
 export const monthStatsOutputSchema = z.object({
   totalExpense: moneyNumberSchema,
   totalIncome: moneyNumberSchema,
   dailyAverage: moneyNumberSchema,
-  totalTxnCount: z.number().int().optional(),
-  count: z.number().int().optional(),
-  automatedExpense: moneyNumberSchema.optional(),
-  automatedIncome: moneyNumberSchema.optional(),
-  netFlow: moneyNumberSchema.optional(),
-  firstEntryMonth: z.string().nullable().optional(),
-  categoryBreakdown: z.array(categoryAmountOutputSchema).describe("smartspend:dartOptional"),
-  purposeBreakdown: z.array(categoryAmountOutputSchema).optional(),
-  dayTrend: z.array(dayTrendPointOutputSchema).describe("smartspend:dartOptional"),
-  dayOfWeekTrend: z.array(weekdayTrendPointOutputSchema).describe("smartspend:dartOptional"),
-  behavioralInsights: behavioralInsightsOutputSchema.nullable().optional(),
-  comparativeAnalysis: comparativeAnalysisOutputSchema.nullable().optional(),
+  totalTxnCount: z.number().int(),
+  count: z.number().int(),
+  automatedExpense: moneyNumberSchema,
+  automatedIncome: moneyNumberSchema,
+  netFlow: moneyNumberSchema,
+  firstEntryMonth: z.string().nullable(),
+  categoryBreakdown: z.array(categoryAmountOutputSchema),
+  purposeBreakdown: z.array(categoryAmountOutputSchema),
+  dayTrend: z.array(dayTrendPointOutputSchema),
+  dayOfWeekTrend: z.array(weekdayTrendPointOutputSchema),
+  behavioralInsights: behavioralInsightsOutputSchema,
+  comparativeAnalysis: comparativeAnalysisOutputSchema,
   structuredMonthlyBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
   purposePeriod: z.unknown().optional().describe("smartspend:webOnly"),
   subCategoryBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
@@ -172,25 +186,51 @@ export const debtsSummaryOutputSchema = z.object({
   youOwe: moneyNumberSchema,
 });
 
+// ─── Seasons ───
+
+export const seasonCategorySpendingOutputSchema = z.object({
+  category: z.string(),
+  amount: moneyNumberSchema,
+  count: z.number().int(),
+});
+
+export const previousSeasonSpendingOutputSchema = z.object({
+  startDay: z.string(),
+  endDay: z.string(),
+  total: moneyNumberSchema,
+});
+
+export const seasonSpendingOutputSchema = z.object({
+  season: z.string(),
+  label: z.string(),
+  startDay: z.string(),
+  endDay: z.string(),
+  total: moneyNumberSchema,
+  count: z.number().int(),
+  byCategory: z.array(seasonCategorySpendingOutputSchema),
+  previous: previousSeasonSpendingOutputSchema.nullable(),
+});
+
 // ─── Commitments ───
 
 export const catalogBrandOutputSchema = z.object({
   slug: z.string(),
   name: z.string(),
   nameAr: z.string(),
-  brandColor: z.string().nullable().optional(),
-  logoUrl: z.string().nullable().optional(),
+  brandColor: z.string().nullable(),
+  logoUrl: z.string().nullable(),
   cycle: z.string().optional(),
   group: z.string().optional(),
+  kind: z.string().optional().describe("smartspend:webOnly"),
   aliases: z.array(z.string()).optional(),
 });
 
 export const linkedPaymentExpenseOutputSchema = z.object({
   id: z.number().int(),
   amount: moneyNumberSchema,
-  date: wireDateSchema.nullable().optional(),
-  description: z.string().nullable().optional(),
-  source: z.string().nullable().optional(),
+  date: wireDateSchema.nullable(),
+  description: z.string().nullable(),
+  source: z.string().nullable(),
 });
 
 export const linkedPaymentOutputSchema = z.object({
@@ -198,7 +238,8 @@ export const linkedPaymentOutputSchema = z.object({
   amount: moneyNumberSchema,
   source: z.string(),
   matchedBy: z.string(),
-  expense: linkedPaymentExpenseOutputSchema.nullable().optional(),
+  linkedAt: wireDateSchema.nullable().optional().describe("smartspend:webOnly"),
+  expense: linkedPaymentExpenseOutputSchema.nullable(),
 });
 
 export const dueDateOutputSchema = z.object({
@@ -230,12 +271,12 @@ export const dueDateOutputSchema = z.object({
 });
 
 export const commitmentProgressOutputSchema = z.object({
-  paidCount: z.number().int().nullable().optional(),
-  totalCount: z.number().int().nullable().optional(),
-  remainingAmount: moneyNumberSchema.nullable().optional(),
+  paidCount: z.number().int().nullable(),
+  totalCount: z.number().int().nullable(),
+  remainingAmount: moneyNumberSchema.nullable(),
   paidAmount: moneyNumberSchema,
-  next: dueDateOutputSchema.nullable().optional(),
-  lastDay: z.string().nullable().optional(),
+  next: dueDateOutputSchema.nullable(),
+  lastDay: z.string().nullable(),
   overdue: z.number().int(),
 });
 
@@ -248,7 +289,7 @@ export const commitmentPayoutOutputSchema = z.object({
 
 export const commitmentScheduleItemOutputSchema = z.object({
   dueDay: z.string(),
-  amount: moneyValueSchema.nullable().optional(),
+  amount: moneyValueSchema.nullable(),
   label: z.string().nullable().optional(),
 });
 
@@ -264,30 +305,33 @@ export const commitmentOutputSchema = z.object({
   shape: z.string(),
   direction: z.string(),
   title: z.string(),
-  amount: moneyValueSchema.nullable().optional(),
-  amountVaries: z.boolean().nullable().optional(),
-  estimatedAmount: moneyNumberSchema.nullable().optional(),
-  recurrence: z.string().optional(),
-  intervalCount: z.number().int().nullable().optional(),
-  startDay: z.string().nullable().optional(),
-  endDay: z.string().nullable().optional(),
-  occurrenceCount: z.number().int().nullable().optional(),
-  totalAmount: moneyValueSchema.nullable().optional(),
-  provider: z.string().nullable().optional(),
-  contactName: z.string().nullable().optional(),
-  beneficiaryName: z.string().nullable().optional(),
-  paymentMethod: z.string().nullable().optional(),
-  gam3eyaTurn: z.number().int().nullable().optional(),
-  status: z.string().optional(),
-  remindDaysBefore: z.number().int().nullable().optional(),
-  remindHour: z.number().int().nullable().optional(),
-  remindersEnabled: z.boolean().optional(),
-  catalog: catalogBrandOutputSchema.nullable().optional(),
-  sayHint: z.string().nullable().optional(),
+  amount: moneyValueSchema.nullable(),
+  amountVaries: z.boolean(),
+  estimatedAmount: moneyNumberSchema.nullable(),
+  recurrence: z.string(),
+  intervalCount: z.number().int(),
+  startDay: z.string().nullable(),
+  endDay: z.string().nullable(),
+  occurrenceCount: z.number().int().nullable(),
+  paidBeforeCount: z.number().int().describe("smartspend:webOnly"),
+  totalAmount: moneyValueSchema.nullable(),
+  provider: z.string().nullable(),
+  contactId: z.number().int().nullable().describe("smartspend:webOnly"),
+  contactName: z.string().nullable(),
+  beneficiaryContactId: z.number().int().nullable().describe("smartspend:webOnly"),
+  beneficiaryName: z.string().nullable(),
+  paymentMethod: z.string().nullable(),
+  gam3eyaTurn: z.number().int().nullable(),
+  status: z.string(),
+  remindDaysBefore: z.number().int().nullable(),
+  remindHour: z.number().int().nullable(),
+  remindersEnabled: z.boolean(),
+  catalog: catalogBrandOutputSchema.nullable(),
+  sayHint: z.string().nullable(),
   progress: commitmentProgressOutputSchema,
   payout: commitmentPayoutOutputSchema.nullable().optional(),
   payouts: z.array(commitmentPayoutOutputSchema).optional().describe("smartspend:webOnly"),
-  items: z.array(commitmentScheduleItemOutputSchema).optional(),
+  items: z.array(commitmentScheduleItemOutputSchema),
   filing: commitmentFilingOutputSchema.nullable().optional(),
 });
 
@@ -316,15 +360,19 @@ export const possiblePaymentOutputSchema = z.object({
   id: z.number().int(),
   amount: moneyNumberSchema,
   category: z.string(),
-  description: z.string().nullable().optional(),
-  date: wireDateSchema.nullable().optional(),
+  description: z.string().nullable(),
+  date: wireDateSchema,
+  type: z.string().describe("smartspend:webOnly"),
+  available: moneyNumberSchema.describe("smartspend:webOnly"),
+  sameAmount: z.boolean().describe("smartspend:webOnly"),
+  sharedWord: z.string().nullable().describe("smartspend:webOnly"),
 });
 
 export const linkCandidateOutputSchema = z.object({
   cashflowId: z.number().int(),
   title: z.string(),
   dueDay: z.string(),
-  amount: moneyNumberSchema.nullable().optional(),
+  amount: moneyNumberSchema.nullable(),
 });
 
 export const priceChangeOutputSchema = z.object({
@@ -349,8 +397,8 @@ export const commitmentLinkOutputSchema = z.object({
 export const linkQuestionExpenseOutputSchema = z.object({
   id: z.number().int().optional(),
   amount: moneyNumberSchema,
-  description: z.string().nullable().optional(),
-  date: wireDateSchema.nullable().optional(),
+  description: z.string().nullable(),
+  date: wireDateSchema.nullable(),
 });
 
 export const linkQuestionOutputSchema = z.object({
@@ -360,7 +408,7 @@ export const linkQuestionOutputSchema = z.object({
 });
 
 export const commitmentQuestionsOutputSchema = z.object({
-  today: z.string().optional(),
+  today: z.string(),
   dueChecks: z.array(dueDateOutputSchema),
   links: z.array(linkQuestionOutputSchema),
 });
@@ -369,7 +417,7 @@ export const sentenceCommitmentOutputSchema = z.object({
   cashflowId: z.number().int(),
   title: z.string(),
   dueDay: z.string(),
-  amount: moneyNumberSchema.nullable().optional(),
+  amount: moneyNumberSchema.nullable(),
   number: z.number().int().nullable().optional(),
   total: z.number().int().nullable().optional(),
 });
@@ -386,22 +434,22 @@ export const walletOutputSchema = z.object({
   name: z.string(),
   provider: z.string(),
   balance: moneyDecimalSchema,
-  currentBalance: moneyNumberSchema.nullable().optional(),
-  balanceMoved: moneyNumberSchema.optional(),
-  lastFourDigits: z.string().nullable().optional(),
-  balanceObservedAt: wireDateSchema.nullable().optional(),
+  currentBalance: moneyNumberSchema.nullable(),
+  balanceMoved: moneyNumberSchema,
+  lastFourDigits: z.string().nullable(),
+  balanceObservedAt: wireDateSchema.nullable(),
   balanceSource: z.string().nullable().optional().describe("smartspend:webOnly"),
-  balanceKind: z.string().optional(),
-  cashBalanceIncluded: z.boolean().optional(),
-  captureSourceSlug: z.string().nullable().optional(),
-  captureMark: z.string().nullable().optional(),
-  captureSender: z.string().nullable().optional(),
-  extraDigits: z.array(z.string()).optional(),
-  fromMessages: z.string().nullable().optional(),
-  creditLimit: moneyNumberSchema.nullable().optional(),
-  creditPosition: z.boolean().optional(),
-  owed: moneyNumberSchema.nullable().optional(),
-  available: moneyNumberSchema.nullable().optional(),
+  balanceKind: z.string(),
+  cashBalanceIncluded: z.boolean(),
+  captureSourceSlug: z.string().nullable(),
+  captureMark: z.string().nullable(),
+  captureSender: z.string().nullable(),
+  extraDigits: z.array(z.string()),
+  fromMessages: z.string().nullable(),
+  creditLimit: moneyNumberSchema.nullable(),
+  creditPosition: z.boolean(),
+  owed: moneyNumberSchema.nullable(),
+  available: moneyNumberSchema.nullable(),
 });
 
 export const walletMonthOutputSchema = z.object({
@@ -448,7 +496,7 @@ export const cashPositionWalletsOutputSchema = z.object({
   count: z.number().int(),
   known: z.number().int().optional().describe("smartspend:webOnly"),
   oldestObservedDay: z.string().nullable().optional().describe("smartspend:webOnly"),
-  unknownAge: z.number().int().optional(),
+  unknownAge: z.number().int(),
 });
 
 export const titledItemOutputSchema = z.object({
@@ -487,11 +535,11 @@ export const coachOverviewOutputSchema = z.object({
   position: cashPositionOutputSchema,
   due: z.array(dueDateOutputSchema),
   schedules: z.array(z.unknown()).optional().describe("smartspend:webOnly"),
-  settlements: z.array(coachSettlementOutputSchema).describe("smartspend:dartOptional"),
+  settlements: z.array(coachSettlementOutputSchema),
   plan: activePlanOutputSchema.nullable(),
 });
 
-// ─── Budgets, Goals, Contacts, Capture Activity ───
+// ─── Budgets, Goals, Contacts, Capture Activity & Smart Profile ───
 
 export const budgetStatusOutputSchema = z.object({
   id: z.number().int(),
@@ -577,11 +625,254 @@ export const captureActivityItemOutputSchema = z.object({
   needsSameCheck: z.boolean().optional(),
 });
 
+export const notMinePastOutputSchema = z.object({
+  count: z.number().int(),
+  moneyOut: moneyValueSchema,
+  moneyIn: moneyValueSchema,
+});
+
+export const notMinePreviewOutputSchema = z.object({
+  walletId: z.number().int().nullable(),
+  walletName: z.string().nullable(),
+  sourceSlug: z.string().nullable(),
+  sender: z.string().nullable(),
+  digits: z.array(z.string()),
+  mark: z.string().nullable(),
+  wholeSender: z.boolean(),
+  past: notMinePastOutputSchema,
+});
+
+export const smartProfileLegacyOutputSchema = z.object({
+  monthlyIncome: moneyNumberSchema.nullable(),
+  financialGoal: z.string().nullable(),
+  financialPersonality: z.string().nullable(),
+});
+
+export const smartProfileGamificationOutputSchema = z.object({
+  currentStreak: z.number().int(),
+  highestStreak: z.number().int(),
+});
+
+export const smartProfileOutputSchema = z.object({
+  basicInfo: z.record(z.string(), z.unknown()).describe("smartspend:webOnly"),
+  financialInfo: z.record(z.string(), z.unknown()),
+  lifestyleInfo: z.record(z.string(), z.unknown()).describe("smartspend:webOnly"),
+  onboardingAnswers: z.record(z.string(), z.unknown()).describe("smartspend:webOnly"),
+  aiInferredAttributes: z.record(z.string(), z.unknown()).describe("smartspend:webOnly"),
+  preferences: z.record(z.string(), z.unknown()).describe("smartspend:webOnly"),
+  avatarId: z.string().nullable().describe("smartspend:webOnly"),
+  profileVersion: z.number().int().describe("smartspend:webOnly"),
+  profileCompleted: z.boolean(),
+  lastAiRefreshAt: wireDateSchema.nullable().describe("smartspend:webOnly"),
+  legacy: smartProfileLegacyOutputSchema,
+  gamification: smartProfileGamificationOutputSchema,
+});
+
+// ─── AI Parsing, Receipts & Comparisons ───
+
+export const parsedItemOutputSchema = z.object({
+  amount: moneyNumberSchema,
+  type: z.enum(["expense", "income", "transfer", "investment"]),
+  category: z.string(),
+  subCategory: z.string().optional(),
+  description: z.string().optional(),
+  date: z.string().optional(),
+  direction: z.enum(["incoming", "outgoing"]).optional(),
+  contactId: z.number().int().nullable().optional(),
+  person_mentioned: z.string().optional(),
+  person_relationship: z.string().optional(),
+  walletId: z.number().int().nullable().optional(),
+  businessId: z.number().int().optional(),
+  source: z.string().nullable().optional(),
+  placeHint: z.string().nullable().optional(),
+  paymentMethod: z.string().nullable().optional(),
+  reviewReasons: z.array(z.string()).optional(),
+  readingItemId: z.string().optional(),
+  clientRequestId: z.string().optional(),
+  purpose: selectedPurposeSchema.optional(),
+  purposeLabels: parsedPurposeLabelsSchema.optional(),
+  receiptMeta: z.record(z.string(), z.unknown()).optional(),
+  confidence: z.number().optional().describe("smartspend:webOnly"),
+  merchant: z.string().optional().describe("smartspend:webOnly"),
+  currency: z.string().optional().describe("smartspend:webOnly"),
+  needsReview: z.boolean().optional().describe("smartspend:webOnly"),
+  parsedBy: z.enum(["rule_engine", "ai", "manual"]).optional().describe("smartspend:webOnly"),
+  inferenceSource: z.enum(["synonym", "rule", "dictionary", "ai"]).optional().describe("smartspend:webOnly"),
+  ambiguityFlags: z.array(z.string()).optional().describe("smartspend:webOnly"),
+  confidenceBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
+  evidence: z.unknown().optional().describe("smartspend:webOnly"),
+  sourceEventId: z.number().optional().describe("smartspend:webOnly"),
+  calibration: z.unknown().optional().describe("smartspend:webOnly"),
+  candidates: z.array(z.string()).optional().describe("smartspend:webOnly"),
+  clause: z.string().optional().describe("smartspend:webOnly"),
+  reading: z.unknown().optional().describe("smartspend:webOnly"),
+});
+
+export const understandingTraceOutputSchema = z.object({
+  schemaVersion: z.number().int(),
+  route: z.enum(["expense_parse", "voice_expense_parse"]),
+  engine: z.string(),
+  engineRole: z.string(),
+  agentBoundary: z.string(),
+  tools: z.array(z.string()),
+  dataNeeds: z.array(z.string()),
+  costPolicy: z.unknown(),
+  inputChannel: z.enum(["text", "voice"]),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  parsedBy: z.string(),
+  decision: z.enum(["auto_save", "review", "clarify"]),
+  confidence: z.number(),
+  itemCount: z.number().int(),
+  llmCalls: z.number().int(),
+  embeddingCalls: z.number().int(),
+  inputTokens: z.number().int(),
+  totalTokens: z.number().int(),
+  cachedTokens: z.number().int(),
+  latencyMs: z.number(),
+  financeContextSource: z.string(),
+  hallucinationRisk: z.enum(["low", "medium", "high"]),
+  routing: z.null(),
+  versions: z.unknown(),
+  stt: z.unknown().optional(),
+});
+
+export const parseExpenseOutputSchema = z.object({
+  text: z.string(),
+  items: z.array(parsedItemOutputSchema),
+  model: z.string().describe("smartspend:webOnly"),
+  parsedBy: z.string().describe("smartspend:webOnly"),
+  alertMessage: z.string().optional(),
+  decision: z.enum(["auto_save", "review", "clarify"]),
+  overallConfidence: z.number().describe("smartspend:webOnly"),
+  clarificationQuestion: z.string().optional(),
+  askAbout: z.string().optional(),
+  noticeOnly: z.literal(true).optional(),
+  restateSentence: z.boolean().optional(),
+  clarificationId: z.number().int().optional(),
+  processingTimeMs: z.number().describe("smartspend:webOnly"),
+  trace: understandingTraceOutputSchema.describe("smartspend:webOnly"),
+  classificationLogId: z.number().int().optional(),
+  partialReady: z.boolean().optional(),
+});
+
+export const receiptTotalsOutputSchema = z.object({
+  finalTotal: moneyNumberSchema,
+  subtotal: moneyNumberSchema.nullable(),
+  tax: moneyNumberSchema,
+  serviceCharge: moneyNumberSchema,
+  deliveryFee: moneyNumberSchema,
+  discount: moneyNumberSchema,
+  adjustment: moneyNumberSchema,
+});
+
+export const receiptLineItemOutputSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  quantity: z.number().nullable().optional(),
+  rawAmount: moneyNumberSchema,
+  allocatedAmount: moneyNumberSchema,
+  category: z.string(),
+  subCategory: z.string(),
+  purpose: selectedPurposeSchema,
+  purposeLabels: parsedPurposeLabelsSchema,
+});
+
+export const receiptCategoryGroupOutputSchema = z.object({
+  id: z.string(),
+  category: z.string(),
+  subCategory: z.string(),
+  purpose: selectedPurposeSchema,
+  purposeLabels: parsedPurposeLabelsSchema,
+  description: z.string(),
+  rawAmount: moneyNumberSchema,
+  allocatedAmount: moneyNumberSchema,
+  itemCount: z.number().int(),
+  itemIds: z.array(z.string()),
+});
+
+export const receiptV2OutputSchema = z.object({
+  version: z.number().int().optional().describe("smartspend:webOnly"),
+  receiptGroupId: z.string(),
+  docType: z.string(),
+  merchant: z.string().nullable(),
+  description: z.string(),
+  receiptDate: z.string().nullable(),
+  dateSuggested: z.string().nullable(),
+  dateOld: z.boolean(),
+  currency: z.string().optional().describe("smartspend:webOnly"),
+  currencyConfidence: z.string().optional().describe("smartspend:webOnly"),
+  paymentMethod: z.string().nullable(),
+  totals: receiptTotalsOutputSchema,
+  mathStatus: z.string(),
+  warnings: z.array(z.string()),
+  recommendedMode: z.string(),
+  availableModes: z.array(z.string()),
+  items: z.array(receiptLineItemOutputSchema),
+  categoryGroups: z.array(receiptCategoryGroupOutputSchema),
+});
+
+export const parseReceiptOutputSchema = z.object({
+  amount: moneyNumberSchema,
+  purpose: selectedPurposeSchema.nullable().optional(),
+  purposeLabels: parsedPurposeLabelsSchema.nullable().optional(),
+  description: z.string(),
+  category: z.string(),
+  subCategory: z.string().nullable(),
+  type: z.string(),
+  direction: z.string().nullable().optional(),
+  ocrText: z.string().nullable(),
+  confidence: z.number(),
+  merchant: z.string().nullable(),
+  tokensUsed: z.number().int().describe("smartspend:webOnly"),
+  parsedBy: z.string().describe("smartspend:webOnly"),
+  expenseId: z.number().int().nullable(),
+  saved: z.boolean().describe("smartspend:webOnly"),
+  receiptV2: receiptV2OutputSchema.nullable(),
+});
+
+export const monthTotalsOutputSchema = z.object({
+  period: z.unknown().optional().describe("smartspend:webOnly"),
+  totalExpense: moneyNumberSchema,
+  totalIncome: moneyNumberSchema,
+  totalTransfers: moneyNumberSchema.optional().describe("smartspend:webOnly"),
+  totalInvestments: moneyNumberSchema.optional().describe("smartspend:webOnly"),
+  netFlow: moneyNumberSchema,
+  transactionCount: z.number().int(),
+  expenseCount: z.number().int().optional().describe("smartspend:webOnly"),
+  incomeCount: z.number().int().optional().describe("smartspend:webOnly"),
+  dailyAverageExpense: moneyNumberSchema.optional().describe("smartspend:webOnly"),
+});
+
+export const compareMonthsDataOutputSchema = z.object({
+  month1: monthTotalsOutputSchema,
+  month2: monthTotalsOutputSchema,
+  expenseDifference: moneyNumberSchema.describe("smartspend:webOnly"),
+  expenseChangePercent: z.number().nullable().describe("smartspend:webOnly"),
+  incomeDifference: moneyNumberSchema.describe("smartspend:webOnly"),
+  netFlowDifference: moneyNumberSchema.describe("smartspend:webOnly"),
+});
+
+export const compareMonthsOutputSchema = z.object({
+  comparison: z.string(),
+  model: z.string().describe("smartspend:webOnly"),
+  trace: z.unknown().describe("smartspend:webOnly"),
+  data: compareMonthsDataOutputSchema,
+});
+
+export const monthlyInsightsOutputSchema = z.object({
+  insights: z.string(),
+  cached: z.boolean(),
+  model: z.string().nullable(),
+  persisted: z.boolean().optional(),
+});
+
 /**
  * Named DTO schemas emitted by `scripts/atlas/emit/dart.ts` into
  * `mobile/packages/smartspend_api/lib/src/generated/contracts.g.dart`.
  */
 export const MOBILE_DTO_SCHEMAS = {
+  SelectedPurposeDto: selectedPurposeSchema,
   ParsedPurposeLabelsDto: parsedPurposeLabelsSchema,
   LedgerBundleDto: ledgerBundleSchema,
   LedgerEntryDto: ledgerEntryOutputSchema,
@@ -604,6 +895,9 @@ export const MOBILE_DTO_SCHEMAS = {
   YearlyStatsDto: yearlyStatsOutputSchema,
   DebtBalanceDto: debtBalanceOutputSchema,
   DebtsSummaryDto: debtsSummaryOutputSchema,
+  SeasonCategorySpendingDto: seasonCategorySpendingOutputSchema,
+  PreviousSeasonSpendingDto: previousSeasonSpendingOutputSchema,
+  SeasonSpendingDto: seasonSpendingOutputSchema,
   CatalogBrandDto: catalogBrandOutputSchema,
   LinkedPaymentExpenseDto: linkedPaymentExpenseOutputSchema,
   LinkedPaymentDto: linkedPaymentOutputSchema,
@@ -642,9 +936,25 @@ export const MOBILE_DTO_SCHEMAS = {
   ContactListDto: contactListOutputSchema,
   BilingualNameDto: bilingualNameOutputSchema,
   CaptureActivityItemDto: captureActivityItemOutputSchema,
+  NotMinePastDto: notMinePastOutputSchema,
+  NotMinePreviewDto: notMinePreviewOutputSchema,
+  SmartProfileLegacyDto: smartProfileLegacyOutputSchema,
+  SmartProfileGamificationDto: smartProfileGamificationOutputSchema,
+  SmartProfileDto: smartProfileOutputSchema,
+  ParsedItemDto: parsedItemOutputSchema,
+  ParseExpenseDto: parseExpenseOutputSchema,
+  ReceiptTotalsDto: receiptTotalsOutputSchema,
+  ReceiptLineItemDto: receiptLineItemOutputSchema,
+  ReceiptCategoryGroupDto: receiptCategoryGroupOutputSchema,
+  ReceiptV2Dto: receiptV2OutputSchema,
+  ParseReceiptDto: parseReceiptOutputSchema,
+  MonthTotalsDto: monthTotalsOutputSchema,
+  CompareMonthsDataDto: compareMonthsDataOutputSchema,
+  CompareMonthsDto: compareMonthsOutputSchema,
+  MonthlyInsightsDto: monthlyInsightsOutputSchema,
 } as const;
 
-/** Procedure paths whose routers enforce these output schemas via `.output(...)`. */
+/** Procedure paths whose routers enforce these output schemas via `.output(...)` and have live DB contract fixtures. */
 export const MOBILE_OUTPUT_PROCEDURES = {
   "expense.list": "LedgerPageDto",
   "expense.getById": "LedgerEntryDto",
@@ -655,6 +965,7 @@ export const MOBILE_OUTPUT_PROCEDURES = {
   "expense.getYearlyStats": "YearlyStatsDto",
   "expense.getDebtBalances": "DebtsSummaryDto",
   "expense.previewCategory": "CategoryPreviewDto",
+  "expense.getSeasonSpending": "SeasonSpendingDto",
   "commitments.overview": "CommitmentsOverviewDto",
   "commitments.detail": "CommitmentDetailDto",
   "commitments.month": "List<DueDateDto>",
@@ -671,5 +982,16 @@ export const MOBILE_OUTPUT_PROCEDURES = {
   "budget.list": "BudgetListDto",
   "goals.list": "GoalsListDto",
   "profile.listContacts": "ContactListDto",
+  "profile.getSmartProfile": "SmartProfileDto",
   "capture.activity": "List<CaptureActivityItemDto>",
+  "capture.ignoreTarget": "NotMinePreviewDto",
+  "ai.compareMonths": "CompareMonthsDto",
+} as const;
+
+/** AI/media procedures that also enforce `.output(...)` schemas on the router (verified statically & in unit tests). */
+export const MOBILE_AI_OUTPUT_PROCEDURES = {
+  "ai.parseExpense": "ParseExpenseDto",
+  "ai.parseVoiceExpense": "ParseExpenseDto",
+  "ai.generateMonthlyInsights": "MonthlyInsightsDto",
+  "image.parseReceipt": "ParseReceiptDto",
 } as const;

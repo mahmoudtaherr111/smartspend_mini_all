@@ -133,7 +133,7 @@ final class CashPosition {
       unmarkedCount: dto.unmarked?.length ?? 0,
       incomeConfirmed: dto.incomeConfirmed,
       incomeEstimated: dto.incomeEstimated,
-      unknownBalanceAge: (dto.wallets.unknownAge ?? 0) > 0,
+      unknownBalanceAge: dto.wallets.unknownAge > 0,
       unknownAmounts: titles(dto.duesUnknownAmount ?? const []),
       undatedItems: titles(dto.undated ?? const []),
     );
@@ -183,8 +183,7 @@ final class CoachOverviewData {
           DueDate.fromDto(
             item,
             overrideSettlements: [
-              for (final settlement
-                  in dto.settlements ?? const <CoachSettlementDto>[])
+              for (final settlement in dto.settlements)
                 if (settlement.cashflowId == item.cashflowId &&
                     settlement.dueDay == item.dueDay)
                   LinkedPayment(

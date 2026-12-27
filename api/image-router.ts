@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseReceiptOutputSchema } from "../contracts/mobile-outputs";
 import { router, receiptsProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { businessDateKey } from "./lib/app-time";
@@ -68,6 +69,7 @@ export const imageRouter = router({
         clientRequestId: z.string().min(1).max(64).optional(),
       }),
     )
+    .output(parseReceiptOutputSchema)
     .mutation(async ({ ctx, input }) => {
       // The same cap the parser reads up to, so an image is refused here rather than cut short there.
       if (stripDataUri(input.imageBase64).length > MAX_IMAGE_BASE64_CHARS) {
