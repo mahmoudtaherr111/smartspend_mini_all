@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-
-import '../ledger/ledger_models.dart' show readAmount;
+import 'package:smartspend_api/smartspend_api.dart';
 
 /// The kinds of wallet and card the website offers (`src/components/wallets/DigitalBankingSuite.tsx`), stored as
 /// the `provider` of `user_wallets`. Unknown kinds from the server are shown as a bank card.
@@ -58,54 +57,56 @@ final class Wallet {
   }) : provider = provider ?? '',
        current = current ?? balance;
 
-  factory Wallet.fromJson(Map<String, Object?> json) {
-    final provider = json['provider'] as String? ?? '';
+  factory Wallet.fromDto(WalletDto dto) {
+    final provider = dto.provider;
     return Wallet(
-      id: (json['id'] as num).toInt(),
-      name: json['name'] as String? ?? '',
+      id: dto.id,
+      name: dto.name,
       kind: WalletKind.of(provider),
-      balance: readAmount(json['balance']) ?? 0,
-      current: readAmount(json['currentBalance']),
-      balanceMoved: readAmount(json['balanceMoved']) ?? 0,
-      lastFour: switch (json['lastFourDigits']) {
+      balance: dto.balance,
+      current: dto.currentBalance,
+      balanceMoved: dto.balanceMoved ?? 0,
+      lastFour: switch (dto.lastFourDigits) {
         final String digits when digits.isNotEmpty => digits,
         _ => null,
       },
-      balanceObservedAt: switch (json['balanceObservedAt']) {
+      balanceObservedAt: switch (dto.balanceObservedAt) {
         final String at => DateTime.tryParse(at)?.toLocal(),
         _ => null,
       },
       provider: provider,
-      balanceKind: json['balanceKind'] as String? ?? 'unknown',
-      cashBalanceIncluded: json['cashBalanceIncluded'] != false,
-      captureSourceSlug: switch (json['captureSourceSlug']) {
+      balanceKind: dto.balanceKind ?? 'unknown',
+      cashBalanceIncluded: dto.cashBalanceIncluded ?? true,
+      captureSourceSlug: switch (dto.captureSourceSlug) {
         final String slug when slug.isNotEmpty => slug,
         _ => null,
       },
-      captureMark: switch (json['captureMark']) {
+      captureMark: switch (dto.captureMark) {
         final String mark when mark.isNotEmpty => mark,
         _ => null,
       },
-      captureSender: switch (json['captureSender']) {
+      captureSender: switch (dto.captureSender) {
         final String sender when sender.isNotEmpty => sender,
         _ => null,
       },
       extraDigits: [
-        for (final digits
-            in (json['extraDigits'] as List<Object?>? ?? const []))
-          if (digits is String && digits.isNotEmpty) digits,
+        for (final digits in dto.extraDigits ?? const <String>[])
+          if (digits.isNotEmpty) digits,
       ],
-      fromMessages: switch (json['fromMessages']) {
+      fromMessages: switch (dto.fromMessages) {
         'new' => WalletFromMessages.unseen,
         'seen' => WalletFromMessages.seen,
         _ => null,
       },
-      creditLimit: readAmount(json['creditLimit']),
-      creditPosition: json['creditPosition'] == true,
-      owed: readAmount(json['owed']),
-      available: readAmount(json['available']),
+      creditLimit: dto.creditLimit,
+      creditPosition: dto.creditPosition ?? false,
+      owed: dto.owed,
+      available: dto.available,
     );
   }
+
+  factory Wallet.fromJson(Map<String, Object?> json) =>
+      Wallet.fromDto(WalletDto.fromJson(json));
 
   final int id;
   final String name;
@@ -203,11 +204,14 @@ final class WalletMonth {
     required this.count,
   });
 
-  factory WalletMonth.fromJson(Map<String, Object?> json) => WalletMonth(
-    moneyIn: readAmount(json['moneyIn']) ?? 0,
-    moneyOut: readAmount(json['moneyOut']) ?? 0,
-    count: (json['count'] as num?)?.toInt() ?? 0,
+  factory WalletMonth.fromDto(WalletMonthDto dto) => WalletMonth(
+    moneyIn: dto.moneyIn,
+    moneyOut: dto.moneyOut,
+    count: dto.count,
   );
+
+  factory WalletMonth.fromJson(Map<String, Object?> json) =>
+      WalletMonth.fromDto(WalletMonthDto.fromJson(json));
 
   final num moneyIn;
   final num moneyOut;

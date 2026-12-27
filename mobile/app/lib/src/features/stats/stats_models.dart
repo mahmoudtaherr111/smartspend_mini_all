@@ -1,4 +1,4 @@
-import '../ledger/ledger_models.dart' show readAmount;
+import 'package:smartspend_api/smartspend_api.dart';
 
 /// A category's spending in a month (`expense.getMonthlyStats`, `categoryBreakdown`).
 final class CategoryAmount {
@@ -75,85 +75,80 @@ final class MonthStats {
     this.withoutEntries = const {},
   });
 
-  factory MonthStats.fromJson(
-    Map<String, Object?> json, {
+  factory MonthStats.fromDto(
+    MonthStatsDto dto, {
     Set<int> withoutEntries = const {},
   }) {
-    final insights = _object(json['behavioralInsights']);
-    final previous = _object(
-      _object(json['comparativeAnalysis'])['previousMonth'],
-    );
-    final compared = _object(insights['comparison']);
-    final topDay = _object(insights['topSpendingDay']);
-    final recurring = _object(insights['mostRecurringExpense']);
-    final breakdown = json['purposeBreakdown'] ?? json['categoryBreakdown'];
+    final insights = dto.behavioralInsights;
+    final previous = dto.comparativeAnalysis?.previousMonth;
+    final compared = insights?.comparison;
+    final topDay = insights?.topSpendingDay;
+    final recurring = insights?.mostRecurringExpense;
+    final breakdown = dto.purposeBreakdown ?? dto.categoryBreakdown ?? const [];
     final categories = [
-      for (final raw in (breakdown as List<Object?>? ?? const []))
-        if (raw case {'name': final String name, 'value': final Object? value})
-          CategoryAmount(
-            name: name,
-            amount: readAmount(value) ?? 0,
-            count: (raw['count'] as num?)?.toInt() ?? 0,
-            purposeCategoryId: switch (raw['category']) {
-              {'kind': 'purpose', 'id': final String id} => id,
-              _ => null,
-            },
-            legacyCategory: switch (raw['category']) {
-              {'kind': 'legacy', 'name': final String category} => category,
-              _ => null,
-            },
-          ),
+      for (final raw in breakdown)
+        CategoryAmount(
+          name: raw.name,
+          amount: raw.value,
+          count: raw.count ?? 0,
+          purposeCategoryId: raw.category?.kind == 'purpose'
+              ? raw.category?.id
+              : null,
+          legacyCategory: raw.category?.kind == 'legacy'
+              ? raw.category?.name
+              : null,
+        ),
     ];
     final dayTrend = [
-      for (final raw in (json['dayTrend'] as List<Object?>? ?? const []))
-        if (raw is Map<String, Object?> && raw['date'] != null)
-          DayTrendPoint(
-            date: raw['date'] as String,
-            amount: readAmount(raw['amount']) ?? 0,
-            income: readAmount(raw['income']) ?? 0,
-          ),
+      for (final raw in dto.dayTrend ?? const <DayTrendPointDto>[])
+        DayTrendPoint(
+          date: raw.date,
+          amount: raw.amount,
+          income: raw.income ?? 0,
+        ),
     ];
     final dayOfWeekTrend = [
-      for (final raw in (json['dayOfWeekTrend'] as List<Object?>? ?? const []))
-        if (raw is Map<String, Object?> && raw['name'] != null)
-          WeekdayTrendPoint(
-            name: raw['name'] as String,
-            amount: readAmount(raw['amount']) ?? 0,
-          ),
+      for (final raw in dto.dayOfWeekTrend ?? const <WeekdayTrendPointDto>[])
+        WeekdayTrendPoint(name: raw.name, amount: raw.amount),
     ];
     return MonthStats(
-      expense: readAmount(json['totalExpense']) ?? 0,
-      income: readAmount(json['totalIncome']) ?? 0,
-      dailyAverage: readAmount(json['dailyAverage']) ?? 0,
-      count:
-          (json['totalTxnCount'] as num?)?.toInt() ??
-          (json['count'] as num?)?.toInt() ??
-          0,
-      previousExpense: readAmount(previous['totalExpense']) ?? 0,
+      expense: dto.totalExpense,
+      income: dto.totalIncome,
+      dailyAverage: dto.dailyAverage,
+      count: dto.totalTxnCount ?? dto.count ?? 0,
+      previousExpense: previous?.totalExpense ?? 0,
       categories: categories,
-      changePercent: (insights['expenseChangePercent'] as num?)?.round(),
-      comparisonDays: (compared['days'] as num?)?.toInt(),
-      comparisonCurrent: readAmount(compared['current']) ?? 0,
-      comparisonPrevious: readAmount(compared['previous']) ?? 0,
-      topDay: switch (topDay['date']) {
+      changePercent: insights?.expenseChangePercent?.round(),
+      comparisonDays: compared?.days,
+      comparisonCurrent: compared?.current ?? 0,
+      comparisonPrevious: compared?.previous ?? 0,
+      topDay: switch (topDay?.date) {
         final String date => DateTime.tryParse(date),
         _ => null,
       },
-      topDayAmount: readAmount(topDay['amount']),
-      mostRecurring: recurring['name'] as String?,
-      mostRecurringCount: (recurring['count'] as num?)?.toInt(),
+      topDayAmount: topDay?.amount,
+      mostRecurring: recurring?.name,
+      mostRecurringCount: recurring?.count,
       dayTrend: dayTrend,
       dayOfWeekTrend: dayOfWeekTrend,
-      automatedExpense: readAmount(json['automatedExpense']) ?? 0,
-      automatedIncome: readAmount(json['automatedIncome']) ?? 0,
-      netFlow: readAmount(json['netFlow']) ?? 0,
-      firstEntryMonth: switch (json['firstEntryMonth']) {
+      automatedExpense: dto.automatedExpense ?? 0,
+      automatedIncome: dto.automatedIncome ?? 0,
+      netFlow: dto.netFlow ?? 0,
+      firstEntryMonth: switch (dto.firstEntryMonth) {
         final String month when month.isNotEmpty => month,
         _ => null,
       },
       withoutEntries: withoutEntries,
     );
   }
+
+  factory MonthStats.fromJson(
+    Map<String, Object?> json, {
+    Set<int> withoutEntries = const {},
+  }) => MonthStats.fromDto(
+    MonthStatsDto.fromJson(json),
+    withoutEntries: withoutEntries,
+  );
 
   /// Entries the server had deleted before it was asked for these figures, so they leave them out. Known only while
   /// the app is open, like the rows it hides.
@@ -231,9 +226,6 @@ final class MonthStats {
         },
     },
   };
-
-  static Map<String, Object?> _object(Object? value) =>
-      value is Map<String, Object?> ? value : const <String, Object?>{};
 }
 
 /// A person's debt or loan balance (STA-05).
@@ -249,18 +241,19 @@ final class DebtBalanceItem {
     this.expenseId,
   });
 
-  factory DebtBalanceItem.fromJson(Map<String, Object?> json) {
-    return DebtBalanceItem(
-      contactId: (json['contactId'] as num?)?.toInt(),
-      name: (json['name'] as String?) ?? '',
-      balance: readAmount(json['balance']) ?? 0,
-      lent: readAmount(json['lent']) ?? 0,
-      received: readAmount(json['received']) ?? 0,
-      count: (json['count'] as num?)?.toInt() ?? 0,
-      note: (json['note'] as String?)?.trim(),
-      expenseId: (json['expenseId'] as num?)?.toInt(),
-    );
-  }
+  factory DebtBalanceItem.fromDto(DebtBalanceDto dto) => DebtBalanceItem(
+    contactId: dto.contactId,
+    name: dto.name,
+    balance: dto.balance,
+    lent: dto.lent,
+    received: dto.received,
+    count: dto.count,
+    note: dto.note?.trim(),
+    expenseId: dto.expenseId,
+  );
+
+  factory DebtBalanceItem.fromJson(Map<String, Object?> json) =>
+      DebtBalanceItem.fromDto(DebtBalanceDto.fromJson(json));
 
   final int? contactId;
   final String name;
@@ -283,31 +276,20 @@ final class DebtsOverview {
     required this.net,
   });
 
-  factory DebtsOverview.fromJson(Map<String, Object?> json) {
-    final rawBalances = json['balances'] as List<Object?>? ?? const [];
+  factory DebtsOverview.fromDto(DebtsSummaryDto dto) {
     final balances = [
-      for (final item in rawBalances)
-        if (item is Map<String, Object?>) DebtBalanceItem.fromJson(item),
+      for (final item in dto.balances) DebtBalanceItem.fromDto(item),
     ];
-    final totalLent =
-        readAmount(json['owedToYou']) ??
-        readAmount(json['totalLent']) ??
-        balances
-            .where((b) => b.balance > 0)
-            .fold<num>(0, (s, b) => s + b.balance);
-    final totalBorrowed =
-        readAmount(json['youOwe']) ??
-        readAmount(json['totalBorrowed']) ??
-        balances
-            .where((b) => b.balance < 0)
-            .fold<num>(0, (s, b) => s - b.balance);
     return DebtsOverview(
       balances: balances,
-      totalLent: totalLent,
-      totalBorrowed: totalBorrowed,
-      net: readAmount(json['net']) ?? (totalLent - totalBorrowed),
+      totalLent: dto.owedToYou,
+      totalBorrowed: dto.youOwe,
+      net: dto.owedToYou - dto.youOwe,
     );
   }
+
+  factory DebtsOverview.fromJson(Map<String, Object?> json) =>
+      DebtsOverview.fromDto(DebtsSummaryDto.fromJson(json));
 
   final List<DebtBalanceItem> balances;
   final num totalLent;
@@ -350,14 +332,15 @@ final class YearlyMonthPoint {
     required this.hasData,
   });
 
-  factory YearlyMonthPoint.fromJson(Map<String, Object?> json) {
-    return YearlyMonthPoint(
-      month: (json['month'] as String?) ?? '',
-      monthKey: (json['monthKey'] as String?) ?? '',
-      amount: readAmount(json['amount']) ?? 0,
-      hasData: json['hasData'] == true,
-    );
-  }
+  factory YearlyMonthPoint.fromDto(YearlyMonthPointDto dto) => YearlyMonthPoint(
+    month: dto.month,
+    monthKey: dto.monthKey,
+    amount: dto.amount,
+    hasData: dto.hasData,
+  );
+
+  factory YearlyMonthPoint.fromJson(Map<String, Object?> json) =>
+      YearlyMonthPoint.fromDto(YearlyMonthPointDto.fromJson(json));
 
   final String month;
   final String monthKey;
@@ -376,20 +359,20 @@ final class YearlyStatsData {
     required this.monthlyData,
   });
 
-  factory YearlyStatsData.fromJson(String year, Map<String, Object?> json) {
-    final rawMonthly = json['monthlyData'] as List<Object?>? ?? const [];
-    return YearlyStatsData(
-      year: year,
-      totalExpense: readAmount(json['totalExpense']) ?? 0,
-      totalIncome: readAmount(json['totalIncome']) ?? 0,
-      netFlow: readAmount(json['netFlow']) ?? 0,
-      count: (json['count'] as num?)?.toInt() ?? 0,
-      monthlyData: [
-        for (final item in rawMonthly)
-          if (item is Map<String, Object?>) YearlyMonthPoint.fromJson(item),
-      ],
-    );
-  }
+  factory YearlyStatsData.fromDto(String year, YearlyStatsDto dto) =>
+      YearlyStatsData(
+        year: year,
+        totalExpense: dto.totalExpense,
+        totalIncome: dto.totalIncome,
+        netFlow: dto.netFlow,
+        count: dto.count,
+        monthlyData: [
+          for (final item in dto.monthlyData) YearlyMonthPoint.fromDto(item),
+        ],
+      );
+
+  factory YearlyStatsData.fromJson(String year, Map<String, Object?> json) =>
+      YearlyStatsData.fromDto(year, YearlyStatsDto.fromJson(json));
 
   final String year;
   final num totalExpense;

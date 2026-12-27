@@ -72,6 +72,8 @@ void main() {
       'expense.getMonthlyStats',
       (_) => {
         'totalExpense': 4000,
+        'totalIncome': 0,
+        'dailyAverage': 133,
         'totalTxnCount': 12,
         'categoryBreakdown': [
           {'name': 'أكل وشرب', 'value': 2000, 'count': 6},
@@ -119,6 +121,7 @@ void main() {
               'currentSpent': 7500,
               'percentage': 125,
               'isExceeded': true,
+              'isNearLimit': true,
             },
           ],
         },
@@ -255,6 +258,8 @@ void main() {
       'expense.getMonthlyStats',
       (_) => {
         'totalExpense': 1170,
+        'totalIncome': 0,
+        'dailyAverage': 39,
         'totalTxnCount': 3,
         'categoryBreakdown': [
           {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
@@ -278,6 +283,7 @@ void main() {
         (_) => {
           'totalExpense': 1170,
           'totalIncome': 15000,
+          'dailyAverage': 39,
           'totalTxnCount': 8,
           'categoryBreakdown': [
             {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
@@ -298,6 +304,7 @@ void main() {
               'currentSpent': 800,
               'percentage': 160,
               'isExceeded': true,
+              'isNearLimit': true,
             },
           ],
         },
@@ -337,6 +344,8 @@ void main() {
   test('a month cached for offline keeps every card\'s data', () {
     final stats = MonthStats.fromJson({
       'totalExpense': 1170,
+      'totalIncome': 0,
+      'dailyAverage': 39,
       'totalTxnCount': 6,
       'automatedExpense': 300,
       'dayOfWeekTrend': [

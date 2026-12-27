@@ -307,9 +307,16 @@ FakeApi _detailApi(Map<String, Object?> flags) => _api()
         'id': 4,
         'name': 'CIB Visa',
         'provider': 'Visa',
+        'balance': '5000.00',
         'lastFourDigits': '1234',
       },
-      {'id': 5, 'name': 'NBE', 'provider': 'Visa', 'lastFourDigits': '1234'},
+      {
+        'id': 5,
+        'name': 'NBE',
+        'provider': 'Visa',
+        'balance': '2000.00',
+        'lastFourDigits': '1234',
+      },
     ],
   )
   ..answer('capture.answerOwnPair', (_) => {'result': 'own'})

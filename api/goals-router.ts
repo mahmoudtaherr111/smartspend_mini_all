@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { goalsListOutputSchema } from "../contracts/mobile-outputs";
 import { router, authedProcedure, goalAnalysisProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
@@ -79,7 +80,7 @@ async function trackGoalTokens(
 }
 
 export const goalsRouter = router({
-  list: authedProcedure.query(async ({ ctx }) => {
+  list: authedProcedure.output(goalsListOutputSchema).query(async ({ ctx }) => {
     try {
       const goals = await db
         .select()

@@ -206,6 +206,7 @@ void main() {
             'title': 'شراء سيارة',
             'targetAmount': 250000,
             'status': 'active',
+            'savedAmount': 0,
           },
         ];
 
@@ -285,6 +286,7 @@ void main() {
             'title': 'شراء سيارة',
             'targetAmount': 250000,
             'status': 'active',
+            'savedAmount': 0,
             'aiPlan': {
               'insight': 'خطة توفير ممتازة خلال 10 شهور.',
               'plan': ['توفير 25,000 ج.م شهرياً'],

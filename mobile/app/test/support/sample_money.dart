@@ -13,6 +13,7 @@ void answerSampleMoney(FakeApi api) {
         'monthlyLimit': '4000',
         'currentSpent': 3400.0,
         'percentage': 85,
+        'isExceeded': false,
         'isNearLimit': true,
       },
       {
@@ -23,6 +24,7 @@ void answerSampleMoney(FakeApi api) {
         'currentSpent': 1650.0,
         'percentage': 110,
         'isExceeded': true,
+        'isNearLimit': true,
       },
       {
         'id': 3,
@@ -31,6 +33,8 @@ void answerSampleMoney(FakeApi api) {
         'monthlyLimit': '2000',
         'currentSpent': 600.0,
         'percentage': 30,
+        'isExceeded': false,
+        'isNearLimit': false,
       },
     ],
   );
@@ -42,6 +46,7 @@ void answerSampleMoney(FakeApi api) {
       'targetAmount': '120000',
       'targetDate': '2027-06-01T00:00:00.000Z',
       'status': 'active',
+      'savedAmount': 0,
       'aiPlan': {
         'progressPercent': 35,
         'insight': 'لو حوشت 7,000 ج.م كل شهر هتوصل قبل ميعادك بشهر.',
@@ -55,6 +60,7 @@ void answerSampleMoney(FakeApi api) {
       'title': 'رحلة الساحل',
       'targetAmount': '15000',
       'status': 'active',
+      'savedAmount': 0,
       'createdAt': '2026-07-01T10:00:00.000Z',
     },
   ];

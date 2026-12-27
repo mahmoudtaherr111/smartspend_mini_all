@@ -54,6 +54,8 @@ void main() {
         'expense.getMonthlyStats',
         (_) => {
           'totalExpense': '3000',
+          'totalIncome': 0,
+          'dailyAverage': 100,
           'comparativeAnalysis': {
             'previousMonth': {'totalExpense': 6000},
           },
@@ -128,6 +130,8 @@ void main() {
       'expense.getMonthlyStats',
       (_) => {
         'totalExpense': 200,
+        'totalIncome': 0,
+        'dailyAverage': 10,
         'totalTxnCount': 2,
         'categoryBreakdown': [
           {'name': 'أكل وشرب', 'value': 200, 'count': 2},
@@ -261,7 +265,12 @@ void main() {
     final api = FakeApi()
       ..answer(
         'expense.getMonthlyStats',
-        (_) => {'totalExpense': 0, 'totalIncome': 0, 'totalTxnCount': 0},
+        (_) => {
+          'totalExpense': 0,
+          'totalIncome': 0,
+          'dailyAverage': 0,
+          'totalTxnCount': 0,
+        },
       )
       ..answer(
         'expense.getMonthSummary',
@@ -364,6 +373,8 @@ void main() {
           'expense.getMonthlyStats',
           (_) => {
             'totalExpense': 200,
+            'totalIncome': 0,
+            'dailyAverage': 10,
             'categoryBreakdown': [
               {
                 'name': 'أكل وشرب',
@@ -491,9 +502,10 @@ void main() {
     () {
       final stats = MonthStats.fromJson(const {
         'totalExpense': '4250.50',
+        'totalIncome': 0,
+        'dailyAverage': 141.68,
         'categoryBreakdown': [
           {'name': 'أكل وشرب', 'value': 1680, 'count': 11},
-          {'value': 3},
         ],
         'behavioralInsights': {
           'comparison': {'days': 8, 'current': 540, 'previous': 500},
@@ -506,7 +518,10 @@ void main() {
       expect(stats.comparisonDays, 8);
       expect(stats.changePercent, 8);
       expect(stats.isEmpty, isFalse);
-      expect(MonthStats.fromJson(const {}).isEmpty, isTrue);
+      expect(
+        () => MonthStats.fromJson(const {}),
+        throwsA(isA<ApiContractException>()),
+      );
 
       final roundTrip = MonthStats.fromJson(stats.toJson());
       expect(roundTrip.expense, 4250.5);

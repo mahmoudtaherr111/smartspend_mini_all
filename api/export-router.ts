@@ -19,6 +19,7 @@ import { businessDateKey } from "./lib/app-time";
 import { XlsxWriter } from "./lib/xlsx-writer";
 import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { entryColumns } from "./services/ledger-columns";
 import { labelsFromColumns, type PurposeColumns } from "./services/recording/saved-reading";
 
 export const FORMULA_TRIGGERS = ["=", "+", "-", "@", "\t", "\r"];
@@ -121,22 +122,6 @@ export function exportRow(e: PurposeColumns & StoredMovement & {
   };
 }
 
-const EXPORT_COLUMNS = {
-  id: expenses.id,
-  date: expenses.date,
-  type: expenses.type,
-  amount: expenses.amount,
-  category: expenses.category,
-  subCategory: expenses.subCategory,
-  description: expenses.description,
-  source: expenses.source,
-  movementKind: expenses.movementKind,
-  movement: expenses.movement,
-  purposeCategoryId: expenses.purposeCategoryId,
-  purposeSubId: expenses.purposeSubId,
-  purposeVersion: expenses.purposeVersion,
-};
-
 /** How many entries one query reads: ten years of a busy ledger is a few dozen of these. */
 const EXPORT_PAGE = 1_000;
 
@@ -145,7 +130,7 @@ async function* exportPages(conditions: SQL[]) {
   let last: { id: number; date: Date } | undefined;
   while (true) {
     const page = await db
-      .select(EXPORT_COLUMNS)
+      .select(entryColumns)
       .from(expenses)
       .where(and(
         ...conditions,

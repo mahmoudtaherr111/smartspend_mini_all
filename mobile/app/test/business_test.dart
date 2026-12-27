@@ -248,10 +248,29 @@ void main() {
           final map = input as Map<String, Object?>?;
           final biz = map?['businessId'];
           return biz == 42
-              ? {'totalIncome': 9000, 'totalExpense': 5000, 'totalTxnCount': 2}
-              : {'totalIncome': 0, 'totalExpense': 1000, 'totalTxnCount': 1};
+              ? {
+                  'totalIncome': 9000,
+                  'totalExpense': 5000,
+                  'dailyAverage': 167,
+                  'totalTxnCount': 2,
+                }
+              : {
+                  'totalIncome': 0,
+                  'totalExpense': 1000,
+                  'dailyAverage': 33,
+                  'totalTxnCount': 1,
+                };
         });
-        api.answer('expense.getYearlyStats', (_) => {'count': 0});
+        api.answer(
+          'expense.getYearlyStats',
+          (_) => {
+            'totalExpense': 0,
+            'totalIncome': 0,
+            'netFlow': 0,
+            'count': 0,
+            'monthlyData': <Object?>[],
+          },
+        );
 
         final app = TestApp(token: 'token', api: api);
         await app.pump(tester);

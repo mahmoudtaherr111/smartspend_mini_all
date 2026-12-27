@@ -1,4 +1,5 @@
 import { westernDigits } from "../contracts/arabic-text";
+import { contactListOutputSchema } from "../contracts/mobile-outputs";
 import { createHash } from "node:crypto";
 import { translateNotice } from "./lib/messages/translate";
 import { z } from "zod";
@@ -805,6 +806,7 @@ export const profileRouter = router({
       filter: z.enum(["all", "personal", "business", "silenced"]).default("all"),
       search: z.string().optional(),
     }).optional())
+    .output(contactListOutputSchema)
     .query(async ({ ctx, input }) => {
       const filter = input?.filter || "all";
       const search = input?.search;

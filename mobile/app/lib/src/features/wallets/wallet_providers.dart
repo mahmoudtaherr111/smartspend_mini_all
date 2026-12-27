@@ -311,7 +311,7 @@ Future<WalletDetail?> _loadWalletDetail(Ref ref, int id) async {
           const [];
       return WalletDetail(
         wallet: wallet,
-        month: WalletMonth.fromJson(const {}),
+        month: const WalletMonth(moneyIn: 0, moneyOut: 0, count: 0),
         transactions: cachedEntries,
         isPartial: true,
       );

@@ -129,6 +129,7 @@
       "description": "The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner's lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.",
       "paths": [
         "api/services/ledger-writer.ts",
+        "api/services/ledger-columns.ts",
         "api/services/payment-evidence.ts",
         "api/services/ledger-bundles.ts",
         "api/services/wallet-balance-policy.ts",

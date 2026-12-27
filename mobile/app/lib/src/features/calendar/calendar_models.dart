@@ -1,5 +1,6 @@
+import 'package:smartspend_api/smartspend_api.dart';
+
 import '../commitments/commitment_models.dart';
-import '../ledger/ledger_models.dart' show readAmount;
 
 /// Day cell model for the calendar month grid (CAL-01).
 final class CalendarDayCell {
@@ -44,15 +45,16 @@ final class PlanStep {
     this.remindAt,
   });
 
-  factory PlanStep.fromJson(Map<String, Object?> json) {
-    return PlanStep(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      title: json['title'] as String? ?? '',
-      status: json['status'] as String? ?? 'pending',
-      reminderStatus: json['reminderStatus'] as String?,
-      remindAt: json['remindAt'] as String?,
-    );
-  }
+  factory PlanStep.fromDto(PlanStepDto dto) => PlanStep(
+    id: dto.id,
+    title: dto.title,
+    status: dto.status,
+    reminderStatus: dto.reminderStatus,
+    remindAt: dto.remindAt,
+  );
+
+  factory PlanStep.fromJson(Map<String, Object?> json) =>
+      PlanStep.fromDto(PlanStepDto.fromJson(json));
 
   final int id;
   final String title;
@@ -78,20 +80,17 @@ final class ActivePlan {
     this.steps = const [],
   });
 
-  factory ActivePlan.fromJson(Map<String, Object?> json) {
-    final rawSteps = json['steps'] as List<Object?>? ?? const [];
-    return ActivePlan(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      title: json['title'] as String? ?? '',
-      goal: json['goal'] as String?,
-      reviewDay: json['reviewDay'] as String?,
-      acceptedAt: json['acceptedAt'] as String?,
-      steps: [
-        for (final raw in rawSteps)
-          if (raw is Map<String, Object?>) PlanStep.fromJson(raw),
-      ],
-    );
-  }
+  factory ActivePlan.fromDto(ActivePlanDto dto) => ActivePlan(
+    id: dto.id,
+    title: dto.title,
+    goal: dto.goal,
+    reviewDay: dto.reviewDay,
+    acceptedAt: dto.acceptedAt,
+    steps: [for (final step in dto.steps) PlanStep.fromDto(step)],
+  );
+
+  factory ActivePlan.fromJson(Map<String, Object?> json) =>
+      ActivePlan.fromDto(ActivePlanDto.fromJson(json));
 
   final int id;
   final String title;
@@ -119,34 +118,29 @@ final class CashPosition {
     this.undatedItems = '',
   });
 
-  factory CashPosition.fromJson(Map<String, Object?> json) {
-    final wallets = json['wallets'] as Map<String, Object?>? ?? const {};
-    final duesUnknown = json['duesUnknownAmount'] as List<Object?>? ?? const [];
-    final undated = json['undated'] as List<Object?>? ?? const [];
-
-    String titles(List<Object?> items) => items
-        .map((e) => (e as Map<String, Object?>?)?['title'] as String? ?? '')
-        .where((s) => s.isNotEmpty)
-        .join('، ');
-    final walletsCount = (wallets['count'] as num?)?.toInt() ?? 0;
+  factory CashPosition.fromDto(CashPositionDto dto) {
+    String titles(List<TitledItemDto> items) =>
+        items.map((e) => e.title).where((s) => s.isNotEmpty).join('، ');
 
     return CashPosition(
-      untilIsPayday: json['untilIsPayday'] == true,
-      until: json['until'] as String? ?? '',
-      days: (json['days'] as num?)?.toInt() ?? 0,
-      walletsTotal: readAmount(wallets['total']) ?? 0,
-      walletsCount: walletsCount,
-      duesKnown: readAmount(json['duesKnown']) ?? 0,
-      freeBeforeIncome: readAmount(json['freeBeforeIncome']),
-      unmarkedCount: (json['unmarked'] as List<Object?>? ?? const []).length,
-      incomeConfirmed: readAmount(json['incomeConfirmed']) ?? 0,
-      incomeEstimated: readAmount(json['incomeEstimated']) ?? 0,
-      // The number of wallets whose balance has no known date.
-      unknownBalanceAge: ((wallets['unknownAge'] as num?) ?? 0) > 0,
-      unknownAmounts: titles(duesUnknown),
-      undatedItems: titles(undated),
+      untilIsPayday: dto.untilIsPayday,
+      until: dto.until,
+      days: dto.days,
+      walletsTotal: dto.wallets.total,
+      walletsCount: dto.wallets.count,
+      duesKnown: dto.duesKnown,
+      freeBeforeIncome: dto.freeBeforeIncome,
+      unmarkedCount: dto.unmarked?.length ?? 0,
+      incomeConfirmed: dto.incomeConfirmed,
+      incomeEstimated: dto.incomeEstimated,
+      unknownBalanceAge: (dto.wallets.unknownAge ?? 0) > 0,
+      unknownAmounts: titles(dto.duesUnknownAmount ?? const []),
+      undatedItems: titles(dto.undated ?? const []),
     );
   }
+
+  factory CashPosition.fromJson(Map<String, Object?> json) =>
+      CashPosition.fromDto(CashPositionDto.fromJson(json));
 
   final bool untilIsPayday;
   final String until;
@@ -179,33 +173,36 @@ final class CoachOverviewData {
     this.plan,
   });
 
-  factory CoachOverviewData.fromJson(Map<String, Object?> json) {
-    final posRaw = json['position'] as Map<String, Object?>? ?? const {};
-    final dueRaw = json['due'] as List<Object?>? ?? const [];
-    final settlementsRaw = json['settlements'] as List<Object?>? ?? const [];
-    final planRaw = json['plan'] as Map<String, Object?>?;
-
+  factory CoachOverviewData.fromDto(CoachOverviewDto dto) {
     // The server lists what paid the dates apart; each date carries its own payments here, as on its own page.
-    final settlements = settlementsRaw.whereType<Map<String, Object?>>();
     return CoachOverviewData(
-      position: CashPosition.fromJson(posRaw),
-      today: json['today'] as String?,
+      position: CashPosition.fromDto(dto.position),
+      today: dto.today,
       due: [
-        for (final item in dueRaw)
-          if (item is Map<String, Object?>)
-            DueDate.fromJson({
-              ...item,
-              'settlements': [
-                for (final settlement in settlements)
-                  if (settlement['cashflowId'] == item['cashflowId'] &&
-                      settlement['dueDay'] == item['dueDay'])
-                    settlement,
-              ],
-            }),
+        for (final item in dto.due)
+          DueDate.fromDto(
+            item,
+            overrideSettlements: [
+              for (final settlement
+                  in dto.settlements ?? const <CoachSettlementDto>[])
+                if (settlement.cashflowId == item.cashflowId &&
+                    settlement.dueDay == item.dueDay)
+                  LinkedPayment(
+                    id: settlement.id,
+                    amount: settlement.amount,
+                    source: settlement.source,
+                    matchedBy: 'user',
+                    expenseId: settlement.expenseId,
+                  ),
+            ],
+          ),
       ],
-      plan: planRaw != null ? ActivePlan.fromJson(planRaw) : null,
+      plan: dto.plan != null ? ActivePlan.fromDto(dto.plan!) : null,
     );
   }
+
+  factory CoachOverviewData.fromJson(Map<String, Object?> json) =>
+      CoachOverviewData.fromDto(CoachOverviewDto.fromJson(json));
 
   final CashPosition position;
 

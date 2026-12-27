@@ -65,9 +65,35 @@ describe("Expense Router", () => {
     let orderCols: SQL[] = [];
     let where: SQL | undefined;
     const sampleDate = new Date("2026-12-20T12:00:00.000Z");
+    const baseRow = {
+      userId: 1,
+      userType: "oauth",
+      subCategory: null,
+      description: null,
+      rawText: null,
+      placeHint: null,
+      paymentMethod: null,
+      source: "manual",
+      walletId: null,
+      contactId: null,
+      businessId: null,
+      parentExpenseId: null,
+      counterWalletId: null,
+      classificationLogId: null,
+      movementKind: null,
+      movement: null,
+      status: "confirmed",
+      clientRequestId: null,
+      createdAt: sampleDate,
+      updatedAt: sampleDate,
+      purposeCategoryId: null,
+      purposeSubId: null,
+      purposeVersion: null,
+      parsedMetadata: null,
+    };
     const sampleRows = [
-      { entry: { id: 10, amount: "100", date: sampleDate, type: "expense", category: "أكل وشرب" }, fee: null },
-      { entry: { id: 9, amount: "50", date: new Date("2026-12-19T12:00:00.000Z"), type: "expense", category: "أكل وشرب" }, fee: null },
+      { entry: { ...baseRow, id: 10, amount: "100", date: sampleDate, type: "expense", category: "أكل وشرب" }, fee: null },
+      { entry: { ...baseRow, id: 9, amount: "50", date: new Date("2026-12-19T12:00:00.000Z"), type: "expense", category: "أكل وشرب" }, fee: null },
     ];
     dbMock.select.mockImplementationOnce(() => {
       const chain: QueryChain = {

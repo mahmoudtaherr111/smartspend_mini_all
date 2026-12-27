@@ -768,10 +768,18 @@ void main() {
     expect(stored.wallets!.single.toJson()['provider'], 'SomethingNew');
     expect(stored.wallets!.single.balance, -150.25);
 
-    final month = WalletMonth.fromJson(const {'moneyIn': '12.50'});
+    final month = WalletMonth.fromJson(const {
+      'moneyIn': '12.50',
+      'moneyOut': '4.25',
+      'count': 2,
+    });
     expect(month.moneyIn, 12.5);
-    expect(month.moneyOut, 0);
-    expect(month.count, 0);
+    expect(month.moneyOut, 4.25);
+    expect(month.count, 2);
+    expect(
+      () => WalletMonth.fromJson(const {'moneyIn': '12.50'}),
+      throwsA(isA<ApiContractException>()),
+    );
   });
 
   test(

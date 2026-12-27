@@ -6,6 +6,8 @@ import type { AtlasGraph } from "../graph";
 import type { ProcedureInfo } from "../extract/api";
 import { compareStrings } from "../lib/util";
 import { englishCategoryNames } from "../../../contracts/category-names";
+import { moneyValueSchema, wireDateSchema } from "../../../contracts/ledger-entry";
+import { MOBILE_DTO_SCHEMAS, MOBILE_OUTPUT_PROCEDURES } from "../../../contracts/mobile-outputs";
 
 export const MOBILE_API_GENERATED_DIR = "mobile/packages/smartspend_api/lib/src/generated";
 
@@ -84,7 +86,239 @@ export function renderDart(graph: AtlasGraph): Map<string, string> {
   return new Map([
     [`${MOBILE_API_GENERATED_DIR}/procedures.g.dart`, `${out.join("\n")}\n`],
     [`${MOBILE_API_GENERATED_DIR}/category_names.g.dart`, renderCategoryNames()],
+    [`${MOBILE_API_GENERATED_DIR}/contracts.g.dart`, renderContracts()],
   ]);
+}
+
+interface ZodLike {
+  def?: {
+    type?: string;
+    innerType?: ZodLike;
+    element?: ZodLike;
+    shape?: Record<string, ZodLike>;
+  };
+  shape?: Record<string, ZodLike>;
+  isInt?: boolean;
+  description?: string;
+}
+
+type FieldKind =
+  | { kind: "money" }
+  | { kind: "wireDate" }
+  | { kind: "int" }
+  | { kind: "num" }
+  | { kind: "string" }
+  | { kind: "bool" }
+  | { kind: "dto"; name: string }
+  | { kind: "map" }
+  | { kind: "unknown" }
+  | { kind: "list"; element: FieldKind };
+
+function unwrapZod(schema: ZodLike): { inner: ZodLike; nullable: boolean } {
+  let current = schema;
+  let nullable = false;
+  while (current?.def) {
+    const type = current.def.type;
+    if (type === "optional" || type === "nullable" || type === "default") {
+      nullable = true;
+      if (!current.def.innerType) break;
+      current = current.def.innerType;
+    } else {
+      break;
+    }
+  }
+  return { inner: current, nullable };
+}
+
+function hasTag(schema: ZodLike, tag: string): boolean {
+  const desc = schema.description ?? "";
+  return desc.split("|").includes(tag);
+}
+
+function classifyZod(schema: ZodLike, dtoBySchema: Map<unknown, string>): FieldKind {
+  if (schema === (moneyValueSchema as unknown) || hasTag(schema, "smartspend:money")) {
+    return { kind: "money" };
+  }
+  if (schema === (wireDateSchema as unknown) || hasTag(schema, "smartspend:wireDate")) {
+    return { kind: "wireDate" };
+  }
+  const named = dtoBySchema.get(schema);
+  if (named) return { kind: "dto", name: named };
+  const type = schema.def?.type;
+  if (type === "number") return schema.isInt ? { kind: "int" } : { kind: "num" };
+  if (type === "string" || type === "enum") return { kind: "string" };
+  if (type === "boolean") return { kind: "bool" };
+  if (type === "record" || type === "object") return { kind: "map" };
+  if (type === "array" && schema.def?.element) {
+    const { inner } = unwrapZod(schema.def.element);
+    return { kind: "list", element: classifyZod(inner, dtoBySchema) };
+  }
+  return { kind: "unknown" };
+}
+
+function dartTypeOf(kind: FieldKind, nullable: boolean): string {
+  const base = (() => {
+    switch (kind.kind) {
+      case "money":
+      case "num":
+        return "num";
+      case "int":
+        return "int";
+      case "wireDate":
+      case "string":
+        return "String";
+      case "bool":
+        return "bool";
+      case "dto":
+        return kind.name;
+      case "map":
+        return "Map<String, Object?>";
+      case "unknown":
+        return "Object?";
+      case "list":
+        return `List<${dartTypeOf(kind.element, false)}>`;
+    }
+  })();
+  if (base === "Object?") return base;
+  return nullable ? `${base}?` : base;
+}
+
+function decodeListExpr(listVar: string, elem: FieldKind, dtoName: string, key: string): string {
+  switch (elem.kind) {
+    case "dto":
+      return `[for (final item in ${listVar}) requireDto(item, ${elem.name}.fromJson, type: '${dtoName}', field: '${key}')]`;
+    case "string":
+      return `[for (final item in ${listVar}) if (item is String) item else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'String', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+    case "int":
+      return `[for (final item in ${listVar}) if (item is num && item.isFinite) item.toInt() else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'int', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+    case "money":
+    case "num":
+      return `[for (final item in ${listVar}) if (readAmount(item) case final num value) value else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'amount', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+    case "map":
+      return `[for (final item in ${listVar}) if (item is Map<String, Object?>) item else if (item is Map) Map<String, Object?>.from(item) else throw ApiContractException(typeName: '${dtoName}', field: '${key}', expected: 'Map<String, Object?>', actual: item == null ? 'null' : item.runtimeType.toString())]`;
+    case "unknown":
+      return listVar;
+    default:
+      return listVar;
+  }
+}
+
+function decodeExpr(kind: FieldKind, nullable: boolean, dtoName: string, key: string): string {
+  const args = `json, '${key}', type: '${dtoName}'`;
+  switch (kind.kind) {
+    case "money":
+      return nullable ? `optionalAmount(${args})` : `requireAmount(${args})`;
+    case "int":
+      return nullable ? `optionalInt(${args})` : `requireInt(${args})`;
+    case "num":
+      return nullable ? `optionalNum(${args})` : `requireNum(${args})`;
+    case "wireDate":
+    case "string":
+      return nullable ? `optionalString(${args})` : `requireString(${args})`;
+    case "bool":
+      return nullable ? `optionalBool(${args})` : `requireBool(${args})`;
+    case "map":
+      return nullable ? `optionalObject(${args})` : `requireObject(${args})`;
+    case "unknown":
+      return `json['${key}']`;
+    case "dto":
+      return nullable
+        ? `switch (optionalObject(${args})) { final map? => ${kind.name}.fromJson(map), null => null }`
+        : `${kind.name}.fromJson(requireObject(${args}))`;
+    case "list": {
+      if (nullable) {
+        const mapped = decodeListExpr("list", kind.element, dtoName, key);
+        return `switch (optionalList(${args})) { final list? => ${mapped}, null => null }`;
+      }
+      return decodeListExpr(`requireList(${args})`, kind.element, dtoName, key);
+    }
+  }
+}
+
+function encodeExpr(kind: FieldKind, field: string, nullable: boolean): string {
+  if (kind.kind === "dto") {
+    return nullable ? `${field}?.toJson()` : `${field}.toJson()`;
+  }
+  if (kind.kind === "list" && kind.element.kind === "dto") {
+    return nullable
+      ? `if (${field} != null) [for (final item in ${field}!) item.toJson()]`
+      : `[for (final item in ${field}) item.toJson()]`;
+  }
+  return field;
+}
+
+/** Strict Dart DTOs generated from `contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts`. */
+function renderContracts(): string {
+  const entries = Object.entries(MOBILE_DTO_SCHEMAS) as Array<[string, ZodLike]>;
+  const dtoBySchema = new Map<unknown, string>(entries.map(([name, schema]) => [schema, name]));
+
+  const out: string[] = [
+    "// GENERATED by `npm run atlas` from `contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts`.",
+    "// Do not edit: the next run overwrites this file.",
+    "// Every required field fails loudly with ApiContractException when missing or mistyped.",
+    "",
+    "// `npm run atlas` compares this file byte for byte, so the Dart formatter leaves it as written.",
+    "// dart format off",
+    "",
+    "import '../json_parse.dart';",
+    "",
+    "/// Procedure paths whose server outputs are verified against these DTO schemas.",
+    "const mobileContractProcedures = <String, String>{",
+    ...Object.entries(MOBILE_OUTPUT_PROCEDURES)
+      .sort(([a], [b]) => compareStrings(a, b))
+      .map(([proc, dto]) => `  ${dartString(proc)}: ${dartString(dto)},`),
+    "};",
+  ];
+
+  for (const [dtoName, schema] of entries) {
+    const shape = schema.shape ?? schema.def?.shape ?? {};
+    const fields = Object.entries(shape)
+      .filter(([, rawField]) => {
+        const { inner } = unwrapZod(rawField);
+        return !hasTag(rawField, "smartspend:webOnly") && !hasTag(inner, "smartspend:webOnly");
+      })
+      .map(([key, rawField]) => {
+        const { inner, nullable: zodNullable } = unwrapZod(rawField);
+        const dartOptional = hasTag(rawField, "smartspend:dartOptional") || hasTag(inner, "smartspend:dartOptional");
+        const nullable = zodNullable || dartOptional;
+        const kind = classifyZod(inner, dtoBySchema);
+        const dartName = memberName(key);
+        const dartType = dartTypeOf(kind, nullable);
+        return { key, dartName, dartType, kind, nullable };
+      });
+
+    out.push(
+      "",
+      `/// Generated contract DTO for \`${dtoName}\`.`,
+      `final class ${dtoName} {`,
+      `  const ${dtoName}({`,
+      ...fields.map((f) =>
+        f.nullable || f.dartType === "Object?" ? `    this.${f.dartName},` : `    required this.${f.dartName},`,
+      ),
+      "  });",
+      "",
+      `  factory ${dtoName}.fromJson(Map<String, Object?> json) => ${dtoName}(`,
+      ...fields.map((f) => `    ${f.dartName}: ${decodeExpr(f.kind, f.nullable, dtoName, f.key)},`),
+      "  );",
+      "",
+      ...fields.map((f) => `  final ${f.dartType} ${f.dartName};`),
+      "",
+      "  Map<String, Object?> toJson() => {",
+      ...fields.map((f) => {
+        if (f.kind.kind === "list" && f.kind.element.kind === "dto" && f.nullable) {
+          return `    if (${f.dartName} != null) '${f.key}': [for (final item in ${f.dartName}!) item.toJson()],`;
+        }
+        const value = encodeExpr(f.kind, f.dartName, f.nullable);
+        return f.nullable || f.dartType === "Object?"
+          ? `    if (${f.dartName} != null) '${f.key}': ${value},`
+          : `    '${f.key}': ${value},`;
+      }),
+      "  };",
+      "}",
+    );
+  }
+
+  return `${out.join("\n")}\n`;
 }
 
 const dartString = (text: string) => `'${text.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\$/g, "\\$")}'`;
