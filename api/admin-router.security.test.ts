@@ -292,3 +292,27 @@ describe("support ticket ownership", () => {
     });
   }
 });
+
+describe("updateUserPlanV2 lock ordering", () => {
+  it("locks the owner row before updating pro_subscriptions", async () => {
+    const { db } = await import("./queries/connection");
+    const origTransaction = db.transaction;
+    execute.mockImplementation(async (sql) => {
+      if (!sql.startsWith("select ")) return { rows: [{ insertId: 1, affectedRows: 1 }] as unknown as unknown[][] };
+      return { rows: [[42]] };
+    });
+    (db as unknown as { transaction: (fn: (tx: typeof db) => Promise<unknown>) => Promise<unknown> }).transaction =
+      async (fn) => fn(db);
+    try {
+      const caller = adminRouter.createCaller(context("admin", "local"));
+      await caller.updateUserPlanV2({ userId: 42, userType: "local", plan: "free" });
+      const queries = execute.mock.calls.map(([sql]) => sql.toLowerCase());
+      const lockIdx = queries.findIndex((q) => q.includes("from `local_users`") && q.includes("for update"));
+      const subIdx = queries.findIndex((q) => q.startsWith("update `pro_subscriptions`"));
+      expect(lockIdx).toBeGreaterThanOrEqual(0);
+      expect(subIdx).toBeGreaterThan(lockIdx);
+    } finally {
+      db.transaction = origTransaction;
+    }
+  });
+});

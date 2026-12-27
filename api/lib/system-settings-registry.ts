@@ -532,7 +532,9 @@ const HOUR_KEYS: ReadonlySet<string> = new Set([
 const STRICTLY_POSITIVE_KEYS: Readonly<Record<string, number>> = {
   usd_to_egp_rate: 1_000,
   capture_ai_daily_cost_cap_usd: 100_000,
+  capture_ai_concurrency: 1_000,
 };
+const MAX_NUMERIC_SETTING = 2_000_000_000;
 
 /**
  * Validates and normalizes a single system setting before saving.
@@ -576,8 +578,8 @@ export function validateSettingValue(
   }
 
   const num = Number(normalized);
-  if (!Number.isFinite(num) || num < 0) {
-    return { ok: false, message: "اكتب رقم صحيح موجب." };
+  if (!Number.isFinite(num) || num < 0 || num > MAX_NUMERIC_SETTING) {
+    return { ok: false, message: `اكتب رقم صحيح موجب لحد ${MAX_NUMERIC_SETTING}.` };
   }
 
   const percentRule = PERCENT_LIMITS[key];

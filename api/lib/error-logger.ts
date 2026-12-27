@@ -43,6 +43,7 @@ export function classifyApiError(
   }
   if (
     msg.includes("insufficient") ||
+    msg.includes("credit balance") ||
     msg.includes("no credit") ||
     msg.includes("payment required") ||
     statusCode === 402
@@ -118,6 +119,7 @@ export async function logApiKeyError(
         and(
           eq(apiKeyErrors.provider, safeProvider),
           eq(apiKeyErrors.keyLabel, safeKeyLabel),
+          eq(apiKeyErrors.resolved, false),
           gte(apiKeyErrors.createdAt, hourAgo),
         ),
       )
@@ -165,13 +167,26 @@ export async function getApiKeyErrors(opts?: {
   return rows;
 }
 
+let onKeyErrorResolved: ((provider: string, keyLabel: string) => void) | null = null;
+
+/** Lets the in-memory provider-health throttle drop a key as soon as an admin marks its error resolved. */
+export function setKeyErrorResolvedHook(fn: ((provider: string, keyLabel: string) => void) | null): void {
+  onKeyErrorResolved = fn;
+}
+
 /**
  * Mark an error as resolved.
  */
 export async function resolveApiKeyError(errorId: number) {
+  const [row] = await db
+    .select({ provider: apiKeyErrors.provider, keyLabel: apiKeyErrors.keyLabel })
+    .from(apiKeyErrors)
+    .where(eq(apiKeyErrors.id, errorId))
+    .limit(1);
   await db
     .update(apiKeyErrors)
     .set({ resolved: true, resolvedAt: new Date() })
     .where(eq(apiKeyErrors.id, errorId));
+  if (row) onKeyErrorResolved?.(row.provider, row.keyLabel);
 }
 

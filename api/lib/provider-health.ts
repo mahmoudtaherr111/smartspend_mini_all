@@ -13,7 +13,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { aiProviders } from "../../db/schema";
 import { db } from "../queries/connection";
-import { logApiKeyError } from "./error-logger";
+import { logApiKeyError, setKeyErrorResolvedHook } from "./error-logger";
 import { setHealthReporter, setKeyErrorReporter } from "./llm-router";
 
 /**
@@ -54,8 +54,8 @@ export function installProviderHealthReporter(): void {
     }
   });
 
-  setKeyErrorReporter(({ slug, model, kind, status, message }) => {
-    const keyLabel = `${slug}:${model}`.slice(0, 100);
+  setKeyErrorReporter(({ slug, kind, status, message }) => {
+    const keyLabel = slug.slice(0, 100);
     const now = Date.now();
     const prev = lastKeyError.get(keyLabel);
     if (prev !== undefined && now - prev < KEY_ERROR_THROTTLE_MS) return;
@@ -65,6 +65,11 @@ export function installProviderHealthReporter(): void {
       status: status ?? (kind === "auth" ? 401 : kind === "rate_limited" ? 429 : undefined),
     });
     void logApiKeyError(slug, keyLabel, err);
+  });
+
+  setKeyErrorResolvedHook((provider, keyLabel) => {
+    lastKeyError.delete(keyLabel);
+    lastKeyError.delete(provider.slice(0, 100));
   });
 }
 

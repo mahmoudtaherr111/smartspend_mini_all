@@ -35,8 +35,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   «الدعم» only.
 - «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week (counted from
   `expense_daily_rollups`, decision 0094, reflecting transaction dates), sign-ups, the share of
-  last week's recorders who came back, today's three AI cost figures each against its own daily cap (general AI from `generalCostUsdSince` vs `ai_daily_cost_cap_usd`, bank messages from `capture_ai_days` vs `capture_ai_daily_cost_cap_usd`, and live voice calls from `voiceCostUsdSince` vs `voice_daily_global_cost_cap_usd`), active store subscriptions, open tickets
-  and the oldest one's age, AI calls and failures in the last hour (counted by `outcome` as well as HTTP status, with a link to «النداءات»), unpriced AI calls in the last day (with a link to «إعداد الذكاء»), unresolved key errors (with a link to «الموصلات»), and a real check of the
+  last week's recorders who came back, today's three AI cost figures each against its own daily cap (general AI from `generalCostUsdSince` vs `ai_daily_cost_cap_usd`, bank messages from `capture_ai_days` vs `capture_ai_daily_cost_cap_usd` — returning `null` with a configuration warning when unreadable instead of treating it as unlimited, and live voice calls from `voiceCostUsdSince` vs `voice_daily_global_cost_cap_usd`), active store subscriptions, open tickets
+  and the oldest one's age, AI calls and failures in the last hour (counted by `outcome` as well as HTTP status, with a link to «النداءات»), unpriced AI calls in the last day (with a link to «إعداد الذكاء»), unresolved key errors (with a link to `/ai/connectors`), and a real check of the
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action, and the page polls every 5 minutes without polling hidden tabs or refetching on window focus (`admin/src/main.tsx`).
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
@@ -72,9 +72,9 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   there first ([accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)).
 - «الموصلات» (`admin/src/pages/Connectors.tsx`) adds a provider from a short list of known services (Claude first,
   then Gemini, OpenRouter, Groq, DeepSeek, Fireworks, NVIDIA) or any OpenAI-compatible address after testing the key
-  (`admin.validateApiKey`, which lists the models the key reaches; adding another key for the same service automatically numbers its slug such as `gemini-2`), pauses, re-keys, checks the health of all
+  (`admin.validateApiKey`, which lists the models the key reaches; adding another key for the same service automatically numbers its slug such as `gemini-2`, keeping room for `-<n>` inside the 50-character slug limit), pauses, re-keys, checks the health of all
   (`admin.checkProviderHealth`) and removes them, shows each provider's models, purposes and prices (without the retired default/reserve label), and lists
-  unresolved key errors recorded by the router on auth and billing/quota failures (at most one row per key per hour).
+  unresolved key errors recorded by the router on auth and billing/quota failures (at most one unresolved row per connector slug per hour; resolving an error clears the throttle so a later failure is recorded right away).
 - «إعداد الذكاء» (`admin/src/pages/ai/`, `aiSetup.*` in `api/ai-setup-router.ts`): «الوظايف» shows, for each purpose
   and plan, the models in the order the server asks them (the first answers, the next takes over), what answers when
   there is none (the server's Gemini key, or a red line when there is no key either), moves a model up or down
@@ -86,8 +86,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   previous screen's RAG fields and processing mode were dropped: nothing reads them.
 - «النمو» (`admin/src/pages/Growth.tsx`, `adminConsole.growth`, cached 5 minutes per Cairo day and window): per Cairo day, who recorded and who signed up; the
   share of new accounts that recorded within 24 hours; weekly cohorts of the last six weeks and the share of each
-  that recorded in each later week; how operations were recorded (by source, driven from `expense_daily_rollups` into
-  each active user's clustered `expenses` slice); people per platform in the last 7 days
+  that recorded in each later week; how operations were recorded (by source, sampling up to 500 active accounts from `expense_daily_rollups` and joining `expenses` by equality on `(user_id, user_type)` with the date window); people per platform in the last 7 days
   and the mobile versions in use, from the `app_seen` events `noteAppSeen` (`api/lib/client-platform.ts`) writes once
   per person per Cairo day from `authedProcedure`, read from the app's user agent
   (`SmartSpend-Mobile (android; production; 1.4.0)`), kept 30 days like other usage events; store subscriptions by
@@ -233,7 +232,7 @@ The legacy web-app admin page and tab components were deleted once every workflo
   every secret with dots plus its last four characters (`maskSettingsForClient`). `admin.updateSettings`
   accepts only registry keys, validates and normalizes every non-masked value with `validateSettingValue` (converting Arabic-Indic digits to Western digits and refusing unreadable, negative, or out-of-range numbers before writing anything), skips a value that is still masked — so saving an unrelated field cannot
   overwrite a working key with dots — upserts the rest and clears this process's settings cache. Daily cost cap readers (`dailyAiCapUsd`, `dailyVoiceCapUsd`) fail closed to registry defaults on unreadable values so only an explicit `0` disables a cap.
-- **Role, plan and sessions.** `admin.updateUserRole`, `admin.updateUserPlanV2` (which also records or expires an `admin_grant` row in `pro_subscriptions` for the chosen `durationDays` so `pro.myPlan` preserves manual trials and grants until their end date), `admin.revokeSession` and
+- **Role, plan and sessions.** `admin.updateUserRole`, `admin.updateUserPlanV2` (which locks the owner row before updating `pro_subscriptions`, and records or expires an `admin_grant` row in `pro_subscriptions` for the chosen `durationDays` so `pro.myPlan` preserves manual trials and grants until their end date), `admin.revokeSession` and
   `admin.deleteUser` go through `api/lib/access-control.ts`, which writes the row and invalidates the cached
   principal in the same call: a changed role, a changed plan and a revoked session take effect on the next
   request rather than up to fifteen minutes later.

@@ -398,6 +398,11 @@ export const adminRouter = router({
       let afterCommit: (() => Promise<void>) | undefined;
 
       await db.transaction(async (tx) => {
+        if (input.userType === "oauth") {
+          await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("update");
+        } else {
+          await tx.select({ id: localUsers.id }).from(localUsers).where(eq(localUsers.id, input.userId)).for("update");
+        }
         if (input.plan === "free") {
           await tx
             .update(proSubscriptions)
@@ -1135,11 +1140,13 @@ export const adminRouter = router({
       }
       const baseSlug = input.slug.toLowerCase().trim();
       const baseDisplayName = input.displayName.trim();
-      const escapedSlug = baseSlug.replace(/[%_\\]/g, "\\$&");
+      // Reserve room inside the 50-char column so truncated `-2`, `-10`, ... variants are always matched.
+      const searchPrefix = baseSlug.length > 44 ? baseSlug.slice(0, 44) : `${baseSlug}-`;
+      const escapedPrefix = searchPrefix.replace(/[%_\\]/g, "\\$&");
       const existing = await db
         .select({ slug: aiProviders.slug, displayName: aiProviders.displayName })
         .from(aiProviders)
-        .where(or(eq(aiProviders.slug, baseSlug), like(aiProviders.slug, `${escapedSlug}-%`)));
+        .where(or(eq(aiProviders.slug, baseSlug), like(aiProviders.slug, `${escapedPrefix}%`)));
       const takenSlugs = new Set(existing.map((row) => row.slug));
       let slug = baseSlug;
       let displayName = baseDisplayName;

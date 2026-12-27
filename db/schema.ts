@@ -62,6 +62,7 @@ export const users = mysqlTable(
     index("users_role_idx").on(t.role),
     index("users_plan_idx").on(t.plan),
     index("users_referred_by_idx").on(t.referredBy),
+    index("users_created_at_idx").on(t.createdAt),
   ],
 );
 
@@ -98,6 +99,7 @@ export const localUsers = mysqlTable(
     index("local_users_role_idx").on(t.role),
     index("local_users_plan_idx").on(t.plan),
     index("local_users_referred_by_idx").on(t.referredBy),
+    index("local_users_created_at_idx").on(t.createdAt),
   ],
 );
 
@@ -1931,6 +1933,7 @@ export const whatsappInbound = mysqlTable(
     uniqueIndex("whatsapp_inbound_meta_idx").on(t.metaMessageId),
     index("whatsapp_inbound_user_idx").on(t.userId, t.userType, t.status, t.receivedAt),
     index("whatsapp_inbound_due_idx").on(t.status, t.receivedAt),
+    index("whatsapp_inbound_received_at_idx").on(t.receivedAt),
   ],
 );
 
@@ -2532,6 +2535,7 @@ export const expenseDailyRollups = mysqlTable(
     ),
     index("expense_daily_rollups_day_idx").on(t.day),
     index("expense_daily_rollups_day_user_idx").on(t.day, t.userType, t.userId, t.txnCount),
+    index("expense_daily_rollups_user_day_txn_idx").on(t.userId, t.userType, t.day, t.txnCount),
   ],
 );
 

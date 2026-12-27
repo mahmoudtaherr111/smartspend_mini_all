@@ -110,7 +110,7 @@ function Editor({ entry, value, onChange }: { entry: Entry; value: string; onCha
   if (entry.default.length > 60 || /prompt|instructions|override/.test(entry.key)) {
     return <Textarea aria-label={label} rows={3} className="max-w-xl" value={value} onChange={(e) => onChange(e.target.value)} />;
   }
-  const numeric = /^\d+(\.\d+)?$/.test(entry.default);
+  const numeric = /^\d+(\.\d+)?$/.test(entry.default) || entry.key.startsWith("whatsapp_rate_usd_");
   const allowDecimal = entry.default.includes(".") || /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^agent_monthly_budget_egp_|^recording_cached_token_weight$/.test(entry.key);
   const handleChange = (raw: string) => {
     if (!numeric) {

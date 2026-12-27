@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./ssrf-guard", () => ({ assertSafePublicHttpsUrl: vi.fn(async () => undefined) }));
 import { SETTING_KEYS, validateSettingValue } from "./system-settings-registry";
 import { dailyAiCapUsd, dailyVoiceCapUsd, freePlanShare } from "./feature-switches";
-import { executeLlmChain, resetCircuitBreakers, setKeyErrorReporter } from "./llm-router";
+import { classifyHttpStatus, executeLlmChain, resetCircuitBreakers, setKeyErrorReporter } from "./llm-router";
+import { classifyApiError } from "./error-logger";
 import { assertSentenceAllowed } from "../services/recording/read-sentence";
 
 describe("settings validation and fail-closed caps", () => {
@@ -24,6 +25,11 @@ describe("settings validation and fail-closed caps", () => {
 
     expect(validateSettingValue("capture_ai_daily_cost_cap_usd", "0").ok).toBe(false);
     expect(validateSettingValue("capture_ai_daily_cost_cap_usd", "75")).toEqual({ ok: true, value: "75" });
+    expect(validateSettingValue("capture_ai_concurrency", "0").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_concurrency", "1001").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_concurrency", "64")).toEqual({ ok: true, value: "64" });
+    expect(validateSettingValue("free_daily_limit", "999999999999999999999999999").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_tokens_free", "2000000")).toEqual({ ok: true, value: "2000000" });
 
     expect(validateSettingValue("ai_daily_free_share_percent", "0").ok).toBe(false);
     expect(validateSettingValue("ai_daily_free_share_percent", "101").ok).toBe(false);
@@ -114,6 +120,52 @@ describe("llm-router key error reporting", () => {
         ),
       ).rejects.toThrow();
       expect(reported).toHaveLength(3);
+    } finally {
+      globalThis.fetch = origFetch;
+      setKeyErrorReporter(() => {});
+      resetCircuitBreakers();
+    }
+  });
+
+  it("classifies invalid-key and unpaid-credit HTTP 400 replies as auth without retrying looser schemas", async () => {
+    expect(classifyHttpStatus(400, "API key not valid. Please pass a valid API key.")).toBe("auth");
+    expect(classifyHttpStatus(400, "Your credit balance is too low to access the Anthropic API.")).toBe("auth");
+    expect(classifyHttpStatus(400, "insufficient balance")).toBe("auth");
+    expect(classifyHttpStatus(402, "payment required")).toBe("auth");
+    expect(classifyHttpStatus(400, "response_format json_schema unsupported")).toBe("unsupported_schema");
+    expect(classifyApiError(400, "Your credit balance is too low to access the Anthropic API.")).toBe("insufficient_credit");
+
+    resetCircuitBreakers();
+    const reported: Array<{ slug: string; model: string; kind: string; status?: number }> = [];
+    setKeyErrorReporter((info) => reported.push({ slug: info.slug, model: info.model, kind: info.kind, status: info.status }));
+    const origFetch = globalThis.fetch;
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response("API key not valid. Please pass a valid API key.", { status: 400 }))
+        .mockResolvedValueOnce(new Response("Your credit balance is too low to access the Anthropic API.", { status: 400 }));
+      globalThis.fetch = fetchMock;
+
+      await expect(
+        executeLlmChain(
+          [{ slug: "gem-test", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "bad", model: "g1", priority: 1 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16, schema: { type: "object", properties: {} } },
+        ),
+      ).rejects.toThrow();
+
+      await expect(
+        executeLlmChain(
+          [{ slug: "ant-test", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "unpaid", model: "c1", priority: 1 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16, schema: { type: "object", properties: {} } },
+        ),
+      ).rejects.toThrow();
+
+      // Exactly 1 fetch per failing key/billing route: no schema fallback retries.
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(reported).toEqual([
+        { slug: "gem-test", model: "g1", kind: "auth", status: 400 },
+        { slug: "ant-test", model: "c1", kind: "auth", status: 400 },
+      ]);
     } finally {
       globalThis.fetch = origFetch;
       setKeyErrorReporter(() => {});

@@ -4,7 +4,7 @@
  * duplicate connector slug numbering, and query index usage.
  * Uses dedicated account IDs 88_4xx.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray, like } from "drizzle-orm";
 import {
   adminAuditLogs,
@@ -21,7 +21,9 @@ import { db } from "../api/queries/connection";
 import { setAiConsent } from "../api/lib/ai-consent";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { businessDateKey } from "../api/lib/app-time";
-import { logApiKeyError } from "../api/lib/error-logger";
+import { logApiKeyError, resolveApiKeyError } from "../api/lib/error-logger";
+import { installProviderHealthReporter, resetProviderHealthThrottle } from "../api/lib/provider-health";
+import { setKeyErrorReporter } from "../api/lib/llm-router";
 import { appRouter } from "../api/router";
 
 const describeWithDatabase = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -206,5 +208,99 @@ describeWithDatabase("admin console g2 fixes", () => {
     const counts = await admin().adminConsole.planCounts();
     expect(counts.free).toBeGreaterThanOrEqual(1);
     expect(counts.ultra).toBeGreaterThanOrEqual(1);
+  });
+
+  it("reports captureDailyCapUsd as null when the setting is corrupted instead of zero", async () => {
+    await db
+      .insert(systemSettings)
+      .values({ key: "capture_ai_daily_cost_cap_usd", value: "corrupted" })
+      .onDuplicateKeyUpdate({ set: { value: "corrupted" } });
+    invalidateSettingsCache();
+    const t = await admin().adminConsole.today();
+    expect(t.captureDailyCapUsd).toBeNull();
+    await db.update(systemSettings).set({ value: "50" }).where(eq(systemSettings.key, "capture_ai_daily_cost_cap_usd"));
+    invalidateSettingsCache();
+  });
+
+  it("logs a new error immediately after an earlier one in the same hour is resolved", async () => {
+    const err = Object.assign(new Error("invalid api key"), { status: 401 });
+    await db.delete(apiKeyErrors).where(eq(apiKeyErrors.provider, "g2-test-prov"));
+    await logApiKeyError("g2-test-prov", "g2-test-prov", err);
+    const first = await db.select().from(apiKeyErrors).where(eq(apiKeyErrors.provider, "g2-test-prov"));
+    expect(first).toHaveLength(1);
+    await resolveApiKeyError(first[0].id);
+    await logApiKeyError("g2-test-prov", "g2-test-prov", err);
+    const second = await db.select().from(apiKeyErrors).where(eq(apiKeyErrors.provider, "g2-test-prov"));
+    expect(second).toHaveLength(2);
+    expect(second.filter((r) => !r.resolved)).toHaveLength(1);
+  });
+
+  it("handles 50-char duplicate connector slugs across 3+ additions", async () => {
+    const longSlug = `g2-dup-${"x".repeat(43)}`; // 50 chars
+    expect(longSlug.length).toBe(50);
+    const a = await admin().admin.addAiProvider({
+      slug: longSlug,
+      displayName: "G2 Long",
+      protocol: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "k1",
+      priority: 10,
+    });
+    const b = await admin().admin.addAiProvider({
+      slug: longSlug,
+      displayName: "G2 Long",
+      protocol: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "k2",
+      priority: 10,
+    });
+    const c = await admin().admin.addAiProvider({
+      slug: longSlug,
+      displayName: "G2 Long",
+      protocol: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "k3",
+      priority: 10,
+    });
+    expect(new Set([a.slug, b.slug, c.slug]).size).toBe(3);
+    expect(a.slug.length).toBeLessThanOrEqual(50);
+    expect(b.slug.length).toBeLessThanOrEqual(50);
+    expect(c.slug.length).toBeLessThanOrEqual(50);
+  });
+
+  it("dedupes provider-health key errors per connector slug rather than per model", async () => {
+    await db.delete(apiKeyErrors).where(eq(apiKeyErrors.provider, "g2-test-prov"));
+    resetProviderHealthThrottle();
+    installProviderHealthReporter();
+    try {
+      const { executeLlmChain, resetCircuitBreakers } = await import("../api/lib/llm-router");
+      const ssrf = await import("../api/lib/ssrf-guard");
+      const ssrfSpy = vi.spyOn(ssrf, "assertSafePublicHttpsUrl").mockResolvedValue(undefined);
+      resetCircuitBreakers();
+      const origFetch = globalThis.fetch;
+      try {
+        globalThis.fetch = async () => new Response("invalid api key", { status: 401 });
+        await executeLlmChain(
+          [{ slug: "g2-test-prov", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "bad", model: "model-a", priority: 1 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16 },
+        ).catch(() => {});
+        await executeLlmChain(
+          [{ slug: "g2-test-prov", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "bad", model: "model-b", priority: 1 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16 },
+        ).catch(() => {});
+        // Give fire-and-forget DB inserts a moment to land.
+        await new Promise((r) => setTimeout(r, 150));
+        const rows = await db.select().from(apiKeyErrors).where(eq(apiKeyErrors.provider, "g2-test-prov"));
+        expect(rows).toHaveLength(1);
+        expect(rows[0].keyLabel).toBe("g2-test-prov");
+      } finally {
+        ssrfSpy.mockRestore();
+        globalThis.fetch = origFetch;
+        resetCircuitBreakers();
+      }
+    } finally {
+      setKeyErrorReporter(() => {});
+      resetProviderHealthThrottle();
+    }
   });
 });

@@ -243,7 +243,7 @@ providers such as DeepSeek, Anthropic's Claude, or Gemini; `api/services/voice/a
 prompt caching and `cachedTokens` tracking), else on
 Google's REST `generateContent` with `voice_analyst_model` (default `gemini-3.8-flash`, then the other analyst models
 and the shared chain), on the text-model key (`ai_api_key_3` first; another key only when one is refused, never on
-quota). Each model gets 7.5 seconds a step (6 seconds on non-Gemini admin routes), so one that hangs under load gives way to the next. The last five
+quota; auth, billing/credit, and quota-429 failures — including invalid-key and credit-balance HTTP 400 replies — are reported via `reportProviderKeyError` on both admin and default Gemini routes). Each model gets 7.5 seconds a step (6 seconds on non-Gemini admin routes), so one that hangs under load gives way to the next. The last five
 seconds of a level are kept for the answer (`ANSWER_RESERVE_MS`): a step that starts later has no tools and uses a
 lighter thinking level to emit the JSON promptly. The analyst's first prompt uses Cairo business date (`businessDateKey`)
 and is pre-seeded with the call's fresh

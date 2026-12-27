@@ -1009,6 +1009,8 @@ model {
   smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.admin.updateSettings -[writes]-> smartspend.mysql.system_settings
+  smartspend.api.trpc.admin.updateUserPlanV2 -[reads]-> smartspend.mysql.local_users
+  smartspend.api.trpc.admin.updateUserPlanV2 -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.updateUserPlanV2 -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.admin.updateUserPlanV2 -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateUserPlanV2 -[writes]-> smartspend.mysql.pro_subscriptions

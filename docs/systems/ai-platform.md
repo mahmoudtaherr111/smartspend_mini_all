@@ -161,10 +161,10 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
 - The breaker is per route (provider plus model), opens after three failures — or immediately on an auth
   failure — and stays open for a minute, ten minutes for an auth failure, or for as long as the provider's
   `Retry-After` says, up to thirty minutes. One shut-out route is probed per request, behind every route that
-  is still believed in, so a recovery is noticed without paying for every dead provider. On `auth` (401/403) and
-  billing/quota failures (402, or 429 mentioning quota/billing/insufficient credit), the router notifies the key-error
-  reporter registered at boot (`installProviderHealthReporter` in `api/lib/provider-health.ts`), which records at most
-  one unresolved row per provider key per hour in `api_key_errors` (`api/lib/error-logger.ts`).
+  is still believed in, so a recovery is noticed without paying for every dead provider. On `auth` (401/403, 402, and invalid-key or billing/credit-balance HTTP 400/422 replies, which skip looser-schema retries) and
+  billing/quota failures (429 mentioning quota/billing/insufficient credit), the router notifies the key-error
+  reporter registered at boot (`installProviderHealthReporter` in `api/lib/provider-health.ts`), which is also shared via `reportProviderKeyError` with the chat/WhatsApp agent and voice analyst clients and records at most
+  one unresolved row per connector slug per hour in `api_key_errors` (`api/lib/error-logger.ts`). Resolving a key error clears its in-memory throttle so a new failure on a replaced key is logged right away.
 - Each attempt's tokens are added up, including the failed ones, so `attemptTotals` is what the request really
   cost while the top-level numbers describe the call that answered.
 - A reply the provider cut short (`finish_reason: "length"`, or Gemini's `MAX_TOKENS`) is a failure, not an

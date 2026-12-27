@@ -357,6 +357,27 @@ function isKeyOrQuotaFailure(kind: FailureKind, status: number | undefined, mess
   return false;
 }
 
+/** Reports auth or quota/billing failures from callers outside `executeLlmChain` so they stay DB-free. */
+export function reportProviderKeyError(info: {
+  slug: string;
+  model: string;
+  status?: number;
+  message: string;
+}): void {
+  const kind = info.status
+    ? classifyHttpStatus(info.status, info.message)
+    : classifyThrownError(new Error(info.message)).kind;
+  if (isKeyOrQuotaFailure(kind, info.status, info.message)) {
+    reportKeyError({
+      slug: info.slug,
+      model: info.model,
+      kind,
+      status: info.status,
+      message: info.message,
+    });
+  }
+}
+
 function stateIsOpen(state: BreakerState | undefined, now: number): boolean {
   if (!state || state.consecutiveFailures < OPEN_AFTER_FAILURES) return false;
   return now < state.openUntil;
@@ -480,10 +501,16 @@ export function parseRetryAfter(header: string | null, now = Date.now()): number
 
 // ─── Failure classification ─────────────────────────────────────────────────
 
-export function classifyHttpStatus(status: number): FailureKind {
+const INVALID_KEY_400 = /api[ _-]?key\s+(?:not\s+valid|is\s+invalid|invalid|expired|revoked)|invalid[ _-]?api[ _-]?key|api_key_invalid/i;
+const BILLING_400 = /credit balance is too low|insufficient[ _-]?(?:balance|credit|credits|funds)|payment required|billing.*(?:disabled|inactive|required|not enabled)/i;
+
+export function classifyHttpStatus(status: number, message = ""): FailureKind {
   if (status === 429) return "rate_limited";
-  if (status === 401 || status === 403) return "auth";
-  if (status === 400 || status === 422) return "unsupported_schema";
+  if (status === 401 || status === 402 || status === 403) return "auth";
+  if (status === 400 || status === 422) {
+    if (INVALID_KEY_400.test(message) || BILLING_400.test(message)) return "auth";
+    return "unsupported_schema";
+  }
   return "server";
 }
 
@@ -496,12 +523,12 @@ export function classifyThrownError(err: unknown): { kind: FailureKind; message:
   const name = (err as { name?: string })?.name || "";
   const status = Number((err as { status?: number })?.status || 0);
 
-  if (status) return { kind: classifyHttpStatus(status), message };
+  if (status) return { kind: classifyHttpStatus(status, message), message };
   if (name === "AbortError" || /timed? ?out/i.test(message)) return { kind: "timeout", message };
   if (/\b429\b|rate limit|quota|resource[_ ]exhausted/i.test(message)) {
     return { kind: "rate_limited", message };
   }
-  if (/\b40[13]\b|api key|unauthorized|permission denied/i.test(message)) {
+  if (/\b40[123]\b|api key|unauthorized|permission denied|credit balance is too low|insufficient[ _-]?(?:balance|credit|credits|funds)/i.test(message)) {
     return { kind: "auth", message };
   }
   if (/\b5\d\d\b|internal error|unavailable|overloaded/i.test(message)) {
@@ -791,7 +818,7 @@ async function callOpenAICompatible(
     if (!res.ok) {
       const detail = await bounded(res.text()).catch(() => "");
       throw new ProviderError(
-        classifyHttpStatus(res.status),
+        classifyHttpStatus(res.status, detail),
         `${route.slug} ${res.status}: ${detail.slice(0, 300)}`,
         res.status,
         undefined,
@@ -1058,7 +1085,7 @@ function anthropicFailure(err: unknown, slug: string): ProviderError {
   if (err instanceof Anthropic.APIError && err.status) {
     const headers = err.headers as Headers | undefined;
     return new ProviderError(
-      classifyHttpStatus(err.status),
+      classifyHttpStatus(err.status, err.message),
       `${slug} ${err.status}: ${err.message.slice(0, 300)}`,
       err.status,
       undefined,

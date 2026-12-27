@@ -69,8 +69,8 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "b67bd624b895",
-        "api/admin-router.ts": "2345c68085d6",
+        "api/admin-console-router.ts": "431261afbed6",
+        "api/admin-router.ts": "40ee914dab03",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
@@ -82,9 +82,9 @@
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-27 1fc487e9",
-      "arabic": "396973fa2b0a",
-      "arabicChecked": "2026-12-27 1fc487e9"
+      "checked": "2026-12-27 cba41798",
+      "arabic": "a57b58a98549",
+      "arabicChecked": "2026-12-27 cba41798"
     },
     "ai-center": {
       "files": {
@@ -113,7 +113,7 @@
         "api/services/agent/guard.ts": "65a377a33029",
         "api/services/agent/instructions.ts": "747d0c8aaf41",
         "api/services/agent/language.ts": "7ac4f4a7cde6",
-        "api/services/agent/model.ts": "4d4ee3014832",
+        "api/services/agent/model.ts": "f31f857fcbc8",
         "api/services/agent/starters/answers/basics.ts": "a68190713bf6",
         "api/services/agent/starters/answers/index.ts": "49bd6ba1edb5",
         "api/services/agent/starters/answers/insight.ts": "5d1f704704c2",
@@ -180,9 +180,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-27 6a829724",
-      "arabic": "ab0c152d5d67",
-      "arabicChecked": "2026-12-27 863b6eaf"
+      "checked": "2026-12-27 cba41798",
+      "arabic": "c807f58184ed",
+      "arabicChecked": "2026-12-27 cba41798"
     },
     "ai-platform": {
       "files": {
@@ -200,18 +200,18 @@
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
-        "api/lib/llm-router.ts": "a5c967476406",
+        "api/lib/llm-router.ts": "0fbde18082d8",
         "api/lib/model-mapper.ts": "125b648f19ed",
         "api/lib/prompt-cache.ts": "262aeb82e8ad",
-        "api/lib/provider-health.ts": "98c48caa48b6",
+        "api/lib/provider-health.ts": "96043ae7e6ff",
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
         "api/lib/speech-routes.ts": "315ca9c01b06",
         "api/services/ai-ceiling.ts": "a0e0369a79a0",
         "api/services/ai-cost-policy.ts": "4f83964e93c4"
       },
-      "checked": "2026-12-27 1fc487e9",
-      "arabic": "730d441abeac",
-      "arabicChecked": "2026-12-27 1fc487e9"
+      "checked": "2026-12-27 cba41798",
+      "arabic": "aa0fe7751dfe",
+      "arabicChecked": "2026-12-27 cba41798"
     },
     "bank-messages": {
       "files": {
@@ -594,7 +594,7 @@
         "api/lib/cache-keys.ts": "89dc693d0c12",
         "api/lib/client-platform.ts": "61f9ce889960",
         "api/lib/env.ts": "ea03511d49b5",
-        "api/lib/error-logger.ts": "ec07b8d40ae1",
+        "api/lib/error-logger.ts": "b9b4809944cb",
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
@@ -606,7 +606,7 @@
         "api/lib/send-health.ts": "e4f8eecbb9a2",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "f9902f864984",
+        "api/lib/system-settings-registry.ts": "1bfd56ec0326",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "1f1fdbf70656",
         "api/queries/connection.ts": "72538cf50e57",
@@ -651,14 +651,14 @@
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/app-stop.ts": "a05deed98c06",
         "db/relations.ts": "9d0952abdc1a",
-        "db/schema.ts": "b4d8c069c996",
+        "db/schema.ts": "4a52468a808e",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-27 1fc487e9",
-      "arabic": "335008fda4f5",
-      "arabicChecked": "2026-12-27 1fc487e9"
+      "checked": "2026-12-27 cba41798",
+      "arabic": "e2edd572a416",
+      "arabicChecked": "2026-12-27 cba41798"
     },
     "voice-calls": {
       "files": {
@@ -683,9 +683,9 @@
         "api/services/market/test-kit.ts": "dacbda983490",
         "api/services/market/types.ts": "a2dd5ef5bc43",
         "api/services/voice/admin-stats.ts": "377835dae587",
-        "api/services/voice/analyst/gemini.ts": "0c9e03c07045",
+        "api/services/voice/analyst/gemini.ts": "acefa8ba1b94",
         "api/services/voice/analyst/index.ts": "02ebbff5f5b0",
-        "api/services/voice/analyst/providers.ts": "a1e2a9c4deb5",
+        "api/services/voice/analyst/providers.ts": "c55273f9140e",
         "api/services/voice/app-calls.ts": "d8333375a4bb",
         "api/services/voice/brain/claims.ts": "d5ab0b4423fc",
         "api/services/voice/brain/distress.ts": "ee0dc7751cdb",
@@ -735,9 +735,9 @@
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-27 6a829724",
-      "arabic": "131f2233ac9e",
-      "arabicChecked": "2026-12-25 b78c12e0"
+      "checked": "2026-12-27 cba41798",
+      "arabic": "6f1b61623863",
+      "arabicChecked": "2026-12-27 cba41798"
     },
     "web-app": {
       "files": {

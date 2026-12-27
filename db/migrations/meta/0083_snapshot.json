@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "6b4ab919-1da7-4c2b-88aa-66ff7d7c353e",
+  "id": "c9512c4b-34db-43ef-b4e2-d5a6d56a699c",
   "prevId": "f241b8dd-6628-478f-b31a-12392ec159a3",
   "tables": {
     "ad_clicks": {
@@ -6194,6 +6194,16 @@
             "txn_count"
           ],
           "isUnique": false
+        },
+        "expense_daily_rollups_user_day_txn_idx": {
+          "name": "expense_daily_rollups_user_day_txn_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "day",
+            "txn_count"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -7213,6 +7223,13 @@
           "name": "local_users_referred_by_idx",
           "columns": [
             "referred_by"
+          ],
+          "isUnique": false
+        },
+        "local_users_created_at_idx": {
+          "name": "local_users_created_at_idx",
+          "columns": [
+            "created_at"
           ],
           "isUnique": false
         }
@@ -11662,6 +11679,13 @@
             "referred_by"
           ],
           "isUnique": false
+        },
+        "users_created_at_idx": {
+          "name": "users_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -12815,6 +12839,13 @@
           "name": "whatsapp_inbound_due_idx",
           "columns": [
             "status",
+            "received_at"
+          ],
+          "isUnique": false
+        },
+        "whatsapp_inbound_received_at_idx": {
+          "name": "whatsapp_inbound_received_at_idx",
+          "columns": [
             "received_at"
           ],
           "isUnique": false

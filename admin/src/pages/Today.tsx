@@ -82,7 +82,10 @@ export function Today() {
   const change =
     d.recordedToday !== null && d.recordedYesterday ? Math.round(((d.recordedToday - d.recordedYesterday) / d.recordedYesterday) * 100) : null;
   const costShare = d.aiCostToday !== null && d.aiDailyCapUsd > 0 ? d.aiCostToday / d.aiDailyCapUsd : null;
-  const captureShare = d.captureCostToday !== null && d.captureDailyCapUsd > 0 ? d.captureCostToday / d.captureDailyCapUsd : null;
+  const captureShare =
+    d.captureCostToday !== null && d.captureDailyCapUsd !== null && d.captureDailyCapUsd > 0
+      ? d.captureCostToday / d.captureDailyCapUsd
+      : null;
   const voiceShare = d.voiceCostToday !== null && d.voiceDailyCapUsd > 0 ? d.voiceCostToday / d.voiceDailyCapUsd : null;
   const failShare = d.callsHour && d.failedCallsHour !== null ? d.failedCallsHour / d.callsHour : 0;
 
@@ -137,7 +140,7 @@ export function Today() {
         text={`${d.unresolvedKeyErrors} خطأ في مفاتيح الموصلات لسه ما اتحلش`}
         action={
           <Button asChild size="sm" variant="outline">
-            <Link to="/connectors">شوف الموصلات</Link>
+            <Link to="/ai/connectors">شوف الموصلات</Link>
           </Button>
         }
       />,
@@ -152,6 +155,20 @@ export function Today() {
         action={
           <Button asChild size="sm" variant="outline">
             <Link to="/operations">افتح التشغيل</Link>
+          </Button>
+        }
+      />,
+    );
+  }
+  if (d.captureDailyCapUsd === null) {
+    tasks.push(
+      <Task
+        key="capture-cap-invalid"
+        icon={<CircleAlert className="size-5 text-red-600" aria-hidden />}
+        text="سقف تكلفة رسايل البنك اليومي متسجل بقيمة غير صالحة — قراية رسايل البنك متوقفة لحد ما يتصلّح."
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/settings">راجع الإعدادات</Link>
           </Button>
         }
       />,
@@ -247,8 +264,14 @@ export function Today() {
         <Metric
           label="تكلفة رسايل البنك النهارده"
           value={d.captureCostToday === null ? "—" : `$${d.captureCostToday.toFixed(2)}`}
-          note={d.captureDailyCapUsd > 0 ? `من سقف $${d.captureDailyCapUsd}` : "من غير سقف يومي"}
-          tone={captureShare === null ? "neutral" : captureShare >= 0.8 ? "bad" : "good"}
+          note={
+            d.captureDailyCapUsd === null
+              ? "قيمة السقف غير صالحة — راجع الإعدادات"
+              : d.captureDailyCapUsd > 0
+                ? `من سقف $${d.captureDailyCapUsd}`
+                : "من غير سقف يومي"
+          }
+          tone={d.captureDailyCapUsd === null ? "bad" : captureShare === null ? "neutral" : captureShare >= 0.8 ? "bad" : "good"}
         />
         <Metric
           label="تكلفة مكالمات الصوت النهارده"

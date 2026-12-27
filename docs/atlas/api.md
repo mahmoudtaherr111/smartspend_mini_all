@@ -102,7 +102,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `admin.updateAiProvider` | mutation | `adminProcedure` | yes | `ai_providers` | `ai_providers` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/ssrf-guard.ts` | `admin/src/pages/Connectors.tsx` |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | `api/lib/admin-audit.ts` | `admin/src/pages/comms/Notifications.tsx` |
 | `admin.updateSettings` | mutation | `adminProcedure` | yes | `capture_sources` | `system_settings` | `api/lib/admin-audit.ts`, `api/lib/capture/intake.ts`, `api/lib/client-platform.ts`, `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts`, `api/services/coach/reminders.ts`, `contracts/app-version.ts` | `admin/src/pages/Operations.tsx`, `admin/src/ui/SettingsEditor.tsx` |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | yes | — | `pro_subscriptions` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | `admin/src/pages/Person.tsx` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | yes | `local_users`, `users` | `pro_subscriptions` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | `admin/src/pages/Person.tsx` |
 | `admin.updateUserRole` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | `admin/src/pages/Person.tsx` |
 | `admin.validateApiKey` | mutation | `adminProcedure` | yes | — | — | `api/lib/ai-gateway.ts`, `api/lib/error-logger.ts`, `api/lib/llm-provider-chain.ts`, `api/lib/ssrf-guard.ts` | `admin/src/pages/Connectors.tsx` |
 

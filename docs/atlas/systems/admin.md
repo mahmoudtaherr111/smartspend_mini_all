@@ -168,7 +168,7 @@ _None._
 | `admin.updateAiProvider` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | `admin: Connectors` |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
 | `admin.updateSettings` | mutation | `adminProcedure` | `capture_sources` | `system_settings` | `admin: Operations`, `admin: SettingsEditor` |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | `pro_subscriptions` | `admin: Person` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | `local_users`, `users` | `pro_subscriptions` | `admin: Person` |
 | `admin.updateUserRole` | mutation | `adminProcedure` | — | — | `admin: Person` |
 | `admin.validateApiKey` | mutation | `adminProcedure` | — | — | `admin: Connectors` |
 | `adminConsole.aiCalls` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | `admin: AiCalls` |
@@ -251,7 +251,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.monthlyEconomics`, `adminConsole.today` |
 | `expenses` | B | — | `adminConsole.growth`, `adminConsole.person` |
 | `in_app_notifications` | D | `support.respond` | — |
-| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `admin.updateUserPlanV2`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `notification_logs` | E | — | `admin.getNotificationLogs` |
 | `notification_templates` | A | `admin.createNotificationTemplate`, `admin.deleteNotificationTemplate`, `admin.toggleNotificationTemplate`, `admin.updateNotificationTemplate` | `admin.getNotificationTemplates` |
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
@@ -267,7 +267,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth` |
 | `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
-| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `admin.updateUserPlanV2`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `whatsapp_messages` | E | — | `adminConsole.monthlyEconomics` |
 
 ## Outside systems
