@@ -24,8 +24,10 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - `admin/src/App.tsx` asks `staffAccess.status` (`staffDoorProcedure`); signed-out visitors and non-staff see the
   sign-in page (Google `/api/auth/google/start?next=/admin/` or phone+password), and signed-in staff complete an
   authenticator-app second step (`api/staff-access-router.ts`, [decision 0100](../decisions/0100-staff-second-step.md))
-  before the console opens for `STAFF_SESSION_HOURS` (8 hours by default). When `ADMIN_ALLOWED_IPS` is configured,
-  `/admin` and all staff procedures answer only from those addresses or ranges.
+  before the console opens for `STAFF_SESSION_HOURS` (8 hours by default). Enrollment keeps one-time recovery codes
+  visible until the staff member explicitly acknowledges saving them, an expired console window returns immediately to
+  the second-step prompt, and when `ADMIN_ALLOWED_IPS` is configured, `/admin` and all staff procedures answer only from
+  those addresses or ranges (showing a dedicated network message otherwise).
 - The side list (`GROUPS` in `admin/src/shell/Shell.tsx`) puts the pages in seven groups, each page a short label with
   its hint on hover: «النهارده»; الناس («الحسابات», «الدعم»); التسجيلات («الجمل», «رسايل البنوك», «القاموس
   والأسئلة»); الذكاء والتكلفة («النداءات», «الموديلات», «الموصلات والمفاتيح»); الفلوس والباقات; النمو والتواصل; and

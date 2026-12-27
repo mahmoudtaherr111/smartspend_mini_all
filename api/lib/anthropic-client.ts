@@ -14,6 +14,7 @@
  *     least effort where it does not, with room added to `max_tokens` so the answer is not cut.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { assertSafePublicHttpsUrl } from "./ssrf-guard";
 
 export const ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
 
@@ -125,6 +126,12 @@ export function toClaudeSchema(schema: Record<string, unknown>): Record<string, 
 
 const clients = new Map<string, Anthropic>();
 
+const safeAnthropicFetch: typeof fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  await assertSafePublicHttpsUrl(url);
+  return globalThis.fetch(input, { ...init, redirect: "error" });
+};
+
 function clientFor(apiKey: string, baseUrl?: string): Anthropic {
   // Anthropic's SDK adds `/v1` itself; an address typed with it would be asked for `/v1/v1/messages`.
   const base = (baseUrl || "").trim().replace(/\/+$/, "").replace(/\/v1$/, "");
@@ -133,7 +140,12 @@ function clientFor(apiKey: string, baseUrl?: string): Anthropic {
   if (!client) {
     // The callers keep their own chain of models and their own deadline, so the SDK's retries would only spend that
     // deadline on one model.
-    client = new Anthropic({ apiKey, maxRetries: 0, ...(base && base !== ANTHROPIC_DEFAULT_BASE_URL ? { baseURL: base } : {}) });
+    client = new Anthropic({
+      apiKey,
+      maxRetries: 0,
+      fetch: safeAnthropicFetch,
+      ...(base && base !== ANTHROPIC_DEFAULT_BASE_URL ? { baseURL: base } : {}),
+    });
     if (clients.size > 32) clients.clear();
     clients.set(key, client);
   }

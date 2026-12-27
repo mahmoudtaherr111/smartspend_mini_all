@@ -8,9 +8,10 @@ import { db } from "../api/queries/connection";
 import { appRouter } from "../api/router";
 import { createContext } from "../api/context";
 import { createSession, generateToken } from "../api/local-auth-utils";
+import { env } from "../api/lib/env";
 import { hashSessionToken } from "../api/lib/session-validation";
 import { isIpInAllowlist } from "../api/lib/proxy-list";
-import { totpCodeAt, totpStepAt } from "../api/lib/staff-totp";
+import { consumeRecoveryCode, generateRecoveryCodes, totpCodeAt, totpStepAt } from "../api/lib/staff-totp";
 import { adminAuditLogs, localUsers, sessions, staffSecondSteps, users } from "../db/schema";
 
 const describeWithDatabase = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -29,11 +30,10 @@ async function clean() {
 }
 
 async function callerForToken(token: string, ip = "127.0.0.1") {
-  const ctx = await createContext(
-    new Request("http://localhost/api/trpc", { headers: { authorization: `Bearer ${token}` } }),
-    undefined,
-    ip,
-  );
+  const ctx = await createContext({
+    req: new Request("http://localhost/api/trpc", { headers: { authorization: `Bearer ${token}` } }),
+    directIp: ip,
+  });
   return appRouter.createCaller(ctx);
 }
 
@@ -43,6 +43,33 @@ describe("admin network allowlist", () => {
     expect(isIpInAllowlist("100.64.12.8", "100.64.0.0/10,203.0.113.5")).toBe(true);
     expect(isIpInAllowlist("::ffff:203.0.113.5", "100.64.0.0/10,203.0.113.5")).toBe(true);
     expect(isIpInAllowlist("198.51.100.9", "100.64.0.0/10,203.0.113.5")).toBe(false);
+  });
+});
+
+describe("recovery code HMAC key rotation", () => {
+  it("still verifies codes after setting AI_GATEWAY_SECRET or rotating it to AI_GATEWAY_SECRET_PREVIOUS", () => {
+    const jwtOnly = { jwtSecret: "jwt-secret-a" };
+    const generatedUnderJwt = generateRecoveryCodes(2, jwtOnly);
+
+    // After AI_GATEWAY_SECRET is configured for the first time, old JWT-hashed codes still verify.
+    const withGateway = { gatewaySecret: "gw-secret-1", jwtSecret: "jwt-secret-a" };
+    const first = consumeRecoveryCode(generatedUnderJwt.plain[0], generatedUnderJwt.hashes, withGateway);
+    expect(first.matched).toBe(true);
+    expect(first.remaining).toHaveLength(1);
+    // Consumed code cannot be reused.
+    expect(consumeRecoveryCode(generatedUnderJwt.plain[0], first.remaining, withGateway).matched).toBe(false);
+
+    // Codes generated under gw-secret-1 still verify after rotating gw-secret-1 -> previousGatewaySecret.
+    const generatedUnderGw1 = generateRecoveryCodes(2, withGateway);
+    const rotated = {
+      gatewaySecret: "gw-secret-2",
+      previousGatewaySecret: "gw-secret-1",
+      jwtSecret: "jwt-secret-a",
+    };
+    const second = consumeRecoveryCode(generatedUnderGw1.plain[0], generatedUnderGw1.hashes, rotated);
+    expect(second.matched).toBe(true);
+    expect(second.remaining).toHaveLength(1);
+    expect(consumeRecoveryCode("AAAAA-BBBBB", generatedUnderGw1.hashes, rotated).matched).toBe(false);
   });
 });
 
@@ -145,9 +172,55 @@ describeWithDatabase("staff second step, last-admin guard, and read audit", () =
       role: "admin",
       plan: "free",
     } as never);
-    await expect(
-      admin.admin.updateUserRole({ userId: ADMIN_2, userType: "local", role: "moderator" }),
-    ).resolves.toMatchObject({ success: true });
+    if (onlyUs) {
+      // Concurrent demotions of the only two admins must serialize and leave at least one admin.
+      const results = await Promise.allSettled([
+        admin.admin.updateUserRole({ userId: ADMIN_1, userType: "local", role: "moderator" }),
+        admin.admin.updateUserRole({ userId: ADMIN_2, userType: "local", role: "moderator" }),
+      ]);
+      const fulfilled = results.filter((r) => r.status === "fulfilled");
+      const rejected = results.filter((r) => r.status === "rejected");
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      const remainingAdmins = await db
+        .select({ id: localUsers.id })
+        .from(localUsers)
+        .where(and(eq(localUsers.role, "admin"), inArray(localUsers.id, [ADMIN_1, ADMIN_2])));
+      expect(remainingAdmins).toHaveLength(1);
+    } else {
+      await expect(
+        admin.admin.updateUserRole({ userId: ADMIN_2, userType: "local", role: "moderator" }),
+      ).resolves.toMatchObject({ success: true });
+    }
+  });
+
+  it("enforces ADMIN_ALLOWED_IPS against the real caller IP", async () => {
+    const token = await generateToken(ADMIN_1, "local");
+    await createSession(ADMIN_1, "local", token, "100.64.12.8", "test-agent");
+    const { hex } = hashSessionToken(token);
+    await db
+      .update(sessions)
+      .set({ staffUntil: new Date(Date.now() + 3_600_000) })
+      .where(eq(sessions.tokenHash, hex));
+
+    const previous = env.ADMIN_ALLOWED_IPS;
+    (env as { ADMIN_ALLOWED_IPS?: string }).ADMIN_ALLOWED_IPS = "100.64.0.0/10,203.0.113.5";
+    try {
+      const blocked = await callerForToken(token, "198.51.100.9");
+      await expect(blocked.staffAccess.status()).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        cause: { limitKind: "admin_network" },
+      });
+      await expect(blocked.adminConsole.session()).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        cause: { limitKind: "admin_network" },
+      });
+
+      const allowed = await callerForToken(token, "100.64.12.8");
+      expect(await allowed.adminConsole.session()).toMatchObject({ id: ADMIN_1, role: "admin" });
+    } finally {
+      (env as { ADMIN_ALLOWED_IPS?: string }).ADMIN_ALLOWED_IPS = previous;
+    }
   });
 
   it("writes audit entries when staff view a person's page, search people, or inspect classifications", async () => {

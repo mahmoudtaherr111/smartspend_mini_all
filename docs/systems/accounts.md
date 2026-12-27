@@ -171,8 +171,12 @@ push keys never offers an unusable permission prompt after sign-in.
   keeps its session.
 - **Revocation.** `sessions`, `push_subscriptions` and capture devices share the phone's `installation_id` (sent via
   `x-installation-id`, migration 0072). Logout (`revokeSessionByToken`) and single-device revocation (`revokeSession`)
-  remove the session row, its cached copy, and the matching installation's push subscription and capture device, unless
-  another live session of the same person runs on that installation (`stopInstallationOf`).
+  delete the session row, remove its cached copy, bump the user's auth version, and stop the matching installation's
+  push subscription and capture device unless another live session of the same person runs on that installation
+  (`stopInstallationOf`). Staff second-step recovery codes (`api/lib/staff-totp.ts`) verify against `AI_GATEWAY_SECRET`,
+  `AI_GATEWAY_SECRET_PREVIOUS`, and `JWT_SECRET` so secret rotation keeps saved codes valid. `assertOtherAdminRemains`
+  locks admin rows in `users` then `local_users` inside the role-change or deletion transaction so concurrent changes
+  cannot leave zero admins.
   `session.listMine` returns only active (non-expired) sessions and flags the caller's current token. Bumping the auth
   version (`bumpAuthVersion`) drops every cached session of a user at once; phone changes, `session.revokeMine`, and
   `session.revokeOthers` (`revokeOtherSessions`, which ends every other session, other installations' push

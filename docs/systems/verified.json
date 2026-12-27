@@ -7,7 +7,7 @@
         "api/boot.ts#GET /api/auth/google/callback": "2e2d8588e020",
         "api/boot.ts#GET /api/auth/google/start": "25f3ff016648",
         "api/boot.ts#job:daily-auth-cleanup": "acfde0491549",
-        "api/lib/access-control.ts": "57eaa56b2f4b",
+        "api/lib/access-control.ts": "1ec50f9a1369",
         "api/lib/admin-audit.ts": "6e3a0d07448e",
         "api/lib/admin-safe-fields.ts": "cfb73d6bbe66",
         "api/lib/ai-consent.ts": "4d8c17347aca",
@@ -27,8 +27,8 @@
         "api/lib/security-logger.ts": "23e02f6971e7",
         "api/lib/session-validation.ts": "09768c5f253f",
         "api/lib/ssrf-guard.ts": "d32d1992bee4",
-        "api/lib/staff-totp.ts": "1e40d1763c7e",
-        "api/local-auth-router.ts": "f75f305dc724",
+        "api/lib/staff-totp.ts": "c9a813646eb2",
+        "api/local-auth-router.ts": "3e2722879362",
         "api/local-auth-utils.ts": "77fd7fe60e3c",
         "api/privacy-router.ts": "0857fbc0bfd7",
         "api/profile-router.ts#profile.confirmPhoneChange": "e81dbb0a202e",
@@ -64,14 +64,14 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-26 132776d9",
-      "arabic": "f7eca4e3b1bd",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-27 863b6eaf",
+      "arabic": "9aac668b9595",
+      "arabicChecked": "2026-12-27 863b6eaf"
     },
     "admin": {
       "files": {
         "api/admin-console-router.ts": "df6add7c0512",
-        "api/admin-router.ts": "0393b29c44c4",
+        "api/admin-router.ts": "588df6de6ea3",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "5dc161757afe",
         "api/analytics-router.ts": "d8becbef1947",
@@ -83,9 +83,9 @@
         "api/support-router.ts": "b4b7e38aad26",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-26 132776d9",
-      "arabic": "6643a1327b15",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-27 863b6eaf",
+      "arabic": "46b7dfafd920",
+      "arabicChecked": "2026-12-27 863b6eaf"
     },
     "ai-center": {
       "files": {
@@ -114,7 +114,7 @@
         "api/services/agent/guard.ts": "a54f3617c148",
         "api/services/agent/instructions.ts": "747d0c8aaf41",
         "api/services/agent/language.ts": "7ac4f4a7cde6",
-        "api/services/agent/model.ts": "3d09b637d622",
+        "api/services/agent/model.ts": "f94390cf91c6",
         "api/services/agent/starters/answers/basics.ts": "a68190713bf6",
         "api/services/agent/starters/answers/index.ts": "49bd6ba1edb5",
         "api/services/agent/starters/answers/insight.ts": "5d1f704704c2",
@@ -181,9 +181,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-26 132776d9",
-      "arabic": "48559ae2de88",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-27 863b6eaf",
+      "arabic": "ab0c152d5d67",
+      "arabicChecked": "2026-12-27 863b6eaf"
     },
     "ai-platform": {
       "files": {
@@ -194,15 +194,15 @@
         "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
         "api/lib/ai-usage-policy.ts": "1892aa44a8fe",
-        "api/lib/anthropic-client.ts": "02ba9867d01f",
+        "api/lib/anthropic-client.ts": "ca32e1c71ebb",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
-        "api/lib/embedding-provider.ts": "72fa42725bca",
+        "api/lib/embedding-provider.ts": "ab4530c9246d",
         "api/lib/feature-routes.ts": "6c6bdbef21af",
         "api/lib/feature-switches.ts": "39d1abc6cc37",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
-        "api/lib/llm-router.ts": "54720190f955",
+        "api/lib/llm-router.ts": "d84e1b72d3e4",
         "api/lib/model-mapper.ts": "125b648f19ed",
         "api/lib/prompt-cache.ts": "262aeb82e8ad",
         "api/lib/provider-health.ts": "56a6f6eb8217",
@@ -211,9 +211,9 @@
         "api/services/ai-ceiling.ts": "a0e0369a79a0",
         "api/services/ai-cost-policy.ts": "d3e2141ca0e6"
       },
-      "checked": "2026-12-26 132776d9",
-      "arabic": "4be6ebdf0d07",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-27 863b6eaf",
+      "arabic": "d7a135373008",
+      "arabicChecked": "2026-12-27 863b6eaf"
     },
     "bank-messages": {
       "files": {
@@ -290,7 +290,7 @@
         "api/lib/store-billing/entitlement.ts": "d0410db34383",
         "api/lib/store-billing/google-play-verifier.ts": "5003d1374550",
         "api/lib/store-billing/index.ts": "3d77212523d0",
-        "api/lib/store-billing/ledger.ts": "c9cead50ec38",
+        "api/lib/store-billing/ledger.ts": "a8e04b3980be",
         "api/lib/store-billing/store-sync.ts": "4827ab02c5e0",
         "api/lib/store-billing/testers.ts": "9f9d72175e95",
         "api/lib/subscription-service.ts": "46f3fba98110",
@@ -301,9 +301,9 @@
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-12-26 132776d9",
-      "arabic": "8a7649488dd2",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-27 863b6eaf",
+      "arabic": "3cef6512820f",
+      "arabicChecked": "2026-12-27 863b6eaf"
     },
     "expense-capture": {
       "files": {
@@ -611,7 +611,7 @@
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "0404fb983d04",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "b859f682b727",
+        "api/middleware.ts": "b53bd7fc8f4c",
         "api/queries/connection.ts": "72538cf50e57",
         "api/queries/limits.ts": "cc4981c5acb9",
         "api/router.ts": "4525e018ab34",
@@ -658,7 +658,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-26 132776d9",
+      "checked": "2026-12-27 863b6eaf",
       "arabic": "affd10b9b775",
       "arabicChecked": "2026-12-26 132776d9"
     },

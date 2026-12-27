@@ -6,7 +6,17 @@ import { Label } from "@admin/kit/label";
 import { trpc } from "@admin/lib/trpc";
 
 /** The console's own door: Google, or a phone account that has the admin role. */
-export function SignIn({ forbidden }: { forbidden: boolean }) {
+export function SignIn({
+  forbidden,
+  networkBlocked = false,
+  forbiddenMessage,
+  onRetry,
+}: {
+  forbidden: boolean;
+  networkBlocked?: boolean;
+  forbiddenMessage?: string;
+  onRetry?: () => void;
+}) {
   const utils = trpc.useUtils();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -41,10 +51,18 @@ export function SignIn({ forbidden }: { forbidden: boolean }) {
 
         {forbidden ? (
           <div className="space-y-4">
-            <p className="text-sm">الحساب ده مالوش صلاحية على لوحة الإدارة. ادخل بحساب تاني.</p>
-            <Button variant="outline" className="w-full" onClick={() => logout.mutate()} disabled={logout.isPending}>
-              اخرج وادخل بحساب تاني
-            </Button>
+            <p className="text-sm">
+              {forbiddenMessage || "الحساب ده مالوش صلاحية على لوحة الإدارة. ادخل بحساب تاني."}
+            </p>
+            {networkBlocked && onRetry ? (
+              <Button variant="outline" className="w-full" onClick={onRetry}>
+                جرّب تاني
+              </Button>
+            ) : (
+              <Button variant="outline" className="w-full" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                اخرج وادخل بحساب تاني
+              </Button>
+            )}
           </div>
         ) : (
           <div className="space-y-5">
@@ -94,22 +112,25 @@ export function SignIn({ forbidden }: { forbidden: boolean }) {
 export function StaffSecondStep({
   state,
   name,
+  recoveryCodes,
+  onEnrolled,
   onUnlocked,
 }: {
   state: "needs_setup" | "needs_code";
   name: string;
+  recoveryCodes: string[] | null;
+  onEnrolled: (codes: string[]) => void;
   onUnlocked: () => void;
 }) {
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<{ secret: string; otpauthUri: string } | null>(null);
-  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
 
   const beginSetup = trpc.staffAccess.beginSetup.useMutation({
     onSuccess: (data) => setSetup(data),
   });
   const confirmSetup = trpc.staffAccess.confirmSetup.useMutation({
     onSuccess: (data) => {
-      setRecoveryCodes(data.recoveryCodes);
+      onEnrolled(data.recoveryCodes);
       setCode("");
     },
   });

@@ -12,12 +12,12 @@ the per-plan token budget every paid call is measured against, and the two place
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Admin routes | `api/lib/ai-gateway.ts` | Reads `ai_providers` and `ai_models` into a per-process cache that reloads when the shared generation `aiconfiggen` moves, opens the keys (moving any on an older secret to the current one), and answers "which models did the admin give this purpose and plan, in what order" (`orderRouteModels`) |
-| Claude | `api/lib/anthropic-client.ts` | Calls Claude through Anthropic's SDK for every caller (router, gateway, chat, model discovery), including inline image content blocks for multimodal requests |
+| Claude | `api/lib/anthropic-client.ts` | Calls Claude through Anthropic's SDK for every caller (router, gateway, chat, model discovery) with call-time `assertSafePublicHttpsUrl` checks and redirects disabled, including inline image content blocks for multimodal requests |
 | AI setup | `api/ai-setup-router.ts` (`aiSetup.*`), the console page «إعداد الذكاء» | The order of the models of each purpose and plan, the models of each connector, and one real call to check a model ([admin](admin.md)) |
 | Provider keys | `sealProviderKey` and `openProviderKey` in `api/lib/provider-key-crypto.ts` | AES-256-GCM over the keys stored in `ai_providers`, sealed with `AI_GATEWAY_SECRET` (or `JWT_SECRET` while it is unset) and opened with any secret the server still holds |
 | Model discovery | `discoverRemoteModels` in `api/lib/ai-gateway.ts` | Validates the provider URL via `assertSafePublicHttpsUrl` with redirects disabled, then asks the provider for the models a key can reach ([admin](admin.md)) |
 | Provider chain | `api/lib/llm-provider-chain.ts` | Builds the ordered list of routes: the admin's rows first, then every built-in provider whose key is present |
-| Router | `api/lib/llm-router.ts` | Sends text or multimodal (`images`) requests across Gemini, OpenAI-compatible, and Anthropic routes, classifies failures, moves to the next route, opens the breaker, and reports what every attempt cost |
+| Router | `api/lib/llm-router.ts` | Sends text or multimodal (`images`) requests across Gemini, OpenAI-compatible (validated via `assertSafePublicHttpsUrl` with redirects disabled), and Anthropic routes, classifies failures, moves to the next route, opens the breaker, and reports what every attempt cost |
 | Prompt cache | `promptCache` in `api/lib/llm-router.ts`, `api/lib/prompt-cache.ts` | Has each provider bill a long system prompt that repeats (the recording reader's instructions) at its cached rate, in its own way (see Prompt caching) |
 | Provider health | `api/lib/provider-health.ts` | Writes what the breaker learns into `ai_providers.healthStatus`, at most once a minute per provider |
 | Model names | `api/lib/model-mapper.ts` | Maps shorthand and retired names, tells a provider's models apart, and gives each provider a default per plan |
@@ -85,7 +85,8 @@ budget is left. The voice call's post-call summary and price lookup use the same
 `api/services/voice/text-model.ts`.
 
 Embeddings go through `api/lib/embedding-provider.ts#embedTexts`: the models the admin assigned to "embedding" in the
-console, over Google's native API or the OpenAI-compatible `/embeddings` shape (OpenAI, OpenRouter, Fireworks), in
+console, over Google's native API or the OpenAI-compatible `/embeddings` shape (OpenAI, OpenRouter, Fireworks),
+validating each target URL via `assertSafePublicHttpsUrl` with redirects disabled, in
 their priority order, then Google's `gemini-embedding-2` with each Gemini key (up to 100 texts a request). Each model
 gets the task the way it expects it (`taskText`: a prefix for gemini-embedding-2, a field for the older Google model,
 Qwen's instruction). A provider that is out of quota, failing or slow rests for a minute, or a quarter of an hour for a

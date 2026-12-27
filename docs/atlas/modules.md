@@ -12,7 +12,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `api-routers` | tRPC routers and HTTP sub-apps | 36 | `accounts`, `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `arabic-nlp`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `receipt-parsing`, `security`, `understanding`, `voice`, `whatsapp` | `ai-actions`, `api-core`, `jobs` | `gemini`, `google-oauth` |
 | `ai-consent` | Consent to AI reading and the public pages | 3 | `api-core`, `contracts`, `database`, `platform` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `voice` | — |
 | `auth` | Authentication and sessions | 10 | `arabic-nlp`, `capture-intake`, `database`, `notifications`, `platform`, `security`, `whatsapp` | `api-core`, `api-routers`, `billing`, `capture-intake` | `google-oauth` |
-| `security` | Request security | 14 | `database`, `platform` | `ai-providers`, `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `coaching`, `finance-semantic-layer`, `platform` | `turnstile` |
+| `security` | Request security | 14 | `database`, `platform` | `ai-agent`, `ai-providers`, `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `coaching`, `finance-semantic-layer`, `platform` | `turnstile` |
 | `platform` | Platform services | 22 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
 | `database` | Database schema and access | 8 | `contracts`, `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
 | `contracts` | Shared contracts | 26 | — | `ai-actions`, `ai-agent`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
@@ -37,7 +37,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `understanding` | Sentence understanding engine | 24 | `ai-governance`, `ai-providers`, `arabic-nlp`, `billing`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `billing`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | `gemini`, `groq` |
 | `classification` | Expense classification pipeline | 41 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `arabic-nlp`, `billing`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `understanding`, `voice` | `gemini` |
 | `ai-kernel` | Shared AI fact & artifact types | 1 | — | — | — |
-| `ai-agent` | AI assistant agent (chat and WhatsApp) | 31 | `ai-consent`, `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `billing`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `site-guide`, `understanding`, `voice`, `whatsapp` | `api-core`, `api-routers`, `billing` | `anthropic`, `fireworks`, `gemini` |
+| `ai-agent` | AI assistant agent (chat and WhatsApp) | 31 | `ai-consent`, `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `billing`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `security`, `site-guide`, `understanding`, `voice`, `whatsapp` | `api-core`, `api-routers`, `billing` | `anthropic`, `fireworks`, `gemini` |
 | `ai-actions` | AI action runtime | 7 | `ai-governance`, `ai-insights`, `ai-memory`, `api-routers`, `capture-intake`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `api-routers`, `voice` | — |
 | `ai-memory` | AI memory | 21 | `ai-consent`, `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
 | `finance-semantic-layer` | Finance semantic layer | 12 | `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `notifications`, `understanding`, `voice` | — |
@@ -475,14 +475,14 @@ Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the r
 | `api/lib/ai-ledger.ts` | `database`, `platform` | — | `ai_token_ledgers`, `local_users`, `users` | `ai_token_ledgers` |
 | `api/lib/ai-pricing.ts` | `contracts`, `database`, `platform` | — | `ai_models`, `ai_providers` | — |
 | `api/lib/ai-provider-registry.ts` | — | — | — | — |
-| `api/lib/anthropic-client.ts` | — | `anthropic` | — | — |
+| `api/lib/anthropic-client.ts` | `security` | `anthropic` | — | — |
 | `api/lib/deepseek-client.ts` | — | — | — | — |
-| `api/lib/embedding-provider.ts` | `platform` | `gemini` | — | — |
+| `api/lib/embedding-provider.ts` | `platform`, `security` | `gemini` | — | — |
 | `api/lib/feature-routes.ts` | `platform` | — | — | — |
 | `api/lib/fireworks-client.ts` | — | `fireworks` | — | — |
 | `api/lib/groq-client.ts` | — | `groq` | — | — |
 | `api/lib/llm-provider-chain.ts` | — | `anthropic`, `deepseek`, `fireworks`, `groq`, `nvidia`, `openrouter` | — | — |
-| `api/lib/llm-router.ts` | — | `gemini` | — | — |
+| `api/lib/llm-router.ts` | `security` | `gemini` | — | — |
 | `api/lib/model-mapper.ts` | `contracts` | — | — | — |
 | `api/lib/prompt-cache.ts` | `platform` | `gemini` | — | — |
 | `api/lib/provider-health.ts` | `database` | — | — | `ai_providers` |
@@ -706,7 +706,7 @@ Answers a chat or WhatsApp message with the voice call's tools: one streamed mod
 | `api/services/agent/guard.ts` | `voice` | — | — | — |
 | `api/services/agent/instructions.ts` | `contracts`, `personas` | — | — | — |
 | `api/services/agent/language.ts` | — | — | — | — |
-| `api/services/agent/model.ts` | `ai-providers`, `platform`, `voice` | `anthropic`, `fireworks`, `gemini` | — | — |
+| `api/services/agent/model.ts` | `ai-providers`, `platform`, `security`, `voice` | `anthropic`, `fireworks`, `gemini` | — | — |
 | `api/services/agent/starters/answers/basics.ts` | `site-guide` | — | — | — |
 | `api/services/agent/starters/answers/index.ts` | — | — | — | — |
 | `api/services/agent/starters/answers/insight.ts` | `classification`, `coaching`, `finance-semantic-layer` | — | — | — |

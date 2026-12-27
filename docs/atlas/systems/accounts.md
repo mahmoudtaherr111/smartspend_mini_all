@@ -488,6 +488,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
 | `AI_GATEWAY_SECRET` | yes | `api/lib/staff-totp.ts` |
+| `AI_GATEWAY_SECRET_PREVIOUS` | yes | `api/lib/staff-totp.ts` |
 | `ALLOWED_ORIGINS` | yes | `api/lib/origin-policy.ts` |
 | `APP_URL` | yes | `api/lib/origin-policy.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/lib/ai-consent.ts` |

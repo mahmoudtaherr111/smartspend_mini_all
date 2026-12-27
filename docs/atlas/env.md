@@ -11,7 +11,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `ADMIN_ALLOWED_IPS` | no | — | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | no | — | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts`, `api/services/server-status.ts` |
-| `AI_GATEWAY_SECRET_PREVIOUS` | no | — | `api/lib/provider-key-crypto.ts` |
+| `AI_GATEWAY_SECRET_PREVIOUS` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts` |
 | `ALERT_WEBHOOK_URL` | no | — | `api/services/admin-alerts.ts` |
 | `ALLOWED_ORIGINS` | no | — | `api/lib/origin-policy.ts` |
 | `APPLE_BUNDLE_ID` | no | `com.smartspend.app` | `api/lib/store-billing/apple-app-store-verifier.ts` |

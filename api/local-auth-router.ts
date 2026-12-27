@@ -776,10 +776,18 @@ export const localAuthRouter = router({
       }),
     )
     .mutation(async ({ input }) => {
-      if (input.role !== "admin") {
-        await assertOtherAdminRemains({ userType: "local", userId: input.id });
-      }
-      await setRole("local", input.id, input.role);
+      let afterCommit: (() => Promise<void>) | undefined;
+      await db.transaction(async (tx) => {
+        if (input.role !== "admin") {
+          await assertOtherAdminRemains({ userType: "local", userId: input.id }, tx);
+        }
+        const invalidate = await setRole("local", input.id, input.role, {
+          tx,
+          deferInvalidation: true,
+        });
+        if (invalidate) afterCommit = invalidate;
+      });
+      await afterCommit?.();
       return { success: true };
     }),
 });

@@ -75,7 +75,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   so multi-turn `[fN]` refs stay byte-identical and provider prompt caching hits (invalidated immediately on writes,
   including commitment changes),
   the last `agent_history_turns` turns, then at most `agent_max_steps` model steps
-  (`api/services/agent/model.ts#agentModelStep`: the admin's `chat` routes, the older chatbot key, Gemini; streamed;
+  (`api/services/agent/model.ts#agentModelStep`: the admin's `chat` routes, the older chatbot key, Gemini; streamed,
+  validating outbound provider URLs via `assertSafePublicHttpsUrl` with redirects disabled;
   prompt caching on every provider, cached tokens priced; the plan's `chatbot_max_tokens` caps the reply, and Gemini
   and OpenAI-shaped reasoning routes get `THINKING_ALLOWANCE` (1,024 tokens) on top, because they count thinking in
   the same limit and a reply that thought ended empty or cut) over `AGENT_TOOLS` (the call's tools without voice-only

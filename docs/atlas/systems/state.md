@@ -13,15 +13,15 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-25 80cca48e | 2026-12-25 b78c12e0 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-25 80cca48e | 2026-12-25 b78c12e0 | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-25 dfa13fa7 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 14 | — | — | 2 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 863b6eaf | 2026-12-27 863b6eaf | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 c14d99b4 | 2026-12-25 5e0cf260 | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 7 | — | — | 2 | 2 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 863b6eaf | 2026-12-27 863b6eaf | 17 | **1** | — | 7 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-27 863b6eaf | 2026-12-27 863b6eaf | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 80cca48e | 2026-12-25 80cca48e | 10 | — | — | 8 | — |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 11 | — | — | — | 6 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 863b6eaf | 2026-12-27 863b6eaf | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-27 863b6eaf | 2026-12-27 863b6eaf | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 863b6eaf | 2026-12-26 132776d9 | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 

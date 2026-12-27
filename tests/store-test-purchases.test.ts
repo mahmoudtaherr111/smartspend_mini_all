@@ -126,4 +126,53 @@ describeWithDatabase("sandbox and test store purchases", () => {
     expect(afterPaid.latest.some((row) => row.userId === TESTER)).toBe(false);
     expect(afterPaid.monthlyRevenueEstimate).toBeGreaterThan(beforePaid.monthlyRevenueEstimate);
   });
+
+  it("still applies revocation and expiry to downgrade an account removed from the tester list, while refusing renewals", async () => {
+    const granted = await applyStoreEvent(
+      event({
+        purchaseKey: keys[1],
+        eventId: "test-purchase-grant",
+        owner: { userId: TESTER, userType: "local" },
+        isTest: true,
+        eventTime: new Date(Date.now() - 60_000),
+      }),
+    );
+    expect(granted).toMatchObject({ outcome: "applied", plan: "pro" });
+    expect(await planOf(TESTER)).toBe("pro");
+
+    // Remove TESTER from the allowed tester list.
+    await db.delete(systemSettings).where(eq(systemSettings.key, "store_test_accounts"));
+    invalidateSettingsCache();
+
+    // A renewal / extension must still be refused now that TESTER is no longer listed.
+    const renewal = await applyStoreEvent(
+      event({
+        purchaseKey: keys[1],
+        eventId: "test-purchase-renew-denied",
+        owner: { userId: TESTER, userType: "local" },
+        isTest: true,
+        state: "active",
+        expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
+        eventType: "DID_RENEW",
+        eventTime: new Date(Date.now() - 30_000),
+      }),
+    );
+    expect(renewal).toEqual({ outcome: "test_purchase_not_allowed" });
+
+    // A revocation must still apply and downgrade the removed tester back to free.
+    const revoked = await applyStoreEvent(
+      event({
+        purchaseKey: keys[1],
+        eventId: "test-purchase-revoke-after-removal",
+        owner: { userId: TESTER, userType: "local" },
+        isTest: true,
+        state: "revoked",
+        expiresAt: new Date(Date.now() - 1_000),
+        eventType: "REVOKE",
+        eventTime: new Date(),
+      }),
+    );
+    expect(revoked).toMatchObject({ outcome: "applied", state: "revoked", plan: "free" });
+    expect(await planOf(TESTER)).toBe("free");
+  });
 });

@@ -143,10 +143,11 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   `store_accounts`; the app asks for it at the moment of buying and passes it to the store. A store's notice carries it back,
   so a purchase finds its account even when no phone reported it. A purchase carrying another account's value is refused.
 - **Test and sandbox purchases.** Apple's `environment` field (and the sandbox Server API) and Google Play's `testPurchase`
-  field mark test purchases (`store_purchases.is_test`). `api/lib/store-billing/testers.ts#isAllowedTestBuyer` allows a
-  test purchase to grant a plan only for accounts listed in `STORE_TEST_ACCOUNTS` or the `store_test_accounts` setting
-  (such as testers and store reviewers); unlisted accounts receive `FORBIDDEN`. Test purchases are excluded from the
-  admin console's revenue and subscriber counts.
+  field mark test purchases (`store_purchases.is_test`). `api/lib/store-billing/testers.ts#isAllowedTestBuyer` gates
+  access-granting and access-extending test events to accounts listed in `STORE_TEST_ACCOUNTS` or the
+  `store_test_accounts` setting (such as testers and store reviewers); unlisted accounts receive `FORBIDDEN`, while
+  revocations, refunds, expirations, and non-extending cancellations still apply to downgrade an account removed from
+  the tester list. Test purchases are excluded from the admin console's revenue and subscriber counts.
 - **Acknowledging.** Google refunds a purchase left unacknowledged for three days. The server acknowledges every paid one it
   can tie to an account, from the phone's report and from the notice, for as long as Google says it has not been told; a
   notice whose acknowledgement failed is answered with 503, so Google delivers it again.

@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   cache: new Map<string, string>(),
   live: true,
   role: "admin",
+  userType: "local" as "local" | "oauth",
   /** Runs once, after a row was read and before the request goes on. */
   afterSession: null as null | (() => Promise<void>),
   afterAccount: null as null | (() => Promise<void>),
@@ -38,14 +39,35 @@ vi.mock("./queries/connection", () => {
     return row;
   };
   const session = async () => {
-    const row = state.live ? { id: 1, userId: 42, tokenHash: null, expiresAt: new Date(Date.now() + 80 * 86_400_000) } : undefined;
+    const row = state.live
+      ? {
+          id: 1,
+          userId: 42,
+          userType: state.userType,
+          tokenHash: null,
+          installationId: null,
+          expiresAt: new Date(Date.now() + 80 * 86_400_000),
+        }
+      : undefined;
     await once("afterSession");
     return row;
   };
-  return { db: { query: { sessions: { findFirst: session }, users: { findFirst: account }, localUsers: { findFirst: account } } } };
+  const del = () => ({
+    where: async () => {
+      state.live = false;
+      return [{ affectedRows: 1 }];
+    },
+  });
+  return {
+    db: {
+      delete: del,
+      query: { sessions: { findFirst: session }, users: { findFirst: account }, localUsers: { findFirst: account } },
+    },
+  };
 });
 
 import { createContext } from "./context";
+import { revokeSessionByToken } from "./lib/access-control";
 import { env } from "./lib/env";
 import { bumpAuthVersion } from "./lib/session-validation";
 
@@ -55,12 +77,13 @@ const kinds = [
 ] as const;
 
 describe.each(kinds)("a $type session that ends while it is being used", ({ type, headers }) => {
+  let token: string;
   let request: () => Promise<Awaited<ReturnType<typeof createContext>>>;
 
   beforeEach(async () => {
     state.cache.clear();
-    Object.assign(state, { live: true, role: "admin", afterSession: null, afterAccount: null });
-    const token = await sign({ userId: 42, userType: type }, env.JWT_SECRET);
+    Object.assign(state, { live: true, role: "admin", userType: type, afterSession: null, afterAccount: null });
+    token = await sign({ userId: 42, userType: type }, env.JWT_SECRET);
     request = () => createContext(new Request("http://localhost/api/trpc", { headers: headers(token) }));
   });
 
@@ -68,6 +91,14 @@ describe.each(kinds)("a $type session that ends while it is being used", ({ type
     state.afterSession = async () => {
       state.live = false;
       await bumpAuthVersion(type, 42);
+    };
+    expect((await request()).user?.id).toBe(42);
+    expect((await request()).user).toBeNull();
+  });
+
+  it("is refused on the next request after revokeSessionByToken runs mid-request without an installationId", async () => {
+    state.afterSession = async () => {
+      await revokeSessionByToken(token);
     };
     expect((await request()).user?.id).toBe(42);
     expect((await request()).user).toBeNull();

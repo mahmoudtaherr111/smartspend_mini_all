@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]),
+}));
+
 const routes: Array<Record<string, unknown>> = [];
 vi.mock("../../lib/ai-gateway", () => ({ resolveAdminRoutes: vi.fn(async () => ({ preferred: null, routes })) }));
 vi.mock("../../lib/settings-cache", () => ({ getSystemSettings: vi.fn(async () => ({})) }));

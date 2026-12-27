@@ -15,7 +15,17 @@ const state = vi.hoisted(() => ({
     priority: number;
     isActive: boolean;
   }>,
-  fetchCalls: [] as Array<{ url: string; headers?: Record<string, string> }>,
+  fetchCalls: [] as Array<{ url: string; headers?: Record<string, string>; redirect?: RequestRedirect }>,
+  adminChatRoutes: null as null | Array<{
+    slug: string;
+    protocol: "openai" | "anthropic" | "gemini";
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+    priority: number;
+    providerId: number;
+    suppressReasoning: boolean;
+  }>,
 }));
 
 vi.mock("../api/lib/ai-gateway", async (importOriginal) => {
@@ -23,8 +33,22 @@ vi.mock("../api/lib/ai-gateway", async (importOriginal) => {
   return {
     ...actual,
     invalidateAiConfig: vi.fn(async () => undefined),
+    resolveAdminRoutes: vi.fn(async (purpose: string, tier: string) => {
+      if (state.adminChatRoutes !== null && purpose === "chat") {
+        return { preferred: null, routes: state.adminChatRoutes };
+      }
+      return actual.resolveAdminRoutes(purpose as never, tier as never);
+    }),
   };
 });
+
+vi.mock("../api/lib/settings-cache", () => ({
+  getSystemSettings: vi.fn(async () => ({})),
+}));
+
+vi.mock("../api/services/voice/analyst/gemini", () => ({
+  analystKeys: vi.fn(async () => []),
+}));
 
 vi.mock("../api/lib/admin-audit", () => ({
   logAdminAction: vi.fn(async () => undefined),
@@ -52,6 +76,10 @@ vi.mock("../api/queries/connection", () => ({
 
 import { adminRouter } from "../api/admin-router";
 import { discoverRemoteModels } from "../api/lib/ai-gateway";
+import { callClaude } from "../api/lib/anthropic-client";
+import { embedTexts } from "../api/lib/embedding-provider";
+import { executeLlmChain, resetCircuitBreakers } from "../api/lib/llm-router";
+import { agentModelStep } from "../api/services/agent/model";
 
 function adminCaller() {
   return adminRouter.createCaller({
@@ -76,10 +104,16 @@ describe("AI provider URL validation and re-keying", () => {
       },
     ];
     state.fetchCalls = [];
+    state.adminChatRoutes = null;
+    resetCircuitBreakers();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        state.fetchCalls.push({ url: String(input), headers: init?.headers as Record<string, string> | undefined });
+        state.fetchCalls.push({
+          url: String(input),
+          headers: init?.headers as Record<string, string> | undefined,
+          redirect: init?.redirect,
+        });
         return new Response(JSON.stringify({ data: [] }), { status: 200 });
       }),
     );
@@ -174,5 +208,149 @@ describe("AI provider URL validation and re-keying", () => {
     });
     expect(result.valid).toBe(false);
     expect(state.fetchCalls).toEqual([]);
+  });
+});
+
+describe("call-time URL validation and redirect refusal across all model callers", () => {
+  beforeEach(() => {
+    state.fetchCalls = [];
+    state.adminChatRoutes = null;
+    resetCircuitBreakers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        state.fetchCalls.push({
+          url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+          headers: init?.headers as Record<string, string> | undefined,
+          redirect: init?.redirect,
+        });
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }),
+    );
+  });
+
+  const stubRedirectErrorFetch = () =>
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      state.fetchCalls.push({
+        url: typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
+        headers: init?.headers as Record<string, string> | undefined,
+        redirect: init?.redirect,
+      });
+      if (init?.redirect === "error") {
+        throw new TypeError("fetch failed: unexpected redirect");
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+  it("llm-router OpenAI-compatible caller refuses private/HTTP URLs before fetch and sets redirect: error", async () => {
+    for (const bad of ["https://127.0.0.1/v1", "http://1.1.1.1/v1", "https://10.0.0.5/v1", "https://localhost/v1"]) {
+      await expect(
+        executeLlmChain(
+          [{ slug: "custom", protocol: "openai", baseUrl: bad, apiKey: "k", model: "m", priority: 0 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 32 },
+        ),
+      ).rejects.toThrow();
+    }
+    expect(state.fetchCalls).toEqual([]);
+
+    vi.stubGlobal("fetch", stubRedirectErrorFetch());
+    await expect(
+      executeLlmChain(
+        [{ slug: "custom", protocol: "openai", baseUrl: "https://1.1.1.1/v1", apiKey: "k", model: "m", priority: 0 }],
+        { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 32 },
+      ),
+    ).rejects.toThrow();
+    expect(state.fetchCalls).toHaveLength(1);
+    expect(state.fetchCalls[0]?.redirect).toBe("error");
+  });
+
+  it("anthropic-client refuses private/HTTP URLs before fetch and sets redirect: error", async () => {
+    for (const bad of ["https://127.0.0.1", "http://1.1.1.1", "https://169.254.169.254"]) {
+      await expect(
+        callClaude({
+          apiKey: `k-${bad}`,
+          baseUrl: bad,
+          model: "claude-haiku-4-5",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 32,
+          timeoutMs: 2_000,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(state.fetchCalls).toEqual([]);
+
+    vi.stubGlobal("fetch", stubRedirectErrorFetch());
+    await expect(
+      callClaude({
+        apiKey: "k-redirect",
+        baseUrl: "https://1.1.1.1",
+        model: "claude-haiku-4-5",
+        messages: [{ role: "user", content: "hi" }],
+        maxTokens: 32,
+        timeoutMs: 2_000,
+      }),
+    ).rejects.toThrow();
+    expect(state.fetchCalls).toHaveLength(1);
+    expect(state.fetchCalls[0]?.redirect).toBe("error");
+  });
+
+  it("agent model caller refuses private/HTTP URLs before fetch and sets redirect: error", async () => {
+    const stepInput = {
+      tier: "pro" as const,
+      system: "s",
+      context: "c",
+      items: [{ role: "user" as const, text: "hi" }],
+      tools: [],
+      maxOutputTokens: 64,
+      cacheKey: "k",
+      signal: new AbortController().signal,
+    };
+
+    for (const [protocol, bad] of [
+      ["openai", "https://127.0.0.1/v1"],
+      ["openai", "http://1.1.1.1/v1"],
+      ["anthropic", "https://10.0.0.5/v1"],
+    ] as const) {
+      state.adminChatRoutes = [
+        { slug: "custom", protocol, baseUrl: bad, apiKey: "k", model: "m", priority: 0, providerId: 1, suppressReasoning: false },
+      ];
+      await expect(agentModelStep(stepInput)).rejects.toThrow();
+    }
+    expect(state.fetchCalls).toEqual([]);
+
+    vi.stubGlobal("fetch", stubRedirectErrorFetch());
+    state.adminChatRoutes = [
+      { slug: "custom", protocol: "openai", baseUrl: "https://1.1.1.1/v1", apiKey: "k", model: "m", priority: 0, providerId: 1, suppressReasoning: false },
+    ];
+    await expect(agentModelStep(stepInput)).rejects.toThrow();
+    expect(state.fetchCalls).toHaveLength(1);
+    expect(state.fetchCalls[0]?.redirect).toBe("error");
+  });
+
+  it("embedding-provider refuses private/HTTP URLs before fetch and sets redirect: error", async () => {
+    const blocked = await embedTexts(["hello"], {
+      dimensions: 64,
+      task: "query",
+      routes: [
+        { slug: "o-priv", protocol: "openai", baseUrl: "https://127.0.0.1/v1", apiKey: "k1", model: "m1", providerId: 1 },
+        { slug: "o-http", protocol: "openai", baseUrl: "http://1.1.1.1/v1", apiKey: "k2", model: "m2", providerId: 2 },
+        { slug: "g-priv", protocol: "gemini", baseUrl: "https://10.0.0.5", apiKey: "k3", model: "gemini-embedding-2", providerId: 3 },
+      ],
+    });
+    expect(blocked).toBeNull();
+    expect(state.fetchCalls).toEqual([]);
+
+    vi.stubGlobal("fetch", stubRedirectErrorFetch());
+    const redirected = await embedTexts(["hello"], {
+      dimensions: 64,
+      task: "query",
+      routes: [
+        { slug: "o-pub", protocol: "openai", baseUrl: "https://1.1.1.1/v1", apiKey: "k4", model: "m4", providerId: 4 },
+        { slug: "g-pub", protocol: "gemini", baseUrl: "https://1.1.1.1", apiKey: "k5", model: "gemini-embedding-2", providerId: 5 },
+      ],
+    });
+    expect(redirected).toBeNull();
+    expect(state.fetchCalls).toHaveLength(2);
+    expect(state.fetchCalls.every((call) => call.redirect === "error")).toBe(true);
   });
 });

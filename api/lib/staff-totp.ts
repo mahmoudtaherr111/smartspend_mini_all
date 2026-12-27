@@ -117,22 +117,45 @@ export function totpOtpAuthUri(input: { secret: string; account: string; issuer?
   return `otpauth://totp/${label}?${params.toString()}`;
 }
 
-function recoveryKey(): string {
-  return env.AI_GATEWAY_SECRET || env.JWT_SECRET;
+export interface RecoveryKeySecrets {
+  gatewaySecret?: string;
+  previousGatewaySecret?: string;
+  jwtSecret: string;
+}
+
+/** Ordered HMAC secrets for recovery codes: current gateway secret, previous gateway secret, and JWT fallback. */
+function recoverySecrets(secrets?: RecoveryKeySecrets): string[] {
+  const src = secrets ?? {
+    gatewaySecret: env.AI_GATEWAY_SECRET,
+    previousGatewaySecret: env.AI_GATEWAY_SECRET_PREVIOUS,
+    jwtSecret: env.JWT_SECRET,
+  };
+  const keys: string[] = [];
+  for (const value of [src.gatewaySecret, src.previousGatewaySecret, src.jwtSecret]) {
+    if (typeof value === "string" && value.length > 0 && !keys.includes(value)) {
+      keys.push(value);
+    }
+  }
+  return keys;
 }
 
 function normalizeRecovery(raw: string): string {
   return arabicToEnglishNumbers(raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-export function hashRecoveryCode(raw: string): string {
-  return createHmac("sha256", recoveryKey())
+export function hashRecoveryCode(raw: string, secret?: string): string {
+  const key = secret ?? recoverySecrets()[0];
+  return createHmac("sha256", key)
     .update(`staff-recovery:${normalizeRecovery(raw)}`)
     .digest("hex");
 }
 
 /** Generates `count` one-time recovery codes (`XXXXX-XXXXX`) and their stored hashes. */
-export function generateRecoveryCodes(count = 8): { plain: string[]; hashes: string[] } {
+export function generateRecoveryCodes(
+  count = 8,
+  secrets?: RecoveryKeySecrets,
+): { plain: string[]; hashes: string[] } {
+  const activeSecret = recoverySecrets(secrets)[0];
   const plain: string[] = [];
   const hashes: string[] = [];
   for (let i = 0; i < count; i++) {
@@ -141,26 +164,31 @@ export function generateRecoveryCodes(count = 8): { plain: string[]; hashes: str
     for (const byte of bytes) raw += RECOVERY_ALPHABET[byte % RECOVERY_ALPHABET.length];
     const formatted = `${raw.slice(0, 5)}-${raw.slice(5)}`;
     plain.push(formatted);
-    hashes.push(hashRecoveryCode(formatted));
+    hashes.push(hashRecoveryCode(formatted, activeSecret));
   }
   return { plain, hashes };
 }
 
-/** Checks a recovery code against stored hashes; removes the matched hash when found. */
+/** Checks a recovery code against stored hashes using all active/previous ring secrets; removes the matched hash when found. */
 export function consumeRecoveryCode(
   rawCode: string,
   storedHashes: string[],
+  secrets?: RecoveryKeySecrets,
 ): { matched: boolean; remaining: string[] } {
   const normalized = normalizeRecovery(rawCode);
   if (normalized.length < 8 || storedHashes.length === 0) {
     return { matched: false, remaining: storedHashes };
   }
-  const candidate = Buffer.from(hashRecoveryCode(normalized), "hex");
+  const candidates = recoverySecrets(secrets).map((secret) =>
+    Buffer.from(hashRecoveryCode(normalized, secret), "hex"),
+  );
   let matchedIndex = -1;
   for (let i = 0; i < storedHashes.length; i++) {
     const stored = Buffer.from(storedHashes[i], "hex");
-    if (stored.length === candidate.length && timingSafeEqual(stored, candidate)) {
-      matchedIndex = i;
+    for (const candidate of candidates) {
+      if (stored.length === candidate.length && timingSafeEqual(stored, candidate)) {
+        matchedIndex = i;
+      }
     }
   }
   if (matchedIndex === -1) return { matched: false, remaining: storedHashes };

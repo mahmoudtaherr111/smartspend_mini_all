@@ -158,7 +158,11 @@ export function hasOpenStaffSession(user: Pick<UnifiedUser, "role" | "staffUntil
 
 function assertAdminNetwork(ip: string): void {
   if (!isIpInAllowlist(ip, env.ADMIN_ALLOWED_IPS)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي.",
+      cause: { limitKind: "admin_network" },
+    });
   }
 }
 

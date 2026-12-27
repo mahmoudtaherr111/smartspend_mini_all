@@ -221,7 +221,18 @@ async function writeStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
       ? { userId: purchase.userId, userType: purchase.userType === "oauth" ? "oauth" : "local" }
       : buyer!;
     const isTest = Boolean(event.isTest || purchase?.isTest);
-    if (isTest && !(await isAllowedTestBuyer(owner, tx))) {
+    // Only gate test purchases when the event grants or extends paid access so revocations, refunds,
+    // expirations, and non-extending cancellations still downgrade accounts removed from the tester list.
+    const grantsOrExtends =
+      grantsAccess(event.state, event.expiresAt, now) &&
+      !(
+        purchase &&
+        event.state === "cancelled" &&
+        purchase.expiresAt !== null &&
+        event.expiresAt !== null &&
+        event.expiresAt.getTime() <= purchase.expiresAt.getTime()
+      );
+    if (isTest && grantsOrExtends && !(await isAllowedTestBuyer(owner, tx))) {
       return { outcome: "test_purchase_not_allowed" };
     }
     const values = {

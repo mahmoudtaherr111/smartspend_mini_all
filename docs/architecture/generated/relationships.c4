@@ -161,6 +161,7 @@ model {
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.personas
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.site-guide
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.understanding
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.voice

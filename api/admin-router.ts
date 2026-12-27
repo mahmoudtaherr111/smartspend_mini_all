@@ -112,10 +112,18 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (input.role !== "admin") {
-        await assertOtherAdminRemains({ userType: input.userType, userId: input.userId });
-      }
-      await setRole(input.userType, input.userId, input.role);
+      let afterCommit: (() => Promise<void>) | undefined;
+      await db.transaction(async (tx) => {
+        if (input.role !== "admin") {
+          await assertOtherAdminRemains({ userType: input.userType, userId: input.userId }, tx);
+        }
+        const invalidate = await setRole(input.userType, input.userId, input.role, {
+          tx,
+          deferInvalidation: true,
+        });
+        if (invalidate) afterCommit = invalidate;
+      });
+      await afterCommit?.();
       await logAdminAction(ctx, {
         action: "UPDATE_USER_ROLE",
         targetType: "user",
