@@ -11,17 +11,17 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-27 e34932cf | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-27 e34932cf | behind the English page | 11 | — | — | 9 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-27 a13bb7b4 | behind the English page | 11 | — | — | 9 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-26 132776d9 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 e34932cf | 2026-12-25 dcb29946 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 12 | — | — | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-26 132776d9 | 2026-12-25 59ba29f8 | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 e34932cf | 2026-12-27 e34932cf | 17 | **1** | — | 6 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-27 a13bb7b4 | 2026-12-25 59ba29f8 | 17 | — | — | 8 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 a13bb7b4 | 2026-12-27 e34932cf | 17 | **1** | — | 6 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 e34932cf | 2026-12-27 e34932cf | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 e34932cf | 2026-12-25 9b34ac6f | 11 | — | — | — | 6 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 a13bb7b4 | 2026-12-25 9b34ac6f | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 10 | — | — | 3 | 1 |
 
 
