@@ -1,3 +1,4 @@
+import { westernDigits } from "../contracts/arabic-text";
 import { z } from "zod";
 import { bumpFinanceCacheGen } from "./services/finance-semantic-layer";
 import { router, authedProcedure } from "./middleware";
@@ -40,7 +41,7 @@ const walletMessageLink = {
 
 /** Three or four digits, or nothing; Arabic digits are read. */
 const lastDigitsSchema = z.string().trim().max(4)
-  .transform((value) => value.replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))))
+  .transform(westernDigits)
   .refine((value) => value === "" || /^\d{3,4}$/.test(value), "اكتب آخر 3 أو 4 أرقام.");
 
 /** A positive amount as the client typed it, or null. */
@@ -125,7 +126,7 @@ export const walletBalanceSchema = z
   .string()
   .trim()
   .transform((value) =>
-    value.replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[,،\s]/g, "").replace("٫", "."),
+    westernDigits(value).replace(/[,،\s]/g, "").replace("٫", "."),
   )
   .pipe(z.string().regex(/^-?\d{1,10}(?:\.\d{1,2})?$/, "الرصيد لازم يكون رقم، زي 1500 أو 1500.50"));
 

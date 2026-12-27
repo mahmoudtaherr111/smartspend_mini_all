@@ -81,6 +81,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   onboarding_questions: "A",
   push_subscriptions: "A",
   user_credentials: "A",
+  staff_second_steps: "A",
   notification_templates: "A",
   ai_providers: "A",
   ai_models: "A",

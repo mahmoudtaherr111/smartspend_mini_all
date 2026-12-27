@@ -2,21 +2,10 @@ import 'dart:convert';
 
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../core/arabic_text.dart';
+
 /// Normalizes Eastern and Western Arabic-Indic digits (U+0660..U+0669, U+06F0..U+06F9) to ASCII 0-9.
-String normalizeArabicDigits(String input) {
-  final buffer = StringBuffer();
-  for (var i = 0; i < input.length; i++) {
-    final unit = input.codeUnitAt(i);
-    if (unit >= 0x0660 && unit <= 0x0669) {
-      buffer.writeCharCode(unit - 0x0660 + 0x30);
-    } else if (unit >= 0x06F0 && unit <= 0x06F9) {
-      buffer.writeCharCode(unit - 0x06F0 + 0x30);
-    } else {
-      buffer.writeCharCode(unit);
-    }
-  }
-  return buffer.toString();
-}
+String normalizeArabicDigits(String input) => westernDigits(input);
 
 /// The number as the server keeps it (`cleanPhoneNumber` in `api/local-auth-utils.ts`): Arabic digits made Latin,
 /// spaces removed and the country code dropped, so `+20 100 123 4567` becomes `01001234567`.

@@ -70,6 +70,7 @@ export async function recordGooglePurchase(
     eventTime: purchase.readAt,
     owner,
     accountToken: purchase.accountToken,
+    isTest: purchase.isTest,
   });
   const delivered = "state" in result;
   return { result, acknowledged: delivered ? await acknowledge(purchase, purchaseToken, options.fetcher) : true };
@@ -91,6 +92,7 @@ export async function recordAppleTransaction(tx: VerifiedAppleTransaction, owner
     eventTime: tx.happenedAt,
     takenBackPaymentAt: tx.revoked ? tx.paidAt : null,
     owner,
+    isTest: tx.isTest,
   });
 }
 
@@ -109,13 +111,14 @@ export async function recordAppleNotice(notice: ParsedAppleEvent): Promise<Store
     takenBackPaymentAt: notice.state === "refunded" || notice.state === "revoked" ? notice.paidAt : null,
     owner: null,
     accountToken: notice.accountToken,
+    isTest: notice.isTest,
   });
 }
 
 type StoredPurchase = Pick<
   typeof storePurchases.$inferSelect,
   "store" | "originalTransactionId" | "purchaseToken" | "storeProductId" | "status" | "expiresAt"
->;
+> & { isTest?: boolean };
 
 /** What the store says of a recorded purchase now; undefined when the server has no way to ask this store. */
 async function askStore(purchase: StoredPurchase, options: { fetcher?: typeof fetch; trustedRootPem?: string }) {
@@ -149,5 +152,6 @@ export async function refreshStorePurchase(
     eventType: "check",
     eventTime: current?.readAt ?? readAt,
     owner: null,
+    isTest: current?.isTest ?? purchase.isTest,
   });
 }

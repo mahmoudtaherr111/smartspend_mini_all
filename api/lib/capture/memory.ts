@@ -1,18 +1,14 @@
 /**
- * What a user taught capture (decision 0030): where they file a merchant or a person, and, per bank and kind of
- * message, how many captured payments in a row they recorded as read and whether they let that pair be recorded on
- * its own. Memory is per user and never shared: one user's filings never change another's.
+ * What a user taught capture (decision 0030): where they file a merchant or a person.
+ * Memory is per user and never shared: one user's filings never change another's.
  */
 import { createHmac } from "node:crypto";
-import { and, eq, inArray, isNull, gte, sql } from "drizzle-orm";
-import { captureMemory, captureUserPairs } from "../../../db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { captureMemory } from "../../../db/schema";
 import { CATEGORIES } from "../../../contracts/categories";
 import { env } from "../env";
 import { getDb } from "../../queries/connection";
 import type { CaptureOwner } from "./devices";
-
-/** Confirmations in a row before the user is offered recording a pair on its own. */
-export const AUTO_OFFER_AFTER = 3;
 
 type Writer = Pick<ReturnType<typeof getDb>, "select" | "insert" | "update">;
 
@@ -93,58 +89,4 @@ export function idsOfNames(category: string, subCategory: string | null): Filing
     main.subcategories.find((item) => item.name_ar === "عام") ??
     main.subcategories[0];
   return sub ? { categoryId: main.id, subCategoryId: sub.id } : null;
-}
-
-// ─── Pairs: a bank and a kind of message ───
-
-const pairOfOwner = (owner: CaptureOwner, sourceSlug: string, kind: string) =>
-  and(
-    eq(captureUserPairs.userId, owner.userId),
-    eq(captureUserPairs.userType, owner.userType),
-    eq(captureUserPairs.sourceSlug, sourceSlug),
-    eq(captureUserPairs.kind, kind),
-  );
-
-/** Whether the user let this pair be recorded on its own. */
-export async function pairAutoEnabled(db: Writer, owner: CaptureOwner, sourceSlug: string, kind: string): Promise<boolean> {
-  const [row] = await db.select({ autoEnabled: captureUserPairs.autoEnabled }).from(captureUserPairs).where(pairOfOwner(owner, sourceSlug, kind));
-  return row?.autoEnabled ?? false;
-}
-
-/** One more payment of this pair recorded as read. */
-export async function notePairConfirmed(db: Writer, owner: CaptureOwner, sourceSlug: string, kind: string): Promise<void> {
-  await db
-    .insert(captureUserPairs)
-    .values({ userId: owner.userId, userType: owner.userType, sourceSlug, kind, streak: 1 })
-    .onDuplicateKeyUpdate({ set: { streak: sql`${captureUserPairs.streak} + 1` } });
-}
-
-/** A payment of this pair was undone: the count starts again and it is asked about again. */
-export async function resetPair(db: Writer, owner: CaptureOwner, sourceSlug: string, kind: string): Promise<void> {
-  await db.update(captureUserPairs).set({ streak: 0, autoEnabled: false }).where(pairOfOwner(owner, sourceSlug, kind));
-}
-
-/** Pairs the user has confirmed enough times and was not asked about yet. */
-export async function autoOffers(owner: CaptureOwner) {
-  return getDb()
-    .select({ sourceSlug: captureUserPairs.sourceSlug, kind: captureUserPairs.kind, streak: captureUserPairs.streak })
-    .from(captureUserPairs)
-    .where(
-      and(
-        eq(captureUserPairs.userId, owner.userId),
-        eq(captureUserPairs.userType, owner.userType),
-        gte(captureUserPairs.streak, AUTO_OFFER_AFTER),
-        isNull(captureUserPairs.askedAt),
-        eq(captureUserPairs.autoEnabled, false),
-      ),
-    );
-}
-
-/** The user's answer to the offer: recorded on its own from now on, or asked about as before. */
-export async function setPairAuto(owner: CaptureOwner, sourceSlug: string, kind: string, enabled: boolean): Promise<boolean> {
-  const [result] = await getDb()
-    .update(captureUserPairs)
-    .set({ autoEnabled: enabled, askedAt: new Date() })
-    .where(pairOfOwner(owner, sourceSlug, kind));
-  return Number((result as { affectedRows?: number }).affectedRows ?? 0) === 1;
 }

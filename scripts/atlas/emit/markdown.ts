@@ -1,5 +1,5 @@
 import type { AtlasGraph } from "../graph";
-import { byKey, code, codeList, compareStrings, mdTable, uniqSorted } from "../lib/util";
+import { byKey, code, codeList, mdTable, uniqSorted } from "../lib/util";
 
 export const ATLAS_DIR = "docs/atlas";
 
@@ -43,9 +43,9 @@ function groupSets(entries: Array<[string, string]>): Map<string, string[]> {
 }
 
 function renderApi(graph: AtlasGraph): string {
-  const { api, frontend } = graph;
+  const { api, clients } = graph;
   const callers = groupSets(
-    frontend.calls
+    clients.calls
       .filter((call) => call.procedure)
       .map((call) => [`${call.router}.${call.procedure}`, call.file] as [string, string]),
   );
@@ -82,7 +82,7 @@ function renderApi(graph: AtlasGraph): string {
     subsection(
       `${code(router.key)} — ${code(router.file)}`,
       mdTable(
-        ["Procedure", "Kind", "Builder", "Input", "Reads", "Writes", "Depends on", "Called from src/"],
+        ["Procedure", "Kind", "Builder", "Input", "Reads", "Writes", "Depends on", "Called from (app / console)"],
         router.procedures.map((procedure) => [
           code(procedure.path),
           procedure.kind,
@@ -110,8 +110,8 @@ function renderApi(graph: AtlasGraph): string {
       section("Routers", overview),
       section("Procedures by router", ...routerSections),
       section(
-        "Procedures with no caller in src/",
-        "These are not referenced by the web app. Some may be called by other clients (Android app, iOS shortcuts) or server-side through `createCaller`; the rest are candidates for removal.",
+        "Procedures with no caller in mobile/ or admin/src/",
+        "These are not referenced by the Flutter app (`mobile/`) or the admin console (`admin/src/`).",
         codeList(uncalled),
       ),
     ],
@@ -268,60 +268,6 @@ function renderEntrypoints(graph: AtlasGraph): string {
   );
 }
 
-function renderFrontend(graph: AtlasGraph): string {
-  const { frontend } = graph;
-  const routes = mdTable(
-    ["Path", "Access", "Page", "Page file", "Redirects to"],
-    frontend.routes.map((route) => [
-      code(route.path),
-      route.access,
-      route.component ? code(route.component) : "—",
-      route.pageFile ? code(route.pageFile) : "—",
-      route.redirect ? code(route.redirect) : "—",
-    ]),
-  );
-
-  const renderPage = (name: string, file: string, files: string[], calls: typeof frontend.calls) => {
-    const byProcedure = new Map<string, { methods: Set<string>; files: Set<string> }>();
-    for (const call of calls) {
-      const key = call.procedure ? `${call.router}.${call.procedure}` : `${call.router}.*`;
-      const entry = byProcedure.get(key) ?? { methods: new Set<string>(), files: new Set<string>() };
-      entry.methods.add(call.method);
-      entry.files.add(call.file);
-      byProcedure.set(key, entry);
-    }
-    const rows = [...byProcedure.entries()]
-      .sort((a, b) => compareStrings(a[0], b[0]))
-      .map(([procedure, entry]) => [code(procedure), uniqSorted(entry.methods).join(", "), codeList(uniqSorted(entry.files))]);
-    return subsection(
-      `${code(name)} — ${code(file)}`,
-      `${files.length} files in its import closure (not counting ${code("src/components/ui/")}).`,
-      mdTable(["Procedure", "Calls", "Files"], rows),
-    );
-  };
-
-  return page(
-    "Frontend",
-    `Browser routes come from ${code(frontend.appFile)}. For each page, the generator follows imports under ${code("src/")} and lists every tRPC hook and cache call it finds.`,
-    [
-      section("Browser routes", routes),
-      section("App shell (rendered around every page)", renderPage(frontend.shell.name, frontend.shell.file, frontend.shell.files, frontend.shell.calls)),
-      section("Pages", ...frontend.pages.map((p) => renderPage(p.name, p.file, p.files, p.calls))),
-      section(
-        "Mutation hooks that are never invoked",
-        "These files create a tRPC mutation hook but never use the variable it is assigned to, so no request is sent. They are not counted as callers anywhere in the atlas.",
-        mdTable(
-          ["Procedure", "File"],
-          uniqSorted(frontend.unusedMutations.map((call) => `${call.router}.${call.procedure} ${call.file}`)).map((key) => {
-            const [procedure, file] = key.split(" ");
-            return [code(procedure), code(file)];
-          }),
-        ),
-      ),
-    ],
-  );
-}
-
 function renderModules(graph: AtlasGraph): string {
   const { modules, clusters, externals } = graph;
   const clusterOf = new Map(modules.map((m) => [m.file, m.cluster]));
@@ -425,7 +371,7 @@ function renderEnv(graph: AtlasGraph): string {
 }
 
 function renderReadme(graph: AtlasGraph): string {
-  const { database, api, entrypoints, frontend, modules, env } = graph;
+  const { database, api, entrypoints, clients, modules, env } = graph;
   const procedures = api.routers.flatMap((router) => router.procedures);
   const usedSystems = uniqSorted(modules.flatMap((m) => m.externals));
   const summary = mdTable(
@@ -442,8 +388,8 @@ function renderReadme(graph: AtlasGraph): string {
       ["HTTP routes (outside tRPC)", String(entrypoints.routes.filter((r) => r.kind !== "trpc").length)],
       ["WebSocket upgrade prefixes", String(entrypoints.websockets.length)],
       ["Scheduled jobs", String(entrypoints.jobs.length)],
-      ["Browser routes", String(frontend.routes.length)],
-      ["Lazy-loaded pages", String(frontend.pages.length)],
+      ["Flutter app screens", String(clients.mobileScreens.length)],
+      ["Admin console pages", String(clients.adminPages.length)],
       ["Runtime source files", String(modules.length)],
       ["Clusters", String(graph.clusters.length)],
       ["External systems in use", String(usedSystems.length)],
@@ -456,10 +402,9 @@ function renderReadme(graph: AtlasGraph): string {
     [
       ["[systems/README.md](systems/README.md)", "Which system owns each module, procedure, screen, route and job, with a diagram and the facts of every system"],
       ["[systems/files.md](systems/files.md)", "Which system's explanation describes each source file, down to single procedures, routes and jobs of shared files"],
-      ["[api.md](api.md)", "Which procedures exist, who may call them, which tables they touch, which web files call them"],
+      ["[api.md](api.md)", "Which procedures exist, who may call them, which tables they touch, which app screens and console pages call them"],
       ["[database.md](database.md)", "Tables, storage classes, relations, and which files read or write each table"],
       ["[entrypoints.md](entrypoints.md)", "Middleware order, HTTP routes, webhooks, SSE, WebSocket upgrades, scheduled jobs"],
-      ["[frontend.md](frontend.md)", "Browser routes, route guards, and the procedures each page uses"],
       ["[modules.md](modules.md)", "Code clusters, dependencies between them, external systems"],
       ["[env.md](env.md)", "Environment variables: validated, unvalidated, unused"],
     ],
@@ -496,7 +441,6 @@ export function renderAtlas(graph: AtlasGraph): Map<string, string> {
     [`${ATLAS_DIR}/database.md`, renderDatabase(graph)],
     [`${ATLAS_DIR}/entrypoints.md`, renderEntrypoints(graph)],
     [`${ATLAS_DIR}/env.md`, renderEnv(graph)],
-    [`${ATLAS_DIR}/frontend.md`, renderFrontend(graph)],
     [`${ATLAS_DIR}/modules.md`, renderModules(graph)],
   ]);
 }

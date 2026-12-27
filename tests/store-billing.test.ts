@@ -151,7 +151,11 @@ describe("what Google says a purchase is", () => {
       productId: "pro_monthly",
       expiresAt: inTheFuture,
       acknowledged: false,
+      isTest: false,
     });
+    await expect(
+      fetchGoogleSubscription("t", { fetcher: answering(200, { ...active, testPurchase: {} }) }),
+    ).resolves.toMatchObject({ state: "active", isTest: true });
   });
 
   it("treats a revoked notification as refunded, and unknown tokens and products as nothing", async () => {
@@ -227,11 +231,16 @@ describe("App Store signatures", () => {
     purchaseDate: 1,
   };
 
-  it("accepts a transaction signed through the trusted chain", () => {
-    expect(verifyAppleStoreKitTransaction(jws(transaction), rootPem)).toMatchObject({
+  it("accepts a transaction signed through the trusted chain and reports its environment", () => {
+    expect(verifyAppleStoreKitTransaction(jws({ ...transaction, environment: "Production" }), rootPem)).toMatchObject({
       originalTransactionId: "o1",
       productId: "pro_monthly",
       revoked: false,
+      isTest: false,
+    });
+    expect(verifyAppleStoreKitTransaction(jws({ ...transaction, environment: "Sandbox" }), rootPem)).toMatchObject({
+      originalTransactionId: "o1",
+      isTest: true,
     });
   });
 

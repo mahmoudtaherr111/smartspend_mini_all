@@ -25,6 +25,7 @@
 import { createHash } from "node:crypto";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { Anthropic, callClaude, type ClaudeResult } from "./anthropic-client";
+import { assertSafePublicHttpsUrl } from "./ssrf-guard";
 
 export type LlmProtocol = "openai" | "gemini" | "anthropic";
 
@@ -738,6 +739,7 @@ async function callOpenAICompatible(
     withTimeout(work, Math.max(1, callDeadline - Date.now()), route.slug);
 
   try {
+    await assertSafePublicHttpsUrl(url);
     const post = () => fetch(url, {
       method: "POST",
       headers: {
@@ -746,6 +748,7 @@ async function callOpenAICompatible(
         Authorization: `Bearer ${route.apiKey}`,
       },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: controller.signal,
     });
     let res = await post();

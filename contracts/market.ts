@@ -3,6 +3,8 @@
  * page and the registry's defaults: the kinds of lookup, the assets and banks it names, the sane bounds of each value,
  * and the shape of the certificates table an admin maintains. Decision 0072.
  */
+import { foldWords } from "./arabic-text";
+
 
 export const MARKET_KINDS = ["gold", "fx", "certificates", "egx"] as const;
 export type MarketKind = (typeof MARKET_KINDS)[number];
@@ -74,17 +76,7 @@ export const MARKET_BANKS: readonly MarketBank[] = [
 
 /** Spelling-proof form of a name said aloud: lowercase, no diacritics, one alef, one ya, ta marbuta as ha, one space. */
 export function foldMarketText(value: string): string {
-  return String(value ?? "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return foldWords(String(value ?? "").normalize("NFKC"));
 }
 
 /** The bank a name said aloud means, or null when it names none of the banks the service knows. */

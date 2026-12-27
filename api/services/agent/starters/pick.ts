@@ -1,6 +1,7 @@
 /**
  * Which four questions the opening shows, which one a message is, and which were already used today.
  */
+import { foldArabic } from "../../../../contracts/arabic-text";
 import { STARTERS_SHOWN, type ChatStarter } from "../../../../contracts/chat-starters";
 import type { AppLanguage } from "../../../../contracts/app-language";
 import { businessDateKey } from "../../../lib/app-time";
@@ -42,14 +43,7 @@ export function pickStarters(ctx: StarterContext, lang: AppLanguage, { usedToday
 
 /** A sentence's letters and digits alone, so spacing, punctuation, hamza and tashkeel do not tell two apart. */
 export function lettersOf(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ؤ/g, "و")
-    .replace(/[ئى]/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+  return foldArabic(text)
     .replace(/[^\p{L}\p{N}]|ء/gu, "");
 }
 

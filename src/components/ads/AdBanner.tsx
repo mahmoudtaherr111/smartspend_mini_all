@@ -8,36 +8,26 @@ export function AdBanner() {
   const { ads, clickAd } = useAds();
   const recordImpression = trpc.ads.recordImpression.useMutation();
   const bannerRef = useRef<HTMLDivElement | null>(null);
-  const recordedTokenRef = useRef<string | null>(null);
+  const recordedRef = useRef(false);
 
   const adItems = Array.isArray(ads.data) ? ads.data : [];
   const ad = adItems[0];
 
   useEffect(() => {
-    if (!ad || !bannerRef.current || recordedTokenRef.current) return;
+    if (!ad || !bannerRef.current || recordedRef.current) return;
 
     if (typeof IntersectionObserver === "undefined") {
-      const token = `imp_${ad.id}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-      recordedTokenRef.current = token;
-      recordImpression.mutate({
-        adId: ad.id,
-        placement: ad.placement,
-        impressionToken: token,
-      });
+      recordedRef.current = true;
+      recordImpression.mutate({ adId: ad.id });
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (entry && entry.isIntersecting && !recordedTokenRef.current) {
-          const token = `imp_${ad.id}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-          recordedTokenRef.current = token;
-          recordImpression.mutate({
-            adId: ad.id,
-            placement: ad.placement,
-            impressionToken: token,
-          });
+        if (entry && entry.isIntersecting && !recordedRef.current) {
+          recordedRef.current = true;
+          recordImpression.mutate({ adId: ad.id });
           observer.disconnect();
         }
       },

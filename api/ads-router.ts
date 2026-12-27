@@ -15,6 +15,22 @@ import { asPlanId, planFeatureKey } from "../contracts/plan-features";
 
 const safeUrlSchema = z.string().url().optional().or(z.literal(""));
 
+/** A campaign that is switched on and inside its dates. */
+const isRunning = (now: Date) =>
+  and(
+    eq(ads.isActive, true),
+    or(isNull(ads.startDate), lte(ads.startDate, now)),
+    or(isNull(ads.endDate), gte(ads.endDate, now)),
+  );
+
+async function runningAd(id: number, now = new Date()): Promise<{ id: number; placement: string } | null> {
+  const [ad] = await db.select({ id: ads.id, placement: ads.placement }).from(ads).where(and(eq(ads.id, id), isRunning(now))).limit(1);
+  return ad ?? null;
+}
+
+/** What the card in the app shows. The campaign's numbers, dates and maker stay in the console. */
+const cardFields = { id: ads.id, title: ads.title, content: ads.content, imageUrl: ads.imageUrl, linkUrl: ads.linkUrl };
+
 export const adsRouter = router({
   // ─── Get Active Ads (ADS-01) ───
   list: publicProcedure
@@ -39,9 +55,7 @@ export const adsRouter = router({
       const plan = ctx.user && ctx.user.plan !== "free" ? "pro" : "free";
 
       const conditions: (SQL | undefined)[] = [
-        eq(ads.isActive, true),
-        or(isNull(ads.startDate), lte(ads.startDate, now)),
-        or(isNull(ads.endDate), gte(ads.endDate, now)),
+        isRunning(now),
         plan === "pro"
           ? or(eq(ads.targetPlan, "all"), eq(ads.targetPlan, "pro"))
           : or(
@@ -65,13 +79,15 @@ export const adsRouter = router({
       }
 
       const activeAds = await db
-        .select()
+        .select({ ...cardFields, dailyCap: ads.frequencyCapPerDay })
         .from(ads)
         .where(and(...conditions))
         .limit(20);
+      const cards = (rows: typeof activeAds) =>
+        rows.map(({ id, title, content, imageUrl, linkUrl }) => ({ id, title, content, imageUrl, linkUrl }));
 
       // Frequency capping check
-      const hasCappedAds = activeAds.some((ad) => ad.frequencyCapPerDay > 0);
+      const hasCappedAds = activeAds.some((ad) => ad.dailyCap > 0);
       if (ctx.user && hasCappedAds) {
         const todayStart = startOfBusinessDay();
         const userImpressionsToday = await db
@@ -91,95 +107,48 @@ export const adsRouter = router({
           impressionCountMap.set(imp.adId, imp.count);
         }
 
-        return activeAds.filter((ad) => {
-          if (ad.frequencyCapPerDay > 0) {
-            const viewedCount = impressionCountMap.get(ad.id) ?? 0;
-            if (viewedCount >= ad.frequencyCapPerDay) return false;
-          }
-          return true;
-        });
+        return cards(activeAds.filter((ad) => ad.dailyCap === 0 || (impressionCountMap.get(ad.id) ?? 0) < ad.dailyCap));
       }
 
-      return activeAds;
+      return cards(activeAds);
     }),
 
-  // ─── Record Ad Impression (ADS-02, BUG-06) ───
-  recordImpression: publicProcedure
-    .input(
-      z.object({
-        adId: z.number(),
-        placement: z.string(),
-        impressionToken: z.string().min(1),
-      }),
-    )
+  /**
+   * The card was seen. One view a person, a campaign and a clock hour, however often the app asks: the key is made here,
+   * and the row's unique key turns the second one away.
+   */
+  recordImpression: authedProcedure
+    .input(z.object({ adId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      // 1. Check deduplication token
-      const existing = await db
-        .select({ id: adImpressions.id })
-        .from(adImpressions)
-        .where(eq(adImpressions.impressionToken, input.impressionToken))
-        .limit(1);
-
-      if (existing[0]) {
-        return {
-          success: false,
-          recorded: false,
-          error: "DUPLICATE_IMPRESSION_IGNORED",
-        };
-      }
-
-      // 2. Record unique impression
-      try {
-        await db.insert(adImpressions).values({
-          adId: input.adId,
-          userId: ctx.user ? ctx.user.id : null,
-          userType: ctx.user ? ctx.user.type : null,
-          placement: input.placement,
-          impressionToken: input.impressionToken,
+      const now = new Date();
+      const ad = await runningAd(input.adId, now);
+      if (!ad) return { recorded: false };
+      const hour = Math.floor(now.getTime() / 3_600_000);
+      const recorded = await db.transaction(async (tx) => {
+        const [added] = await tx.insert(adImpressions).ignore().values({
+          adId: ad.id,
+          userId: ctx.user.id,
+          userType: ctx.user.type,
+          placement: ad.placement,
+          impressionToken: `${ctx.user.type}:${ctx.user.id}:${ad.id}:${hour}`,
           ipAddress: ctx.ip || null,
         });
-
-        // 3. Atomically increment counter on ad campaign
-        await db
-          .update(ads)
-          .set({ impressions: sql`${ads.impressions} + 1` })
-          .where(eq(ads.id, input.adId));
-
-        return { success: true, recorded: true };
-      } catch {
-        return {
-          success: false,
-          recorded: false,
-          error: "DUPLICATE_IMPRESSION_IGNORED",
-        };
-      }
-    }),
-
-  // ─── Track Impression (Legacy) ───
-  impression: publicProcedure
-    .input(z.object({ adId: z.number() }))
-    .mutation(async ({ input }) => {
-      await db
-        .update(ads)
-        .set({ impressions: sql`impressions + 1` })
-        .where(eq(ads.id, input.adId));
-      return { success: true };
-    }),
-
-  // ─── Track Click ───
-  click: authedProcedure
-    .input(z.object({ adId: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      await db
-        .update(ads)
-        .set({ clicks: sql`clicks + 1` })
-        .where(eq(ads.id, input.adId));
-      await db.insert(adClicks).values({
-        adId: input.adId,
-        userId: ctx.user.id,
-        userType: ctx.user.type,
+        if (added.affectedRows === 0) return false;
+        await tx.update(ads).set({ impressions: sql`${ads.impressions} + 1` }).where(eq(ads.id, ad.id));
+        return true;
       });
-      return { success: true };
+      return { recorded };
+    }),
+
+  /** The card was pressed. */
+  click: authedProcedure
+    .input(z.object({ adId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const ad = await runningAd(input.adId);
+      if (!ad) return { recorded: false };
+      await db.update(ads).set({ clicks: sql`${ads.clicks} + 1` }).where(eq(ads.id, ad.id));
+      await db.insert(adClicks).values({ adId: ad.id, userId: ctx.user.id, userType: ctx.user.type });
+      return { recorded: true };
     }),
 
   // ─── Admin: Create Ad ───

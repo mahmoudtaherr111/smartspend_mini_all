@@ -25,11 +25,11 @@ flowchart LR
   subgraph g_api["API, routes and jobs"]
     http__api_auth["HTTP /api/auth/… · 2 routes"]
     job_daily_auth_cleanup["Job · daily-auth-cleanup"]
-    router_auth["auth API · 7 procedures"]
-    router_localAuth["localAuth API · 16 procedures"]
+    router_auth["auth API · 6 procedures"]
+    router_localAuth["localAuth API · 11 procedures"]
     router_privacy["privacy API · 2 procedures"]
-    router_profile["profile API · 6 procedures"]
-    router_session["session API · 6 procedures"]
+    router_profile["profile API · 5 procedures"]
+    router_session["session API · 3 procedures"]
     router_webauthn["webauthn API · 6 procedures"]
   end
   subgraph g_modules["Code modules"]
@@ -103,6 +103,7 @@ flowchart LR
     tbl_referrals[("referrals")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_sessions[("sessions")]
+    tbl_staff_second_steps[("staff_second_steps")]
     tbl_store_accounts[("store_accounts")]
     tbl_store_purchases[("store_purchases")]
     tbl_support_assignments[("support_assignments")]
@@ -132,11 +133,13 @@ flowchart LR
   ext_turnstile{{"Cloudflare Turnstile"}}
   sys_ai_center[["AI Center (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
+  sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
   http__api_auth --> mod_auth
+  http__api_auth --> mod_security
   http__api_auth --> sys_platform
   job_daily_auth_cleanup --> mod_auth
   job_daily_auth_cleanup ==> tbl_auth_challenges
@@ -202,6 +205,7 @@ flowchart LR
   mod_accounts ==> tbl_referrals
   mod_accounts ==> tbl_scheduled_cashflows
   mod_accounts ==> tbl_sessions
+  mod_accounts ==> tbl_staff_second_steps
   mod_accounts ==> tbl_store_accounts
   mod_accounts ==> tbl_store_purchases
   mod_accounts ==> tbl_support_assignments
@@ -233,6 +237,7 @@ flowchart LR
   mod_auth --> ext_google_oauth
   mod_auth --> mod_security
   mod_auth --> sys_bank_messages
+  mod_auth --> sys_expense_capture
   mod_auth --> sys_notifications
   mod_auth --> sys_platform
   mod_auth ==> tbl_in_app_notifications
@@ -264,11 +269,9 @@ flowchart LR
   router_auth --> sys_platform
   router_auth ==> tbl_local_users
   router_auth ==> tbl_users
-  router_localAuth --> mod_accounts
   router_localAuth --> mod_auth
   router_localAuth --> mod_security
   router_localAuth --> sys_platform
-  router_localAuth -.-> tbl_expenses
   router_localAuth ==> tbl_local_users
   router_privacy --> mod_ai_consent
   router_profile --> mod_accounts
@@ -283,7 +286,6 @@ flowchart LR
   router_session --> mod_auth
   router_session --> mod_security
   router_session -.-> tbl_sessions
-  router_session ==> tbl_user_analytics
   router_webauthn --> mod_auth
   router_webauthn --> mod_security
   router_webauthn --> sys_platform
@@ -311,7 +313,7 @@ flowchart LR
 | --- | --- | --- |
 | `accounts` — Account lifecycle | Account deletion: purgeUserData removes every row a user owns, inside the caller's transaction. | 1 |
 | `ai-consent` — Consent to AI reading and the public pages | The person's yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session. | 3 |
-| `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 9 |
+| `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 10 |
 | `security` — Request security | HTTPS redirection and security headers, rate limiting, allowed origins, client IP resolution, ownership checks, checks that a URL the server will call is public HTTPS (and that a web push endpoint is a browser push service), upload signature checks, bot protection and security logging. | 14 |
 | `web-account` — Account UI | Biometric lock and passkeys, the smart profile, business and people settings, and the push prompt. | 14 |
 
@@ -319,49 +321,39 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `auth.googleCallback` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | — |
-| `auth.googleUrl` | query | `publicProcedure` | — | — | `Login` |
-| `auth.linkGoogle` | mutation | `authedProcedure` | `local_users`, `users` | `local_users` | — |
-| `auth.logout` | mutation | `authedProcedure` | — | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
-| `auth.me` | query | `publicProcedure` | `users` | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
-| `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | — |
-| `auth.unlinkGoogle` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
-| `localAuth.answerPasswordReset` | mutation | `authedProcedure` | — | — | — |
-| `localAuth.changePassword` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
-| `localAuth.confirmVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
-| `localAuth.deleteUser` | mutation | `adminProcedure` | — | — | — |
-| `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
-| `localAuth.getStats` | query | `adminProcedure` | `expenses`, `local_users` | — | — |
-| `localAuth.getVerificationSettings` | query | `publicProcedure` | — | — | `Login` |
-| `localAuth.listUsers` | query | `adminProcedure` | `expenses`, `local_users` | — | — |
-| `localAuth.login` | mutation | `publicProcedure` | `local_users` | `local_users` | `Login` |
-| `localAuth.logout` | mutation | `publicProcedure` | — | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
-| `localAuth.me` | query | `publicProcedure` | `local_users` | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
-| `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `Login` |
-| `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | — |
-| `localAuth.updateRole` | mutation | `adminProcedure` | — | — | — |
-| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | — |
-| `localAuth.waitingPasswordReset` | query | `authedProcedure` | — | — | — |
-| `privacy.aiConsent` | query | `authedProcedure` | — | — | — |
-| `privacy.setAiConsent` | mutation | `authedProcedure` | — | — | — |
-| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | — |
-| `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `More`, `Settings` |
-| `profile.getMyProfile` | query | `authedProcedure` | `user_profiles` | — | — |
-| `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | — |
-| `profile.updateProfile` | mutation | `authedProcedure` | — | `user_profiles` | — |
-| `profile.updateUserInfo` | mutation | `authedProcedure` | — | `local_users`, `users` | `More`, `Settings` |
-| `session.listAll` | query | `adminProcedure` | `sessions` | — | — |
-| `session.listMine` | query | `authedProcedure` | `sessions` | — | — |
-| `session.revokeMine` | mutation | `authedProcedure` | — | — | — |
-| `session.revokeOthers` | mutation | `authedProcedure` | — | — | — |
-| `session.stats` | query | `adminProcedure` | `sessions` | — | — |
-| `session.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | — |
-| `webauthn.checkHasPasskey` | query | `authedProcedure` | `user_credentials` | — | `App shell`, `More`, `Settings` |
-| `webauthn.deletePasskey` | mutation | `authedProcedure` | — | `user_credentials` | `More`, `Settings` |
-| `webauthn.generateAuthenticationOptions` | mutation | `strictPublicProcedure` | — | `auth_challenges` | `Login` |
-| `webauthn.generateRegistrationOptions` | mutation | `authedProcedure` | `local_users`, `user_credentials`, `users` | `auth_challenges` | `App shell`, `More`, `Settings` |
-| `webauthn.verifyAuthentication` | mutation | `strictPublicProcedure` | `auth_challenges`, `user_credentials` | `auth_challenges`, `user_credentials` | `Login` |
-| `webauthn.verifyRegistration` | mutation | `authedProcedure` | `auth_challenges` | `auth_challenges`, `user_credentials` | `App shell`, `More`, `Settings` |
+| `auth.googleUrl` | query | `publicProcedure` | — | — | — |
+| `auth.linkGoogle` | mutation | `authedProcedure` | `local_users`, `users` | `local_users` | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `auth.logout` | mutation | `authedProcedure` | — | — | — |
+| `auth.me` | query | `publicProcedure` | `users` | — | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `auth.unlinkGoogle` | mutation | `authedProcedure` | `local_users` | `local_users` | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `localAuth.answerPasswordReset` | mutation | `authedProcedure` | — | — | `app: SessionsScreen` |
+| `localAuth.changePassword` | mutation | `authedProcedure` | `local_users` | `local_users` | `app: ChangePasswordSheet` |
+| `localAuth.confirmVerificationCode` | mutation | `strictPublicProcedure` | — | — | `app: ForgotPasswordSheet`, `app: RegisterScreen` |
+| `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | — | — | `app: ForgotPasswordSheet`, `app: RegisterScreen` |
+| `localAuth.getVerificationSettings` | query | `publicProcedure` | — | — | `app: RegisterScreen` |
+| `localAuth.login` | mutation | `publicProcedure` | `local_users` | `local_users` | `admin: SignIn`, `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `localAuth.logout` | mutation | `publicProcedure` | — | — | `admin: Shell`, `admin: SignIn`, `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `localAuth.me` | query | `publicProcedure` | `local_users` | — | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `app: RegisterScreen` |
+| `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `app: ForgotPasswordSheet` |
+| `localAuth.waitingPasswordReset` | query | `authedProcedure` | — | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `privacy.aiConsent` | query | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: DataStoredScreen` |
+| `privacy.setAiConsent` | mutation | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: DataStoredScreen` |
+| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `app: DeleteAccountSheet` |
+| `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `profile.updateProfile` | mutation | `authedProcedure` | — | `user_profiles` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `profile.updateUserInfo` | mutation | `authedProcedure` | — | `local_users`, `users` | `app: ProfileScreen` |
+| `session.listMine` | query | `authedProcedure` | `sessions` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `session.revokeMine` | mutation | `authedProcedure` | — | — | `app: SessionsScreen` |
+| `session.revokeOthers` | mutation | `authedProcedure` | — | — | `app: SessionsScreen` |
+| `webauthn.checkHasPasskey` | query | `authedProcedure` | `user_credentials` | — | — |
+| `webauthn.deletePasskey` | mutation | `authedProcedure` | — | `user_credentials` | — |
+| `webauthn.generateAuthenticationOptions` | mutation | `strictPublicProcedure` | — | `auth_challenges` | — |
+| `webauthn.generateRegistrationOptions` | mutation | `authedProcedure` | `local_users`, `user_credentials`, `users` | `auth_challenges` | — |
+| `webauthn.verifyAuthentication` | mutation | `strictPublicProcedure` | `auth_challenges`, `user_credentials` | `auth_challenges`, `user_credentials` | — |
+| `webauthn.verifyRegistration` | mutation | `authedProcedure` | `auth_challenges` | `auth_challenges`, `user_credentials` | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -419,14 +411,14 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_schedule_items` | C | `accounts` | — |
 | `expense_categories` | A | `accounts` | — |
 | `expense_daily_rollups` | C | `accounts` | — |
-| `expenses` | B | `accounts` | `localAuth.getStats`, `localAuth.listUsers` |
+| `expenses` | B | `accounts` | — |
 | `financial_goals` | C | `accounts` | `security` |
 | `goal_contributions` | C | `accounts` | — |
 | `in_app_notifications` | D | `accounts`, `auth` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
 | `ledger_day_checks` | D | `accounts` | — |
-| `local_users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.linkGoogle`, `auth.signInWithGoogle`, `auth.unlinkGoogle`, `localAuth.changePassword`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth`, `auth.googleCallback`, `auth.linkGoogle`, `auth.signInWithGoogle`, `auth.unlinkGoogle`, `localAuth.changePassword`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
+| `local_users` | A | `accounts`, `auth`, `auth.linkGoogle`, `auth.signInWithGoogle`, `auth.unlinkGoogle`, `localAuth.changePassword`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth`, `auth.linkGoogle`, `auth.signInWithGoogle`, `auth.unlinkGoogle`, `localAuth.changePassword`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
@@ -439,22 +431,23 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `recording_usage_monthly` | C | `accounts` | — |
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
-| `sessions` | D | `accounts`, `auth` | `auth`, `session.listAll`, `session.listMine`, `session.stats` |
+| `sessions` | D | `accounts`, `auth` | `auth`, `session.listMine` |
+| `staff_second_steps` | A | `accounts` | — |
 | `store_accounts` | A | `accounts` | — |
 | `store_purchases` | A | `accounts` | — |
 | `support_assignments` | A | `accounts` | — |
 | `support_tickets` | A | `accounts` | `accounts` |
-| `user_analytics` | E | `accounts`, `session.trackEvent` | — |
+| `user_analytics` | E | `accounts` | — |
 | `user_budgets` | C | `accounts` | — |
 | `user_businesses` | A | `accounts` | `accounts`, `security` |
 | `user_contacts` | A | `accounts` | `security` |
 | `user_correction_rules` | F | `accounts` | — |
 | `user_credentials` | A | `accounts`, `auth`, `webauthn.deletePasskey`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.checkHasPasskey`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication` |
 | `user_dictionaries` | F | `accounts` | — |
-| `user_profiles` | A | `accounts`, `profile.updateProfile` | `profile.getMyProfile` |
+| `user_profiles` | A | `accounts`, `profile.updateProfile` | — |
 | `user_purpose_counts` | C | `accounts` | — |
 | `user_wallets` | A | `accounts` | `security` |
-| `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth.googleCallback`, `auth.linkGoogle`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
+| `users` | A | `accounts`, `auth`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth`, `auth.linkGoogle`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |
 | `voice_calls` | E | `accounts` | — |
 | `voice_line_waiters` | D | `accounts` | — |
@@ -474,20 +467,22 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Depends on: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `AI_GATEWAY_SECRET` | yes | `api/lib/staff-totp.ts` |
+| `AI_GATEWAY_SECRET_PREVIOUS` | yes | `api/lib/staff-totp.ts` |
 | `ALLOWED_ORIGINS` | yes | `api/lib/origin-policy.ts` |
 | `APP_URL` | yes | `api/lib/origin-policy.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/lib/ai-consent.ts` |
 | `FRONTEND_URL` | yes | `api/lib/origin-policy.ts` |
 | `GROQ_API_KEY` | yes | `api/lib/ai-consent.ts` |
-| `JWT_SECRET` | yes | `api/lib/login-protection.ts`, `api/lib/session-validation.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
+| `JWT_SECRET` | yes | `api/lib/login-protection.ts`, `api/lib/session-validation.ts`, `api/lib/staff-totp.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
 | `LOGIN_ACCOUNT_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_IP_BURST_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_IP_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
@@ -533,12 +528,12 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/security-logger.ts`
 - `api/lib/session-validation.ts`
 - `api/lib/ssrf-guard.ts`
+- `api/lib/staff-totp.ts`
 - `api/local-auth-router.ts`
 - `api/local-auth-utils.ts`
 - `api/privacy-router.ts`
 - `api/profile-router.ts#profile.confirmPhoneChange`
 - `api/profile-router.ts#profile.deleteMyAccount`
-- `api/profile-router.ts#profile.getMyProfile`
 - `api/profile-router.ts#profile.requestPhoneChange`
 - `api/profile-router.ts#profile.updateProfile`
 - `api/profile-router.ts#profile.updateUserInfo`

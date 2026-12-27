@@ -1,25 +1,9 @@
+import { foldWords } from "../../../contracts/arabic-text";
+
 export const SITE_GUIDE_EMBEDDING_DIMENSIONS = 256 as const;
 
-const ARABIC_NORMALIZE_MAP: Record<string, string> = {
-  أ: "ا",
-  إ: "ا",
-  آ: "ا",
-  ٱ: "ا",
-  ؤ: "و",
-  ئ: "ي",
-  ى: "ي",
-  ة: "ه",
-};
-
 export function normalizeSiteGuideText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[أإآٱؤئىة]/g, (char) => ARABIC_NORMALIZE_MAP[char] ?? char)
-    .replace(/[\u064B-\u065F\u0670]/g, "")
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return foldWords(value.normalize("NFKC"));
 }
 
 /** Function words & generic Arabic question stems that appear in every guide entry and cause false positives. */

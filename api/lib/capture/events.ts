@@ -9,6 +9,7 @@
  * second bank: its message and the bank's announce one payment, joined when the reference, the account or the person
  * proves it and asked about when only the amount and the minutes agree. Pure: no database, no clock.
  */
+import { foldWords } from "../../../contracts/arabic-text";
 import Decimal from "decimal.js";
 
 /** The other side when it is a person: a phone's keyed hash, or the name as the message wrote it. */
@@ -131,8 +132,7 @@ export function samePrincipal(sent: Decimal, received: Decimal): boolean {
   return extra.lessThanOrEqualTo(fee.plus(0.01));
 }
 
-const foldName = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[\u064B-\u0652\u0640]/gu, "").replace(/[أإآ]/gu, "ا").replace(/ة/gu, "ه").replace(/ى/gu, "ي")
-  .replace(/[^\p{L}\s]/gu, " ").trim().replace(/\s+/gu, " ");
+const foldName = (name: string) => foldWords(name.normalize("NFKC").replace(/\p{N}/gu, " "));
 /** Whole words of two letters or more: a masked name ("M*** A***") has none and is compared with nothing. */
 const nameWords = (name: string) => foldName(name).split(" ").filter((word) => word.length > 1);
 const isArabic = (words: string[]) => /[\u0600-\u06FF]/u.test(words.join(""));

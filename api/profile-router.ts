@@ -1,3 +1,4 @@
+import { westernDigits } from "../contracts/arabic-text";
 import { createHash } from "node:crypto";
 import { translateNotice } from "./lib/messages/translate";
 import { z } from "zod";
@@ -12,7 +13,6 @@ import { getSystemSettings } from "./lib/settings-cache";
 import {
   expenses,
   monthlyBehaviorSnapshots,
-  onboardingQuestions,
   users,
   localUsers,
   userProfiles,
@@ -40,7 +40,6 @@ import {
   contactNamed,
 } from "./services/user-profile-service";
 import {
-  ADAPTIVE_ONBOARDING_QUESTIONS,
   applyOnboardingAnswer,
   namedPeopleOfAnswer,
   getNextOnboardingQuestion,
@@ -307,20 +306,6 @@ export const profileRouter = router({
       return { success: true };
     }),
 
-  getMyProfile: authedProcedure.query(async ({ ctx }) => {
-    const profile = await db
-      .select()
-      .from(userProfiles)
-      .where(
-        and(
-          eq(userProfiles.userId, ctx.user.id),
-          eq(userProfiles.userType, ctx.user.type),
-        ),
-      )
-      .limit(1);
-    return profile[0] || { profileCompleted: false };
-  }),
-
   getSmartProfile: authedProcedure.query(async ({ ctx }) => {
     return await getSmartProfile(ctx.user.id, ctx.user.type);
   }),
@@ -358,15 +343,6 @@ export const profileRouter = router({
       await bumpFinanceCacheGen(ctx.user.id, ctx.user.type).catch(() => {});
       return { success: true };
     }),
-
-  getQuestions: authedProcedure.query(async () => {
-    const dbQuestions = await db
-      .select()
-      .from(onboardingQuestions)
-      .where(eq(onboardingQuestions.isActive, true))
-      .orderBy(onboardingQuestions.sortOrder);
-    return dbQuestions.length > 0 ? dbQuestions : ADAPTIVE_ONBOARDING_QUESTIONS;
-  }),
 
   updateSmartProfile: authedProcedure
     .input(smartProfilePatchSchema)
@@ -505,22 +481,6 @@ export const profileRouter = router({
       };
     }),
 
-  refreshInferences: authedProcedure
-    .input(
-      z
-        .object({
-          month: z
-            .string()
-            .regex(/^\d{4}-\d{2}$/)
-            .optional(),
-        })
-        .optional(),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const result = await refreshMonthlyInferences(ctx.user.id, ctx.user.type, input?.month);
-      return { success: true, ...result };
-    }),
-
   /**
    * Starts moving a phone account to a new number: a code goes to the new number's WhatsApp, as for a sign-up
    * (decision 0038). The proof is required whatever the sign-up verification switch says.
@@ -566,7 +526,7 @@ export const profileRouter = router({
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.type !== "local") throw new TRPCError({ code: "BAD_REQUEST", message: ONLY_PHONE_ACCOUNTS });
 
-      const code = input.code.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+      const code = westernDigits(input.code);
       const { outcome, attemptsLeft } = await confirmPhoneChallenge(input.verificationTicket, code);
       if (outcome === "wrong") {
         throw new TRPCError({

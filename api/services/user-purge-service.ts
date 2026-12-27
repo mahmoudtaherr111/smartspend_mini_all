@@ -60,6 +60,7 @@ import {
   userBusinesses,
   userContacts,
   userCorrectionRules,
+  staffSecondSteps,
   userCredentials,
   userDictionaries,
   userProfiles,
@@ -189,6 +190,7 @@ export async function purgeUserData(
   await tx.delete(userBusinesses).where(userScope(userBusinesses, userId, userType));
 
   await tx.delete(sessions).where(userScope(sessions, userId, userType));
+  await tx.delete(staffSecondSteps).where(userScope(staffSecondSteps, userId, userType));
   await tx.delete(userCredentials).where(userScope(userCredentials, userId, userType));
   await tx.delete(authChallenges).where(userScope(authChallenges, userId, userType));
   await tx.delete(pushSubscriptions).where(userScope(pushSubscriptions, userId, userType));

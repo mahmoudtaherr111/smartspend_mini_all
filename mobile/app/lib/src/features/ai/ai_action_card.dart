@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/arabic_text.dart';
 import '../../l10n/app_localizations.dart';
 
 import 'ai_models.dart';
@@ -250,19 +251,7 @@ class _HighRiskConfirmSheetState extends State<_HighRiskConfirmSheet> {
     return _normalize(given) == _normalize(expected);
   }
 
-  static String _normalize(String input) {
-    return input
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '') // diacritics
-        .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
-        .replaceAll('ؤ', 'و')
-        .replaceAll('ئ', 'ي')
-        .replaceAll('ى', 'ي')
-        .replaceAll('ة', 'ه')
-        .replaceAll(RegExp(r'''[«»"'؟?،,.!]'''), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
+  static String _normalize(String input) => foldWords(input);
 
   @override
   Widget build(BuildContext context) {

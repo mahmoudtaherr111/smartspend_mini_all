@@ -1,3 +1,4 @@
+import { anyArabicSpelling } from "../../contracts/arabic-text";
 import { normalizeRelationship, getRelationshipSuffix } from "./relationship-normalizer";
 import { matchArabicPhrase, normalizeArabic, levenshtein } from "./fuzzy-match";
 import { isKareemPersonContext, isLikelyPersonName } from "./egyptian-names-dictionary";
@@ -507,8 +508,7 @@ function resolvePerson(input: {
   const known = findKnownPerson(name, input.knownPeople);
   
   // Look for inline relationship next to the name, e.g. "محمود (صاحبي)"
-  const looseName = name.replace(/[اأإآ]/g, "[اأإآ]").replace(/[يى]/g, "[يى]").replace(/[هة]/g, "[هة]");
-  const inlineRegex = new RegExp(`(?:^|\\s)(?:و|ف|ب|ل|لل|من|مع)?\\s*(${looseName})\\s*\\(([^)]+)\\)`);
+  const inlineRegex = new RegExp(`(?:^|\\s)(?:و|ف|ب|ل|لل|من|مع)?\\s*(${anyArabicSpelling(name)})\\s*\\(([^)]+)\\)`);
   const inlineMatch = input.originalText.match(inlineRegex);
   
   if (inlineMatch && inlineMatch[2]) {

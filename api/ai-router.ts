@@ -5,7 +5,7 @@ import { router, authedProcedure, aiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { db } from "./queries/connection";
-import { aiSummaries, userDictionaries } from "../db/schema";
+import { aiSummaries } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
 import { eq, and, ne, or } from "drizzle-orm";
@@ -310,35 +310,6 @@ export const aiRouter = router({
       await chargeVoiceSeconds(ctx.user, voiceNote.seconds);
 
       return parsed;
-    }),
-
-  // ─── Financial Copilot: Personal Learning ───
-  learnWord: authedProcedure
-    .input(
-      z.object({
-        word: z.string(),
-        category: z.string(),
-        subCategory: z.string().optional(),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      // Upsert into user_dictionaries
-      await db
-        .insert(userDictionaries)
-        .values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          word: input.word.trim().toLowerCase(),
-          category: input.category,
-          subCategory: input.subCategory || "عام",
-        })
-        .onDuplicateKeyUpdate({
-          set: {
-            category: input.category,
-            subCategory: input.subCategory || "عام",
-          },
-        });
-      return { success: true };
     }),
 
   // ─── Financial Copilot: Monthly Insights ───

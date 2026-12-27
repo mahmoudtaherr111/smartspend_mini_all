@@ -12,6 +12,7 @@
  * street units باكو (1,000) and أرنب (1,000,000).
  */
 
+import { westernDigits } from "../../contracts/arabic-text";
 import { normalizeArabic } from "./unified-normalizer";
 
 // ─── Lexicon ───────────────────────────────────────────────────────
@@ -166,16 +167,8 @@ function lookupNumberWord(
   return folded[normalizeArabic(word)];
 }
 
-const ARABIC_INDIC_DIGITS = /[٠-٩۰-۹]/g;
-
 /** Converts ٠-٩ and ۰-۹ to ASCII. JS \d is ASCII-only, so nothing downstream sees them otherwise. */
-export function arabicIndicToAscii(text: string): string {
-  return text.replace(ARABIC_INDIC_DIGITS, (d) => {
-    const code = d.charCodeAt(0);
-    const base = code >= 0x06f0 ? 0x06f0 : 0x0660;
-    return String(code - base);
-  });
-}
+export const arabicIndicToAscii = westernDigits;
 
 /** True when the word alone is a number word, a multiplier, a run-together compound, a fraction or digits. */
 export function isKnownNumberWord(word: string): boolean {

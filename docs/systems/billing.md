@@ -46,7 +46,7 @@ in tokens. The labels and values of `included` and `pro.planCatalog` follow the 
 | Mobile plans & store billing | `mobile/app/lib/src/features/plans/plan_screen.dart`, `cancel_plan_screen.dart`, `store_purchases.dart` | Native Google Play (Android) and App Store (iOS) purchases and restores only (no Paymob on mobile), following the store from `mobile/app/lib/src/app.dart`, and opening the store's subscriptions page to cancel |
 | Web plans screen (parked) | `src/pages/Pro.tsx#Pro`, `src/hooks/usePro.ts` | The parked website's plan cards, Paymob checkout and cancelling |
 | Ultra page | `src/pages/UltraLounge.tsx` | A placeholder for Ultra members |
-| Plan API | `api/pro-router.ts` | `pro.myPlan`, `pro.planCatalog`, `pro.storeBilling`, `pro.verifyStorePurchase`, `pro.createCheckoutSession`, `pro.upgrade`, `pro.cancel`, `pro.listSubscriptions` |
+| Plan API | `api/pro-router.ts` | `pro.myPlan`, `pro.planCatalog`, `pro.storeBilling`, `pro.verifyStorePurchase`, `pro.createCheckoutSession`, `pro.upgrade`, `pro.cancel` |
 | Paymob checkout | `api/lib/paymob.ts#createPaymobHostedCheckoutUrl` | The order, the payment key and the hosted checkout address |
 | Webhook | the `/api/webhooks/paymob` route in `api/boot.ts` | Verifies Paymob's callback and grants the plan |
 | Grant | `api/lib/subscription-service.ts#grantProSubscription` | One transaction: the subscription row, the user's plan, the session refresh |
@@ -142,6 +142,12 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
 - **Ownership.** `pro.storeBilling` gives the app a value for the account (`storeAccountToken`) and keeps it in
   `store_accounts`; the app asks for it at the moment of buying and passes it to the store. A store's notice carries it back,
   so a purchase finds its account even when no phone reported it. A purchase carrying another account's value is refused.
+- **Test and sandbox purchases.** Apple's `environment` field (and the sandbox Server API) and Google Play's `testPurchase`
+  field mark test purchases (`store_purchases.is_test`). `api/lib/store-billing/testers.ts#isAllowedTestBuyer` gates
+  access-granting and access-extending test events to accounts listed in `STORE_TEST_ACCOUNTS` or the
+  `store_test_accounts` setting (such as testers and store reviewers); unlisted accounts receive `FORBIDDEN`, while
+  revocations, refunds, expirations, and non-extending cancellations still apply to downgrade an account removed from
+  the tester list. Test purchases are excluded from the admin console's revenue and subscriber counts.
 - **Acknowledging.** Google refunds a purchase left unacknowledged for three days. The server acknowledges every paid one it
   can tie to an account, from the phone's report and from the notice, for as long as Google says it has not been told; a
   notice whose acknowledgement failed is answered with 503, so Google delivers it again.

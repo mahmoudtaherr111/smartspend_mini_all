@@ -20,11 +20,6 @@
       "count": 6
     }
   },
-  "api/analytics-router.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "api/auth-router.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -144,14 +139,6 @@
   "api/lib/correction-rules.ts": {
     "no-console": {
       "count": 3
-    }
-  },
-  "api/lib/deepseek-client.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "no-console": {
-      "count": 2
     }
   },
   "api/lib/e2e-classification.test.ts": {
@@ -347,11 +334,6 @@
   },
   "api/scripts/test-extract.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "api/seo-router.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

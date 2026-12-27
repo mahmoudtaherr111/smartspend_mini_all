@@ -103,22 +103,22 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `voice.adminCalls` | query | `adminProcedure` | `voice_calls` | — | — |
-| `voice.adminDeleteOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
-| `voice.adminDeleteProject` | mutation | `adminProcedure` | — | `voice_projects` | — |
-| `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | — |
-| `voice.adminProjects` | query | `adminProcedure` | `voice_projects` | — | — |
-| `voice.adminSaveProject` | mutation | `adminProcedure` | `voice_projects` | `voice_projects` | — |
-| `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
-| `voice.adminStats` | query | `adminProcedure` | — | — | — |
-| `voice.adminTestProject` | mutation | `adminProcedure` | `voice_projects` | — | — |
-| `voice.adminTotals` | query | `adminProcedure` | `voice_calls` | — | — |
-| `voice.adminUserLimits` | query | `adminProcedure` | — | — | — |
-| `voice.adminVoices` | query | `adminProcedure` | — | — | — |
-| `voice.eligibility` | query | `authedProcedure` | — | — | — |
-| `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | — |
-| `voice.notifyWhenFree` | mutation | `authedProcedure` | — | — | — |
-| `voice.startCall` | mutation | `authedProcedure` | — | — | — |
+| `voice.adminCalls` | query | `adminProcedure` | `voice_calls` | — | `admin: VoiceCallsTable` |
+| `voice.adminDeleteOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | `admin: VoiceOverrides` |
+| `voice.adminDeleteProject` | mutation | `adminProcedure` | — | `voice_projects` | `admin: VoiceProjects` |
+| `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | `admin: VoiceOverrides` |
+| `voice.adminProjects` | query | `adminProcedure` | `voice_projects` | — | `admin: VoiceProjects` |
+| `voice.adminSaveProject` | mutation | `adminProcedure` | `voice_projects` | `voice_projects` | `admin: VoiceProjects` |
+| `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | `admin: VoiceOverrides` |
+| `voice.adminStats` | query | `adminProcedure` | — | — | `admin: VoiceTotals` |
+| `voice.adminTestProject` | mutation | `adminProcedure` | `voice_projects` | — | `admin: VoiceProjects` |
+| `voice.adminTotals` | query | `adminProcedure` | `voice_calls` | — | `admin: VoiceTotals` |
+| `voice.adminUserLimits` | query | `adminProcedure` | — | — | `admin: UserLimits`, `admin: VoiceOverrides` |
+| `voice.adminVoices` | query | `adminProcedure` | — | — | `admin: VoiceSettings` |
+| `voice.eligibility` | query | `authedProcedure` | — | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentForm`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletForm`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentForm`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletForm`, `app: WalletsScreen`, `app: WhatsappScreen` |
+| `voice.notifyWhenFree` | mutation | `authedProcedure` | — | — | `app: AiCenterScreen` |
+| `voice.startCall` | mutation | `authedProcedure` | — | — | `app: AiCenterScreen` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 

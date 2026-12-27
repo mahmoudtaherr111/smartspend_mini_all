@@ -38,6 +38,7 @@ flowchart LR
     tbl_ad_clicks[("ad_clicks")]
     tbl_ad_impressions[("ad_impressions")]
     tbl_ad_stats_daily[("ad_stats_daily")]
+    tbl_admin_audit_logs[("admin_audit_logs")]
     tbl_ads[("ads")]
     tbl_ai_action_audit_logs[("ai_action_audit_logs")]
     tbl_ai_conversation_summaries[("ai_conversation_summaries")]
@@ -56,6 +57,7 @@ flowchart LR
     tbl_capture_ai_days[("capture_ai_days")]
     tbl_capture_ai_jobs[("capture_ai_jobs")]
     tbl_capture_ai_reservations[("capture_ai_reservations")]
+    tbl_capture_devices[("capture_devices")]
     tbl_capture_drop_days[("capture_drop_days")]
     tbl_capture_events[("capture_events")]
     tbl_capture_markers[("capture_markers")]
@@ -69,6 +71,8 @@ flowchart LR
     tbl_commitment_questions[("commitment_questions")]
     tbl_commitment_reminders[("commitment_reminders")]
     tbl_expense_categories[("expense_categories")]
+    tbl_expense_daily_rollups[("expense_daily_rollups")]
+    tbl_expenses[("expenses")]
     tbl_financial_goals[("financial_goals")]
     tbl_goal_contributions[("goal_contributions")]
     tbl_in_app_notifications[("in_app_notifications")]
@@ -77,7 +81,6 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
-    tbl_more[("9 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
@@ -89,6 +92,10 @@ flowchart LR
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_scheduled_job_runs[("scheduled_job_runs")]
     tbl_seo_pages[("seo_pages")]
+    tbl_sessions[("sessions")]
+    tbl_staff_second_steps[("staff_second_steps")]
+    tbl_store_events[("store_events")]
+    tbl_store_purchases[("store_purchases")]
     tbl_subscription_catalog[("subscription_catalog")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
@@ -170,11 +177,18 @@ flowchart LR
   mod_api_routers --> sys_money
   mod_api_routers --> sys_notifications
   mod_api_routers --> sys_voice_calls
+  mod_api_routers -.-> tbl_admin_audit_logs
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
+  mod_api_routers -.-> tbl_capture_devices
   mod_api_routers -.-> tbl_capture_signals
-  mod_api_routers -.-> tbl_more
+  mod_api_routers -.-> tbl_expense_daily_rollups
+  mod_api_routers -.-> tbl_expenses
   mod_api_routers -.-> tbl_notification_logs
+  mod_api_routers -.-> tbl_seo_pages
+  mod_api_routers -.-> tbl_sessions
+  mod_api_routers -.-> tbl_store_events
+  mod_api_routers -.-> tbl_store_purchases
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -207,7 +221,7 @@ flowchart LR
   mod_api_routers ==> tbl_pro_subscriptions
   mod_api_routers ==> tbl_push_subscriptions
   mod_api_routers ==> tbl_scheduled_cashflows
-  mod_api_routers ==> tbl_seo_pages
+  mod_api_routers ==> tbl_staff_second_steps
   mod_api_routers ==> tbl_subscription_catalog
   mod_api_routers ==> tbl_support_assignments
   mod_api_routers ==> tbl_support_tickets
@@ -239,8 +253,9 @@ flowchart LR
   mod_jobs --> sys_insights
   mod_jobs --> sys_money
   mod_jobs --> sys_notifications
+  mod_jobs -.-> tbl_expenses
   mod_jobs -.-> tbl_local_users
-  mod_jobs -.-> tbl_more
+  mod_jobs -.-> tbl_store_purchases
   mod_jobs -.-> tbl_user_profiles
   mod_jobs -.-> tbl_users
   mod_jobs -.-> tbl_whatsapp_contacts
@@ -318,8 +333,8 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 6 |
-| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 35 |
-| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 26 |
+| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 36 |
+| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 27 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 22 |
@@ -329,8 +344,8 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `appConfig.get` | query | `publicProcedure` | — | — | — |
-| `clientReport.crash` | mutation | `publicProcedure` | — | — | — |
+| `appConfig.get` | query | `publicProcedure` | — | — | `app: AppUpdateScreen`, `app: DataStoredScreen`, `app: NetworkRetryBanner` |
+| `clientReport.crash` | mutation | `publicProcedure` | — | — | `app: Bootstrap` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -382,7 +397,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_samples` | E | `jobs` | — |
 | `capture_signals` | E | `jobs` | `api-routers` |
 | `capture_sources` | A | `api-routers` | `api-routers` |
-| `cashflow_settlements` | C | — | `api-routers` |
 | `chat_conversations` | G | `api-routers` | `api-routers` |
 | `chat_messages` | G | `api-routers`, `jobs` | `api-routers` |
 | `classification_logs` | E | `api-routers`, `jobs` | `api-routers` |
@@ -394,7 +408,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `financial_goals` | C | `api-routers` | `api-routers` |
 | `goal_contributions` | C | `api-routers` | `api-routers` |
 | `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `platform` |
-| `installment_plans` | C | `api-routers` | `api-routers` |
+| `installment_plans` | C | `api-routers` | — |
 | `ledger_day_checks` | D | `jobs` | `jobs` |
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `monthly_behavior_snapshots` | C | `api-routers` | — |
@@ -402,7 +416,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `notification_logs` | E | `jobs` | `api-routers` |
 | `notification_sends` | E | `jobs` | — |
 | `notification_templates` | A | `api-routers` | `api-routers` |
-| `onboarding_questions` | A | — | `api-routers` |
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |
 | `pro_subscriptions` | A | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `profile_learning_events` | E | `jobs` | — |
@@ -410,8 +423,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `recording_requests` | D | `jobs` | — |
 | `scheduled_cashflows` | C | `api-routers` | `api-routers` |
 | `scheduled_job_runs` | E | `jobs`, `platform` | `platform` |
-| `seo_pages` | A | `api-routers` | `api-routers` |
+| `seo_pages` | A | — | `api-routers` |
 | `sessions` | D | — | `api-routers` |
+| `staff_second_steps` | A | `api-routers` | `api-routers` |
 | `store_events` | E | — | `api-routers` |
 | `store_purchases` | A | — | `api-routers`, `jobs` |
 | `subscription_catalog` | A | `api-routers` | `api-routers` |
@@ -459,6 +473,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `ADMIN_ALLOWED_IPS` | yes | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | yes | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | yes | `api/services/server-status.ts` |
 | `ALERT_WEBHOOK_URL` | yes | `api/services/admin-alerts.ts` |
@@ -501,6 +516,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `SENTRY_TRACES_SAMPLE_RATE` | yes | `api/lib/error-reporting.ts` |
 | `SERVE_WEB_APP` | yes | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | yes | `api/queries/connection.ts` |
+| `STAFF_SESSION_HOURS` | yes | `api/staff-access-router.ts` |
 | `STORAGE_DRIVER` | no | `api/services/storage/index.ts` |
 | `STORAGE_PUBLIC_URL` | no | `api/services/storage/s3-driver.ts` |
 | `SUPPORT_EMAIL` | yes | `api/app-config-router.ts` |
@@ -514,7 +530,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>79 files and declarations</summary>
+<details><summary>80 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -568,6 +584,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `contracts/ai-models.ts`
 - `contracts/app-language.ts`
 - `contracts/app-version.ts`
+- `contracts/arabic-text.ts`
 - `contracts/capture-intake.ts`
 - `contracts/capture.ts`
 - `contracts/categories.ts`

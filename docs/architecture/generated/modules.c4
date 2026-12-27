@@ -62,8 +62,8 @@ model {
     ai-providers = module 'AI provider access' {
       description 'Provider clients (Claude through Anthropic’s SDK, Gemini through Google’s, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, prompt caching at each provider (a Gemini context cache, Claude and GPT-5.6 cache marks, an OpenAI cache key) once a prompt is busy enough to pay for it, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own.'
       metadata {
-        files '17'
-        paths 'api/lib/ai-gateway.ts, api/lib/anthropic-client.ts, api/lib/ai-pricing.ts, api/lib/ai-ledger.ts, api/lib/embedding-provider.ts, api/lib/provider-key-crypto.ts, api/lib/ai-provider-registry.ts, api/lib/llm-provider-chain.ts, api/lib/llm-router.ts, api/lib/groq-client.ts, api/lib/fireworks-client.ts, api/lib/deepseek-client.ts, api/lib/model-mapper.ts, api/lib/speech-routes.ts, api/lib/feature-routes.ts, api/lib/prompt-cache.ts, api/lib/provider-health.ts'
+        files '16'
+        paths 'api/lib/ai-gateway.ts, api/lib/anthropic-client.ts, api/lib/ai-pricing.ts, api/lib/ai-ledger.ts, api/lib/embedding-provider.ts, api/lib/provider-key-crypto.ts, api/lib/ai-provider-registry.ts, api/lib/llm-provider-chain.ts, api/lib/llm-router.ts, api/lib/groq-client.ts, api/lib/fireworks-client.ts, api/lib/model-mapper.ts, api/lib/speech-routes.ts, api/lib/feature-routes.ts, api/lib/prompt-cache.ts, api/lib/provider-health.ts'
       }
     }
     api-core = module 'API server core' {
@@ -76,28 +76,28 @@ model {
     api-routers = module 'tRPC routers and HTTP sub-apps' {
       description 'One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts.'
       metadata {
-        files '35'
+        files '36'
         paths 'api/*-router.ts'
       }
     }
     arabic-nlp = module 'Arabic and Egyptian text processing' {
-      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog’s ChatGPT (decision 0074) and speech-to-text corrections.'
+      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog’s ChatGPT (decision 0074), the single contact-name matcher shared by saving and chat/voice queries (decision 0103) and speech-to-text corrections.'
       metadata {
-        files '12'
-        paths 'api/lib/names/name-key.ts, api/lib/names/brand-names.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
+        files '13'
+        paths 'api/lib/names/name-key.ts, api/lib/names/brand-names.ts, api/lib/names/contact-name.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
       }
     }
     auth = module 'Authentication and sessions' {
       description 'Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google’s signature, issuer, expiry, and an audience and authorized party that are the app’s own client ids).'
       metadata {
-        files '9'
-        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/services/account-security.ts, api/lib/current-session.ts, api/lib/password-guesses.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/login-protection.ts'
+        files '10'
+        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/services/account-security.ts, api/lib/current-session.ts, api/lib/password-guesses.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/staff-totp.ts, api/lib/login-protection.ts'
       }
     }
     billing = module 'Billing' {
       description 'Paymob checkout requests, webhook verification settings, the subscription grant that sets a user’s plan, and the per-plan catalog of limits and features read from the admin’s settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.'
       metadata {
-        files '13'
+        files '14'
         paths 'api/lib/paymob.ts, api/lib/subscription-service.ts, api/lib/plan-catalog.ts, api/lib/store-billing/**, api/services/plan-allowances.ts, api/services/plan-costs.ts, api/services/usual-costs.ts, api/lib/recordings-for.ts'
       }
     }
@@ -254,7 +254,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '26'
+        files '27'
         paths 'contracts/**'
       }
     }

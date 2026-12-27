@@ -1,5 +1,4 @@
 import 'dart:io' show Platform;
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +16,6 @@ final class SponsoredAd {
     required this.id,
     required this.title,
     required this.content,
-    required this.placement,
     this.linkUrl,
   });
 
@@ -25,14 +23,12 @@ final class SponsoredAd {
     id: (json['id'] as num?)?.toInt() ?? 0,
     title: json['title'] as String? ?? '',
     content: json['content'] as String? ?? '',
-    placement: json['placement'] as String? ?? 'sidebar',
     linkUrl: json['linkUrl'] as String?,
   );
 
   final int id;
   final String title;
   final String content;
-  final String placement;
   final String? linkUrl;
 }
 
@@ -68,19 +64,11 @@ class _SponsoredCardState extends ConsumerState<SponsoredCard> {
   void _countImpression(SponsoredAd ad) {
     if (_countedAd == ad.id) return;
     _countedAd = ad.id;
-    final token = '${ad.id}-${Random.secure().nextInt(1 << 32)}';
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await ref
             .read(trpcClientProvider)
-            .mutate(
-              Procedures.ads.recordImpression,
-              input: {
-                'adId': ad.id,
-                'placement': ad.placement,
-                'impressionToken': token,
-              },
-            );
+            .mutate(Procedures.ads.recordImpression, input: {'adId': ad.id});
       } on Object {
         // A count lost to the network changes nothing for the person.
       }

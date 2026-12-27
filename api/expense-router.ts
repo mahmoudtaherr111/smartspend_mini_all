@@ -19,13 +19,11 @@ import {
   userBusinesses,
   businessCategories as bizCategoriesTable,
   expenseDailyRollups,
-  scheduledCashflows,
-  cashflowSettlements,
 } from "../db/schema";
 import { assertAiConsent } from "./lib/ai-consent";
 import { getSystemSettings } from "./lib/settings-cache";
 import { parseNameAndRelationship } from "./lib/relationship-normalizer";
-import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, gte, lte, asc, desc, sql, lt, inArray, isNull } from "drizzle-orm";
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
@@ -36,13 +34,12 @@ import { ledgerVersion } from "./lib/ledger-version";
 import { invalidateFinanceUserCache } from "./services/finance-semantic-layer/cache";
 import { toDayString, yearMonths } from "./services/expense-rollups";
 import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
-import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
+import { listInstallmentPlansForUser } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
-import { normalizeV2 } from "./lib/normalizer-v2";
 import { ledgerSearchCondition } from "./lib/ledger-search";
 import { SEASON_IDS, SEASON_LABELS, latestSeasonRange, seasonRange, type SeasonRange } from "./lib/seasons";
 import { assertEntityOwnership } from "./lib/ownership-guard";
-import { CATEGORIES, normalizeCategoryName, normalizeSubCategoryName } from "./lib/category-registry";
+import { normalizeCategoryName, normalizeSubCategoryName } from "./lib/category-registry";
 import { compareWithMonthBefore } from "./lib/month-comparison";
 import { createLogger } from "./lib/log";
 import {
@@ -1187,9 +1184,6 @@ async function answerByReading(
   return { ...result, newlyAddedContact, ...(await toldAfterSave(owner, result.saved.map(entry => entry.id))) };
 }
 
-/** The category installment payments are filed under, read from the registry. */
-const INSTALLMENTS_CATEGORY = CATEGORIES.find((category) => category.id === "installments")!.name_ar;
-
 // Only the server writes this plan to the owner's reading log. The log row is the
 // durable idempotency key for one submission, including its follow-up questions.
 const selectedPurposeSchema = z.object({ category: z.string().min(1).max(64), sub: z.string().min(1).max(64) });
@@ -2048,79 +2042,9 @@ export const expenseRouter = router({
     .query((): { amount: number; category: string; subCategory: string; itemCount: number } | null => null),
 
   /** Installment plans with «فاضل كام قسط» for each. */
-  listInstallmentPlans: authedProcedure.query(async ({ ctx }) => {
-    const db = getDb();
-    const userId = ctx.user!.id;
-    const userType = ctx.user!.type;
-    const plans = await db
-      .select()
-      .from(installmentPlans)
-      .where(and(eq(installmentPlans.userId, userId), eq(installmentPlans.userType, userType), eq(installmentPlans.status, "active")))
-      .orderBy(desc(installmentPlans.createdAt));
-    // A plan with a schedule of due dates is counted from the payments linked to them (api/services/coach).
-    const schedules = plans.length
-      ? await db
-          .select({ planId: scheduledCashflows.installmentPlanId, dueDay: cashflowSettlements.dueDay, linked: sql<string>`COALESCE(SUM(${cashflowSettlements.amount}), 0)` })
-          .from(scheduledCashflows)
-          .leftJoin(cashflowSettlements, and(
-            eq(cashflowSettlements.cashflowId, scheduledCashflows.id),
-            eq(cashflowSettlements.userId, userId),
-            eq(cashflowSettlements.userType, userType),
-          ))
-          .where(and(
-            eq(scheduledCashflows.userId, userId),
-            eq(scheduledCashflows.userType, userType),
-            or(isNull(scheduledCashflows.businessId), eq(scheduledCashflows.businessId, 0)),
-            inArray(scheduledCashflows.installmentPlanId, plans.map((plan) => plan.id)),
-          ))
-          .groupBy(scheduledCashflows.installmentPlanId, cashflowSettlements.dueDay)
-      : [];
-    const linkedByPlan = new Map<number, string[]>();
-    for (const row of schedules) {
-      const amounts = linkedByPlan.get(Number(row.planId)) ?? [];
-      amounts.push(row.linked);
-      linkedByPlan.set(Number(row.planId), amounts);
-    }
-    const ambiguous = new Set(plans.filter((plan) => plans.some((other) => other.id !== plan.id &&
-      (normalizeV2(plan.keyword).forAI.includes(normalizeV2(other.keyword).forAI) || normalizeV2(other.keyword).forAI.includes(normalizeV2(plan.keyword).forAI)))).map((plan) => plan.id));
-    const counts = await Promise.all(
-      plans.map(async (plan) => {
-        if (linkedByPlan.has(plan.id)) return 0;
-        if (ambiguous.has(plan.id)) return 0;
-        const pattern = `%${plan.keyword.replace(/[%_]/g, "")}%`;
-        const [row] = await db
-          .select({ amount: sql<string>`COALESCE(SUM(${expenses.amount}), 0)` })
-          .from(expenses)
-          .where(
-            and(
-              eq(expenses.userId, userId),
-              eq(expenses.userType, userType),
-              spendingRowSql,
-              eq(expenses.category, INSTALLMENTS_CATEGORY),
-              or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
-              gte(expenses.date, plan.createdAt),
-              or(like(expenses.description, pattern), like(expenses.subCategory, pattern)),
-            ),
-          );
-        return Number(row?.amount || 0);
-      }),
-    );
-    return plans.map((plan, index) => {
-      const monthlyAmount = Number(plan.monthlyAmount);
-      return {
-        id: plan.id,
-        title: plan.title,
-        keyword: plan.keyword,
-        monthlyAmount,
-        totalInstallments: plan.totalInstallments,
-        ...(linkedByPlan.has(plan.id)
-          ? installmentProgressFromLinked({ monthlyAmount, totalInstallments: plan.totalInstallments, paidBefore: plan.paidBefore }, linkedByPlan.get(plan.id)!)
-          : ambiguous.has(plan.id)
-            ? { ...installmentProgress({ monthlyAmount, totalInstallments: plan.totalInstallments, paidBefore: plan.paidBefore }, 0), countedBy: "ambiguous" as const }
-            : installmentProgressFromRecorded({ monthlyAmount, totalInstallments: plan.totalInstallments, paidBefore: plan.paidBefore }, counts[index])),
-      };
-    });
-  }),
+  listInstallmentPlans: authedProcedure.query(({ ctx }) =>
+    listInstallmentPlansForUser(ctx.user!.id, ctx.user!.type),
+  ),
 
   createInstallmentPlan: authedProcedure
     .input(

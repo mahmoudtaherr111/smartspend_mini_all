@@ -7,6 +7,7 @@
  * two agree the amount is the user's; when the model's amount is nowhere in the sentence, it
  * invented it.
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import { arabicIndicToAscii, multiplierMap, parseArabicNumbers, parseNumericLiteral } from "../arabic-number-parser";
 
 // Keep an entire decimal together. A rejected Latin token like "3.5kg" must not
@@ -34,16 +35,7 @@ export function normalizeNumbersForMatching(text: string): string {
 
 /** Letters folded, marks removed, punctuation dropped, digits Latin: for comparing spans, never for display. */
 export function foldForMatch(text: string): string {
-  return String(text ?? "")
-    .normalize("NFKC")
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[٠-٩۰-۹]/g, arabicIndicToAscii)
-    .replace(/[إأآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
-    .toLowerCase()
+  return foldArabic(String(text ?? "").normalize("NFKC"))
     .replace(/[^\p{L}\p{N}\s.]/gu, " ")
     .replace(/\.(?!\d)/g, " ")
     .replace(/\s+/g, " ")

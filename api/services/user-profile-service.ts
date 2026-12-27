@@ -8,9 +8,10 @@ import {
   userContacts,
 } from "../../db/schema";
 import { PROFILE_FIELD_KEYS } from "../../contracts/profile-fields";
-import { getRelationshipSuffix, isRelationshipTerm, meansAnother, normalizeRelationship, splitNameAndRelation, withoutPreposition } from "../lib/relationship-normalizer";
+import { isRelationshipTerm, normalizeRelationship, splitNameAndRelation } from "../lib/relationship-normalizer";
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
 import { foldName } from "../lib/names/name-key";
+import { contactKey, givenName, nameWithRelation, pickContact, withoutLeadIn } from "../lib/names/contact-name";
 import { createLogger } from "../lib/log";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer/cache";
 
@@ -825,21 +826,8 @@ export async function recordProfileLearningEvent(input: {
     .catch(() => {});
 }
 
-/** What a clarification answer can put before a name («دول», «التوضيح:», «هو»), none of it part of one. */
-const ANSWER_LEAD_IN = /^(?:الناس(?:\s+دول)?|دول|ال[اأ]شخاص|التوضيح\s*:|التوضيح|توضيح|مين|يا|هو|هي|هم|احنا|يكون|تكون|بيقولي|بيقول\s+لي|بيقول)\s+/;
-const withoutLeadIn = (text: string): string => {
-  let rest = text.trim().replace(/\s+/g, " ");
-  while (ANSWER_LEAD_IN.test(rest)) rest = rest.replace(ANSWER_LEAD_IN, "");
-  return rest;
-};
 /** Words that stand for nobody in particular. */
 const NOBODY = new Set(["الناس", "الناس دول", "حد", "واحد", "واحده", "شخص", "شخص معروف", "عام", "من غير اسم"].map(foldName));
-
-/** One key for a person's name however it is typed: hamza, ة and ى, and the space in «ابو علي» or «عبد الرحمن». */
-const contactKey = (name: string): string => foldName(name).replace(/\s+/g, "");
-
-/** The name as the person said it, without what the sentence put before it. */
-const givenName = (name: string): string => withoutPreposition(withoutLeadIn(name));
 
 /**
  * The name and relation to keep for a person the user named, or no name when the words name nobody. The name stays as
@@ -890,15 +878,6 @@ export async function contactNamed(userId: number, userType: string, name: strin
   return pickContact(rows, name);
 }
 
-/** `contactNamed` over rows already read: with a relation said, a contact it cannot be of is another person. */
-function pickContact(rows: Array<typeof userContacts.$inferSelect>, name: string, said?: string | null) {
-  const key = contactKey(name);
-  if (!key) return null;
-  const same = rows.filter((row) => contactKey(row.name) === key && !meansAnother(row.relation, said));
-  return same.sort((a, b) => Number(a.archivedAt !== null) - Number(b.archivedAt !== null) || Number(b.name === name) - Number(a.name === name)
-    || (b.transactionCount ?? 0) - (a.transactionCount ?? 0) || a.id - b.id)[0] ?? null;
-}
-
 /**
  * The contact a name and a relation mean, and the name to add when there is none. Two people of one name are told apart
  * by how they are related: beside محمد the brother, «محمد صاحبي» is «محمد صاحبك», found by that name from then on.
@@ -906,7 +885,7 @@ function pickContact(rows: Array<typeof userContacts.$inferSelect>, name: string
 async function personMeant(userId: number, userType: string, given: string, name: string, said: string | null) {
   const { db } = await import("../queries/connection");
   const rows = await db.select().from(userContacts).where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
-  const told = said ? `${name} ${getRelationshipSuffix(normalizeRelationship(said).normalized)}`.slice(0, 255) : name;
+  const told = said ? nameWithRelation(name, said) : name;
   // «محمد صاحبك» as a contact's own name comes before «محمد» with a relation beside it.
   const contact = (given === name ? null : pickContact(rows, given)) ?? pickContact(rows, name, said) ?? pickContact(rows, told);
   const taken = !contact && rows.some((row) => contactKey(row.name) === contactKey(name));

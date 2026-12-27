@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/core/arabic_text.dart';
 import 'package:smartspend_app/src/features/commitments/brand_search.dart';
 
 Map<String, Object?> _fixture() =>
@@ -13,6 +14,22 @@ Map<String, Object?> _fixture() =>
 
 void main() {
   final fixture = _fixture();
+
+  test('every spelling folds the same way as the server', () {
+    for (final row in (fixture['fold']! as List).cast<Map<String, Object?>>()) {
+      final text = row['text'] as String;
+      expect(foldArabic(text), row['arabic'], reason: 'foldArabic($text)');
+      expect(foldWords(text), row['words'], reason: 'foldWords($text)');
+      final kept = row['keepAlefMaqsura'] as String?;
+      if (kept != null) {
+        expect(
+          foldArabicLetters(text, keepAlefMaqsura: true),
+          kept,
+          reason: 'keepAlefMaqsura($text)',
+        );
+      }
+    }
+  });
 
   test('every spelling gives the same keys as the server', () {
     for (final row in (fixture['keys']! as List).cast<Map<String, Object?>>()) {

@@ -262,6 +262,62 @@ async function ownPhoneAccount(ctx: Context & { user: NonNullable<Context["user"
   return account;
 }
 
+/** Completes the browser Google OAuth redirect for `GET /api/auth/google/callback` (no public tRPC door). */
+export async function completeGoogleOAuthCallback(
+  input: { code: string; redirectUri?: string; state?: string },
+  ctx: Context,
+) {
+  // CSRF protection: Validate OAuth state parameter against the oauth_state cookie
+  const cookieHeader = ctx.req
+    ? typeof (ctx.req as any).header === "function"
+      ? (ctx.req as any).header("cookie")
+      : (ctx.req as Request).headers?.get?.("cookie")
+    : undefined;
+
+  const expectedState = readCookie(
+    cookieHeader ?? undefined,
+    "oauth_state",
+  );
+
+  if (
+    !expectedState ||
+    !input.state ||
+    !stateMatches(expectedState, input.state)
+  ) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "فشل التحقق من حالة المصادقة (CSRF state validation failed)",
+    });
+  }
+
+  const tokens = await getGoogleTokens(input.code, input.redirectUri);
+  if (!tokens.access_token) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "فشل في المصادقة مع Google",
+    });
+  }
+
+  const googleUser = await getGoogleUserInfo(tokens.access_token);
+  if (!googleUser.id) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "مش قادر أجيب بيانات Google",
+    });
+  }
+
+  const account: GoogleAccount = (await findGoogleAccount(googleUser.id)) ?? {
+    type: "oauth",
+    user: await createGoogleUser({
+      sub: googleUser.id,
+      email: googleUser.email,
+      name: googleUser.name,
+      picture: googleUser.picture,
+    }),
+  };
+  return startGoogleSession(account, ctx);
+}
+
 export const authRouter = router({
   // State is created by the dedicated Hono start route, which can set its
   // HttpOnly correlation cookie before redirecting to Google.
@@ -270,66 +326,6 @@ export const authRouter = router({
       ? "/api/auth/google/start"
       : null,
   ),
-
-  googleCallback: strictPublicProcedure
-    .input(
-      z.object({
-        code: z.string(),
-        redirectUri: z.string().optional(),
-        state: z.string().optional(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      // CSRF protection: Validate OAuth state parameter against the oauth_state cookie
-      const cookieHeader = ctx.req
-        ? typeof (ctx.req as any).header === "function"
-          ? (ctx.req as any).header("cookie")
-          : (ctx.req as Request).headers?.get?.("cookie")
-        : undefined;
-
-      const expectedState = readCookie(
-        cookieHeader ?? undefined,
-        "oauth_state",
-      );
-
-      if (
-        !expectedState ||
-        !input.state ||
-        !stateMatches(expectedState, input.state)
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "فشل التحقق من حالة المصادقة (CSRF state validation failed)",
-        });
-      }
-
-      const tokens = await getGoogleTokens(input.code, input.redirectUri);
-      if (!tokens.access_token) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "فشل في المصادقة مع Google",
-        });
-      }
-
-      const googleUser = await getGoogleUserInfo(tokens.access_token);
-      if (!googleUser.id) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "مش قادر أجيب بيانات Google",
-        });
-      }
-
-      const account: GoogleAccount = (await findGoogleAccount(googleUser.id)) ?? {
-        type: "oauth",
-        user: await createGoogleUser({
-          sub: googleUser.id,
-          email: googleUser.email,
-          name: googleUser.name,
-          picture: googleUser.picture,
-        }),
-      };
-      return startGoogleSession(account, ctx);
-    }),
 
   /**
    * Sign-in for the mobile app: the ID token the phone's Google SDK returned, checked against Google's keys and

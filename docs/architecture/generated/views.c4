@@ -147,6 +147,11 @@ views {
     include *
   }
 
+  view router_staffAccess of smartspend.api.trpc.staffAccess {
+    title 'tRPC router · staffAccess'
+    include *
+  }
+
   view router_support of smartspend.api.trpc.support {
     title 'tRPC router · support'
     include *

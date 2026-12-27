@@ -12,7 +12,6 @@
       "procedures": [
         "ai.parseExpense",
         "ai.parseVoiceExpense",
-        "ai.learnWord",
         "expense.create",
         "expense.batchCreate",
         "expense.byClientRequestIds",
@@ -77,11 +76,9 @@
         "export.monthlyReportHtml",
         "profile.getSmartProfile",
         "profile.updateSmartProfile",
-        "profile.getQuestions",
         "profile.getNextOnboardingQuestion",
         "profile.submitOnboardingAnswer",
-        "profile.dismissOnboarding",
-        "profile.refreshInferences"
+        "profile.dismissOnboarding"
       ],
       "jobs": ["monthly-behavior-snapshots", "monthly-report-generation", "yearly-report"]
     },
@@ -105,7 +102,7 @@
       "summaryAr": "الدخول بجوجل، والحسابات بالموبايل والباسورد مع أكواد التأكيد، ومفاتيح المرور، والجلسات، وحماية الطلبات، ومسح الحساب من التطبيق أو من الويب، وصفحات الخصوصية والشروط، والموافقة قبل ما الذكاء الاصطناعي يقرا أي حاجة.",
       "clusters": ["auth", "security", "accounts", "ai-consent", "web-account"],
       "routers": ["auth", "localAuth", "session", "webauthn", "privacy"],
-      "procedures": ["profile.getMyProfile", "profile.updateProfile", "profile.updateUserInfo", "profile.requestPhoneChange", "profile.confirmPhoneChange", "profile.deleteMyAccount"],
+      "procedures": ["profile.updateProfile", "profile.updateUserInfo", "profile.requestPhoneChange", "profile.confirmPhoneChange", "profile.deleteMyAccount"],
       "pages": ["Login", "AuthCallback", "Settings"],
       "routes": ["GET /api/auth/google/start", "GET /api/auth/google/callback"],
       "jobs": ["daily-auth-cleanup"]
@@ -148,7 +145,7 @@
       "summary": "The standalone admin console at /admin/ (users and manual plan grants, dynamic plan features and limits, store billing controls, settings, AI providers, notification templates, learned rules), support tickets, ads, SEO pages and usage analytics.",
       "summaryAr": "لوحة الإدارة المستقلة على /admin/ (المستخدمين والمنح اليدوية للباقات، ومفاتيح وحدود كل باقة، وبوابات متاجر التطبيقات، والإعدادات، ومزودي الذكاء الاصطناعي، وقوالب الإشعارات، والقواعد المتعلمة)، وتذاكر الدعم، والإعلانات، وصفحات SEO، وإحصائيات الاستخدام.",
       "clusters": [],
-      "routers": ["admin", "adminConsole", "aiSetup", "ads", "seo", "support", "analytics"],
+      "routers": ["admin", "adminConsole", "aiSetup", "staffAccess", "ads", "seo", "support", "analytics"],
       "routes": ["GET /admin"],
       "procedures": ["export.allUsers"],
       "pages": ["Support"]

@@ -15,7 +15,7 @@
  * Pure and small: it runs on every sentence and every bank message without a model.
  */
 import { levenshtein } from "../fuzzy-match";
-import { normalizeArabic } from "../unified-normalizer";
+import { foldWords } from "../../../contracts/arabic-text";
 
 const ARABIC: Record<string, string> = {
   "ب": "b", "ت": "t", "ث": "s", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z", "س": "s",
@@ -26,12 +26,7 @@ const ARABIC_VOWELS = new Set(["ا", "و", "ي", "ى", "آ", "أ", "إ", "ؤ", "
 
 /** Lower case, no diacritics or tatweel, Arabic letter forms unified, digits Western; words kept apart by spaces. */
 export function foldName(text: string): string {
-  return normalizeArabic(String(text ?? ""))
-    .toLowerCase()
-    .replace(/ـ/g, "")
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return foldWords(String(text ?? ""));
 }
 
 function latinKey(word: string): string {
