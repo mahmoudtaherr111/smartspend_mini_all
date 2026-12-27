@@ -599,7 +599,7 @@
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "7e09f3c5c80a",
+        "api/lib/messages/english.ts": "df5b13461cae",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -656,7 +656,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-27 58abec9d",
+      "checked": "2026-12-27 f7988e12",
       "arabic": "affd10b9b775",
       "arabicChecked": "2026-12-26 132776d9"
     },
