@@ -75,6 +75,26 @@ describe("release dart-defines", () => {
     }
   });
 
+  it("keeps mobile/app/config/*.json* keys aligned with what the app reads", () => {
+    const read = new Set(
+      dartSources("mobile/app/lib").flatMap((file) =>
+        [...readFileSync(file, "utf8").matchAll(/String\.fromEnvironment\(\s*'([A-Z][A-Z0-9_]+)'/g)].map(
+          (match) => match[1],
+        ),
+      ),
+    );
+    const prodExample = JSON.parse(readFileSync("mobile/app/config/production.json.example", "utf8")) as Record<string, unknown>;
+    const devConfig = JSON.parse(readFileSync("mobile/app/config/development.json", "utf8")) as Record<string, unknown>;
+
+    const extraInProd = Object.keys(prodExample).filter((key) => !read.has(key));
+    const missingInProd = [...read].filter((key) => !(key in prodExample));
+    const extraInDev = Object.keys(devConfig).filter((key) => !read.has(key));
+
+    expect(extraInProd, "production.json.example has keys nothing in mobile/app/lib reads").toEqual([]);
+    expect(missingInProd, "production.json.example is missing keys mobile/app/lib reads").toEqual([]);
+    expect(extraInDev, "development.json has keys nothing in mobile/app/lib reads").toEqual([]);
+  });
+
   it("reach every release build through the defines file", () => {
     for (const workflow of Object.values(WORKFLOWS)) {
       const text = readFileSync(workflow, "utf8");

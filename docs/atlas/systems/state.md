@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 89 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 89 today; security items are skipped while the repository is public). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -16,12 +16,12 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-25 5e0cf260 | 2026-12-25 dcb29946 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 c14d99b4 | 2026-12-25 5e0cf260 | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-26 78545527 | 2026-12-25 59ba29f8 | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 9b34ac6f | 2026-12-25 b78c12e0 | 17 | **1** | — | 7 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 a068ec9b | 2026-12-25 b78c12e0 | 17 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 80cca48e | 2026-12-25 b78c12e0 | 7 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 80cca48e | 2026-12-25 80cca48e | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-25 ec17e1fa | 2026-12-25 ec17e1fa | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-25 80cca48e | 2026-12-25 80cca48e | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-25 9b34ac6f | 2026-12-25 9b34ac6f | 11 | — | — | — | 6 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 a068ec9b | 2026-12-25 9b34ac6f | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 10 | — | — | 3 | 1 |
 
 

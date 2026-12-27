@@ -161,7 +161,7 @@ export const ENGLISH: Record<string, string> = {
   "الميزة دي متوقفة مؤقتًا. جرّب تاني بعد شوية.": "This feature is paused for now. Try again shortly.",
   "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.": "The assistant is off for today. Record your spending by hand; it's back tomorrow.",
   // api/lib/login-protection.ts
-  "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
+  "مش قادرين نسجّل دخولك دلوقتي. استنى شوية وجرّب تاني.": "We can't sign you in right now. Wait a little and try again.",
   // api/lib/voice-intake-gate.ts
   "التسجيل كبير أوي. سجّل رسالة أقصر (أقل من 10 ميجا).": "This recording is too big. Record a shorter one (under 10 MB).",
   "صيغة الملف الصوتي دي مش مدعومة. سجّل من التطبيق أو ابعت ملف M4A أو MP3.": "We can't read this kind of audio file. Record in the app, or send an M4A or MP3 file.",

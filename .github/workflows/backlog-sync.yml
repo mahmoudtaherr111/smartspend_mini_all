@@ -4,26 +4,20 @@ name: Backlog sync
 # read on a phone. `scripts/agent/issues-sync.ts` is idempotent — an item already opened is skipped, and an
 # item that disappears from its page (fixed, and the page corrected in the same change) closes its issue.
 #
-# Severity comes from the pages themselves. The default is the security list; run it by hand with
-# "security,bug" or "all" to widen the queue.
+# Runs on manual dispatch only, dry-run by default, and defaults to bugs. `issues:sync` skips opening
+# `security` items whenever the repository is public.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "docs/atlas/systems/state.md"
-      - "docs/systems/*.md"
-      - ".github/workflows/backlog-sync.yml"
   workflow_dispatch:
     inputs:
       severity:
-        description: 'Which severities to open: "security", "security,bug", or "all"'
+        description: 'Which severities to sync: "bug", "bug,gap", or "all" (security is skipped on public repos)'
         required: false
-        default: security
+        default: bug
       apply:
         description: "Write to GitHub. Leave false for a dry run in the log."
         type: boolean
         required: false
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -47,10 +41,8 @@ jobs:
       - name: Sync
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SEVERITY: ${{ inputs.severity || 'security' }}
-          # An unset input is null, and `null == false` is true in a GitHub expression: written the obvious
-          # way, every push would have been a dry run. Only a deliberate dispatch can ask for one.
-          APPLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply == false) && 'no' || 'yes' }}
+          SEVERITY: ${{ inputs.severity || 'bug' }}
+          APPLY: ${{ inputs.apply == true && 'yes' || 'no' }}
         run: |
           if [ "$APPLY" = "yes" ]; then
             npm run --silent issues:sync -- --severity "$SEVERITY" --apply | tee -a "$GITHUB_STEP_SUMMARY"

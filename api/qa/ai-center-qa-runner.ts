@@ -1,8 +1,8 @@
 import "dotenv/config";
 
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { retrieveMemoryContext } from "../services/ai-memory";
 import { runChatTurn } from "../services/agent/channels/chat";
 import { searchSiteGuide } from "../services/site-guide/retriever";
@@ -155,7 +155,9 @@ function markdownReport(result: QARunResult): string {
 }
 
 async function writeReport(result: QARunResult): Promise<void> {
-  writeFileSync(resolve(process.cwd(), "docs/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md"), markdownReport(result), "utf8");
+  const reportPath = resolve(process.cwd(), ".agents/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md");
+  mkdirSync(dirname(reportPath), { recursive: true });
+  writeFileSync(reportPath, markdownReport(result), "utf8");
 }
 
 export async function runAICenterQA(): Promise<QARunResult> {

@@ -48,7 +48,7 @@ vi.mock("./lib/login-protection", () => ({
   loginRateLimitError: (retryAfterMs: number) =>
     new TRPCError({
       code: "TOO_MANY_REQUESTS",
-      message: "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.",
+      message: "مش قادرين نسجّل دخولك دلوقتي. استنى شوية وجرّب تاني.",
       cause: Object.assign(new Error("limited"), {
         retryAfterSeconds: Math.ceil(retryAfterMs / 1_000),
       }),

@@ -15,18 +15,18 @@ and `.github/workflows/ci.yml`.
 | Knowledge rules | `npx vitest run tests/knowledge` | nothing | `knowledge` |
 | End to end | `npm run test:e2e` (`npm run test:e2e:mobile` for the two phone projects only) | Playwright, configured in `playwright.config.ts` | `e2e-tests` |
 | Types and generated facts | `npm run check` | nothing | `typecheck` (types), `knowledge` (facts) |
-| The Flutter app in `mobile/` | `dart test` in `mobile/packages/smartspend_api`, `flutter test` in the other three packages, after `flutter pub get`, `dart format .` and `flutter analyze` | the Flutter release pinned in `mobile/pubspec.yaml` ([setup](../../mobile/README.md)) | `.github/workflows/mobile.yml`, which also builds an Android debug APK and an unsigned iOS build |
+| The Flutter app in `mobile/` | `dart test` in `mobile/packages/smartspend_api`, `flutter test` in the other workspace packages listed in `mobile/pubspec.yaml`, after `flutter pub get`, `dart format .` and `flutter analyze` | the Flutter release pinned in `mobile/pubspec.yaml` ([setup](../../mobile/README.md)) | `.github/workflows/mobile.yml`, which also builds an Android debug APK and an unsigned iOS build |
 | Recording quality: a real model's recorded answers to the labelled sentences, through the reader the app uses, against the frozen baseline | `npx vitest run api/qa/understanding/replay.test.ts`; `npm run eval:understand:replay` lists what changed | nothing: no model is called | `classification-quality` |
 | The retired reader's benchmark | `npm run bench:classify`, then `npm run bench:classify:compare` | nothing: no model is called | run by hand |
 
 The benchmark's other commands (calibration, live providers, freezing a new baseline) are in `api/lib/AGENTS.md`.
 `npm run qa:ai-center` seeds a QA user in the database `DATABASE_URL` names, runs the AI Center kernel over a fixed set
-of questions and rewrites `docs/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md`; it needs MySQL and is not part of CI.
+of questions and writes its report under `.agents/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md` (gitignored); it needs MySQL and is not part of CI.
 `npm run qa:agent-conversations -- --user local:<id> [--only S1,S6] [--out report.md]` runs the assistant's six
 scripted conversations (`api/qa/agent-eval/conversations.json`) on a test account through `runChatTurn`, checks each
 answer by code and has a judge model score the eight criteria (decision 0081); it needs MySQL, Redis and a Gemini key,
 writes conversations to the account, spends from its assistant budget, deletes what it saved, and is not part of CI.
-`bench:classify` can rewrite reports in `docs/reports/`. Inspect the changes afterwards and preserve any existing work before reverting generated reports.
+`bench:classify` writes its markdown reports under `.agents/reports/` (gitignored, so running it never dirties the tracked tree).
 
 ## Rules for tests
 - Test the code the product runs: import the module, or render the component. A test that defines its own

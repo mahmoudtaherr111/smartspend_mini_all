@@ -24,7 +24,6 @@ shared by the server, the console and the apps. `src/` is the parked website (a 
    `tests/knowledge/flows.test.ts`), module descriptions in `docs/architecture/clusters.json`, `docs/guides/`
    and `docs/decisions/`. They were checked against the code when written; confirm a detail in the code
    before you rely on it.
-6. `docs/reports/`: output of past runs. History, never current truth.
 
 Never quote a count from memory or from an old document; read it from `docs/atlas/README.md`.
 
