@@ -58,11 +58,9 @@ export const ENGLISH: Record<string, string> = {
   "جهة الاتصال غير موجودة": "Contact not found",
   // api/capture-router.ts
   "تسجيل رسايل البنك مش متاح دلوقتي": "Recording bank messages isn't available right now",
-  "الاقتراح ده مش موجود": "This suggestion no longer exists",
   "اختار البنك من القايمة.": "Choose the bank from the list.",
   "الجهاز ده مش موجود": "This device doesn't exist",
   "نص الموافقة اتغير، حدّث التطبيق": "The consent text has changed. Update the app",
-  "مفيش عرض بالشكل ده": "There's no view like that",
   // api/chat-router.ts
   "المحادثة مش موجودة.": "This chat doesn't exist.",
   "الذاكرة مش موجودة أو تم حذفها بالفعل.": "This memory doesn't exist or was already deleted.",

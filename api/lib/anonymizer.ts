@@ -157,7 +157,7 @@ export interface WrittenDate {
 
 const MONTH_NAMES: string[][] = [["jan", "يناير"], ["feb", "فبراير"], ["mar", "مارس"], ["apr", "ابريل"], ["may", "مايو"], ["jun", "يونيو"], ["jul", "يوليو"],
   ["aug", "اغسطس"], ["sep", "سبتمبر"], ["oct", "اكتوبر"], ["nov", "نوفمبر"], ["dec", "ديسمبر"]];
-const monthNamed = (word: string) => MONTH_NAMES.findIndex((names) => names.some((name) => word.toLowerCase().replace(/أ/gu, "ا").startsWith(name))) + 1;
+const monthNamed = (word: string) => MONTH_NAMES.findIndex((names) => names.some((name) => foldArabic(word).startsWith(name))) + 1;
 
 /** The dates a message writes, each with the clock time right after it. */
 export function datesIn(text: string): WrittenDate[] {

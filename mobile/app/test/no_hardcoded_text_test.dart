@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Files where Arabic is data the server or the matching rules need, not interface text, with why.
 const _allowed = {
+  // Single Arabic letter and digit folding table shared with contracts/arabic-text.ts (decision 0103).
+  'core/arabic_text.dart',
   // The taxonomy's own names, shared with the server; screens write them with category_names.dart (decision 0088).
   'features/ledger/category_style.dart',
   // Words the sentence rules match.
