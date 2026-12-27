@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "../../db/schema";
 import * as relations from "../../db/relations";
-import { withPasswordSignIn } from "../../db/sign-in";
+import { mysqlConnectionConfig } from "../../db/sign-in";
 import { env } from "../lib/env";
 import { hideQueryValuesFromConsole } from "../lib/log";
 import { limitPool } from "./limits";
@@ -12,8 +12,16 @@ hideQueryValuesFromConsole();
 
 const CONNECTIONS = env.NODE_ENV === "production" ? 30 : 10;
 
+const dbConfig = mysqlConnectionConfig(env.DATABASE_URL, {
+  host: env.DB_HOST,
+  port: env.DB_PORT,
+  user: env.DB_USER,
+  password: env.DB_PASSWORD,
+  database: env.DB_NAME,
+});
+
 export const mysqlPool = mysql.createPool({
-  uri: withPasswordSignIn(env.DATABASE_URL),
+  ...dbConfig,
   charset: "utf8mb4",
   waitForConnections: true,
   connectionLimit: CONNECTIONS,
@@ -50,7 +58,7 @@ let jobLockPool: mysql.Pool | undefined;
  */
 export function jobLockConnections(): mysql.Pool {
   jobLockPool ??= mysql.createPool({
-    uri: withPasswordSignIn(env.DATABASE_URL),
+    ...dbConfig,
     charset: "utf8mb4",
     waitForConnections: true,
     connectionLimit: 40,

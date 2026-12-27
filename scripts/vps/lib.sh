@@ -9,7 +9,7 @@ if [ -z "${DB_HOST:-}" ] && [ -f "${ENV_FILE:-$PROJECT_ROOT/.env}" ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do
     key="${key//[$' \r']/}"
     case "$key" in
-      MYSQL_DATABASE | MYSQL_ROOT_PASSWORD | BACKUP_DIR | BACKUP_REMOTE | BACKUP_PRIVATE_KEY_FILE | BACKUP_PUBLIC_KEY_FILE | SMARTSPEND_DOMAIN) ;;
+      MYSQL_DATABASE | MYSQL_ROOT_PASSWORD | BACKUP_DIR | BACKUP_REMOTE | BACKUP_PRIVATE_KEY_FILE | BACKUP_PUBLIC_KEY_FILE | SMARTSPEND_DOMAIN | SMARTSPEND_IMAGE) ;;
       *) continue ;;
     esac
     [ -n "${!key:-}" ] && continue

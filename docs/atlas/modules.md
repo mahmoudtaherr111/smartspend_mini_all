@@ -42,7 +42,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `ai-memory` | AI memory | 21 | `ai-consent`, `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
 | `finance-semantic-layer` | Finance semantic layer | 12 | `arabic-nlp`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `notifications`, `understanding`, `voice` | — |
 | `site-guide` | Site guide | 6 | `contracts` | `ai-agent`, `platform`, `voice` | — |
-| `storage` | File storage | 5 | `platform` | `api-core`, `capture-catalog`, `platform` | `object-storage` |
+| `storage` | File storage | 4 | `platform` | `api-core`, `capture-catalog`, `platform` | `object-storage` |
 | `ai-insights` | AI insights and reports | 7 | `ai-governance`, `ai-providers`, `arabic-nlp`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `platform` | `ai-actions`, `ai-memory`, `api-routers`, `coaching`, `jobs`, `voice` | — |
 | `web-shell` | Web app shell | 23 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared` | `capacitor`, `firebase` |
 | `web-pages` | Web pages | 16 | `contracts`, `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit` | `web-shell` | — |
@@ -808,7 +808,6 @@ File storage behind one driver interface (local disk or S3-compatible storage su
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/services/storage/avatar-service.ts` | — | — | — | — |
 | `api/services/storage/index.ts` | — | — | — | — |
 | `api/services/storage/local-driver.ts` | — | — | — | — |
 | `api/services/storage/s3-driver.ts` | `platform` | `object-storage` | — | — |

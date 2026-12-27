@@ -339,7 +339,7 @@ flowchart LR
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 22 |
-| `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 5 |
+| `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 4 |
 
 ## API procedures
 
@@ -485,9 +485,14 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `AWS_SECRET_ACCESS_KEY` | no | `api/services/storage/s3-driver.ts` |
 | `BILLING_SIMULATE` | yes | `api/pro-router.ts` |
 | `DATABASE_URL` | yes | `api/queries/connection.ts` |
+| `DB_HOST` | yes | `api/queries/connection.ts` |
+| `DB_NAME` | yes | `api/queries/connection.ts` |
+| `DB_PASSWORD` | yes | `api/queries/connection.ts` |
 | `DB_POOL_WAIT_MS` | yes | `api/queries/connection.ts` |
+| `DB_PORT` | yes | `api/queries/connection.ts` |
 | `DB_READ_TIMEOUT_MS` | yes | `api/queries/connection.ts` |
 | `DB_STATEMENT_TIMEOUT_MS` | yes | `api/queries/connection.ts` |
+| `DB_USER` | yes | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | yes | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_API_KEY` | yes | `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
@@ -531,7 +536,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>80 files and declarations</summary>
+<details><summary>79 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -575,7 +580,6 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/job-runs.ts`
 - `api/services/scheduler-lock.ts`
 - `api/services/server-status.ts`
-- `api/services/storage/avatar-service.ts`
 - `api/services/storage/index.ts`
 - `api/services/storage/local-driver.ts`
 - `api/services/storage/s3-driver.ts`

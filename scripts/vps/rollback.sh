@@ -18,6 +18,7 @@ WORKER_CONTAINER="${WORKER_CONTAINER:-smartspend-worker}"
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/health}"
 
 TARGET_COMMIT_OR_TAG=""
+IMAGE_TAG=""
 DB_BACKUP=""
 FORCE_ROLLBACK=false
 
@@ -25,6 +26,10 @@ while [[ "$#" -gt 0 ]]; do
   case "$1" in
     --git-ref)
       TARGET_COMMIT_OR_TAG="$2"
+      shift 2
+      ;;
+    --image-tag)
+      IMAGE_TAG="$2"
       shift 2
       ;;
     --db-backup)
@@ -42,9 +47,16 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
-if [ -z "${TARGET_COMMIT_OR_TAG}" ] && [ -z "${DB_BACKUP}" ]; then
-  echo "ERROR: name a release with --git-ref, a backup with --db-backup, or both." >&2
+if [ -z "${TARGET_COMMIT_OR_TAG}" ] && [ -z "${IMAGE_TAG}" ] && [ -z "${DB_BACKUP}" ]; then
+  echo "ERROR: name a release with --git-ref, an image with --image-tag, a backup with --db-backup, or a combination." >&2
   exit 1
+fi
+
+if [ -n "${IMAGE_TAG}" ] && [ -z "${TARGET_COMMIT_OR_TAG}" ]; then
+  stops="$(app_stops)" || fail "the database does not say which migrations it went through, so nothing was changed"
+  if [ -n "${stops}" ]; then
+    fail "this database passed ${stops}; pass --git-ref alongside --image-tag so compatibility can be verified"
+  fi
 fi
 
 if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
@@ -82,21 +94,42 @@ if [ -n "${DB_BACKUP}" ]; then
   fi
 fi
 
-if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
-  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Checking out target code ref: ${TARGET_COMMIT_OR_TAG}..."
+if [ -n "${TARGET_COMMIT_OR_TAG}" ] || [ -n "${IMAGE_TAG}" ]; then
   cd "${PROJECT_ROOT}"
-  git checkout "${TARGET_COMMIT_OR_TAG}"
+  TARGET_IMAGE="${SMARTSPEND_IMAGE:-smartspend-api}"
+  if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
+    echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Checking out target code ref: ${TARGET_COMMIT_OR_TAG}..."
+    git checkout "${TARGET_COMMIT_OR_TAG}"
+    TARGET_TAG="${IMAGE_TAG:-$(git -C "${PROJECT_ROOT}" rev-parse --short "${TARGET_COMMIT_OR_TAG}^{commit}" 2>/dev/null || echo latest)}"
+  else
+    TARGET_TAG="${IMAGE_TAG}"
+  fi
+  export SMARTSPEND_IMAGE="${TARGET_IMAGE}"
+  export SMARTSPEND_IMAGE_TAG="${TARGET_TAG}"
 
-  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Rebuilding production container..."
-  docker compose -f docker-compose.prod.yml build app
+  USE_NO_BUILD=false
+  if [[ "${TARGET_IMAGE}" == */* ]]; then
+    echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Pulling image ${TARGET_IMAGE}:${TARGET_TAG}..."
+    docker compose -f docker-compose.prod.yml pull app
+    USE_NO_BUILD=true
+  elif docker image inspect "${TARGET_IMAGE}:${TARGET_TAG}" >/dev/null 2>&1; then
+    echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Reusing existing image ${TARGET_IMAGE}:${TARGET_TAG}..."
+    USE_NO_BUILD=true
+  else
+    echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Image ${TARGET_IMAGE}:${TARGET_TAG} not found locally; rebuilding production container..."
+    docker compose -f docker-compose.prod.yml build app
+  fi
+
+  UP_ARGS=(up -d --no-deps)
+  [ "${USE_NO_BUILD}" = "true" ] && UP_ARGS+=(--no-build)
   # --no-deps: the older release must not run its migration step against the newer database.
   # The API and the scheduled jobs are two containers of one image: one left behind would run the other release's code.
   if docker compose -f docker-compose.prod.yml config --services | grep -qx worker; then
-    docker compose -f docker-compose.prod.yml up -d --no-deps app worker
+    docker compose -f docker-compose.prod.yml "${UP_ARGS[@]}" app worker
   else
     # A release from before the jobs had their own container runs them in the API.
     docker rm -f "${WORKER_CONTAINER}" >/dev/null 2>&1 || true
-    docker compose -f docker-compose.prod.yml up -d --no-deps app
+    docker compose -f docker-compose.prod.yml "${UP_ARGS[@]}" app
   fi
 fi
 

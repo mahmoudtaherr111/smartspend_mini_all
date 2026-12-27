@@ -11,11 +11,22 @@ x-logging: &logging
     max-size: "20m"
     max-file: "5"
 
+# The API, worker and migrate share one tagged image. Set SMARTSPEND_IMAGE to a registry path (e.g.
+# ghcr.io/<owner>/<repo>) and SMARTSPEND_IMAGE_TAG to a commit SHA or release tag so update.sh pulls instead of
+# building on the live host.
+x-app-image: &app-image ${SMARTSPEND_IMAGE:-smartspend-api}:${SMARTSPEND_IMAGE_TAG:-latest}
+
 # The API and the jobs run the same image with the same settings; only what differs is written in each service.
 x-app-environment: &app-environment
   NODE_ENV: production
   PORT: "3000"
-  DATABASE_URL: mysql://${MYSQL_USER:-smartspend}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartspend}
+  # Keep the password out of the URL so characters like #, /, @, ? and % are passed verbatim via DB_PASSWORD.
+  DATABASE_URL: mysql://${MYSQL_USER:-smartspend}@mysql:3306/${MYSQL_DATABASE:-smartspend}
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_USER: ${MYSQL_USER:-smartspend}
+  DB_PASSWORD: ${MYSQL_PASSWORD}
+  DB_NAME: ${MYSQL_DATABASE:-smartspend}
   REDIS_URL: redis://redis:6379
   TRUST_PROXY: "true"
   TRUSTED_PROXY_IPS: "127.0.0.1,172.16.0.0/12,10.0.0.0/8"
@@ -32,6 +43,8 @@ services:
     container_name: smartspend-mysql
     logging: *logging
     restart: unless-stopped
+    mem_limit: ${MYSQL_MEM_LIMIT:-5g}
+    oom_score_adj: -500
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -63,6 +76,8 @@ services:
     container_name: smartspend-redis
     logging: *logging
     restart: unless-stopped
+    mem_limit: ${REDIS_MEM_LIMIT:-2g}
+    oom_score_adj: -200
     command:
       - redis-server
       - --maxmemory
@@ -89,10 +104,12 @@ services:
   # while the app that is running goes on answering, or stopped when a migration needs it; `up` alone removes that app
   # before this step starts.
   migrate:
-    image: smartspend-api:latest
+    image: *app-image
     container_name: smartspend-migrate
     logging: *logging
     restart: "no"
+    mem_limit: ${MIGRATE_MEM_LIMIT:-512m}
+    oom_score_adj: 500
     env_file:
       - .env
     environment: *app-environment
@@ -104,13 +121,15 @@ services:
       - backend-network
 
   app:
-    image: smartspend-api:latest
+    image: *app-image
     build:
       context: .
       dockerfile: Dockerfile
     container_name: smartspend-app
     logging: *logging
     restart: unless-stopped
+    mem_limit: ${APP_MEM_LIMIT:-1g}
+    oom_score_adj: 500
     env_file:
       - .env
     environment:
@@ -142,10 +161,12 @@ services:
       start_period: 20s
 
   worker:
-    image: smartspend-api:latest
+    image: *app-image
     container_name: smartspend-worker
     logging: *logging
     restart: unless-stopped
+    mem_limit: ${WORKER_MEM_LIMIT:-1g}
+    oom_score_adj: 500
     env_file:
       - .env
     environment:
@@ -181,6 +202,7 @@ services:
     container_name: smartspend-certs-init
     logging: *logging
     restart: "no"
+    mem_limit: 128m
     entrypoint: ["bash", "/ops/placeholder-certificate.sh"]
     environment:
       SMARTSPEND_DOMAIN: ${SMARTSPEND_DOMAIN}
@@ -193,6 +215,8 @@ services:
     container_name: smartspend-proxy
     logging: *logging
     restart: unless-stopped
+    mem_limit: 256m
+    oom_score_adj: -100
     ports:
       - "80:80"
       - "443:443"
@@ -221,6 +245,7 @@ services:
     container_name: smartspend-certbot
     logging: *logging
     restart: unless-stopped
+    mem_limit: 256m
     environment:
       SMARTSPEND_DOMAIN: ${SMARTSPEND_DOMAIN}
       CERT_EMAIL: ${CERT_EMAIL:?CERT_EMAIL must be set in .env, Let's Encrypt writes to it}
@@ -238,6 +263,7 @@ services:
     container_name: smartspend-ops
     logging: *logging
     restart: unless-stopped
+    mem_limit: 512m
     entrypoint: ["bash", "/ops/ops-loop.sh"]
     environment:
       DB_HOST: mysql
@@ -270,6 +296,7 @@ services:
     container_name: smartspend-backup-offsite
     logging: *logging
     restart: unless-stopped
+    mem_limit: 256m
     entrypoint: ["sh", "/ops/offsite.sh"]
     # Only the storage's own credentials (RCLONE_CONFIG_*), not the app's secrets.
     env_file:

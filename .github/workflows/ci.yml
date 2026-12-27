@@ -120,19 +120,19 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: test
           MYSQL_DATABASE: smartspend_test
         ports:
           - 3306:3306
         options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-cmd "mysqladmin ping --protocol=socket --silent"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 30
       redis:
-        image: redis:7
+        image: redis:7.4-alpine
         ports:
           - 6379:6379
         options: >-

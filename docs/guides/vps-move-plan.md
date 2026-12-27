@@ -19,10 +19,13 @@ backups are taken. Review the actual host, domain, secrets and release before us
 
 ## Updating and going back
 
-Update: check out the release and run `bash scripts/vps/update.sh` again. It migrates while the running release goes on
-answering, then replaces the containers; `up -d --build` would remove them first. Most migrations only add, so going back
-is the earlier code on the same data: `scripts/vps/rollback.sh --git-ref <ref>`. `scripts/vps/preflight.sh` checks, before a risky change,
-that MySQL answers, that the copies off the server are recent and that the schema matches the running build.
+Update: check out the release and run `bash scripts/vps/update.sh` (or `bash scripts/vps/update.sh --image <repo>:<tag>`
+when pulling from GHCR so nothing builds on the live host). It migrates while the running release goes on answering, then
+replaces the containers; `up -d --build` would remove them first. Most migrations only add, so going back is the earlier
+code and its tagged image on the same data: `scripts/vps/rollback.sh --git-ref <ref>` (or add `--image-tag <tag>`). It
+pulls or reuses the tagged image without rebuilding whenever available. `scripts/vps/preflight.sh` checks, before a
+migration, that MySQL answers, that the copies off the server are recent and that the schema matches with no missing
+journal (printing any pending migrations instead of failing on them).
 
 A migration the running release cannot work beside is different ([deploy](deploy.md#database)): `update.sh` stops the app
 and the jobs, prints the moment until which the data was still as before, and migrates. How long that takes grows with

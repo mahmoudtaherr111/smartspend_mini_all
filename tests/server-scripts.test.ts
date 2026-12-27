@@ -90,11 +90,17 @@ echo "-- Dump completed on today"`,
     "docker",
     `echo "$*" >>"$STAND/docker"
 case "$*" in
-  "ps -a"*) printf 'smartspend-app\nsmartspend-worker\nsmartspend-ops\n' ;;
+  "ps -a"*) printf 'smartspend-app\\nsmartspend-worker\\nsmartspend-ops\\n' ;;
   *" ps -q app worker") echo a-running-container ;;
-  *"config --services") printf 'app\nworker\n' ;;
+  *"config --services") printf 'app\\nworker\\n' ;;
+  "image inspect"*) [ "\${IMAGE_CACHED:-0}" = 1 ] ;;
+  *"dist/db-doctor.js"*)
+    [ -n "\${DOCTOR_OUT:-}" ] && printf '%s\\n' "$DOCTOR_OUT"
+    exit "\${DOCTOR_EXIT:-0}"
+    ;;
   *"run --rm --no-deps migrate") exit "\${MIGRATION_EXIT:-0}" ;;
   *"dist/migrate.js --app-stopped") exit "\${STOPPED_MIGRATION_EXIT:-0}" ;;
+  exec*mysqladmin*) exit 0 ;;
 esac`,
   );
 });
@@ -145,6 +151,19 @@ describe("an update of the server", { timeout: 240_000 }, () => {
     expect(updated.ok).toBe(false);
     expect(updated.output).toContain("stay stopped");
     expect(compose()).toEqual(stopped);
+  });
+
+  it("pulls a pre-built registry image without building on the live host", async () => {
+    const updated = await bash("scripts/vps/update.sh", ["--image", "ghcr.io/example/smartspend:abc1234"]);
+    expect(updated.ok, updated.output).toBe(true);
+    expect(updated.output).toContain("Pulling image ghcr.io/example/smartspend:abc1234");
+    expect(compose()).toEqual([
+      "pull app",
+      "up -d --wait mysql redis",
+      "run --rm --no-deps migrate",
+      "up -d --no-build",
+      "restart proxy ops backup-offsite",
+    ]);
   });
 });
 
@@ -215,6 +234,62 @@ esac`,
     const asked = lines("docker");
     expect(asked.filter((line) => line.startsWith("start"))).toEqual(["start smartspend-ops"]);
     expect(asked.indexOf("stop --time 30 smartspend-worker")).toBeLessThan(asked.findIndex((line) => line.endsWith("up -d --no-deps app worker")));
+  });
+
+  it("reuses a cached tagged image without rebuilding", async () => {
+    const gone = await back(["--git-ref", "before", "--image-tag", "abc1234"], { IMAGE_CACHED: "1" });
+    expect(gone.ok, gone.output).toBe(true);
+    const asked = lines("docker");
+    expect(asked.some((line) => line.endsWith(" build app"))).toBe(false);
+    expect(asked).toContain("compose -f docker-compose.prod.yml up -d --no-deps --no-build app worker");
+  });
+
+  it("pulls the target tag from a registry without rebuilding", async () => {
+    const gone = await back(["--git-ref", "before", "--image-tag", "abc1234"], { SMARTSPEND_IMAGE: "ghcr.io/example/smartspend" });
+    expect(gone.ok, gone.output).toBe(true);
+    const asked = lines("docker");
+    expect(asked.some((line) => line.endsWith(" build app"))).toBe(false);
+    expect(asked).toContain("compose -f docker-compose.prod.yml pull app");
+    expect(asked).toContain("compose -f docker-compose.prod.yml up -d --no-deps --no-build app worker");
+  });
+});
+
+describe("migration preflight checks", { timeout: 240_000 }, () => {
+  const writeFreshOffsite = () => {
+    const now = Math.floor(Date.now() / 1000);
+    const status = path.join(backups, "status", "offsite");
+    fs.mkdirSync(path.dirname(status), { recursive: true });
+    fs.writeFileSync(status, `full_epoch=${now}\nbinlog_epoch=${now}\n`);
+  };
+
+  it("passes with pending migrations allowed and prints what is pending", async () => {
+    writeFreshOffsite();
+    const res = await bash("scripts/vps/preflight.sh", [], {
+      DOCTOR_EXIT: "0",
+      DOCTOR_OUT: "Schema: matches db/schema.ts.\nMigrations: 1 pending:\n  - 0085_sample",
+    });
+    expect(res.ok, res.output).toBe(true);
+    expect(res.output).toContain("0085_sample");
+    expect(read("docker")).toContain("node dist/db-doctor.js --strict --allow-pending");
+  });
+
+  it("prints the doctor report on schema drift and reports database errors distinctly", async () => {
+    writeFreshOffsite();
+    const drift = await bash("scripts/vps/preflight.sh", [], {
+      DOCTOR_EXIT: "1",
+      DOCTOR_OUT: "column expenses.amount is int, the schema says decimal(10,2)",
+    });
+    expect(drift.ok).toBe(false);
+    expect(drift.output).toContain("column expenses.amount");
+    expect(drift.output).toContain("PREFLIGHT_FAIL_JOURNAL_DESYNC");
+
+    const unreachable = await bash("scripts/vps/preflight.sh", [], {
+      DOCTOR_EXIT: "1",
+      DOCTOR_OUT: "connect ECONNREFUSED 127.0.0.1:3306",
+    });
+    expect(unreachable.ok).toBe(false);
+    expect(unreachable.output).toContain("ECONNREFUSED");
+    expect(unreachable.output).toContain("PREFLIGHT_FAIL_DATABASE_UNREACHABLE");
   });
 });
 

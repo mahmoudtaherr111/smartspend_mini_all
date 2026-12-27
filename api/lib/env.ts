@@ -4,6 +4,12 @@ import { readProxyList } from "./proxy-list";
 const envSchema = z.object({
   // Database
   DATABASE_URL: z.string().min(1),
+  /** Optional separate connection fields (used by Compose so passwords with reserved URL characters need no encoding). */
+  DB_HOST: z.string().optional(),
+  DB_PORT: z.string().optional(),
+  DB_USER: z.string().optional(),
+  DB_PASSWORD: z.string().optional(),
+  DB_NAME: z.string().optional(),
   /** How long one read may run in the database, in milliseconds; 0 is no limit (a process that only runs jobs). */
   DB_READ_TIMEOUT_MS: z.coerce.number().int().min(0).max(600_000).default(10_000),
   /** How long a caller waits for a database connection, and for one statement, before it is answered; 0 is no limit. */

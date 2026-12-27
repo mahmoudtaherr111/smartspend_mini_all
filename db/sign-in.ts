@@ -8,3 +8,45 @@ export function withPasswordSignIn(url: string): string {
   if (url.includes("allowPublicKeyRetrieval=")) return url;
   return `${url}${url.includes("?") ? "&" : "?"}allowPublicKeyRetrieval=true`;
 }
+
+export interface DatabaseConnectionOverrides {
+  host?: string;
+  port?: string | number;
+  user?: string;
+  password?: string;
+  database?: string;
+}
+
+/**
+ * Builds mysql2 connection/pool options from `DATABASE_URL` or separate fields.
+ * When `host` or `password` is supplied separately (as production and development Compose do),
+ * the password never passes through URL parsing, so characters like `#`, `/`, `@`, `?` and `%` work verbatim.
+ */
+export function mysqlConnectionConfig(
+  url: string,
+  overrides: DatabaseConnectionOverrides = {},
+):
+  | { host: string; port: number; user: string; password: string; database: string; allowPublicKeyRetrieval: true }
+  | { uri: string } {
+  const hasSeparateFields = overrides.host !== undefined || overrides.password !== undefined;
+  if (!hasSeparateFields) {
+    return { uri: withPasswordSignIn(url) };
+  }
+  const parsed = new URL(url);
+  const portRaw = overrides.port !== undefined && overrides.port !== "" ? Number(overrides.port) : Number(parsed.port || 3306);
+  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 3306;
+  return {
+    host: overrides.host || parsed.hostname,
+    port,
+    user: overrides.user ?? decodeURIComponent(parsed.username),
+    password: overrides.password ?? decodeURIComponent(parsed.password),
+    database: overrides.database ?? decodeURIComponent(parsed.pathname.replace(/^\/+/, "")),
+    allowPublicKeyRetrieval: true,
+  };
+}
+
+/** Reads the database name for diagnostic output without requiring the password inside the URL. */
+export function databaseName(url: string, overrides: DatabaseConnectionOverrides = {}): string {
+  if (overrides.database) return overrides.database;
+  return new URL(url).pathname.replace(/^\/+/, "");
+}

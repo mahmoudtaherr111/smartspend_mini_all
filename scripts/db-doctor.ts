@@ -3,6 +3,9 @@
  *
  *   npm run db:doctor                 read-only report for DATABASE_URL
  *   npm run db:doctor -- --strict     exit 1 when the schema differs or a recorded journal has pending migrations
+ *   npm run db:doctor -- --strict --allow-pending
+ *                                     exit 1 on schema differences or a missing journal on a non-empty database;
+ *                                     pending migrations are printed and allowed (used by migration preflight)
  *   npm run db:doctor -- --baseline   record every migration as applied, for a database made with
  *                                     drizzle-kit push that already matches the schema (refused otherwise)
  *
@@ -21,7 +24,7 @@ import { is } from "drizzle-orm";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema";
 import { appStopRow, needsAppStopped } from "../db/app-stop";
-import { withPasswordSignIn } from "../db/sign-in";
+import { databaseName, mysqlConnectionConfig, type DatabaseConnectionOverrides } from "../db/sign-in";
 
 dotenv.config();
 
@@ -144,16 +147,24 @@ async function main() {
     console.error("DATABASE_URL is required.");
     process.exit(2);
   }
-  const connection = await mysql.createConnection(withPasswordSignIn(url));
+  const overrides: DatabaseConnectionOverrides = {
+    ...(process.env.DB_HOST !== undefined ? { host: process.env.DB_HOST } : {}),
+    ...(process.env.DB_PORT !== undefined ? { port: process.env.DB_PORT } : {}),
+    ...(process.env.DB_USER !== undefined ? { user: process.env.DB_USER } : {}),
+    ...(process.env.DB_PASSWORD !== undefined ? { password: process.env.DB_PASSWORD } : {}),
+    ...(process.env.DB_NAME !== undefined ? { database: process.env.DB_NAME } : {}),
+  };
+  const connection = await mysql.createConnection(mysqlConnectionConfig(url, overrides));
   try {
-    const { problems, extras } = compare(expectedShape(), await actualShape(connection));
+    const actual = await actualShape(connection);
+    const { problems, extras } = compare(expectedShape(), actual);
     const files = migrationFiles();
     const recorded = await recordedMigrations(connection);
     const last = recorded?.length ? Math.max(...recorded) : null;
     // drizzle's migrator applies every file newer than the newest recorded one.
     const pending = recorded === null ? files : files.filter((file) => last === null || file.when > last);
 
-    console.log(`Database ${new URL(url).pathname.slice(1)} against db/schema.ts and ${files.length} migrations\n`);
+    console.log(`Database ${databaseName(url, overrides)} against db/schema.ts and ${files.length} migrations\n`);
     if (problems.length === 0) console.log("Schema: matches db/schema.ts.");
     else {
       console.log(`Schema: ${problems.length} difference(s) from db/schema.ts:`);
@@ -193,8 +204,13 @@ async function main() {
       console.log(`\nBaseline: recorded ${files.length} migrations as applied. From now on use \`npm run db:migrate\`.`);
     }
 
-    const pendingCounts = recorded !== null && recorded.length > 0 && pending.length > 0;
-    if (args.has("--strict") && (problems.length > 0 || pendingCounts)) process.exitCode = 1;
+    const allowPending = args.has("--allow-pending");
+    const hasJournal = recorded !== null && recorded.length > 0;
+    const missingJournalOnExistingDb = actual.size > 0 && !hasJournal;
+    const pendingCounts = hasJournal && pending.length > 0 && !allowPending;
+    if (args.has("--strict") && (problems.length > 0 || pendingCounts || (allowPending && missingJournalOnExistingDb))) {
+      process.exitCode = 1;
+    }
   } finally {
     await connection.end();
   }

@@ -37,13 +37,26 @@ fi
 echo "OK"
 
 # Gate 3: journalValid (db-doctor, run from this build inside the database's network)
-echo -n "Checking migration journal status... "
+# Pending migrations are expected before a release migration, so only schema differences or a missing journal fail.
+echo -n "Checking migration journal and schema... "
 cd "${PROJECT_ROOT}"
-if docker compose -f docker-compose.prod.yml run --rm --no-deps migrate node dist/db-doctor.js --strict >/dev/null 2>&1; then
-  echo "OK (journal is synchronized and valid)"
+DOCTOR_STATUS=0
+DOCTOR_OUTPUT="$(docker compose -f docker-compose.prod.yml run --rm --no-deps migrate node dist/db-doctor.js --strict --allow-pending 2>&1)" || DOCTOR_STATUS=$?
+if [ "${DOCTOR_STATUS}" -eq 0 ]; then
+  echo "OK"
+  if [ -n "${DOCTOR_OUTPUT}" ]; then
+    echo "${DOCTOR_OUTPUT}"
+  fi
 else
-  echo "FAILED! Journal desync detected."
-  echo "ERROR: PREFLIGHT_FAIL_JOURNAL_DESYNC" >&2
+  echo "FAILED!"
+  if [ -n "${DOCTOR_OUTPUT}" ]; then
+    echo "${DOCTOR_OUTPUT}" >&2
+  fi
+  if printf '%s' "${DOCTOR_OUTPUT}" | grep -Eqi 'ECONNREFUSED|ETIMEDOUT|PROTOCOL_CONNECTION_LOST|Access denied|PUBLIC_KEY_RETRIEVAL|ENOTFOUND|getaddrinfo'; then
+    echo "ERROR: PREFLIGHT_FAIL_DATABASE_UNREACHABLE" >&2
+  else
+    echo "ERROR: PREFLIGHT_FAIL_JOURNAL_DESYNC" >&2
+  fi
   exit 1
 fi
 

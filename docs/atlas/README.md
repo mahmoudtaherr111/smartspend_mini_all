@@ -36,10 +36,10 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Scheduled jobs | 31 |
 | Flutter app screens | 44 |
 | Admin console pages | 48 |
-| Runtime source files | 660 |
+| Runtime source files | 659 |
 | Clusters | 49 |
 | External systems in use | 23 |
-| Validated server env vars | 75 |
+| Validated server env vars | 80 |
 | Systems | 13 |
 
 ## Generator warnings
