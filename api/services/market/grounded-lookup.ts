@@ -172,11 +172,28 @@ export async function groundedLookup<T>(input: GroundedLookupInput<T>): Promise<
     return fail("quota");
   }
 
+  const startedAt = Date.now();
   let answer: GroundedAnswer;
   try {
     answer = await askGrounded({ prompt: input.prompt, system: input.system, config, settings, signal: ctx.signal, maxTokens: input.maxTokens });
   } catch (error) {
     const reason = error instanceof GroundedError ? error.reason : "provider_error";
+    const httpStatus = error instanceof GroundedError ? (error.status ?? 0) : 0;
+    const channelPrefix = ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice";
+    void recordAiLedger({
+      userId: ctx.identity.userId,
+      userType: ctx.identity.userType,
+      channel: input.purpose === "search" ? `${channelPrefix}_market_search` : `${channelPrefix}_market`,
+      providerSlug: "gemini",
+      modelId: config.models[0] ?? "unknown",
+      promptTokens: 0,
+      completionTokens: 0,
+      latencyMs: Date.now() - startedAt,
+      httpStatus,
+      finishReason: reason,
+      outcome: reason,
+      metadata: { label: input.label },
+    });
     if (reason === "search_unavailable") {
       await markGroundingDown(config.groundingBackoffSeconds);
       log.warn({ event: "market.search_unavailable", label: input.label, backoffSeconds: config.groundingBackoffSeconds }, "Google Search was refused; not asked again for a while");

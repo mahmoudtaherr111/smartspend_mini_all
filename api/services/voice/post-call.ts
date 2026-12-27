@@ -36,7 +36,7 @@ import {
 import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { textModelCostUsd } from "./gateway/pricing";
-import { askTextModel } from "./text-model";
+import { askTextModel, textModelFailureMeta } from "./text-model";
 
 const log = createLogger("voice-memory");
 
@@ -519,37 +519,57 @@ export const databaseDeps: PostCallDeps = {
   },
 
   async ask(user, prompt) {
-    const answer = await askTextModel({
-      modelSetting: "voice_memory_model",
-      defaultModel: "gemini-3.8-flash",
-      system: MEMORY_SYSTEM,
-      prompt,
-      json: true,
-      // Flash models think before answering, and the thinking counts against this budget.
-      maxTokens: 4_096,
-    });
-    void recordAiLedger({
-      userId: user.userId,
-      userType: user.userType,
-      channel: "voice_memory",
-      providerSlug: "gemini",
-      modelId: answer.model,
-      promptTokens: answer.inputTokens,
-      completionTokens: answer.outputTokens,
-    });
-    return {
-      text: answer.text,
-      usage: {
-        model: answer.model,
-        inputTokens: answer.inputTokens,
-        outputTokens: answer.outputTokens,
-        costUsd: textModelCostUsd(
-          answer.model,
-          answer.inputTokens,
-          answer.outputTokens,
-        ),
-      },
-    };
+    const startedAt = Date.now();
+    try {
+      const answer = await askTextModel({
+        modelSetting: "voice_memory_model",
+        defaultModel: "gemini-3.8-flash",
+        system: MEMORY_SYSTEM,
+        prompt,
+        json: true,
+        // Flash models think before answering, and the thinking counts against this budget.
+        maxTokens: 4_096,
+      });
+      void recordAiLedger({
+        userId: user.userId,
+        userType: user.userType,
+        channel: "voice_memory",
+        providerSlug: "gemini",
+        modelId: answer.model,
+        promptTokens: answer.inputTokens,
+        completionTokens: answer.outputTokens,
+        latencyMs: Date.now() - startedAt,
+      });
+      return {
+        text: answer.text,
+        usage: {
+          model: answer.model,
+          inputTokens: answer.inputTokens,
+          outputTokens: answer.outputTokens,
+          costUsd: textModelCostUsd(
+            answer.model,
+            answer.inputTokens,
+            answer.outputTokens,
+          ),
+        },
+      };
+    } catch (error) {
+      const { outcome, httpStatus } = textModelFailureMeta(error);
+      void recordAiLedger({
+        userId: user.userId,
+        userType: user.userType,
+        channel: "voice_memory",
+        providerSlug: "gemini",
+        modelId: "gemini-3.8-flash",
+        promptTokens: 0,
+        completionTokens: 0,
+        latencyMs: Date.now() - startedAt,
+        httpStatus,
+        finishReason: outcome,
+        outcome,
+      });
+      throw error;
+    }
   },
 
   async write(user, callId, memory, options) {

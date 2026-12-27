@@ -490,7 +490,7 @@ async function stepOn(route: Route, input: AgentStepInput): Promise<AgentStepAns
       cachedTokens: answer.cachedTokens,
       cacheWriteTokens: answer.cacheWriteTokens,
     }).catch(() => null);
-    return { ...answer, costUsd: cost?.usd ?? 0, latencyMs: Date.now() - started };
+    return { ...answer, costUsd: cost?.usd ?? 0, priced: cost?.priced ?? false, latencyMs: Date.now() - started };
   } catch (error) {
     if (error instanceof AgentModelError) {
       if (streamed && !error.streamed) throw new AgentModelError(error.code, error.message, true, error.httpStatus);

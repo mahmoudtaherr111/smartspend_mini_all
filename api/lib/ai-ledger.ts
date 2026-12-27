@@ -35,6 +35,8 @@ export interface AiLedgerEntry extends CallUsage {
   anatomy?: Partial<Record<"systemPromptTokens" | "memoryRagTokens" | "historyTokens" | "userInputTokens" | "toolSchemaTokens", number>>;
   /** A cost the caller priced itself (the live call prices each audio and text modality); else priced here. */
   costUsd?: number;
+  /** False when the caller already checked pricing and found no rate for this model. */
+  priced?: boolean;
   metadata?: Record<string, unknown>;
   at?: Date;
 }
@@ -55,11 +57,13 @@ export async function recordAiLedger(entry: AiLedgerEntry): Promise<void> {
     const outcome = resolvedOutcome(entry);
     const totalTokens = entry.promptTokens + entry.completionTokens + (entry.reasoningTokens ?? 0);
     const unbilledFailure = outcome !== "ok" && totalTokens === 0 && entry.costUsd === undefined;
-    const cost = entry.costUsd !== undefined
+    const cost = entry.costUsd !== undefined && entry.priced !== false
       ? { usd: entry.costUsd, egp: await egpFor(entry.costUsd), priced: true, rateSource: "caller" as const }
       : unbilledFailure
         ? { usd: 0, egp: 0, priced: true, rateSource: null }
-        : await aiCallCost(entry.providerSlug, entry.modelId, entry);
+        : entry.priced === false
+          ? { usd: 0, egp: 0, priced: false, rateSource: null }
+          : await aiCallCost(entry.providerSlug, entry.modelId, entry);
     if (!cost.priced) {
       log.warn({ event: "ai_ledger.unpriced_model", provider: entry.providerSlug, model: entry.modelId, channel: entry.channel }, "No price for this model; set one in the admin console");
     }

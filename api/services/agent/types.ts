@@ -59,6 +59,8 @@ export interface AgentStepAnswer {
   cacheWriteTokens: number;
   outputTokens: number;
   costUsd: number;
+  /** False when no admin or published price was found for this model. */
+  priced?: boolean;
   latencyMs: number;
   finishReason?: string;
   /** Routes that failed before this route answered. */

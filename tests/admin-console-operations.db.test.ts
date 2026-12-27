@@ -12,13 +12,18 @@ import {
   aiTokenLedgers,
   captureDevices,
   captureEvents,
+  captureMarkers,
+  captureQuestions,
   captureSignals,
   captureSources,
+  cashflowSettlements,
+  commitmentHints,
   expenseDailyRollups,
   expenses,
   inAppNotifications,
   localUsers,
   pendingClarifications,
+  scheduledCashflows,
   storePurchases,
   systemSettings,
   userProfiles,
@@ -30,6 +35,10 @@ import { recordAiLedger, recordModelCalls } from "../api/lib/ai-ledger";
 import { getCaptureCatalog, sourceForSender, syncCaptureSeed } from "../api/lib/capture/catalog";
 import { autoPolicyOf, mayRecordAlone, newSignalReading } from "../api/lib/capture/intake";
 import { BULK_UNDO_MAX, runCaptureBreaker } from "../api/lib/capture/operations";
+import { answerPurposeQuestion } from "../api/lib/capture/questions";
+import { answerOwnPair } from "../api/lib/capture/own-pairs";
+import { answerSamePayment } from "../api/lib/capture/same-payment";
+import { linkExpense } from "../api/services/coach/commitments";
 import { insertLedgerEntriesInTx, updateLedgerEntry } from "../api/services/ledger-writer";
 import { watchOperations } from "../api/services/admin-alerts";
 import { runDataRetentionJob } from "../api/jobs/data-retention-job";
@@ -61,9 +70,14 @@ async function clean() {
     aiTokenLedgers,
     aiCostMonthly,
     pendingClarifications,
+    captureQuestions,
+    captureMarkers,
     captureEvents,
     captureSignals,
     captureDevices,
+    cashflowSettlements,
+    commitmentHints,
+    scheduledCashflows,
     expenses,
     expenseDailyRollups,
     inAppNotifications,
@@ -223,11 +237,22 @@ describeWithDatabase("admin console observability, economics, clarifications, an
       promptTokens: 400,
       completionTokens: 150,
     });
+    // Caller-propagated unpriced flag (the exact shape agent/turn.ts writes for an unpriced chat step).
+    await recordAiLedger({
+      userId: USER_B,
+      userType: "local",
+      channel: "chat",
+      providerSlug: "fireworks",
+      modelId: "accounts/fireworks/models/no-price-agent-88700",
+      promptTokens: 300,
+      completionTokens: 100,
+      priced: false,
+    });
     const after = await admin().adminConsole.today();
-    expect((after.unpricedCallsDay ?? 0) - (before.unpricedCallsDay ?? 0)).toBe(1);
+    expect((after.unpricedCallsDay ?? 0) - (before.unpricedCallsDay ?? 0)).toBe(2);
 
     const calls = await admin().adminConsole.aiCalls({ days: 1, person: { type: "local", id: USER_B }, page: 1 });
-    expect(calls.rows[0]?.priced).toBe(false);
+    expect(calls.rows.slice(0, 2).every((r) => r.priced === false)).toBe(true);
   });
 
   it("reports monthly economics from ai_cost_monthly plus unrolled ledger rows without double-counting", async () => {
@@ -341,6 +366,18 @@ describeWithDatabase("admin console observability, economics, clarifications, an
     const afterRow = afterRetention.months.find((m) => m.period === pastPeriod)!;
     expect(afterRow.aiTotalUsd).toBeCloseTo(2.5, 5);
     expect(afterRow.aiByKind).toEqual({ recordingUsd: 1.25, captureUsd: 0.75, voiceUsd: 0.5, otherUsd: 0 });
+
+    // A rollup row far older than the requested limit window is bounded out by the day filter.
+    await db.insert(expenseDailyRollups).values({
+      userId: USER_A,
+      userType: "local",
+      businessId: 0,
+      day: "2020-01-15",
+      expense: "50.00",
+      txnCount: 1,
+    });
+    const recentOnly = await admin().adminConsole.monthlyEconomics({ limit: 3 });
+    expect(recentOnly.months.some((m) => m.period === "2020-01")).toBe(false);
   });
 
   it("pages pending clarifications newest-first with SQL counts and expires old pending ones", async () => {
@@ -660,4 +697,245 @@ describeWithDatabase("admin console observability, economics, clarifications, an
     const run2 = await admin().captureAdmin.bulkUndo({ ...batchRange, apply: true });
     expect(run2).toMatchObject({ removed: 5, remaining: 0 });
   }, 60_000);
+
+  it("does not mark expected capture follow-ups as corrections, and syncs adopted fee corrections with parent during bulk undo", async () => {
+    const now = new Date();
+    const todayKey = businessDateKey(now);
+    const owner = { userId: USER_D, userType: "local" as const };
+    const [dev] = await db.insert(captureDevices).values({
+      userId: USER_D,
+      userType: "local",
+      platform: "android",
+      installationId: `inst-followup-${Date.now()}`,
+      tokenHash: `tok-followup-${Date.now()}`,
+      appVersion: "1.4.0",
+    });
+    const deviceId = Number((dev as { insertId: number }).insertId);
+
+    const makeEventAndExpense = async (opts: {
+      sourceSlug: string;
+      kind: string;
+      amount: number;
+      direction?: "in" | "out";
+      movementKind?: "spending" | "personal_transfer" | "own_transfer";
+      category?: string;
+      subCategory?: string;
+      clientRequestId?: string;
+      parentExpenseId?: number | null;
+      linkedEventId?: number | null;
+      metadataExtra?: Record<string, unknown>;
+      detailsExtra?: Record<string, unknown>;
+    }) => {
+      const dir = opts.direction ?? "out";
+      const [sig] = await db.insert(captureSignals).values({
+        userId: owner.userId,
+        userType: owner.userType,
+        deviceId,
+        clientSignalId: `sig-fu-${Date.now()}-${Math.random()}`,
+        channel: "sms",
+        sourceSlug: opts.sourceSlug,
+        textHmac: `hmac-fu-${Math.random()}`,
+        reading: {},
+        receivedAt: now,
+      });
+      const signalId = Number((sig as { insertId: number }).insertId);
+      const [ev] = await db.insert(captureEvents).values({
+        userId: owner.userId,
+        userType: owner.userType,
+        status: "recorded",
+        kind: opts.kind,
+        direction: dir,
+        amount: opts.amount.toFixed(2),
+        currency: "EGP",
+        amountEgp: opts.amount.toFixed(2),
+        occurredAt: now,
+        firstReceivedAt: now,
+        autoRecorded: true,
+        sourceSlug: opts.sourceSlug,
+        readerVersion: "model:sms-v6",
+        channels: [`${deviceId}:sms:${opts.sourceSlug}`],
+        primarySignalId: signalId,
+        deviceId,
+        linkedEventId: opts.linkedEventId ?? null,
+        createdAt: now,
+      });
+      const eventId = Number((ev as { insertId: number }).insertId);
+      const [expenseId] = await db.transaction((tx) =>
+        insertLedgerEntriesInTx(tx, owner, [{
+          type: opts.movementKind === "personal_transfer" || opts.movementKind === "own_transfer" ? "transfer" : "expense",
+          direction: dir === "in" ? "incoming" : "outgoing",
+          amount: opts.amount,
+          category: opts.category ?? "تحويلات",
+          subCategory: opts.subCategory ?? "تحويل بنكي",
+          description: `captured-${opts.kind}`,
+          source: "sms",
+          date: now,
+          movementKind: opts.movementKind,
+          parentExpenseId: opts.parentExpenseId ?? undefined,
+          clientRequestId: opts.clientRequestId,
+          parsedMetadata: {
+            capture: {
+              eventId,
+              source: opts.sourceSlug,
+              auto: true,
+              ...opts.metadataExtra,
+              details: { promptVersion: "sms-v6", categoryPending: false, ...opts.detailsExtra },
+            },
+          },
+        }]),
+      );
+      await db.update(captureEvents).set({ expenseId }).where(eq(captureEvents.id, eventId));
+      return { eventId, expenseId };
+    };
+
+    // 1. Answering a personal_transfer purpose question must NOT set correctedAt.
+    const qRow = await makeEventAndExpense({
+      sourceSlug: "instapay",
+      kind: "transfer_out",
+      amount: 250,
+      movementKind: "personal_transfer",
+      detailsExtra: { categoryPending: true },
+    });
+    const [qIns] = await db.insert(captureQuestions).values({
+      userId: owner.userId,
+      userType: owner.userType,
+      eventId: qRow.eventId,
+      expenseId: qRow.expenseId,
+      status: "shown",
+      expectedCategory: "تحويلات",
+      expectedSubCategory: "تحويل بنكي",
+      shownDay: todayKey,
+      shownAt: now,
+      createdAt: now,
+    });
+    const qId = Number((qIns as { insertId: number }).insertId);
+    const qRes = await answerPurposeQuestion(owner, qId, { action: "set", categoryId: "food", subCategoryId: "restaurant" });
+    expect(qRes.result).toBe("answered");
+    const [qEv] = await db.select().from(captureEvents).where(eq(captureEvents.id, qRow.eventId));
+    expect(qEv.correctedAt).toBeNull();
+
+    // 2. Confirming an own-transfer pair must NOT set correctedAt.
+    const pair1 = await makeEventAndExpense({ sourceSlug: "instapay", kind: "transfer_out", amount: 500, direction: "out", movementKind: "personal_transfer" });
+    const pair2 = await makeEventAndExpense({ sourceSlug: "instapay", kind: "transfer_in", amount: 500, direction: "in", movementKind: "personal_transfer" });
+    for (const [id, otherId] of [[pair1.expenseId, pair2.expenseId], [pair2.expenseId, pair1.expenseId]]) {
+      const [row] = await db.select().from(expenses).where(eq(expenses.id, id));
+      const meta = row.parsedMetadata as { capture: { details: Record<string, unknown> } };
+      await db.update(expenses).set({
+        parsedMetadata: { ...meta, capture: { ...meta.capture, details: { ...meta.capture.details, ownPairOf: otherId, ownPairPending: true } } },
+      }).where(eq(expenses.id, id));
+    }
+    const ownRes = await answerOwnPair(owner, pair1.expenseId, true);
+    expect(ownRes.result).toBe("own");
+    const pairEvs = await db.select().from(captureEvents).where(inArray(captureEvents.id, [pair1.eventId, pair2.eventId]));
+    expect(pairEvs.every((e) => e.correctedAt === null)).toBe(true);
+
+    // 3. Merging a typed row into a captured row ("same payment") must NOT set correctedAt.
+    const bankRow = await makeEventAndExpense({ sourceSlug: "instapay", kind: "card_purchase", amount: 300, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+    const [typedId] = await db.transaction((tx) =>
+      insertLedgerEntriesInTx(tx, owner, [{
+        type: "expense",
+        amount: 300,
+        category: "فواتير",
+        subCategory: "إنترنت",
+        description: "نت البيت",
+        source: "chat",
+        date: now,
+      }]),
+    );
+    const [bRow] = await db.select().from(expenses).where(eq(expenses.id, bankRow.expenseId));
+    const [tRow] = await db.select().from(expenses).where(eq(expenses.id, typedId));
+    const bMeta = bRow.parsedMetadata as { capture: { details: Record<string, unknown> } };
+    await db.update(expenses).set({
+      parsedMetadata: { ...bMeta, capture: { ...bMeta.capture, details: { ...bMeta.capture.details, samePaymentOf: typedId, samePending: true } } },
+    }).where(eq(expenses.id, bankRow.expenseId));
+    await db.update(expenses).set({
+      parsedMetadata: { ...(tRow.parsedMetadata as Record<string, unknown> ?? {}), samePaymentOf: bankRow.expenseId, samePending: true },
+    }).where(eq(expenses.id, typedId));
+    const sameRes = await answerSamePayment(owner, bankRow.expenseId, true);
+    expect(sameRes.result).toBe("merged");
+    const [bankEv] = await db.select().from(captureEvents).where(eq(captureEvents.id, bankRow.eventId));
+    expect(bankEv.correctedAt).toBeNull();
+
+    // 4. Linking a captured payment to a commitment (which refiles its category) must NOT set correctedAt.
+    const commRow = await makeEventAndExpense({ sourceSlug: "instapay", kind: "card_purchase", amount: 400, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+    const [cfIns] = await db.insert(scheduledCashflows).values({
+      userId: owner.userId,
+      userType: owner.userType,
+      title: "اشتراك إنترنت",
+      kind: "bill",
+      direction: "out",
+      amount: "400.00",
+      recurrence: "monthly",
+      startDay: todayKey,
+      status: "active",
+    });
+    const cashflowId = Number((cfIns as { insertId: number }).insertId);
+    await linkExpense(owner, { cashflowId, dueDay: todayKey, expenseId: commRow.expenseId });
+    const [commExp] = await db.select().from(expenses).where(eq(expenses.id, commRow.expenseId));
+    expect(commExp.category).not.toBe("الأكل والشرب");
+    const [commEv] = await db.select().from(captureEvents).where(eq(captureEvents.id, commRow.eventId));
+    expect(commEv.correctedAt).toBeNull();
+
+    // None of those expected follow-up flows should trip the capture breaker for instapay.
+    const trippedInstapay = await runCaptureBreaker(new Date(now.getTime() + 1000));
+    expect(trippedInstapay).not.toContain("instapay");
+
+    // 5. Adopted fee + parent sync in BOTH directions and unchanged linkedFeeAmount does NOT mark correctedAt.
+    const parentA = await makeEventAndExpense({ sourceSlug: "banque_misr", kind: "transfer_out", amount: 1000, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+    const feeA = await makeEventAndExpense({
+      sourceSlug: "banque_misr",
+      kind: "fee",
+      amount: 10,
+      movementKind: "spending",
+      category: "أقساط والتزامات",
+      subCategory: "رسوم بنكية",
+      parentExpenseId: parentA.expenseId,
+      clientRequestId: `cap:e${parentA.eventId}:fee`,
+      linkedEventId: parentA.eventId,
+      metadataExtra: { feeOfEventId: parentA.eventId, parentExpenseId: parentA.expenseId },
+    });
+
+    // Submitting the same linkedFeeAmount (10) leaves both uncorrected.
+    await updateLedgerEntry(owner, parentA.expenseId, { linkedFeeAmount: 10 });
+    const afterSameFee = await db.select().from(captureEvents).where(inArray(captureEvents.id, [parentA.eventId, feeA.eventId]));
+    expect(afterSameFee.every((e) => e.correctedAt === null)).toBe(true);
+
+    // Changing linkedFeeAmount on parentA (10 -> 15) marks BOTH parentA and adopted feeA corrected.
+    await updateLedgerEntry(owner, parentA.expenseId, { linkedFeeAmount: 15 });
+    const afterDiffFee = await db.select().from(captureEvents).where(inArray(captureEvents.id, [parentA.eventId, feeA.eventId]));
+    expect(afterDiffFee.every((e) => e.correctedAt !== null)).toBe(true);
+
+    // Editing an adopted fee directly marks BOTH feeB and parentB corrected, so bulk undo leaves BOTH intact.
+    const parentB = await makeEventAndExpense({ sourceSlug: "banque_misr", kind: "transfer_out", amount: 2000, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+    const feeB = await makeEventAndExpense({
+      sourceSlug: "banque_misr",
+      kind: "fee",
+      amount: 20,
+      movementKind: "spending",
+      category: "أقساط والتزامات",
+      subCategory: "رسوم بنكية",
+      parentExpenseId: parentB.expenseId,
+      clientRequestId: `cap:e${parentB.eventId}:fee`,
+      linkedEventId: parentB.eventId,
+      metadataExtra: { feeOfEventId: parentB.eventId, parentExpenseId: parentB.expenseId },
+    });
+    const uncorrectedC = await makeEventAndExpense({ sourceSlug: "banque_misr", kind: "card_purchase", amount: 50, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+
+    await updateLedgerEntry(owner, feeB.expenseId, { amount: 25 });
+    const afterFeeDirect = await db.select().from(captureEvents).where(inArray(captureEvents.id, [parentB.eventId, feeB.eventId]));
+    expect(afterFeeDirect.every((e) => e.correctedAt !== null)).toBe(true);
+
+    const bmRange = {
+      sourceSlug: "banque_misr",
+      from: new Date(now.getTime() - 3600_000).toISOString(),
+      to: new Date(now.getTime() + 60_000).toISOString(),
+      onlyAuto: true,
+    };
+    const bmUndo = await admin().captureAdmin.bulkUndo({ ...bmRange, apply: true });
+    expect(bmUndo.removed).toBe(1);
+    const keptRows = await db.select({ id: expenses.id }).from(expenses).where(inArray(expenses.id, [parentA.expenseId, feeA.expenseId, parentB.expenseId, feeB.expenseId, uncorrectedC.expenseId]));
+    expect(keptRows.map((r) => r.id).sort((a, b) => a - b)).toEqual(
+      [parentA.expenseId, feeA.expenseId, parentB.expenseId, feeB.expenseId].sort((a, b) => a - b),
+    );
+  });
 });

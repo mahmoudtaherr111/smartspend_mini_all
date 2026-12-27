@@ -40,7 +40,8 @@ vi.mock("./model", () => ({
       cachedTokens: 800,
       cacheWriteTokens: 0,
       outputTokens: 50,
-      costUsd: 0.0001,
+      costUsd: answer.costUsd ?? 0.0001,
+      ...(answer.priced !== undefined ? { priced: answer.priced } : {}),
       latencyMs: 10,
       finishReason: answer.finishReason,
       ...(answer.failedAttempts ? { failedAttempts: answer.failedAttempts } : {}),
@@ -349,6 +350,36 @@ describe("an agent turn", () => {
       modelId: "gemini-3.5-flash-lite",
       httpStatus: 503,
       outcome: "overloaded",
+    }));
+  });
+
+  it("propagates unpriced status to the AI ledger instead of masking it with a zero costUsd", async () => {
+    const { recordAiLedger } = await import("../../lib/ai-ledger");
+    vi.mocked(recordAiLedger).mockClear();
+    steps.push(() => ({ text: "تمام.", costUsd: 0, priced: false }));
+    const result = await turn("أهلاً").promise;
+    expect(result.text).toBe("تمام.");
+    const call = vi.mocked(recordAiLedger).mock.calls[0]?.[0];
+    expect(call).toMatchObject({ channel: "chat", priced: false, outcome: "ok" });
+    expect(call?.costUsd).toBeUndefined();
+  });
+
+  it("records a synthetic no_route attempt when a pinned route unpins and still finds no route", async () => {
+    const { recordAiLedger } = await import("../../lib/ai-ledger");
+    const { agentModelStep, AgentModelError } = await import("./model");
+    steps.push(() => ({ text: "أهلاً." }));
+    const first = await turn("أهلا").promise;
+    vi.mocked(recordAiLedger).mockClear();
+    vi.mocked(agentModelStep)
+      .mockRejectedValueOnce(new AgentModelError("no_route", "no_chat_model"))
+      .mockRejectedValueOnce(new AgentModelError("no_route", "no_chat_model"));
+    await expect(turn("عامل ايه", { state: first.state }).promise).rejects.toThrow("no_chat_model");
+    expect(recordAiLedger).toHaveBeenCalledWith(expect.objectContaining({
+      channel: "chat",
+      providerSlug: "none",
+      modelId: "none",
+      httpStatus: 0,
+      outcome: "no_route",
     }));
   });
 });

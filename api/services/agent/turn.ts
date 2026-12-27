@@ -598,6 +598,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
         } catch (retryError) {
           if (retryError instanceof AgentModelError && retryError.attempts?.length) {
             recordFailedAgentAttempts(retryError.attempts);
+          } else if (retryError instanceof AgentModelError && retryError.code === "no_route") {
+            recordFailedAgentAttempts([{ provider: "none", providerId: null, model: "none", outcome: "no_route", httpStatus: 0, latencyMs: 0 }]);
           }
           throw retryError;
         }
@@ -627,7 +629,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       completionTokens: answer.outputTokens,
       cachedTokens: answer.cachedTokens,
       cacheWriteTokens: answer.cacheWriteTokens,
-      costUsd: answer.costUsd,
+      ...(answer.priced === false ? { priced: false } : { costUsd: answer.costUsd }),
       latencyMs: answer.latencyMs,
       finishReason: answer.finishReason,
       outcome: "ok",

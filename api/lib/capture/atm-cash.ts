@@ -33,7 +33,7 @@ export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{
       // Still a cash move with no other account: a row the person changed since keeps what they chose.
       const financial = financialMovement(row);
       if (cash && row.walletId !== cash && financial?.kind === "cash_transfer" && !financial.counterWalletId) {
-        await updateLedgerEntryInTx(tx, owner, row.id, { counterWalletId: cash });
+        await updateLedgerEntryInTx(tx, owner, row.id, { counterWalletId: cash }, { internal: true });
         applied++;
       }
       const [fresh] = await tx.select().from(expenses)

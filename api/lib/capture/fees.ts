@@ -160,7 +160,11 @@ export async function adoptEarlierFee(
   });
   await tx
     .update(captureEvents)
-    .set({ linkedEventId: parent.id, quotaPeriod: null })
+    .set({
+      linkedEventId: parent.id,
+      quotaPeriod: null,
+      ...(parent.correctedAt && !event.correctedAt ? { correctedAt: parent.correctedAt } : {}),
+    })
     .where(
       and(
         eq(captureEvents.id, event.id),
@@ -168,5 +172,18 @@ export async function adoptEarlierFee(
         eq(captureEvents.userType, owner.userType),
       ),
     );
+  if (event.correctedAt && !parent.correctedAt) {
+    await tx
+      .update(captureEvents)
+      .set({ correctedAt: event.correctedAt })
+      .where(
+        and(
+          eq(captureEvents.id, parent.id),
+          eq(captureEvents.userId, owner.userId),
+          eq(captureEvents.userType, owner.userType),
+          isNull(captureEvents.correctedAt),
+        ),
+      );
+  }
   return { adopted: true, quotaPeriod: event.quotaPeriod };
 }

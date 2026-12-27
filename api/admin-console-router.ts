@@ -33,7 +33,7 @@ import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { minVersionImpact, readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
-import { businessDateKey, businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
+import { businessDateKey, businessDayRange, businessMonthRange, shiftMonthKey, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
 import { getRecordingUsage, recordingLimits } from "./services/recording/admission";
@@ -1103,6 +1103,8 @@ export const adminConsoleRouter = router({
       const limit = input?.limit ?? 12;
       const now = new Date();
       const currentPeriod = businessDateKey(now).slice(0, 7);
+      const oldestPeriod = shiftMonthKey(currentPeriod, -(limit - 1));
+      const startDay = `${oldestPeriod}-01`;
 
       const [rolledAi, liveAi, activeByMonth] = await Promise.all([
         db
@@ -1114,6 +1116,7 @@ export const adminConsoleRouter = router({
             calls: sql<number>`COALESCE(SUM(${aiCostMonthly.callCount}), 0)`,
           })
           .from(aiCostMonthly)
+          .where(gte(aiCostMonthly.billingPeriod, oldestPeriod))
           .groupBy(aiCostMonthly.billingPeriod, aiCostMonthly.channel),
         db
           .select({
@@ -1124,7 +1127,10 @@ export const adminConsoleRouter = router({
             calls: count(),
           })
           .from(aiTokenLedgers)
-          .where(sql`(${aiTokenLedgers.metadata} IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) <> 'true')`)
+          .where(and(
+            gte(aiTokenLedgers.billingPeriod, oldestPeriod),
+            sql`(${aiTokenLedgers.metadata} IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) <> 'true')`,
+          ))
           .groupBy(aiTokenLedgers.billingPeriod, aiTokenLedgers.channel),
         db
           .select({
@@ -1132,7 +1138,7 @@ export const adminConsoleRouter = router({
             people: distinctRollupRecorders,
           })
           .from(expenseDailyRollups)
-          .where(gt(expenseDailyRollups.txnCount, 0))
+          .where(and(gte(expenseDailyRollups.day, startDay), gt(expenseDailyRollups.txnCount, 0)))
           .groupBy(sql`SUBSTRING(${expenseDailyRollups.day}, 1, 7)`),
       ]);
 

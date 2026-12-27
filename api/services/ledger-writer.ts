@@ -18,7 +18,7 @@
 import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, supersedeReading, withoutRepeatedReading, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
 import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
@@ -516,9 +516,9 @@ export async function updateLedgerEntry(
   owner: LedgerOwner,
   id: number,
   change: LedgerEntryChange,
-  options: { afterCommit?: (before: LedgerRow) => Promise<void> } = {},
+  options: { afterCommit?: (before: LedgerRow) => Promise<void>; internal?: boolean } = {},
 ): Promise<LedgerRow> {
-  const before = await getDb().transaction((tx) => updateLedgerEntryInTx(tx, owner, id, change));
+  const before = await getDb().transaction((tx) => updateLedgerEntryInTx(tx, owner, id, change, { internal: options.internal }));
   await options.afterCommit?.(before);
   await afterLedgerWrite(owner);
   return before;
@@ -625,7 +625,7 @@ export async function updateLedgerEntryInTx(
     if (change.contactId) await tx.update(userContacts).set({ transactionCount: sql`COALESCE(${userContacts.transactionCount}, 0) + 1` }).where(and(eq(userContacts.id, change.contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
     await rememberIdentityContact(tx, owner, capturedMetadata?.capture?.details?.memoryKey, capturedMetadata?.capture?.details?.identityKind, change.contactId);
   }
-  await updateLinkedFeeInTx(tx, owner, row, change);
+  const feeChanged = await updateLinkedFeeInTx(tx, owner, row, change);
   await reconcileSettlementsOf(tx, owner, id);
 
   await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
@@ -641,8 +641,8 @@ export async function updateLedgerEntryInTx(
 
   // A row recorded from a bank message that the user files elsewhere teaches where that merchant goes next time
   // (decision 0030). An edit that changes what the message read (amount, type, date, description, wallet, or a
-  // non-pending category) marks the captured payment as user-corrected so bulk undo leaves it intact and the breaker
-  // counts it as a mistake.
+  // non-pending category) marks the captured payment (and any adopted linked fee or parent) as user-corrected so bulk
+  // undo leaves the bundle intact and the breaker counts it as a mistake.
   const captured = (row.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;
   if (typeof captured === "number") {
     await tx.update(captureAiJobs).set({ notice: null }).where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.eventId, captured), isNull(captureAiJobs.noticeDeliveredAt)));
@@ -654,16 +654,25 @@ export async function updateLedgerEntryInTx(
       const descChanged = set.description !== undefined && set.description !== row.description;
       const walletChanged = set.walletId !== undefined && set.walletId !== row.walletId && details?.walletPending !== true;
       const nonPendingFilingChanged = filingChanged && details?.categoryPending !== true;
-      const feeChanged = change.linkedFeeAmount !== undefined;
       if (amountChanged || typeChanged || dateChanged || meaningChanged || descChanged || walletChanged || nonPendingFilingChanged || feeChanged) {
-        await tx
-          .update(captureEvents)
-          .set({ correctedAt: new Date() })
+        const [ev] = await tx
+          .select({ linkedEventId: captureEvents.linkedEventId })
+          .from(captureEvents)
           .where(and(
             eq(captureEvents.id, captured),
             eq(captureEvents.userId, owner.userId),
             eq(captureEvents.userType, owner.userType),
+          ))
+          .limit(1);
+        const relatedIds = typeof ev?.linkedEventId === "number" ? [captured, ev.linkedEventId] : [captured];
+        await tx
+          .update(captureEvents)
+          .set({ correctedAt: new Date() })
+          .where(and(
+            eq(captureEvents.userId, owner.userId),
+            eq(captureEvents.userType, owner.userType),
             isNull(captureEvents.correctedAt),
+            or(inArray(captureEvents.id, relatedIds), inArray(captureEvents.linkedEventId, relatedIds)),
           ));
       }
     }
@@ -764,21 +773,23 @@ function isModelCapture(version: string | undefined): boolean {
   return isModelPromptVersion(version);
 }
 
-/** Bundle edits stay atomic. Bank-declared fee metadata remains immutable evidence for late-signal deduplication. */
-async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: LedgerRow, change: LedgerEntryChange): Promise<void> {
-  if (change.linkedFeeAmount === undefined && change.walletId === undefined && change.date === undefined) return;
+/** Bundle edits stay atomic. Bank-declared fee metadata remains immutable evidence for late-signal deduplication. Returns whether the fee amount changed. */
+async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: LedgerRow, change: LedgerEntryChange): Promise<boolean> {
+  if (change.linkedFeeAmount === undefined && change.walletId === undefined && change.date === undefined) return false;
   const capture = (row.parsedMetadata as { capture?: { eventId?: unknown; parentExpenseId?: unknown; details?: { promptVersion?: string } } } | null)?.capture;
   if (change.linkedFeeAmount !== undefined && (!Number.isFinite(change.linkedFeeAmount) || change.linkedFeeAmount < 0 || change.linkedFeeAmount > ExpenseInputLimits.amountMax)) throw new TRPCError({ code: "BAD_REQUEST", message: "الرسوم لازم تكون مبلغ صحيح أو صفر." });
   if (typeof capture?.eventId !== "number" || capture.parentExpenseId || !isModelCapture(capture.details?.promptVersion)) {
     if (change.linkedFeeAmount !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "عدّل الرسوم من العملية الأصلية." });
-    return;
+    return false;
   }
   const scope = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.clientRequestId, `cap:e${capture.eventId}:fee`));
   const [child] = await tx.select().from(expenses).where(scope).for("update");
   if (child) {
     if (change.linkedFeeAmount === 0) {
       await deleteLedgerEntryInTx(tx, owner, child.id);
+      return true;
     } else {
+      const feeAmountChanged = change.linkedFeeAmount !== undefined && Number(change.linkedFeeAmount) !== Number(child.amount);
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(child, -1));
       const after = { ...child, amount: change.linkedFeeAmount === undefined ? child.amount : String(change.linkedFeeAmount),
         date: change.date ?? child.date, walletId: change.walletId === undefined ? child.walletId : change.walletId };
@@ -786,6 +797,7 @@ async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: Ledger
       await forgetSettledBalances(tx, owner, [child, after]);
       await reconcileSettlementsOf(tx, owner, child.id);
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
+      return feeAmountChanged;
     }
   } else if (change.linkedFeeAmount && change.linkedFeeAmount > 0) {
     const main = CATEGORIES.find((category) => category.id === "installments")!;
@@ -794,7 +806,9 @@ async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: Ledger
       description: sub.name_ar, source: "sms", date: change.date ?? row.date, walletId: change.walletId === undefined ? row.walletId : change.walletId,
       parentExpenseId: row.id,
       clientRequestId: `cap:e${capture.eventId}:fee`, parsedMetadata: { capture: { feeOfEventId: capture.eventId, parentExpenseId: row.id } } }]);
+    return true;
   }
+  return false;
 }
 
 /**

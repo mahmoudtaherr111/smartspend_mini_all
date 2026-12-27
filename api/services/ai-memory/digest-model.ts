@@ -14,7 +14,7 @@ import { recordAiLedger } from "../../lib/ai-ledger";
 import { assertDailyAiCost } from "../../lib/feature-switches";
 import { createLogger } from "../../lib/log";
 import { neverKeptUnasked } from "../voice/brain/never-kept";
-import { askTextModel } from "../voice/text-model";
+import { askTextModel, textModelFailureMeta } from "../voice/text-model";
 import { numbersIn } from "./profile-route";
 
 const log = createLogger("memory-digest");
@@ -62,6 +62,7 @@ export const askDigestModel: DigestAsk = async (owner, month, source) => {
   } catch {
     return null;
   }
+  const startedAt = Date.now();
   try {
     const answer = await askTextModel({
       modelSetting: "voice_memory_model",
@@ -79,9 +80,24 @@ export const askDigestModel: DigestAsk = async (owner, month, source) => {
       modelId: answer.model,
       promptTokens: answer.inputTokens,
       completionTokens: answer.outputTokens,
+      latencyMs: Date.now() - startedAt,
     });
     return checkDigest(parseAnswer(answer.text), source);
   } catch (error) {
+    const { outcome, httpStatus } = textModelFailureMeta(error);
+    void recordAiLedger({
+      userId: owner.userId,
+      userType: owner.userType,
+      channel: "memory_digest",
+      providerSlug: "gemini",
+      modelId: "gemini-3.8-flash",
+      promptTokens: 0,
+      completionTokens: 0,
+      latencyMs: Date.now() - startedAt,
+      httpStatus,
+      finishReason: outcome,
+      outcome,
+    });
     log.warn({ event: "memory.digest_failed", err: error }, "Digest not rewritten");
     return null;
   }

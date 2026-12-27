@@ -129,7 +129,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
   (`ad_impressions`, of which only today's are counted) and 400 for messages admins sent to many people (`notification_sends`), sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
   stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
-  days once the conversation has a summary; expired challenges and pending actions, answered clarifications after 7 days, and unanswered pending clarifications after 30 days. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` (grouped with `channel`) and `ad_stats_daily` before the rows
+  days once the conversation has a summary; expired challenges and pending actions, answered clarifications after 30 days, and unanswered pending clarifications after 30 days. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` (grouped with `channel`) and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.
 
 ## Cache
