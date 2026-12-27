@@ -40,6 +40,7 @@ import { getRecordingUsage, recordingLimits } from "./services/recording/admissi
 import { averageRecordingTokens } from "./services/usual-costs";
 import { isAppStoreConfigured, isGooglePlayConfigured } from "./lib/store-billing";
 import { SETTINGS } from "./lib/system-settings-registry";
+import { logAdminAction } from "./lib/admin-audit";
 import { adminProcedure, moderatorProcedure, router } from "./middleware";
 import { listAdminAlerts, markAdminAlertsRead } from "./services/admin-alerts";
 import { loadAiCeilingNeeds } from "./services/ai-ceiling";
@@ -71,6 +72,7 @@ function monthlyPoundsOf(product: string): number {
 function payingStorePurchases(now: Date) {
   const margin = new Date(now.getTime() - RENEWAL_MARGIN_MS);
   return and(
+    eq(storePurchases.isTest, false),
     inArray(storePurchases.status, [...PAYING_STATES]),
     gt(storePurchases.expiresAt, margin),
     or(ne(storePurchases.status, "cancelled"), gt(storePurchases.expiresAt, now)),
@@ -298,9 +300,15 @@ export const adminConsoleRouter = router({
         limit: z.number().int().min(1).max(100).default(30),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       // Direction marks arrive with a paste and are no part of a name or an email.
       const text = input.query.replace(/\p{Bidi_Control}/gu, "").trim();
+      await logAdminAction(ctx, {
+        action: "SEARCH_PEOPLE",
+        targetType: "users",
+        targetId: "search",
+        details: { hasQuery: Boolean(text), role: input.role ?? null, plan: input.plan ?? null, limit: input.limit },
+      });
       // %, _ and \ are searched for as themselves.
       const contains = (value: string) => `%${value.replace(/[%_\\]/g, "\\$&")}%`;
       const term = contains(text);
@@ -352,7 +360,13 @@ export const adminConsoleRouter = router({
 
   // Everything about one person on one page: who they are, what they recorded, what the AI cost for them, their
   // devices, subscriptions and tickets.
-  person: adminProcedure.input(personRef).query(async ({ input }) => {
+  person: adminProcedure.input(personRef).query(async ({ ctx, input }) => {
+    await logAdminAction(ctx, {
+      action: "VIEW_PERSON",
+      targetType: "user",
+      targetId: `${input.type}:${input.id}`,
+      details: { userType: input.type, userId: input.id },
+    });
     const table = input.type === "oauth" ? users : localUsers;
     const [profile] = await db.select().from(table).where(eq(table.id, input.id)).limit(1);
     if (!profile) return null;
@@ -418,7 +432,7 @@ export const adminConsoleRouter = router({
         .from(captureDevices)
         .where(and(mine(captureDevices), isNull(captureDevices.revokedAt))),
       db
-        .select({ store: storePurchases.store, product: storePurchases.storeProductId, status: storePurchases.status, expiresAt: storePurchases.expiresAt })
+        .select({ store: storePurchases.store, product: storePurchases.storeProductId, status: storePurchases.status, isTest: storePurchases.isTest, expiresAt: storePurchases.expiresAt })
         .from(storePurchases)
         .where(mine(storePurchases))
         .orderBy(desc(storePurchases.createdAt)),
@@ -670,7 +684,18 @@ export const adminConsoleRouter = router({
         model: z.string().trim().min(2).max(120).optional(),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await logAdminAction(ctx, {
+        action: "VIEW_CLASSIFICATIONS",
+        targetType: "classifications",
+        targetId: input.person ? `${input.person.type}:${input.person.id}` : "all",
+        details: {
+          days: input.days,
+          by: input.by,
+          page: input.page,
+          ...(input.person ? { person: input.person } : {}),
+        },
+      });
       const filter =
         input.by === "rules"
           ? eq(classificationLogs.parsedBy, "rule_engine")
@@ -731,7 +756,13 @@ export const adminConsoleRouter = router({
    * What one person's AI work took this Cairo month, by what it was for and the model that did it: calls, input,
    * output, cached and thinking tokens, and the cost the ledger recorded.
    */
-  personUsage: adminProcedure.input(personRef).query(async ({ input }) => {
+  personUsage: adminProcedure.input(personRef).query(async ({ ctx, input }) => {
+    await logAdminAction(ctx, {
+      action: "VIEW_PERSON_USAGE",
+      targetType: "user",
+      targetId: `${input.type}:${input.id}`,
+      details: { userType: input.type, userId: input.id },
+    });
     const period = businessDateKey().slice(0, 7);
     const rows = await db
       .select({
@@ -885,6 +916,7 @@ export const adminConsoleRouter = router({
         db
           .select({ store: storePurchases.store, status: storePurchases.status, count: count() })
           .from(storePurchases)
+          .where(eq(storePurchases.isTest, false))
           .groupBy(storePurchases.store, storePurchases.status),
       ]);
 
@@ -1002,10 +1034,13 @@ export const adminConsoleRouter = router({
           })
           .from(storePurchases)
           .where(
-            or(
-              eq(storePurchases.status, "in_grace_period"),
-              gt(storePurchases.expiresAt, now),
-              inArray(storePurchases.status, ["expired", "revoked", "refunded", "on_hold", "paused", "pending"]),
+            and(
+              eq(storePurchases.isTest, false),
+              or(
+                eq(storePurchases.status, "in_grace_period"),
+                gt(storePurchases.expiresAt, now),
+                inArray(storePurchases.status, ["expired", "revoked", "refunded", "on_hold", "paused", "pending"]),
+              ),
             ),
           )
           .groupBy(storePurchases.store, storePurchases.storeProductId, storePurchases.status),
@@ -1014,12 +1049,12 @@ export const adminConsoleRouter = router({
           .from(storePurchases)
           .where(payingStorePurchases(now))
           .groupBy(storePurchases.store, storePurchases.storeProductId),
-        countOrNull(() => db.select({ count: count() }).from(storePurchases).where(gte(storePurchases.createdAt, monthStart))),
+        countOrNull(() => db.select({ count: count() }).from(storePurchases).where(and(eq(storePurchases.isTest, false), gte(storePurchases.createdAt, monthStart)))),
         countOrNull(() =>
           db
             .select({ count: count() })
             .from(storePurchases)
-            .where(and(inArray(storePurchases.status, ["expired", "revoked", "refunded"]), gte(storePurchases.updatedAt, monthStart))),
+            .where(and(eq(storePurchases.isTest, false), inArray(storePurchases.status, ["expired", "revoked", "refunded"]), gte(storePurchases.updatedAt, monthStart))),
         ),
         db
           .select({
@@ -1033,6 +1068,7 @@ export const adminConsoleRouter = router({
             createdAt: storePurchases.createdAt,
           })
           .from(storePurchases)
+          .where(eq(storePurchases.isTest, false))
           .orderBy(desc(storePurchases.createdAt))
           .limit(40),
         countOrNull(() =>
@@ -1105,6 +1141,7 @@ export const adminConsoleRouter = router({
       const currentPeriod = businessDateKey(now).slice(0, 7);
       const oldestPeriod = shiftMonthKey(currentPeriod, -(limit - 1));
       const startDay = `${oldestPeriod}-01`;
+      const startInstant = new Date(startOfBusinessDay(new Date(`${startDay}T12:00:00Z`)).getTime() - DAY_MS);
 
       const [rolledAi, liveAi, activeByMonth] = await Promise.all([
         db
@@ -1128,6 +1165,7 @@ export const adminConsoleRouter = router({
           })
           .from(aiTokenLedgers)
           .where(and(
+            gte(aiTokenLedgers.createdAt, startInstant),
             gte(aiTokenLedgers.billingPeriod, oldestPeriod),
             sql`(${aiTokenLedgers.metadata} IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) <> 'true')`,
           ))

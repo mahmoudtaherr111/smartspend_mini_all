@@ -4,32 +4,32 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 88 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (3 of 87 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-27 a068ec9b | 2026-12-25 b78c12e0 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-27 21a5ff53 | 2026-12-27 21a5ff53 | 11 | — | — | 9 | 3 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-27 a068ec9b | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-27 21a5ff53 | behind the English page | 11 | — | — | 9 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-27 21a5ff53 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 21a5ff53 | 2026-12-25 dcb29946 | 14 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-25 c14d99b4 | 2026-12-25 5e0cf260 | 12 | — | — | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-27 21a5ff53 | 2026-12-25 59ba29f8 | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-25 9b34ac6f | 2026-12-25 b78c12e0 | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-25 80cca48e | 2026-12-25 b78c12e0 | 7 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-25 80cca48e | 2026-12-25 80cca48e | 10 | — | — | 8 | — |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 21a5ff53 | 2026-12-27 a068ec9b | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-27 21a5ff53 | 2026-12-27 a068ec9b | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 21a5ff53 | 2026-12-27 21a5ff53 | 11 | — | — | — | 5 |
-| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-25 dcb29946 | 2026-12-25 dcb29946 | 10 | — | — | 3 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 21a5ff53 | 2026-12-27 863b6eaf | 14 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 12 | — | — | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-27 21a5ff53 | 2026-12-27 58abec9d | 17 | — | — | 8 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 58abec9d | 2026-12-27 58abec9d | 17 | **1** | — | 6 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-27 58abec9d | 2026-12-27 58abec9d | 7 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 8 | — |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 21a5ff53 | behind the English page | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-27 21a5ff53 | behind the English page | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 21a5ff53 | behind the English page | 11 | — | — | — | 5 |
+| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 
 ## Where the risk is
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (88 issue(s))
+## What is waiting (87 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -44,11 +44,11 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (64)
+### Gaps (63)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
-- `ai.learnWord`, `expense.createCategory` and `expense.getCategoryList` have no caller in the web app (a corrected category is learned by `expense.update` through `recordCorrection`, not by `ai.learnWord`), and The website has no receipt capture. (People a recording names become contacts when the entry is saved, as for typed text; voice seconds are counted per Cairo calendar month, `voiceMonth` in `api/services/entitlements/voice.ts`.)
+- `expense.createCategory` and `expense.getCategoryList` have no caller in the web app (a corrected category is learned by `expense.update` through `recordCorrection`), and The website has no receipt capture. (People a recording names become contacts when the entry is saved, as for typed text; voice seconds are counted per Cairo calendar month, `voiceMonth` in `api/services/entitlements/voice.ts`.)
 - A doubt that only meaning reveals is still often not raised: on 2026-12-10 Gemini 3.5 Flash-Lite set no doubt on «حاسبت على القعدة 400» or «اديت يوسف 50 مصروف» (development set) with prompt 11, and such an event is saved when auto-save is on. The guard checks numbers, words and references, not whether a place or a name allows two purposes (`api/lib/understanding/guard.ts`); the prompt's rule 10 and its two examples are the only defence.
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
@@ -94,10 +94,9 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Verification is the setting `whatsapp_otp_enabled` (shown and switched in the admin console's WhatsApp tab, [notifications](notifications.md)): while it is off any number registers without proof that it belongs to the person (though unproved numbers never match WhatsApp messages or receive WhatsApp reports, and whoever proves the number can take it).
 - In production, verification needs both Turnstile keys: `TURNSTILE_SECRET_KEY` on the server and `VITE_TURNSTILE_SITE_KEY` in the web build. With verification on and either missing, nobody can sign up with a phone number.
 - Changing a phone number and seeing sessions have screens in the mobile app only; the website shows the number read-only and has no sessions screen. A phone change needs WhatsApp to be configured.
-- The `localAuth` admin procedures and `session.trackEvent` have no screen or caller.
 - Google sign-in in the mobile app is off until it is configured on both sides: `GOOGLE_ANDROID_CLIENT_IDS` or `GOOGLE_IOS_CLIENT_IDS` on the server, `GOOGLE_SERVER_CLIENT_ID` (and on iOS `GOOGLE_IOS_CLIENT_ID` with the reversed id in `GoogleSignIn.xcconfig`) in the app build. None of these values is set yet, so the app hides the button.
 - In the mobile app Turnstile runs in a web view loaded as the API's origin, so the site key must list the API's host. A build without `TURNSTILE_SITE_KEY` sends no token, and a production server with verification on then refuses its sign-ups, as known issue 2 says for the web.
-- The mobile app has no passkey sign-in, and neither the app nor the web's Login screen offers WhatsApp sign-in (`localAuth.verifyOtp`).
+- The mobile app has no passkey sign-in.
 
 **Plans and payments** — [docs/systems/billing.md](../../systems/billing.md)
 - Ultra cannot be bought: the Ultra card links to `/ultra`, a placeholder page that sends anyone not on Ultra back to the plans; no procedure uses `ultraProcedure`; and the yearly Pro plan has no screen.
@@ -116,9 +115,9 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Admin console, support and growth tools** — [docs/systems/admin.md](../../systems/admin.md)
 - `logAdminAction` in `api/lib/admin-audit.ts` records actions in `admin_audit_logs` and the audit tab shows them, but not every procedure of `api/admin-router.ts` calls it yet, and a failed write of the trail does not stop the action.
 - Nothing backs up the database from the console; backups are the server's scripts ([deploy](../guides/deploy.md)).
-- No screen edits SEO pages (`seo.upsert`, `seo.list` and `seo.delete` have no caller); the sitemap is served at `/sitemap.xml` from the app's address.
+- No screen edits SEO pages; `seo.getPage` reads saved metadata and the sitemap is served at `/sitemap.xml` from the app's address.
 - Ads show only in the mobile app (`mobile/app/lib/src/features/ads/sponsored_card.dart`), which records impressions and clicks; the website shows none.
-- Procedures outside `admin` without a screen: the discount codes (store billing has none), `support.getById` and every statistic of `analytics`. The 25 `admin` procedures the old in-website console used and no screen called were removed on 2026-12-11; every procedure left in `api/admin-router.ts` has a caller in `admin/`. `tests/knowledge/architecture.test.ts` does not enforce that yet; `api/admin-router.security.test.ts` checks that every `admin` and `adminConsole` procedure refuses anyone who is not an admin (a moderator gets `adminConsole.session` and `adminConsole.supportTeam`), and that the people search and a person's page leave out passwords, identities and session tokens.
+- Procedures in `api/admin-router.ts` and `api/admin-console-router.ts` are checked by `api/admin-router.security.test.ts` so every `admin` and `adminConsole` procedure refuses anyone who is not an admin (a moderator gets `adminConsole.session` and `adminConsole.supportTeam`), and the people search and a person's page leave out passwords, identities and session tokens.
 
 **AI providers and usage limits** — [docs/systems/ai-platform.md](../../systems/ai-platform.md)
 - Two accountings remain: the `ai_cost_*` events of `recordAICostMetric` estimate tokens on their own and the screen that would show them is not mounted ([admin](admin.md)); the ledger is the priced one.
@@ -150,7 +149,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns with `ALTER TABLE` when a read fails, outside the migrations in `db/`.
 - `monthly_behavior_snapshots` is written and nothing reads it.
-- Unused code: `profile.getQuestions` and the `onboarding_questions` table it reads are not part of the question flow; `profile.refreshInferences` is called by no screen.
+- `onboarding_questions` is kept in `db/schema.ts` and is not part of the question flow.
 
 **Plans and payments** — [docs/systems/billing.md](../../systems/billing.md)
 - In development without `BILLING_SIMULATE=true`, checkout answers `simulate` but `pro.upgrade` refuses it.

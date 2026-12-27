@@ -3,9 +3,7 @@ import { callTRPCProcedure } from "@trpc/server";
 import { adminConsoleRouter } from "./admin-console-router";
 import { adminRouter } from "./admin-router";
 import { adminWhatsappRouter } from "./admin-whatsapp-router";
-import { analyticsRouter } from "./analytics-router";
 import { exportRouter } from "./export-router";
-import { localAuthRouter } from "./local-auth-router";
 import { sessionRouter } from "./session-router";
 import { supportRouter } from "./support-router";
 import { router } from "./middleware";
@@ -46,21 +44,7 @@ const administrativeRouter = router({
   admin: adminRouter,
   adminConsole: router(adminOnlyConsole),
   adminWhatsapp: adminWhatsappRouter,
-  analytics: router({
-    getAllUserStats: analyticsRouter.getAllUserStats,
-    getDashboardStats: analyticsRouter.getDashboardStats,
-  }),
   export: router({ allUsers: exportRouter.allUsers }),
-  localAuth: router({
-    listUsers: localAuthRouter.listUsers,
-    getStats: localAuthRouter.getStats,
-    deleteUser: localAuthRouter.deleteUser,
-    updateRole: localAuthRouter.updateRole,
-  }),
-  session: router({
-    stats: sessionRouter.stats,
-    listAll: sessionRouter.listAll,
-  }),
   support: router({
     assign: supportRouter.assign,
   }),
@@ -82,6 +66,7 @@ let nextUserId = 1000;
 function context(
   role: UnifiedUser["role"] | null,
   type: UnifiedUser["type"] = "local",
+  staffOpen = true,
 ): Context {
   return {
     user: role
@@ -91,6 +76,7 @@ function context(
           type,
           role,
           plan: role === "admin" ? "free" : "ultra",
+          ...(role !== "user" && staffOpen ? { staffUntil: Date.now() + 3_600_000 } : {}),
         }
       : null,
     req: new Request("http://localhost/api/trpc"),
@@ -165,10 +151,16 @@ beforeEach(() => {
   });
 });
 
-describe("all actual administrative procedures deny non-admin callers", () => {
-  for (const [path, procedure] of Object.entries(
-    administrativeRouter._def.procedures,
-  )) {
+describe("all actual administrative procedures deny non-admin callers and unverified staff sessions", () => {
+  const entries = Object.entries(administrativeRouter._def.procedures);
+  it("mounts only live procedures (none undefined)", () => {
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [path, procedure] of entries) {
+      expect(procedure, `${path} must be a mounted procedure`).toBeDefined();
+    }
+  });
+
+  for (const [path, procedure] of entries) {
     it(path, async () => {
       for (const type of ["oauth", "local"] as const) {
         for (const role of [null, "user", "moderator"] as const) {
@@ -186,6 +178,18 @@ describe("all actual administrative procedures deny non-admin callers", () => {
             code: role ? "FORBIDDEN" : "UNAUTHORIZED",
           });
         }
+        // An admin session that has not verified its second step is refused every admin procedure.
+        await expect(
+          callTRPCProcedure({
+            router: administrativeRouter,
+            path,
+            type: procedure._def.type,
+            ctx: context("admin", type, false),
+            getRawInput: async () => ({}),
+            signal: undefined,
+            batchIndex: 0,
+          }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
       }
       expect(execute).not.toHaveBeenCalled();
     });
@@ -275,20 +279,10 @@ describe("the support inbox is open to moderators and admins only", () => {
 
 describe("support ticket ownership", () => {
   for (const role of ["user", "moderator"] as const) {
-    it(`${role} can still read their own ticket`, async () => {
-      const ctx = context(role);
-      ctx.user!.id = 42;
-      await expect(
-        supportRouter.createCaller(ctx).getById({ id: 9 }),
-      ).resolves.toMatchObject({ id: 9 });
-    });
-    it(`${role} cannot read or close someone else's ticket, even with a colliding OAuth id`, async () => {
+    it(`${role} cannot close someone else's ticket, even with a colliding OAuth id`, async () => {
       const ctx = context(role, "oauth");
       ctx.user!.id = 42;
       const caller = supportRouter.createCaller(ctx);
-      await expect(caller.getById({ id: 9 })).rejects.toMatchObject({
-        code: "FORBIDDEN",
-      });
       await expect(caller.close({ id: 9 })).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
@@ -297,9 +291,4 @@ describe("support ticket ownership", () => {
       ).toBe(true);
     });
   }
-  it("admin can read another user's ticket", async () => {
-    await expect(
-      supportRouter.createCaller(context("admin")).getById({ id: 9 }),
-    ).resolves.toMatchObject({ id: 9 });
-  });
 });

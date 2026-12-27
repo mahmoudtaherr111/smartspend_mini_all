@@ -19,6 +19,7 @@
  *
  * Pure: the caller loads the rows and the open due dates. Text is compared as normalized tokens, never logged.
  */
+import { westernDigits } from "../../../contracts/arabic-text";
 import Decimal from "decimal.js";
 import { normalizeArabic } from "../../lib/unified-normalizer";
 import { buildBrandIndex, findBrand } from "../../lib/names/brand-names";
@@ -147,9 +148,8 @@ function readingsOf(tokens: string[]): string[] {
 
 /** Normalized tokens: no diacritics or digit groups, the article and common prefixes off, stop words out. */
 export function matchTokens(text: string): string[] {
-  return normalizeArabic(text)
+  return westernDigits(normalizeArabic(text))
     .toLowerCase()
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     // The article and its fused prepositions, only when a real word stays ("فاليو" keeps its letters).

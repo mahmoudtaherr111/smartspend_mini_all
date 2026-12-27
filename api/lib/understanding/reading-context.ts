@@ -156,15 +156,26 @@ function wordForms(word: string): string[] {
   return [...forms];
 }
 
+/** Kunya, title and theophoric lead words that cannot identify a multi-word contact on their own. */
+const NON_STANDALONE_FIRST_WORDS = new Set([
+  "ام", "ابو", "عبد", "الشيخ", "شيخ", "الحاج", "حاج", "دكتور", "الدكتور",
+]);
+
 /** A name as the keys it may be matched by: the whole name and its first word, each with or without a prefix. */
 function nameKeys(raw: string, includeFirst: boolean): string[] {
   const folded = foldForMatch(raw);
   if (folded.length < 2) return [];
   const [first, ...rest] = folded.split(" ");
+  const allowFirst =
+    includeFirst &&
+    rest.length > 0 &&
+    !NON_STANDALONE_FIRST_WORDS.has(first);
   const keys = new Set<string>([folded]);
   for (const form of wordForms(first)) {
     keys.add([form, ...rest].join(" "));
-    if (includeFirst && form.length >= 2) keys.add(form);
+    if (allowFirst && form.length >= 2 && !NON_STANDALONE_FIRST_WORDS.has(form)) {
+      keys.add(form);
+    }
   }
   return [...keys];
 }

@@ -23,12 +23,13 @@ flowchart LR
     http__admin["GET /admin"]
     router_adminConsole["adminConsole API · 22 procedures"]
     router_admin["admin API · 32 procedures"]
-    router_ads["ads API · 8 procedures"]
+    router_ads["ads API · 7 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
-    router_analytics["analytics API · 4 procedures"]
+    router_analytics["analytics API · 1 procedure"]
     router_export["export API · 1 procedure"]
-    router_seo["seo API · 4 procedures"]
-    router_support["support API · 7 procedures"]
+    router_seo["seo API · 1 procedure"]
+    router_staffAccess["staffAccess API · 6 procedures"]
+    router_support["support API · 6 procedures"]
   end
   subgraph g_tables["MySQL tables"]
     tbl_ad_clicks[("ad_clicks")]
@@ -38,11 +39,11 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
-    tbl_more[("14 tables it only reads, listed under Data")]
+    tbl_more[("15 tables it only reads, listed under Data")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
-    tbl_seo_pages[("seo_pages")]
+    tbl_staff_second_steps[("staff_second_steps")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
     tbl_system_settings[("system_settings")]
@@ -78,6 +79,7 @@ flowchart LR
   router_admin ==> tbl_user_correction_rules
   router_admin ==> tbl_user_dictionaries
   router_admin ==> tbl_users
+  router_adminConsole --> sys_accounts
   router_adminConsole --> sys_ai_platform
   router_adminConsole --> sys_billing
   router_adminConsole --> sys_expense_capture
@@ -101,19 +103,19 @@ flowchart LR
   router_aiSetup --> sys_platform
   router_aiSetup -.-> tbl_ai_providers
   router_aiSetup ==> tbl_ai_models
-  router_analytics --> sys_money
-  router_analytics --> sys_platform
-  router_analytics -.-> tbl_local_users
-  router_analytics -.-> tbl_more
-  router_analytics -.-> tbl_users
   router_analytics ==> tbl_user_analytics
   router_export --> sys_accounts
   router_export --> sys_money
   router_export -.-> tbl_local_users
   router_export -.-> tbl_users
-  router_seo ==> tbl_seo_pages
+  router_seo -.-> tbl_more
+  router_staffAccess --> sys_accounts
+  router_staffAccess --> sys_ai_platform
+  router_staffAccess --> sys_platform
+  router_staffAccess ==> tbl_staff_second_steps
   router_support --> sys_accounts
   router_support --> sys_notifications
+  router_support --> sys_platform
   router_support -.-> tbl_local_users
   router_support -.-> tbl_users
   router_support ==> tbl_in_app_notifications
@@ -136,90 +138,88 @@ _None._
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `admin.addAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
-| `admin.checkProviderHealth` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | — |
-| `admin.createNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
-| `admin.deleteAiProvider` | mutation | `adminProcedure` | — | `ai_models`, `ai_providers` | — |
-| `admin.deleteLearnedRule` | mutation | `adminProcedure` | `user_correction_rules`, `user_dictionaries` | `user_correction_rules`, `user_dictionaries` | — |
-| `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
-| `admin.deleteUser` | mutation | `adminProcedure` | — | — | — |
-| `admin.getAiModels` | query | `adminProcedure` | `ai_models` | — | — |
-| `admin.getAiProviders` | query | `adminProcedure` | `ai_providers` | — | — |
-| `admin.getApiKeyErrors` | query | `adminProcedure` | — | — | — |
-| `admin.getAuditLogs` | query | `adminProcedure` | `admin_audit_logs`, `local_users`, `users` | — | — |
-| `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | — |
-| `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_correction_rules`, `user_dictionaries`, `users` | — | — |
-| `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | — |
-| `admin.getNotificationSends` | query | `adminProcedure` | — | — | — |
-| `admin.getNotificationStats` | query | `adminProcedure` | — | — | — |
-| `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | — |
-| `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | — |
-| `admin.getSettings` | query | `adminProcedure` | — | — | — |
-| `admin.resetUserTokens` | mutation | `adminProcedure` | `ai_token_ledgers` | `local_users`, `system_settings`, `users` | — |
-| `admin.resolveApiKeyError` | mutation | `adminProcedure` | — | — | — |
-| `admin.resolveClarification` | mutation | `adminProcedure` | — | `pending_clarifications` | — |
-| `admin.revokeSession` | mutation | `adminProcedure` | — | — | — |
-| `admin.sendInstantNotification` | mutation | `adminProcedure` | — | — | — |
-| `admin.setUserTokenLimit` | mutation | `adminProcedure` | `system_settings` | `system_settings` | — |
-| `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
-| `admin.updateAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
-| `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
-| `admin.updateSettings` | mutation | `adminProcedure` | `capture_sources` | `system_settings` | — |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | `pro_subscriptions` | — |
-| `admin.updateUserRole` | mutation | `adminProcedure` | — | — | — |
-| `admin.validateApiKey` | mutation | `adminProcedure` | — | — | — |
-| `adminConsole.aiCalls` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | — |
-| `adminConsole.aiCeilings` | query | `adminProcedure` | — | — | — |
-| `adminConsole.alerts` | query | `adminProcedure` | — | — | — |
-| `adminConsole.classifications` | query | `adminProcedure` | `classification_logs`, `local_users`, `users` | — | — |
-| `adminConsole.growth` | query | `adminProcedure` | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | — |
-| `adminConsole.jobs` | query | `adminProcedure` | — | — | — |
-| `adminConsole.markAlertsRead` | mutation | `adminProcedure` | — | — | — |
-| `adminConsole.minVersionImpact` | query | `adminProcedure` | — | — | — |
-| `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | — |
-| `adminConsole.monthlyEconomics` | query | `adminProcedure` | `ai_cost_monthly`, `ai_token_ledgers`, `expense_daily_rollups`, `store_purchases`, `whatsapp_messages` | — | — |
-| `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | — |
-| `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
-| `adminConsole.promptCache` | query | `adminProcedure` | — | — | — |
-| `adminConsole.readingPace` | query | `adminProcedure` | — | — | — |
-| `adminConsole.recordingReach` | query | `adminProcedure` | — | — | — |
-| `adminConsole.searchPeople` | query | `adminProcedure` | `local_users`, `users` | — | — |
-| `adminConsole.session` | query | `moderatorProcedure` | — | — | — |
-| `adminConsole.settingsCatalog` | query | `adminProcedure` | — | — | — |
-| `adminConsole.status` | query | `adminProcedure` | — | — | — |
-| `adminConsole.supportTeam` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `users` | — | — |
-| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | — |
-| `adminConsole.understandingQuality` | query | `adminProcedure` | `classification_logs` | — | — |
-| `ads.click` | mutation | `authedProcedure` | — | `ad_clicks`, `ads` | `App shell` |
-| `ads.create` | mutation | `adminProcedure` | — | `ads` | — |
-| `ads.delete` | mutation | `adminProcedure` | — | `ad_clicks`, `ad_impressions`, `ads` | — |
-| `ads.impression` | mutation | `publicProcedure` | — | `ads` | — |
-| `ads.list` | query | `publicProcedure` | `ad_impressions`, `ads` | — | `App shell` |
-| `ads.recordImpression` | mutation | `publicProcedure` | `ad_impressions` | `ad_impressions`, `ads` | `App shell` |
-| `ads.stats` | query | `adminProcedure` | `ads` | — | — |
-| `ads.update` | mutation | `adminProcedure` | — | `ads` | — |
-| `aiSetup.discover` | mutation | `adminProcedure` | `ai_providers` | — | — |
-| `aiSetup.overview` | query | `adminProcedure` | `ai_models`, `ai_providers` | — | — |
-| `aiSetup.removeModel` | mutation | `adminProcedure` | — | `ai_models` | — |
-| `aiSetup.reorder` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | `ai_models` | — |
-| `aiSetup.saveModel` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | `ai_models` | — |
-| `aiSetup.test` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | — | — |
-| `analytics.getAllUserStats` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | — |
-| `analytics.getDashboardStats` | query | `adminProcedure` | `expense_daily_rollups`, `local_users`, `users` | — | — |
-| `analytics.getMyAnalytics` | query | `authedProcedure` | `user_analytics` | — | — |
-| `analytics.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | `App shell` |
-| `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | — |
-| `seo.delete` | mutation | `adminProcedure` | — | `seo_pages` | — |
-| `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | `Landing`, `More`, `PlanPage`, `Privacy`, `Pro`, `Settings`, `Support`, `Terms`, `UltraLounge`, `WalletsPage` |
-| `seo.list` | query | `adminProcedure` | `seo_pages` | — | — |
-| `seo.upsert` | mutation | `adminProcedure` | `seo_pages` | `seo_pages` | — |
-| `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | — |
-| `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | — |
-| `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `More`, `Support` |
-| `support.getById` | query | `authedProcedure` | `support_tickets` | — | — |
-| `support.listAll` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `support_tickets`, `users` | — | — |
-| `support.listMine` | query | `authedProcedure` | `support_tickets` | — | `More`, `Support` |
-| `support.respond` | mutation | `moderatorProcedure` | `support_tickets` | `in_app_notifications`, `support_tickets` | — |
+| `admin.addAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | `admin: Connectors` |
+| `admin.checkProviderHealth` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | `admin: Connectors` |
+| `admin.createNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
+| `admin.deleteAiProvider` | mutation | `adminProcedure` | — | `ai_models`, `ai_providers` | `admin: Connectors` |
+| `admin.deleteLearnedRule` | mutation | `adminProcedure` | `user_correction_rules`, `user_dictionaries` | `user_correction_rules`, `user_dictionaries` | `admin: Rules` |
+| `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
+| `admin.deleteUser` | mutation | `adminProcedure` | — | — | `admin: Person` |
+| `admin.getAiModels` | query | `adminProcedure` | `ai_models` | — | `admin: Connectors` |
+| `admin.getAiProviders` | query | `adminProcedure` | `ai_providers` | — | `admin: Connectors` |
+| `admin.getApiKeyErrors` | query | `adminProcedure` | — | — | `admin: Connectors` |
+| `admin.getAuditLogs` | query | `adminProcedure` | `admin_audit_logs`, `local_users`, `users` | — | `admin: Audit`, `admin: Operations` |
+| `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | `admin: ClassificationTools` |
+| `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_correction_rules`, `user_dictionaries`, `users` | — | `admin: Rules` |
+| `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | `admin: Notifications` |
+| `admin.getNotificationSends` | query | `adminProcedure` | — | — | `admin: Notifications` |
+| `admin.getNotificationStats` | query | `adminProcedure` | — | — | `admin: Notifications` |
+| `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | `admin: Notifications` |
+| `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | `admin: Rules` |
+| `admin.getSettings` | query | `adminProcedure` | — | — | `admin: Operations`, `admin: SettingsEditor` |
+| `admin.resetUserTokens` | mutation | `adminProcedure` | `ai_token_ledgers` | `local_users`, `system_settings`, `users` | `admin: Person` |
+| `admin.resolveApiKeyError` | mutation | `adminProcedure` | — | — | `admin: Connectors` |
+| `admin.resolveClarification` | mutation | `adminProcedure` | — | `pending_clarifications` | `admin: Rules` |
+| `admin.revokeSession` | mutation | `adminProcedure` | — | — | `admin: Person` |
+| `admin.sendInstantNotification` | mutation | `adminProcedure` | — | — | `admin: Notifications` |
+| `admin.setUserTokenLimit` | mutation | `adminProcedure` | `system_settings` | `system_settings` | `admin: Person` |
+| `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
+| `admin.updateAiProvider` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | `admin: Connectors` |
+| `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
+| `admin.updateSettings` | mutation | `adminProcedure` | `capture_sources` | `system_settings` | `admin: Operations`, `admin: SettingsEditor` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | `pro_subscriptions` | `admin: Person` |
+| `admin.updateUserRole` | mutation | `adminProcedure` | — | — | `admin: Person` |
+| `admin.validateApiKey` | mutation | `adminProcedure` | — | — | `admin: Connectors` |
+| `adminConsole.aiCalls` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | `admin: AiCalls` |
+| `adminConsole.aiCeilings` | query | `adminProcedure` | — | — | `admin: CeilingNeeds` |
+| `adminConsole.alerts` | query | `adminProcedure` | — | — | `admin: AlertsBell`, `admin: Today` |
+| `adminConsole.classifications` | query | `adminProcedure` | `classification_logs`, `local_users`, `users` | — | `admin: Classifications` |
+| `adminConsole.growth` | query | `adminProcedure` | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | `admin: Growth` |
+| `adminConsole.jobs` | query | `adminProcedure` | — | — | `admin: Jobs`, `admin: Today` |
+| `adminConsole.markAlertsRead` | mutation | `adminProcedure` | — | — | `admin: AlertsBell`, `admin: Today` |
+| `adminConsole.minVersionImpact` | query | `adminProcedure` | — | — | `admin: VersionGuard` |
+| `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | `admin: Money` |
+| `adminConsole.monthlyEconomics` | query | `adminProcedure` | `ai_cost_monthly`, `ai_token_ledgers`, `expense_daily_rollups`, `store_purchases`, `whatsapp_messages` | — | `admin: Money` |
+| `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | `admin: Person`, `admin: VoiceOverrides` |
+| `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | `admin: Person` |
+| `adminConsole.promptCache` | query | `adminProcedure` | — | — | `admin: ClassificationTools` |
+| `adminConsole.readingPace` | query | `adminProcedure` | — | — | `admin: ClassificationTools` |
+| `adminConsole.recordingReach` | query | `adminProcedure` | — | — | `admin: RecordingReach` |
+| `adminConsole.searchPeople` | query | `adminProcedure` | `local_users`, `users` | — | `admin: Notifications`, `admin: People`, `admin: Person` |
+| `adminConsole.session` | query | `moderatorProcedure` | — | — | `admin: App`, `admin: SignIn`, `admin: Support` |
+| `adminConsole.settingsCatalog` | query | `adminProcedure` | — | — | `admin: AllSettings` |
+| `adminConsole.status` | query | `adminProcedure` | — | — | `admin: Status`, `admin: Today` |
+| `adminConsole.supportTeam` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `users` | — | `admin: Support` |
+| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | `admin: Today` |
+| `adminConsole.understandingQuality` | query | `adminProcedure` | `classification_logs` | — | `admin: ClassificationTools` |
+| `ads.click` | mutation | `authedProcedure` | `ads` | `ad_clicks`, `ads` | `app: SponsoredCard` |
+| `ads.create` | mutation | `adminProcedure` | — | `ads` | `admin: Ads` |
+| `ads.delete` | mutation | `adminProcedure` | — | `ad_clicks`, `ad_impressions`, `ads` | `admin: Ads` |
+| `ads.list` | query | `publicProcedure` | `ad_impressions`, `ads` | — | `app: SponsoredCard` |
+| `ads.recordImpression` | mutation | `authedProcedure` | `ads` | `ad_impressions`, `ads` | `app: SponsoredCard` |
+| `ads.stats` | query | `adminProcedure` | `ads` | — | `admin: Ads` |
+| `ads.update` | mutation | `adminProcedure` | — | `ads` | `admin: Ads` |
+| `aiSetup.discover` | mutation | `adminProcedure` | `ai_providers` | — | `admin: ModelDialog` |
+| `aiSetup.overview` | query | `adminProcedure` | `ai_models`, `ai_providers` | — | `admin: AiSetup` |
+| `aiSetup.removeModel` | mutation | `adminProcedure` | — | `ai_models` | `admin: AiSetup` |
+| `aiSetup.reorder` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | `ai_models` | `admin: AiSetup` |
+| `aiSetup.saveModel` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | `ai_models` | `admin: AiSetup`, `admin: ModelDialog` |
+| `aiSetup.test` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | — | `admin: AiSetup` |
+| `analytics.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | — |
+| `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | `admin: People` |
+| `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | — |
+| `staffAccess.beginSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
+| `staffAccess.confirmSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
+| `staffAccess.lock` | mutation | `staffDoorProcedure` | — | — | — |
+| `staffAccess.resetForStaff` | mutation | `adminProcedure` | — | `staff_second_steps` | — |
+| `staffAccess.status` | query | `staffDoorProcedure` | `staff_second_steps` | — | `admin: App`, `admin: SignIn` |
+| `staffAccess.verify` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
+| `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | `admin: Support` |
+| `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `admin: Support`, `app: HelpCenterScreen` |
+| `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `app: HelpCenterScreen` |
+| `support.listAll` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `support_tickets`, `users` | — | `admin: Support` |
+| `support.listMine` | query | `authedProcedure` | `support_tickets` | — | `app: HelpCenterScreen` |
+| `support.respond` | mutation | `moderatorProcedure` | `support_tickets` | `in_app_notifications`, `support_tickets` | `admin: Support` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -234,36 +234,37 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `ad_clicks` | E | `ads.click`, `ads.delete` | — |
-| `ad_impressions` | E | `ads.delete`, `ads.recordImpression` | `ads.list`, `ads.recordImpression` |
+| `ad_impressions` | E | `ads.delete`, `ads.recordImpression` | `ads.list` |
 | `admin_audit_logs` | B | — | `admin.getAuditLogs` |
-| `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.impression`, `ads.recordImpression`, `ads.update` | `ads.list`, `ads.stats` |
+| `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.recordImpression`, `ads.update` | `ads.click`, `ads.list`, `ads.recordImpression`, `ads.stats` |
 | `ai_cost_monthly` | C | — | `adminConsole.monthlyEconomics` |
 | `ai_models` | A | `admin.deleteAiProvider`, `aiSetup.removeModel`, `aiSetup.reorder`, `aiSetup.saveModel` | `admin.getAiModels`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
-| `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
+| `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `admin.updateAiProvider`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
 | `ai_token_ledgers` | E | — | `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.personUsage`, `adminConsole.today` |
 | `api_key_errors` | E | — | `adminConsole.today` |
 | `capture_devices` | A | — | `adminConsole.person` |
 | `capture_sources` | A | — | `admin.updateSettings` |
 | `classification_logs` | E | — | `admin.getClassificationQuality`, `adminConsole.classifications`, `adminConsole.understandingQuality` |
-| `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.monthlyEconomics`, `adminConsole.today`, `analytics.getDashboardStats` |
-| `expenses` | B | — | `adminConsole.growth`, `adminConsole.person`, `analytics.getAllUserStats` |
+| `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.monthlyEconomics`, `adminConsole.today` |
+| `expenses` | B | — | `adminConsole.growth`, `adminConsole.person` |
 | `in_app_notifications` | D | `support.respond` | — |
-| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `notification_logs` | E | — | `admin.getNotificationLogs` |
 | `notification_templates` | A | `admin.createNotificationTemplate`, `admin.deleteNotificationTemplate`, `admin.toggleNotificationTemplate`, `admin.updateNotificationTemplate` | `admin.getNotificationTemplates` |
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
 | `pro_subscriptions` | A | `admin.updateUserPlanV2` | `adminConsole.money`, `adminConsole.person` |
-| `seo_pages` | A | `seo.delete`, `seo.upsert` | `seo.getPage`, `seo.list`, `seo.upsert` |
+| `seo_pages` | A | — | `seo.getPage` |
 | `sessions` | D | — | `adminConsole.person` |
+| `staff_second_steps` | A | `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.resetForStaff`, `staffAccess.verify` | `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.status`, `staffAccess.verify` |
 | `store_events` | E | — | `adminConsole.money` |
 | `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.today` |
 | `support_assignments` | A | `support.assign` | `adminConsole.supportTeam`, `support.listAll` |
-| `support_tickets` | A | `support.close`, `support.create`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.getById`, `support.listAll`, `support.listMine`, `support.respond` |
+| `support_tickets` | A | `support.close`, `support.create`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.listAll`, `support.listMine`, `support.respond` |
 | `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings` | `admin.setUserTokenLimit` |
-| `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth`, `analytics.getMyAnalytics` |
+| `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth` |
 | `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
-| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `whatsapp_messages` | E | — | `adminConsole.monthlyEconomics` |
 
 ## Outside systems
@@ -284,7 +285,7 @@ _None._
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/admin.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>11 files and declarations</summary>
+<details><summary>12 files and declarations</summary>
 
 - `api/admin-console-router.ts`
 - `api/admin-router.ts`
@@ -295,6 +296,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/export-router.ts#export.allUsers`
 - `api/export-router.ts#rest-of-file`
 - `api/seo-router.ts`
+- `api/staff-access-router.ts`
 - `api/support-router.ts`
 - `src/pages/Support.tsx`
 

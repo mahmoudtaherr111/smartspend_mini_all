@@ -9,6 +9,11 @@
  * Findings H11, M07, M08, M09 and M10 of the classification review of 5 September 2026.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]),
+}));
+
 import {
   executeLlmChain,
   isCircuitOpen,

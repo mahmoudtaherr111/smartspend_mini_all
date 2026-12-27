@@ -25,7 +25,7 @@ const ids = [ADMIN, PERSON, STAFF, GOOGLE];
 const PHONE = "01000093502";
 const admin = () =>
   appRouter.createCaller({
-    user: { id: ADMIN, name: "Console admin", type: "local", role: "admin", plan: "free" },
+    user: { id: ADMIN, name: "Console admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() + 3_600_000 },
     req: new Request("http://localhost/api/trpc"),
     ip: "127.0.0.1",
   } as never);

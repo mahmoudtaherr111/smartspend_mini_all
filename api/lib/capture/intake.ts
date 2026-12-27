@@ -8,6 +8,7 @@
  * announced, recorded on its own when it is complete, or kept for the user's answer when something is missing.
  * Kept signals live 30 days (`api/jobs/data-retention-job.ts`).
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import { and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { captureAiJobs, captureEvents, captureSignals, captureUsage, expenses, inAppNotifications, localUsers, userWallets, users } from "../../../db/schema";
@@ -76,11 +77,7 @@ export const CAPTURE_CURRENCY_WORDS = ["egp", "l.e", "usd", "eur", "sar", "aed",
 export const CAPTURE_GATE: CaptureGateConfig = { schema: 2, keywords: CAPTURE_KEYWORDS };
 
 /** Folded as the phone folds (CaptureGate.kt): lower case, ASCII digits, Arabic letter variants, no diacritics. */
-function foldGate(value: string): string {
-  return value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .toLowerCase().replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
-    .replace(/[\u064B-\u0652\u0640]/g, "");
-}
+const foldGate = foldArabic;
 const FOLDED_KEYWORDS = CAPTURE_KEYWORDS.map(foldGate);
 
 /** The phone's rule, applied again here: an older build or an inbox import may send more than it should. */

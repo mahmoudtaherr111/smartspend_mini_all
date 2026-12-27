@@ -4,6 +4,7 @@
  * Enhanced with STT error correction (Phase 1 of Intelligence Plan)
  */
 
+import { foldArabicLetters, westernDigits } from "../../contracts/arabic-text";
 import { applySttCorrections } from "./stt-corrections";
 import { parseArabicNumbers } from "./arabic-number-parser";
 import { latinLexiconNames } from "./lexicon/index";
@@ -144,9 +145,7 @@ function convertFrancoArab(text: string): string {
 }
 
 /** Convert Arabic-Indic numerals (٠١٢...) to Western Arabic (012...) */
-export function arabicToEnglishNumbers(str: string): string {
-  return str.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d).toString());
-}
+export const arabicToEnglishNumbers = westernDigits;
 
 /** Word-based number mappings (Egyptian Arabic) */
 
@@ -345,12 +344,7 @@ export function normalizeText(text: string): string {
   );
 
   // 4. Normalize Arabic characters
-  result = result
-    .replace(/[إأآٱ]/g, "ا") // Normalize alef variants
-    .replace(/ى/g, "ي") // Final ya
-    .replace(/ة/g, "ه") // Ta marbuta
-    .replace(/ؤ/g, "و") // Waw hamza
-    .replace(/ئ/g, "ي"); // Ya hamza
+  result = foldArabicLetters(result);
 
   // 5. Spoken numbers -> digits, via the compositional engine.
   //

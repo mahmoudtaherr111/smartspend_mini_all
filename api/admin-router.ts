@@ -6,7 +6,7 @@ import { getSystemSettings, invalidateSettingsCache } from "./lib/settings-cache
 import { businessDateKey } from "./lib/app-time";
 import { APP_VERSION, MIN_VERSION_SETTINGS, compareVersions } from "../contracts/app-version";
 import { minVersionImpact } from "./lib/client-platform";
-import { invalidatePrincipal, revokeSession, setPlan, setRole } from "./lib/access-control";
+import { assertOtherAdminRemains, invalidatePrincipal, revokeSession, setPlan, setRole } from "./lib/access-control";
 import {
   users,
   localUsers,
@@ -31,6 +31,7 @@ import {
   invalidateAiConfig,
 } from "./lib/ai-gateway";
 import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
+import { assertSafePublicHttpsUrl } from "./lib/ssrf-guard";
 import {
   eq,
   sql,
@@ -113,7 +114,18 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await setRole(input.userType, input.userId, input.role);
+      let afterCommit: (() => Promise<void>) | undefined;
+      await db.transaction(async (tx) => {
+        if (input.role !== "admin") {
+          await assertOtherAdminRemains({ userType: input.userType, userId: input.userId }, tx);
+        }
+        const invalidate = await setRole(input.userType, input.userId, input.role, {
+          tx,
+          deferInvalidation: true,
+        });
+        if (invalidate) afterCommit = invalidate;
+      });
+      await afterCommit?.();
       await logAdminAction(ctx, {
         action: "UPDATE_USER_ROLE",
         targetType: "user",
@@ -133,8 +145,12 @@ export const adminRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { userId, userType } = input;
+      if (ctx.user.id === userId && ctx.user.type === userType) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "ماينفعش تمسح حسابك بنفسك من هنا." });
+      }
 
       await db.transaction(async (tx) => {
+        await assertOtherAdminRemains({ userType, userId }, tx);
         await purgeUserData(tx, userId, userType);
       });
       // The rows are gone, but a principal resolved a minute ago is still cached: without this the deleted
@@ -668,6 +684,20 @@ export const adminRouter = router({
         };
       }
 
+      if (protocol !== "gemini" && baseUrl) {
+        try {
+          await assertSafePublicHttpsUrl(baseUrl);
+        } catch {
+          return {
+            valid: false,
+            status: 0,
+            errorType: "config" as const,
+            message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح.",
+            models: [] as string[],
+          };
+        }
+      }
+
       try {
         // Listing models is the cheapest call that proves a key works, and it is the
         // one piece of information the admin needs next anyway.
@@ -1081,12 +1111,18 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const baseUrl = input.baseUrl.trim();
+      try {
+        await assertSafePublicHttpsUrl(baseUrl);
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح." });
+      }
       const encrypted = sealProviderKey(input.apiKey);
       const [newRow] = await db.insert(aiProviders).values({
         slug: input.slug.toLowerCase().trim(),
         displayName: input.displayName.trim(),
         protocol: input.protocol,
-        baseUrl: input.baseUrl.trim(),
+        baseUrl,
         apiKeyEncrypted: encrypted,
         priority: input.priority,
         isActive: true,
@@ -1114,10 +1150,32 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const [existing] = await db.select().from(aiProviders).where(eq(aiProviders.id, input.id)).limit(1);
+      if (!existing) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الموصل ده مش موجود." });
+      }
+      const nextBaseUrl = input.baseUrl !== undefined ? input.baseUrl.trim() : existing.baseUrl.trim();
+      const nextProtocol = input.protocol ?? existing.protocol;
+      const addressChanged = input.baseUrl !== undefined && nextBaseUrl !== existing.baseUrl.trim();
+      const protocolChanged = input.protocol !== undefined && nextProtocol !== existing.protocol;
+      if (input.baseUrl !== undefined) {
+        try {
+          await assertSafePublicHttpsUrl(nextBaseUrl);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح." });
+        }
+      }
+      if ((addressChanged || protocolChanged) && !input.apiKey) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "تغيير عنوان الموصل أو نوعه بيحتاج تدخّل المفتاح من جديد.",
+        });
+      }
+
       const updateData: Record<string, any> = {};
       if (input.displayName !== undefined) updateData.displayName = input.displayName.trim();
       if (input.protocol !== undefined) updateData.protocol = input.protocol;
-      if (input.baseUrl !== undefined) updateData.baseUrl = input.baseUrl.trim();
+      if (input.baseUrl !== undefined) updateData.baseUrl = nextBaseUrl;
       if (input.apiKey !== undefined) updateData.apiKeyEncrypted = sealProviderKey(input.apiKey);
       if (input.priority !== undefined) updateData.priority = input.priority;
       if (input.isActive !== undefined) updateData.isActive = input.isActive;

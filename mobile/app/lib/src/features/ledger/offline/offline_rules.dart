@@ -1,3 +1,5 @@
+import '../../../core/arabic_text.dart';
+
 /// Whether a sentence is worth keeping offline until it can be read: the web's check
 /// (`src/lib/clientRulesEngine.ts#validateOfflineInput`), so a phone does not queue what the server would only
 /// refuse. Returns why it is not, or null when it is.
@@ -31,23 +33,16 @@ enum OfflineRefusal {
   noAmount,
 }
 
-/// Folds the letters people write in several ways, as the web's `normalizeArabicText` does.
-String normalizeArabic(String text) => text
-    .trim()
-    .replaceAll(RegExp('[أإآ]'), 'ا')
-    .replaceAll('ة', 'ه')
-    .replaceAll('ى', 'ي')
-    .replaceAll(RegExp('[\u064B-\u065F]'), '')
-    .toLowerCase();
+/// Folds the letters people write in several ways, as `contracts/arabic-text.ts` does.
+String normalizeArabic(String text) => foldArabic(text.trim());
 
 /// Whether [text] holds [name] as a word of its own, an attached «و», «ل», «ب»… allowed. The server's search also
 /// matches parts of words and takes «على» for «علي», which would put unrelated entries under a person's name.
 bool namesPerson(String text, String name) {
-  String plain(String words) => words
-      .replaceAll(RegExp('[\u0640\u064B-\u065F\u0670]'), '')
-      .replaceAll(RegExp('[أإآ]'), 'ا')
-      .replaceAll('ة', 'ه')
-      .toLowerCase();
+  String plain(String words) => foldArabicLetters(
+    words,
+    keepAlefMaqsura: true,
+  ).replaceAll('ـ', '').toLowerCase();
   final wanted = plain(name.trim());
   if (wanted.isEmpty) return false;
   return RegExp(

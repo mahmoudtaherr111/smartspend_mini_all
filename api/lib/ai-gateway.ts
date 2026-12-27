@@ -25,6 +25,7 @@ import { recordAiLedger } from "./ai-ledger";
 import { keyRing, needsReseal, openProviderKey, sealProviderKey, type OpenedKey } from "./provider-key-crypto";
 import { defaultGeminiModelForPlan, geminiFallbackChain, mapModelName } from "./model-mapper";
 import { estimateTokensFromText } from "./ai-usage-policy";
+import { assertSafePublicHttpsUrl } from "./ssrf-guard";
 
 const log = createLogger("ai-gateway");
 
@@ -463,6 +464,7 @@ export async function discoverRemoteModels(
   const cleanUrl = baseUrl.replace(/\/+$/, "");
 
   if (protocol === "anthropic") {
+    if (cleanUrl) await assertSafePublicHttpsUrl(cleanUrl);
     const models = await listClaudeModels(apiKey, baseUrl).catch((error: unknown) => {
       // The same "(status)" shape as the other providers, which the console reads the status from.
       const status = (error as { status?: number }).status ?? 0;
@@ -478,7 +480,7 @@ export async function discoverRemoteModels(
 
   if (protocol === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`Gemini API Error (${res.status}): ${await res.text()}`);
     const data = await res.json();
     return (data.models || [])
@@ -491,13 +493,16 @@ export async function discoverRemoteModels(
       }));
   }
 
-  // Standard OpenAI Compatible (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together, Ollama)
+  await assertSafePublicHttpsUrl(cleanUrl);
+  // Standard OpenAI Compatible (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together)
   const url = `${cleanUrl}/models`;
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {
@@ -618,6 +623,7 @@ export async function executeAiGateway(params: GatewayExecutionParams): Promise<
     reasoningTokens = (result.response.usageMetadata as { thoughtsTokenCount?: number } | undefined)?.thoughtsTokenCount || 0;
     cachedTokens = (result.response.usageMetadata as any)?.cachedContentTokenCount || 0;
   } else if (protocol === "anthropic") {
+    if (baseUrl.trim()) await assertSafePublicHttpsUrl(baseUrl);
     // Claude through Anthropic's SDK (anthropic-client.ts); tools are not offered here, as on the Gemini path.
     const deadline = params.deadlineMs ? startedAt + params.deadlineMs : Number.POSITIVE_INFINITY;
     const timeoutMs = Math.max(1, Math.min(params.attemptTimeoutMs ?? 45_000, deadline - Date.now(), 45_000));
@@ -648,7 +654,8 @@ export async function executeAiGateway(params: GatewayExecutionParams): Promise<
     reasoningTokens = result.reasoningTokens;
     cachedTokens = result.cachedTokens;
   } else {
-    // OpenAI Compatible standard (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together, Ollama)
+    await assertSafePublicHttpsUrl(baseUrl);
+    // OpenAI Compatible standard (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together)
     const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
     const payloadMessages: ChatMessage[] = [];
 
@@ -682,6 +689,7 @@ export async function executeAiGateway(params: GatewayExecutionParams): Promise<
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: controller.signal,
     }).finally(() => clearTimeout(timeout));
 

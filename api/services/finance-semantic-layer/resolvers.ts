@@ -1,3 +1,4 @@
+import { foldArabic } from "../../../contracts/arabic-text";
 import type { InferSelectModel } from "drizzle-orm";
 import { financialBucket } from "../../../contracts/ledger-movement";
 import { walletBalancePolicies } from "../wallet-balance-policy";
@@ -23,6 +24,7 @@ import {
 import { resolveFinancePeriod } from "./period-resolver";
 import { getMonthlyCapacity } from "./money-picture";
 import { businessDateKey } from "../../lib/app-time";
+import { contactAsked } from "../../lib/names/contact-name";
 import { catalogBrandIn, getCaptureCatalog } from "../../lib/capture/catalog";
 import type {
   FinanceBreakdown,
@@ -158,19 +160,6 @@ function resolveInputFromNeed(need: DataNeed): FinancePeriodInput {
     startDate: need.scope?.startDate,
     endDate: need.scope?.endDate,
   };
-}
-
-function normalizePersonLookup(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[\u064B-\u065F\u0670]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/[ى]/g, "ي")
-    .replace(/[ة]/g, "ه")
-    .replace(/[^\u0600-\u06FFa-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 export async function getFinanceSummary(
@@ -355,25 +344,32 @@ export async function getCategoryTotal(
   });
 }
 
-/**
- * Finds a named contact from the user's message, then aggregates only expenses
- * linked to that canonical contact id. We deliberately do not fall back to raw
- * text matching: that would reintroduce the ambiguity this relation removes.
- */
-/** The names a person question can match: the user's contacts that are not silenced, at most `limit` of them. */
-export async function listPersonNames(ctx: FinanceContext, limit = 20): Promise<string[]> {
-  const contacts = await db
-    .select({ name: userContacts.name })
-    .from(userContacts)
-    .where(and(
-      eq(userContacts.userId, ctx.userId),
-      eq(userContacts.userType, ctx.userType),
-      eq(userContacts.isSilenced, false),
-      isNull(userContacts.archivedAt),
-    ))
-    .limit(limit);
-  return contacts.map((contact) => contact.name).filter(Boolean);
+/** The people a question can name: the user's contacts that are neither deleted nor silenced. */
+const listedContacts = (ctx: FinanceContext) => db
+  .select({
+    id: userContacts.id, name: userContacts.name, relation: userContacts.relation, aliases: userContacts.aliases,
+    transactionCount: userContacts.transactionCount,
+  })
+  .from(userContacts)
+  .where(and(
+    eq(userContacts.userId, ctx.userId),
+    eq(userContacts.userType, ctx.userType),
+    eq(userContacts.isSilenced, false),
+    isNull(userContacts.archivedAt),
+  ));
+
+/** The names a person question can match, the people with the most entries first. */
+export async function listPersonNames(ctx: FinanceContext): Promise<string[]> {
+  const contacts = await listedContacts(ctx);
+  return contacts
+    .sort((a, b) => (b.transactionCount ?? 0) - (a.transactionCount ?? 0) || a.id - b.id)
+    .map((contact) => contact.name).filter(Boolean);
 }
+
+/**
+ * Finds the contact a question names (`contactAsked`), then adds up only the entries linked to that contact. It never
+ * falls back to the words of the entries: that would bring back the ambiguity the link removes.
+ */
 
 export async function getPersonTotal(
   ctx: FinanceContext,
@@ -381,23 +377,8 @@ export async function getPersonTotal(
   input: FinancePeriodInput = {},
 ): Promise<FinancePersonTotal | null> {
   const period = resolveFinancePeriod(input, ctx);
-  const normalizedQuery = normalizePersonLookup(personQuery);
-  if (!normalizedQuery) return null;
-
-  const contacts = await db
-    .select({ id: userContacts.id, name: userContacts.name, relation: userContacts.relation })
-    .from(userContacts)
-    .where(and(
-      eq(userContacts.userId, ctx.userId),
-      eq(userContacts.userType, ctx.userType),
-      eq(userContacts.isSilenced, false),
-      isNull(userContacts.archivedAt),
-    ));
-
-  const contact = contacts
-    .map((item) => ({ ...item, normalizedName: normalizePersonLookup(item.name) }))
-    .filter((item) => item.normalizedName.length >= 2 && normalizedQuery.includes(item.normalizedName))
-    .sort((left, right) => right.normalizedName.length - left.normalizedName.length)[0];
+  if (!personQuery.trim()) return null;
+  const contact = contactAsked(await listedContacts(ctx), personQuery);
   if (!contact) return null;
 
   const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "person_total_v2"), period.key, contact.id);
@@ -896,9 +877,7 @@ export function closestRecordWord(needle: string, rows: ExpenseRow[]): string | 
   return best && !tie ? best : undefined;
 }
 
-export function normalizeLookupText(text: string): string {
-  return text.toLowerCase().replace(/[\u0600-\u06FF]/g, (c) => c === "أ" || c === "إ" || c === "آ" ? "ا" : c === "ة" ? "ه" : c);
-}
+export const normalizeLookupText = foldArabic;
 
 function transactionLookupTokens(query: string): string[] {
   return normalizeLookupText(query).split(/\s+/).filter(Boolean);

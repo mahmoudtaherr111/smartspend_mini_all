@@ -3,19 +3,14 @@
  * only when all of it is one of these: a word left over («امبارح», a shop, a person) makes it another question, and the
  * model answers it. So a common question gets its prepared answer however it is worded, and no other one ever does.
  */
-import { westernDigits } from "../guard";
+import { foldArabic } from "../../../../contracts/arabic-text";
+import { westernNumbers } from "../guard";
 import type { StarterId } from "./catalog";
 import { CUTTABLE } from "./words";
 
 /** Lower case, one spelling of each letter, digits in Western form, words one space apart. */
 export function plainWords(text: string): string {
-  return westernDigits(text)
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ؤ/g, "و")
-    .replace(/[ئى]/g, "ي")
-    .replace(/ة/g, "ه")
+  return foldArabic(westernNumbers(text))
     .replace(/ء/g, "")
     .replace(/(\d)[,٬](?=\d{3})/g, "$1")
     .replace(/['’]/g, "")

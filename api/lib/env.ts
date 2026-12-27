@@ -77,6 +77,8 @@ const envSchema = z.object({
   APPLE_IAP_KEY_ID: z.string().optional(),
   /** The key's .p8 text; line breaks may be written as \n. */
   APPLE_IAP_PRIVATE_KEY: z.string().optional(),
+  /** Comma-separated accounts (`local:id`, `oauth:id`, email, or phone) allowed to unlock Pro via store sandbox/test purchases. */
+  STORE_TEST_ACCOUNTS: z.string().optional(),
   // Bot & Abuse Protection (Cloudflare Turnstile)
   TURNSTILE_SECRET_KEY: z.string().optional(),
   TRUST_PROXY: z.string().optional(),
@@ -91,6 +93,16 @@ const envSchema = z.object({
   TRUSTED_PROXY_HEADER: z
     .enum(["x-forwarded-for", "x-real-ip", "cf-connecting-ip"])
     .default("x-forwarded-for"),
+  /** Optional comma-separated IP addresses or CIDRs allowed to reach `/admin` and staff procedures; unset allows any IP. */
+  ADMIN_ALLOWED_IPS: z
+    .string()
+    .optional()
+    .superRefine((value, ctx) => {
+      const { unreadable } = readProxyList(value ?? "");
+      if (unreadable.length) ctx.addIssue({ code: "custom", message: `not an address or a range: ${unreadable.join(", ")}` });
+    }),
+  /** How many hours a staff second-step verification stays open on one session before asking for a new code. */
+  STAFF_SESSION_HOURS: z.coerce.number().int().min(1).max(24).default(8),
   // Prefer a dedicated secret. JWT_SECRET is a backwards-compatible fallback.
   RATE_LIMIT_KEY_SECRET: z.string().min(16).optional(),
   LOGIN_IP_MAX_FAILURES: z.coerce.number().int().min(10).max(1_000).default(50),

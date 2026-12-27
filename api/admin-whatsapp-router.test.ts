@@ -16,7 +16,7 @@ import { adminWhatsappRouter } from "./admin-whatsapp-router";
 
 const admin = () =>
   adminWhatsappRouter.createCaller({
-    user: { id: 1, type: "oauth", name: "Admin", role: "admin", plan: "free" },
+    user: { id: 1, type: "oauth", name: "Admin", role: "admin", plan: "free", staffUntil: Date.now() + 3_600_000 },
     req: new Request("http://local.test/trpc"),
     ip: "127.0.0.1",
   } as never);

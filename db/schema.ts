@@ -431,6 +431,8 @@ export const sessions = mysqlTable(
     userAgent: text("user_agent"),
     expiresAt: datetime("expires_at").notNull(),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** Until when this session may use the admin console: set by the second step (decision 0100), empty without it. */
+    staffUntil: datetime("staff_until"),
   },
   (t) => [
     index("sessions_user_idx").on(t.userId, t.userType),
@@ -438,6 +440,27 @@ export const sessions = mysqlTable(
     index("sessions_expires_idx").on(t.expiresAt),
     index("sessions_installation_idx").on(t.userId, t.userType, t.installationId),
   ],
+);
+
+// ─── The second step of staff accounts (decision 0100) ───
+// One authenticator app per staff account. The secrets are sealed (api/lib/provider-key-crypto.ts), the recovery codes
+// are kept only as hashes, and `last_step` is the newest code's half minute: that code, or an older one, opens nothing.
+export const staffSecondSteps = mysqlTable(
+  "staff_second_steps",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    /** Empty until the first code from the app proved it. */
+    secret: varchar("secret", { length: 255 }),
+    /** Shown to be scanned, and not proved yet. */
+    pendingSecret: varchar("pending_secret", { length: 255 }),
+    lastStep: int("last_step").notNull().default(0),
+    recoveryCodes: json("recovery_codes").$type<string[]>(),
+    confirmedAt: datetime("confirmed_at"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("staff_second_steps_user_idx").on(t.userId, t.userType)],
 );
 
 // ─── User Analytics ───
@@ -658,6 +681,8 @@ export const storePurchases = mysqlTable(
     originalTransactionId: varchar("original_transaction_id", { length: 255 }).notNull(),
     purchaseToken: text("purchase_token").notNull(),
     status: varchar("status", { length: 50 }).notNull().default("active"),
+    /** Bought in the store's test environment, where nobody pays (api/lib/store-billing/testers.ts). */
+    isTest: boolean("is_test").notNull().default(false),
     expiresAt: datetime("expires_at"),
     lastEventAt: datetime("last_event_at", { fsp: 3 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -1553,6 +1578,7 @@ export const captureEvents = mysqlTable(
     index("capture_events_user_status_idx").on(t.userId, t.userType, t.status, t.createdAt),
     index("capture_events_user_received_idx").on(t.userId, t.userType, t.firstReceivedAt),
     index("capture_events_user_reference_idx").on(t.userId, t.userType, t.referenceHmac),
+    index("capture_events_user_linked_idx").on(t.userId, t.userType, t.linkedEventId),
     index("capture_events_created_idx").on(t.createdAt),
     index("capture_events_source_created_idx").on(t.sourceSlug, t.createdAt),
   ],

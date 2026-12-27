@@ -18,6 +18,7 @@ vi.mock("../../../lib/ai-ledger", () => ({ recordAiLedger: vi.fn(async () => und
 const routes = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("../../../lib/ai-gateway", () => ({ resolveAdminRoutes: vi.fn(async () => ({ preferred: routes.list[0] ?? null, routes: routes.list })) }));
 vi.mock("../../../lib/ai-pricing", () => ({ aiCallCost: vi.fn(async () => ({ usd: 0.001, egp: 0.05, priced: true, rateSource: "published" })) }));
+vi.mock("node:dns/promises", () => ({ lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]) }));
 
 import { DraftBook } from "../brain/drafts";
 import { FactLedger } from "../brain/facts";

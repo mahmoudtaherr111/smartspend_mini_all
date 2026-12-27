@@ -12,6 +12,7 @@
  * `tests/knowledge/architecture.test.ts` refuses a write to `role`, `plan` or `sessions` anywhere else.
  */
 import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { localUsers, pushSubscriptions, sessions, userCredentials, users } from "../../db/schema";
 import { db } from "../queries/connection";
 
@@ -55,18 +56,92 @@ export async function invalidatePrincipal(userType: SessionUserType, userId: num
 }
 
 /**
+ * Ensures at least one administrator account remains across `users` and `local_users` after demoting or deleting
+ * `target`. Must run inside a transaction: locks the index-backed `role = 'admin'` rows of `users` then `local_users`
+ * in deterministic order so concurrent demotions or deletions serialize and cannot leave zero admins.
+ */
+export async function assertOtherAdminRemains(
+  target: { userType: SessionUserType; userId: number },
+  reader: Pick<typeof db, "select"> = db,
+): Promise<void> {
+  const oauthAdmins = await reader
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.role, "admin"))
+    .for("update");
+  const localAdmins = await reader
+    .select({ id: localUsers.id })
+    .from(localUsers)
+    .where(eq(localUsers.role, "admin"))
+    .for("update");
+
+  const isTargetAdmin =
+    target.userType === "oauth"
+      ? oauthAdmins.some((row) => row.id === target.userId)
+      : localAdmins.some((row) => row.id === target.userId);
+  if (!isTargetAdmin) return;
+
+  const remaining = oauthAdmins.length + localAdmins.length - 1;
+  if (remaining < 1) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "ماينفعش تشيل أو تمسح آخر أدمن. لازم يفضل أدمن واحد على الأقل.",
+    });
+  }
+}
+
+/**
+ * Stamps or clears `staff_until` on one session (decision 0100) and invalidates its cached principal so the console
+ * opens or locks on the very next request.
+ */
+export async function setSessionStaffUntil(
+  tokenHash: string,
+  userType: SessionUserType,
+  userId: number,
+  staffUntil: Date | null,
+): Promise<void> {
+  await db
+    .update(sessions)
+    .set({ staffUntil })
+    .where(and(eq(sessions.tokenHash, tokenHash), eq(sessions.userId, userId), eq(sessions.userType, userType)));
+  await cacheDel(CacheKeys.session(tokenHash));
+  await bumpAuthVersion(userType, userId);
+}
+
+/** Clears `staff_until` on every session of a staff member and invalidates their cached principals. */
+export async function clearStaffSessions(userType: SessionUserType, userId: number): Promise<void> {
+  await db
+    .update(sessions)
+    .set({ staffUntil: null })
+    .where(and(eq(sessions.userId, userId), eq(sessions.userType, userType)));
+  await bumpAuthVersion(userType, userId);
+}
+
+/**
  * Gives a user a role, and makes every session of theirs see it now.
  *
  * Role decides who reaches the admin console, so the fifteen minutes a cached principal would otherwise live
  * are fifteen minutes of access after it was taken away.
  */
-export async function setRole(userType: SessionUserType, userId: number, role: UserRole): Promise<void> {
+export async function setRole(
+  userType: SessionUserType,
+  userId: number,
+  role: UserRole,
+  options: { tx?: Writer; deferInvalidation?: boolean } = {},
+): Promise<(() => Promise<void>) | void> {
+  const writer = options.tx ?? db;
   if (userType === "oauth") {
-    await db.update(users).set({ role }).where(eq(users.id, userId));
+    await writer.update(users).set({ role }).where(eq(users.id, userId));
   } else {
-    await db.update(localUsers).set({ role }).where(eq(localUsers.id, userId));
+    await writer.update(localUsers).set({ role }).where(eq(localUsers.id, userId));
   }
-  await bumpAuthVersion(userType, userId);
+  const invalidate = async (): Promise<void> => {
+    await bumpAuthVersion(userType, userId);
+  };
+  if (options.deferInvalidation) {
+    return invalidate;
+  }
+  await invalidate();
 }
 
 /**
@@ -282,15 +357,17 @@ export async function revokeOtherSessions(
  */
 export async function revokeSessionByToken(token: string): Promise<void> {
   const { hex } = hashSessionToken(token);
-  await cacheDel(CacheKeys.session(hex));
   const row = await db.query.sessions.findFirst({
     where: eq(sessions.tokenHash, hex),
   });
   if (row?.installationId) {
     await stopInstallationOf(row);
-    await bumpAuthVersion(row.userType, row.userId);
   }
   await db.delete(sessions).where(eq(sessions.tokenHash, hex));
+  await cacheDel(CacheKeys.session(hex));
+  if (row) {
+    await bumpAuthVersion(row.userType, row.userId);
+  }
 }
 
 /**

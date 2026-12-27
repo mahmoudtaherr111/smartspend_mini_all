@@ -16,7 +16,9 @@ vi.mock("./queries/connection", async () => {
 let nextId = 100;
 function caller(role: UnifiedUser["role"] | null) {
   const context: Context = {
-    user: role ? { id: nextId++, type: "local", role, plan: "ultra", name: "Fixture" } : null,
+    user: role
+      ? { id: nextId++, type: "local", role, plan: "ultra", name: "Fixture", ...(role === "admin" ? { staffUntil: Date.now() + 3_600_000 } : {}) }
+      : null,
     req: new Request("http://localhost/api/trpc/adminConsole.understandingQuality"),
     ip: "127.0.0.1",
   };

@@ -14,6 +14,7 @@ import { aiCallCost } from "../../lib/ai-pricing";
 import { resolveAdminRoutes, type AdminRoute } from "../../lib/ai-gateway";
 import { geminiFallbackChain, mapModelName } from "../../lib/model-mapper";
 import { getSystemSettings } from "../../lib/settings-cache";
+import { assertSafePublicHttpsUrl } from "../../lib/ssrf-guard";
 import { analystKeys } from "../voice/analyst/gemini";
 import type { ToolDeclaration } from "../voice/engine/types";
 import type { AgentFailedAttempt, AgentStepAnswer, AgentStepInput, AgentToolCall, AgentTurnItem } from "./types";
@@ -100,6 +101,11 @@ async function readSse(
 }
 
 async function open(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal): Promise<Response> {
+  try {
+    await assertSafePublicHttpsUrl(url);
+  } catch (error) {
+    throw new AgentModelError("network", error instanceof Error ? error.message : "unsafe_url");
+  }
   // The first-byte limit stops a route that never starts answering; once headers arrive, only the step limit and
   // the turn's own signal can stop the stream.
   const attempt = new AbortController();
@@ -114,6 +120,7 @@ async function open(url: string, headers: Record<string, string>, body: unknown,
       method: "POST",
       headers: { "content-type": "application/json", accept: "text/event-stream", ...headers },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(STEP_MS), attempt.signal]),
     });
   } catch (error) {

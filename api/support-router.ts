@@ -4,7 +4,10 @@ import {
   authedProcedure,
   adminProcedure,
   moderatorProcedure,
+  hasOpenStaffSession,
 } from "./middleware";
+import { env } from "./lib/env";
+import { isIpInAllowlist } from "./lib/proxy-list";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
 import { supportAssignments, supportTickets, users, localUsers, inAppNotifications } from "../db/schema";
@@ -63,31 +66,6 @@ export const supportRouter = router({
       )
       .orderBy(desc(supportTickets.createdAt));
   }),
-
-  // ─── Get Ticket Details ───
-  getById: authedProcedure
-    .input(z.object({ id: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const ticket = await db
-        .select()
-        .from(supportTickets)
-        .where(eq(supportTickets.id, input.id))
-        .limit(1);
-      if (!ticket[0]) throw new TRPCError({ code: "NOT_FOUND", message: "التذكرة غير موجودة" });
-      // Users (including moderators) can access only their own tickets.
-      if (
-        ticket[0].userId !== ctx.user.id ||
-        ticket[0].userType !== ctx.user.type
-      ) {
-        if (ctx.user.role !== "admin") {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "غير مصرح لك بالوصول لهذه التذكرة",
-          });
-        }
-      }
-      return ticket[0];
-    }),
 
   // ─── List All Tickets (Admin only) ───
   // Support moderators answer tickets too; everything else in the console stays with admins.
@@ -301,7 +279,7 @@ export const supportRouter = router({
         ticket[0].userId !== ctx.user.id ||
         ticket[0].userType !== ctx.user.type
       ) {
-        if (ctx.user.role !== "admin") {
+        if (ctx.user.role !== "admin" || !hasOpenStaffSession(ctx.user) || !isIpInAllowlist(ctx.ip, env.ADMIN_ALLOWED_IPS)) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "غير مصرح لك بالوصول لهذه التذكرة",

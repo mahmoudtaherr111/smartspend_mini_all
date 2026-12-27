@@ -108,4 +108,58 @@ void main() {
       expect((words as Map)['deleteAccountBody'], contains('30'));
     }
   });
+
+  testWidgets(
+    'accepts trailing punctuation like the server and rejects zero-width spaces',
+    (tester) async {
+      await open(
+        tester,
+        () => {'plan': 'free', 'role': 'user', 'chargingStore': null},
+        language: AppLanguage.english,
+      );
+
+      final fields = find.descendant(
+        of: find.byType(DeleteAccountSheet),
+        matching: find.byType(TextField),
+      );
+      expect(fields, findsNWidgets(2));
+      // Supply a non-empty password so only the confirmation phrase gates submit.
+      await tester.enterText(fields.at(1), 'secret123');
+      await tester.pump();
+
+      SmartSpendButton confirmButton() => tester
+          .widgetList<SmartSpendButton>(
+            find.descendant(
+              of: find.byType(DeleteAccountSheet),
+              matching: find.byType(SmartSpendButton),
+            ),
+          )
+          .firstWhere((b) => b.variant == ButtonVariant.destructive);
+
+      for (final accepted in [
+        'احذف حسابي',
+        'احذف حسابي!',
+        'delete my account.',
+        '  إحـذف   حسابي  ',
+      ]) {
+        await tester.enterText(fields.at(0), accepted);
+        await tester.pump();
+        expect(
+          confirmButton().onPressed,
+          isNotNull,
+          reason: '"$accepted" should enable confirmation',
+        );
+      }
+
+      for (final rejected in ['delete\u200B my account', 'احذف', '']) {
+        await tester.enterText(fields.at(0), rejected);
+        await tester.pump();
+        expect(
+          confirmButton().onPressed,
+          isNull,
+          reason: '"$rejected" should not enable confirmation',
+        );
+      }
+    },
+  );
 }

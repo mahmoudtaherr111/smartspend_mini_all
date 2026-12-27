@@ -1,12 +1,14 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import { Context } from "./context";
+import { Context, type UnifiedUser } from "./context";
 import { logAdminAction } from "./lib/admin-audit";
 import { assertAiConsent } from "./lib/ai-consent";
 import { noteAppLanguage } from "./lib/app-language-choice";
 import { noteAppSeen } from "./lib/client-platform";
+import { env } from "./lib/env";
 import { createLogger } from "./lib/log";
 import { getIncomingHeader } from "./lib/get-client-ip";
 import { translateMessage, translateText } from "./lib/messages/translate";
+import { isIpInAllowlist } from "./lib/proxy-list";
 import { createRateLimiter } from "./lib/rate-limit";
 import { getSystemSettings } from "./lib/settings-cache";
 import { askingFor, isDatabaseBusy } from "./queries/limits";
@@ -73,8 +75,10 @@ const procedure = t.procedure.use(async ({ ctx, next, path, type }) => {
 // Mobile carriers put many customers behind one address, so a per-IP cap only stops a flood; accounts have their own
 // limits (login-protection.ts).
 const publicIpLimiter = createRateLimiter(3000, 60_000);
-/** Sensitive auth endpoints — stricter per-IP cap. */
-const strictPublicIpLimiter = createRateLimiter(300, 15 * 60_000);
+/** Sensitive auth endpoints — stricter per-IP cap; also guards `GET /api/auth/google/callback` in `api/boot.ts`. */
+export const strictPublicIpLimiter = createRateLimiter(300, 15 * 60_000);
+export const STRICT_PUBLIC_LIMIT_MESSAGE =
+  "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.";
 /** Authed general user traffic */
 const userRateLimiter = createRateLimiter(300, 60_000);
 /** AI Rate Limiter (expensive operations) */
@@ -90,7 +94,7 @@ export const publicProcedure = procedure.use(async ({ ctx, next }) => {
 export const strictPublicProcedure = procedure.use(async ({ ctx, next }) => {
   await strictPublicIpLimiter.hit(
     `strict:${ctx.ip}`,
-    "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني."
+    STRICT_PUBLIC_LIMIT_MESSAGE,
   );
   return next();
 });
@@ -149,11 +153,46 @@ const auditStaffMutations = t.middleware(async ({ ctx, next, type, path }) => {
   return result;
 });
 
+/** Whether this staff session passed its second step and is still inside its console window (decision 0100). */
+export function hasOpenStaffSession(user: Pick<UnifiedUser, "role" | "staffUntil">, nowMs = Date.now()): boolean {
+  return (user.role === "admin" || user.role === "moderator") && typeof user.staffUntil === "number" && user.staffUntil > nowMs;
+}
+
+function assertAdminNetwork(ip: string): void {
+  if (!isIpInAllowlist(ip, env.ADMIN_ALLOWED_IPS)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي.",
+      cause: { limitKind: "admin_network" },
+    });
+  }
+}
+
+/**
+ * The console's door for staff before their second step is verified (`api/staff-access-router.ts`): requires a staff
+ * role and an allowed admin network address, without yet requiring `staffUntil`.
+ */
+export const staffDoorProcedure = authedProcedure.use(async ({ ctx, next }) => {
+  if (ctx.user.role !== "admin" && ctx.user.role !== "moderator") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "مش مسموحلك تدخل هنا" });
+  }
+  assertAdminNetwork(ctx.ip);
+  return next({ ctx: { ...ctx, user: ctx.user } });
+});
+
 // Moderator: can view everything except delete users/remove admin
 export const moderatorProcedure = authedProcedure
   .use(async ({ ctx, next }) => {
     if (ctx.user.role !== "admin" && ctx.user.role !== "moderator") {
       throw new TRPCError({ code: "FORBIDDEN", message: "مش مسموحلك تدخل هنا" });
+    }
+    assertAdminNetwork(ctx.ip);
+    if (!hasOpenStaffSession(ctx.user)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة.",
+        cause: { limitKind: "staff_second_step" },
+      });
     }
     return next({ ctx: { ...ctx, user: ctx.user } });
   })
@@ -164,6 +203,14 @@ export const adminProcedure = authedProcedure
   .use(async ({ ctx, next }) => {
     if (ctx.user.role !== "admin") {
       throw new TRPCError({ code: "FORBIDDEN", message: "الصفحة دي للأدمن بس" });
+    }
+    assertAdminNetwork(ctx.ip);
+    if (!hasOpenStaffSession(ctx.user)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة.",
+        cause: { limitKind: "staff_second_step" },
+      });
     }
     return next({ ctx: { ...ctx, user: ctx.user } });
   })

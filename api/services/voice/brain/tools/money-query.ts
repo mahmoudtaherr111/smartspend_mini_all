@@ -11,6 +11,8 @@ import {
   CATEGORIES,
   comparableArabic,
 } from "../../../../lib/category-registry";
+import { contactAsked, contactKey, pickContact } from "../../../../lib/names/contact-name";
+import { foldName, sameName } from "../../../../lib/names/name-key";
 import {
   getCategoryInclusion,
   getCategoryTotal,
@@ -337,11 +339,19 @@ async function personNames(finance: Parameters<typeof listPersonNames>[0]): Prom
   }
 }
 
+const MAX_NAMES_SENT = 20;
+
 /**
  * No one matched the name the model sent. The names that exist go back with it, so a name the model transliterated
- * ("Khaled" for خالد) or misheard is asked again as it is recorded, instead of being answered as "nobody".
+ * ("Khaled" for خالد) or misheard is asked again as it is recorded, instead of being answered as "nobody". Names that
+ * share a word with the one asked come first, so a long list never cuts off the person who was meant.
  */
-function noSuchPerson(person: string, known: string[]): string {
+function noSuchPerson(person: string, recorded: string[]): string {
+  const words = (name: string) => foldName(name).split(" ").filter((word) => word.length > 1);
+  const asked = words(person);
+  const near = (name: string) => words(name).some((word) => asked.some((other) => sameName(word, other)));
+  const names = [...new Set(recorded)];
+  const known = [...names.filter(near), ...names.filter((name) => !near(name))].slice(0, MAX_NAMES_SENT);
   return known.length
     ? `مفيش حد متسجل باسم «${person}». الأسماء المتسجلة: ${known.join("، ")}. لو حد منهم هو المقصود، اسأل تاني بالاسم زي ما هو متسجل؛ لو لأ، قول إنه مش متسجل.`
     : `مفيش حد متسجل باسم «${person}».`;
@@ -730,7 +740,7 @@ async function answer(
   const person =
     explicitPerson ??
     (search && !business && (metric === "transactions" || metric === "total") &&
-    (await personNames(finance)).some((name) => comparableArabic(name) === comparableArabic(search))
+    (await personNames(finance)).some((name) => contactKey(name) === contactKey(search))
       ? search
       : undefined);
   const limit = Math.min(8, Math.max(1, Math.floor(num(args.limit) ?? 5)));
@@ -1501,14 +1511,15 @@ async function answer(
         ? Promise.resolve(null)
         : ctx.app.debts(ctx.identity).catch(() => null),
     ]);
-    const key = (name: string) =>
-      name.replace(/\s+/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
-    const loan = standing?.people.find(
-      (entry) =>
-        key(entry.name) === key(total?.name ?? person) ||
-        key(entry.name).includes(key(person)),
-    );
-    const known = !total && !loan ? await personNames(finance) : [];
+    // The loan is with the same contact the total is of. Someone deleted while a loan stands is found by name.
+    const owing = standing?.people ?? [];
+    const loan = total
+      ? (owing.find((entry) => entry.contactId === total.contactId) ?? pickContact(owing, total.name))
+      : contactAsked(owing, person);
+    const known =
+      !total && !loan
+        ? [...(await personNames(finance)), ...owing.map((entry) => entry.name)]
+        : [];
     const facts = [
       ...(total && total.totalIncome
         ? [

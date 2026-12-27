@@ -30,6 +30,7 @@ import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
 import { readCaptureWithModel } from "../api/lib/capture/model-reader";
 import { simulateCaptureMessage } from "../api/lib/capture/simulator";
+import { atmCashSetting } from "../api/lib/capture/wallet-links";
 
 // The model, answered here from the invented messages' own shape: no network.
 const model = vi.hoisted(() => ({ fail: 0, calls: 0, delay: 0 }));
@@ -983,13 +984,12 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     const walletsNow = () => db.select().from(userWallets).where(mine(userWallets)).orderBy(userWallets.id);
     const later = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 
-    it("makes an account for a card the first time it pays, never offers it, and never makes it again once deleted", async () => {
+    it("makes an account for a card the first time it pays, and never makes it again once deleted", async () => {
       await send(purchase("signal-wo-01", "10.00", "SHOP A MAADI"), purchase("signal-wo-02", "20.00", "SHOP B MAADI"));
       const made = await walletsNow();
       expect(made).toHaveLength(1);
       expect(made[0]).toMatchObject({ captureSourceSlug: "cib", lastFourDigits: "1234" });
       expect((await ledger()).every((row) => row.walletId === made[0].id)).toBe(true);
-      expect(await caller.walletOffers()).toHaveLength(0);
       expect((await accounts.getWallets())[0]).toMatchObject({ fromMessages: "new" });
       await accounts.reviewWallet({ id: made[0].id });
       expect((await accounts.getWallets())[0]).toMatchObject({ fromMessages: "seen" });
@@ -1067,7 +1067,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       await send(sms("signal-atm-01", "تم سحب 2,000 جم من ماكينة الصراف ببطاقتك رقم 1234", "CIB"));
       const [first] = await ledger();
       expect((first.parsedMetadata as { capture: { details: { atmChoicePending?: boolean } } }).capture.details.atmChoicePending).toBe(true);
-      expect(await caller.atmCash()).toEqual({ on: null });
+      expect(await atmCashSetting(owner)).toBeNull();
       const answered = await caller.answerAtmCash({ on: true });
       expect(answered.applied).toBe(1);
       const cash = (await walletsNow()).find((wallet) => wallet.name === "كاش");

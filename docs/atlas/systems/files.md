@@ -13,7 +13,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/admin-router.ts` | [admin](admin.md) |
 | `api/admin-whatsapp-router.ts` | [notifications](notifications.md) |
 | `api/ads-router.ts` | [admin](admin.md) |
-| `api/ai-router.ts` | [ai-platform](ai-platform.md): `ai.getUserLimits` · [billing](billing.md): `ai.getAllowances` · [expense-capture](expense-capture.md): `ai.learnWord`, `ai.parseExpense`, `ai.parseVoiceExpense` · [insights](insights.md): `ai.compareMonths`, `ai.generateMonthlyInsights`, `ai.generateYearlyInsights`, `ai.getCachedMonthlyInsights` · rest of the file: [ai-platform](ai-platform.md), [billing](billing.md), [expense-capture](expense-capture.md), [insights](insights.md) |
+| `api/ai-router.ts` | [ai-platform](ai-platform.md): `ai.getUserLimits` · [billing](billing.md): `ai.getAllowances` · [expense-capture](expense-capture.md): `ai.parseExpense`, `ai.parseVoiceExpense` · [insights](insights.md): `ai.compareMonths`, `ai.generateMonthlyInsights`, `ai.generateYearlyInsights`, `ai.getCachedMonthlyInsights` · rest of the file: [ai-platform](ai-platform.md), [billing](billing.md), [expense-capture](expense-capture.md), [insights](insights.md) |
 | `api/ai-setup-router.ts` | [admin](admin.md) |
 | `api/analytics-router.ts` | [admin](admin.md) |
 | `api/app-config-router.ts` | [platform](platform.md) |
@@ -116,7 +116,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/confidence-calibrator.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/correction-rules.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/current-session.ts` | [accounts](accounts.md) |
-| `api/lib/deepseek-client.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/direction-governed-taxonomy.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/egyptian-names-dictionary.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/embedding-provider.ts` | [ai-platform](ai-platform.md) |
@@ -156,6 +155,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/month-comparison.ts` | [money](money.md) |
 | `api/lib/muscle-memory.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/names/brand-names.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/names/contact-name.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/names/name-key.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/narrative-decomposer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/negation-detector.ts` | [expense-capture](expense-capture.md) |
@@ -198,12 +198,14 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/sms-ai-contract.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/speech-routes.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/ssrf-guard.ts` | [accounts](accounts.md) |
+| `api/lib/staff-totp.ts` | [accounts](accounts.md) |
 | `api/lib/store-billing/apple-app-store-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/entitlement.ts` | [billing](billing.md) |
 | `api/lib/store-billing/google-play-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/index.ts` | [billing](billing.md) |
 | `api/lib/store-billing/ledger.ts` | [billing](billing.md) |
 | `api/lib/store-billing/store-sync.ts` | [billing](billing.md) |
+| `api/lib/store-billing/testers.ts` | [billing](billing.md) |
 | `api/lib/stt-corrections.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/subscription-service.ts` | [billing](billing.md) |
 | `api/lib/system-settings-registry.ts` | [platform](platform.md) |
@@ -239,7 +241,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/notification-engine.ts` | [notifications](notifications.md) |
 | `api/privacy-router.ts` | [accounts](accounts.md) |
 | `api/pro-router.ts` | [billing](billing.md) |
-| `api/profile-router.ts` | [accounts](accounts.md): `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.getMyProfile`, `profile.requestPhoneChange`, `profile.updateProfile`, `profile.updateUserInfo` · [insights](insights.md): `profile.dismissOnboarding`, `profile.getNextOnboardingQuestion`, `profile.getQuestions`, `profile.getSmartProfile`, `profile.refreshInferences`, `profile.submitOnboardingAnswer`, `profile.updateSmartProfile` · [money](money.md): `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` · [notifications](notifications.md): `profile.getInAppNotifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead`, `profile.savePushSubscription` · rest of the file: [accounts](accounts.md), [insights](insights.md), [money](money.md), [notifications](notifications.md) |
+| `api/profile-router.ts` | [accounts](accounts.md): `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `profile.updateProfile`, `profile.updateUserInfo` · [insights](insights.md): `profile.dismissOnboarding`, `profile.getNextOnboardingQuestion`, `profile.getSmartProfile`, `profile.submitOnboardingAnswer`, `profile.updateSmartProfile` · [money](money.md): `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` · [notifications](notifications.md): `profile.getInAppNotifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead`, `profile.savePushSubscription` · rest of the file: [accounts](accounts.md), [insights](insights.md), [money](money.md), [notifications](notifications.md) |
 | `api/public-pages.ts` | [accounts](accounts.md) |
 | `api/queries/connection.ts` | [platform](platform.md) |
 | `api/queries/limits.ts` | [platform](platform.md) |
@@ -453,6 +455,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/wallet-balance-now.ts` | [money](money.md) |
 | `api/services/wallet-balance-policy.ts` | [money](money.md) |
 | `api/session-router.ts` | [accounts](accounts.md) |
+| `api/staff-access-router.ts` | [admin](admin.md) |
 | `api/support-router.ts` | [admin](admin.md) |
 | `api/taxonomy-router.ts` | [expense-capture](expense-capture.md) |
 | `api/voice-router.ts` | [voice-calls](voice-calls.md) |
@@ -465,6 +468,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/ai-models.ts` | [platform](platform.md) |
 | `contracts/app-language.ts` | [platform](platform.md) |
 | `contracts/app-version.ts` | [platform](platform.md) |
+| `contracts/arabic-text.ts` | [platform](platform.md) |
 | `contracts/capture-intake.ts` | [platform](platform.md) |
 | `contracts/capture.ts` | [platform](platform.md) |
 | `contracts/categories.ts` | [platform](platform.md) |

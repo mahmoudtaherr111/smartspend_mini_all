@@ -264,15 +264,8 @@ function bulkUndoBaseWhere(input: BulkUndoInput) {
   );
 }
 
-/** True when the event itself, its parent payment, or an adopted fee child (within the 24h adoption window) was corrected. */
-function correctedBundleWhere(input: BulkUndoInput) {
-  const windowFrom = new Date(input.from.getTime() - DAY_MS);
-  const windowTo = new Date(input.to.getTime() + DAY_MS);
-  return sql`(${captureEvents.correctedAt} IS NOT NULL OR (${captureEvents.linkedEventId} IS NOT NULL AND ${captureEvents.linkedEventId} IN (SELECT p.id FROM capture_events p WHERE p.source_slug = ${input.sourceSlug} AND p.created_at >= ${windowFrom} AND p.created_at <= ${windowTo} AND p.corrected_at IS NOT NULL)) OR ${captureEvents.id} IN (SELECT c.linked_event_id FROM capture_events c WHERE c.source_slug = ${input.sourceSlug} AND c.created_at >= ${windowFrom} AND c.created_at <= ${windowTo} AND c.linked_event_id IS NOT NULL AND c.corrected_at IS NOT NULL))`;
-}
-
 function bulkUndoWhere(input: BulkUndoInput) {
-  return and(bulkUndoBaseWhere(input), sql`NOT ${correctedBundleWhere(input)}`);
+  return and(bulkUndoBaseWhere(input), isNull(captureEvents.correctedAt));
 }
 
 /** How many ledger rows a bulk undo would remove, how many users they belong to, and how many user-corrected rows stay untouched. */
@@ -285,7 +278,7 @@ export async function previewBulkUndo(input: BulkUndoInput): Promise<{ rows: num
     getDb()
       .select({ corrected: count() })
       .from(captureEvents)
-      .where(and(bulkUndoBaseWhere(input), correctedBundleWhere(input))),
+      .where(and(bulkUndoBaseWhere(input), isNotNull(captureEvents.correctedAt))),
   ]);
   return { rows: Number(row?.rows ?? 0), users: Number(row?.users ?? 0), corrected: Number(correctedRow?.corrected ?? 0) };
 }
@@ -322,7 +315,7 @@ export async function applyBulkUndo(input: BulkUndoInput): Promise<number> {
         const [current] = await tx.select().from(captureEvents).where(scope).for("update");
         if (!current || current.status !== "recorded" || current.correctedAt !== null || (input.onlyAuto && !current.autoRecorded) || !current.expenseId) return false;
         const relatedIds: number[] = [];
-        if (current.linkedEventId !== null) relatedIds.push(current.linkedEventId);
+        if (current.kind === "fee" && current.linkedEventId !== null) relatedIds.push(current.linkedEventId);
         const childFees = await tx
           .select({ parsedMetadata: expenses.parsedMetadata })
           .from(expenses, { forceIndex: "expenses_owner_parent_idx" })

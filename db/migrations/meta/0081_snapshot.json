@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "3b487e50-d406-4e9d-9b43-df38e12fdd2b",
+  "id": "bf4c9606-8138-4685-a592-8b79f3b8bbcc",
   "prevId": "7c8a8a27-0b49-4247-9a58-242000139705",
   "tables": {
     "ad_clicks": {
@@ -938,14 +938,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "channel": {
-          "name": "channel",
-          "type": "varchar(30)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
         "provider_slug": {
           "name": "provider_slug",
           "type": "varchar(50)",
@@ -1024,18 +1016,10 @@
             "user_id",
             "user_type",
             "billing_period",
-            "channel",
             "provider_slug",
             "model_id"
           ],
           "isUnique": true
-        },
-        "ai_cost_monthly_period_idx": {
-          "name": "ai_cost_monthly_period_idx",
-          "columns": [
-            "billing_period"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -2108,14 +2092,6 @@
           "notNull": false,
           "autoincrement": false,
           "default": "'stop'"
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'ok'"
         },
         "conversation_id": {
           "name": "conversation_id",
@@ -3430,13 +3406,6 @@
           "type": "int",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "corrected_at": {
-          "name": "corrected_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "created_at": {
@@ -8112,15 +8081,6 @@
           ],
           "isUnique": false
         },
-        "clarifications_status_created_idx": {
-          "name": "clarifications_status_created_idx",
-          "columns": [
-            "status",
-            "created_at",
-            "id"
-          ],
-          "isUnique": false
-        },
         "clarifications_expense_idx": {
           "name": "clarifications_expense_idx",
           "columns": [
@@ -9465,6 +9425,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "CURRENT_TIMESTAMP"
+        },
+        "staff_until": {
+          "name": "staff_until",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -9504,6 +9471,97 @@
       "compositePrimaryKeys": {
         "sessions_id": {
           "name": "sessions_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "staff_second_steps": {
+      "name": "staff_second_steps",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "secret": {
+          "name": "secret",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pending_secret": {
+          "name": "pending_secret",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_step": {
+          "name": "last_step",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "recovery_codes": {
+          "name": "recovery_codes",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "staff_second_steps_user_idx": {
+          "name": "staff_second_steps_user_idx",
+          "columns": [
+            "user_id",
+            "user_type"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "staff_second_steps_id": {
+          "name": "staff_second_steps_id",
           "columns": [
             "id"
           ]
@@ -9709,6 +9767,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'active'"
+        },
+        "is_test": {
+          "name": "is_test",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "expires_at": {
           "name": "expires_at",

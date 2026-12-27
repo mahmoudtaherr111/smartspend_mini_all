@@ -279,6 +279,11 @@ export interface ParsedAppleEvent {
   accountToken: string | null;
   notificationType: string;
   state: EntitlementState;
+  isTest: boolean;
+}
+
+function isTestEnvironment(value: string | undefined): boolean {
+  return typeof value === "string" && value.toLowerCase() !== "production";
 }
 
 /** The state a notification leaves the subscription in. Null for a notification that changes nothing we track. */
@@ -340,6 +345,7 @@ export function parseAndVerifyAppleASN(envelope: AppleASNEnvelope, trustedRootPe
     accountToken: tx.appAccountToken ?? null,
     notificationType: notification.notificationType,
     state,
+    isTest: isTestEnvironment(tx.environment) || isTestEnvironment(notification.data.environment),
   };
 }
 
@@ -350,6 +356,7 @@ export interface VerifiedAppleTransaction {
   expiresAt: Date | null;
   accountToken: string | null;
   revoked: boolean;
+  isTest: boolean;
   /**
    * When what the transaction says happened: the purchase, or the refund. A phone holds a transaction long after later
    * ones, so the time it is sent says nothing.
@@ -370,6 +377,7 @@ export function verifyAppleStoreKitTransaction(jws: string, trustedRootPem?: str
     expiresAt: tx.expiresDate ? new Date(tx.expiresDate) : null,
     accountToken: tx.appAccountToken ?? null,
     revoked: Boolean(tx.revocationDate),
+    isTest: isTestEnvironment(tx.environment),
     happenedAt: new Date(tx.revocationDate ?? tx.purchaseDate ?? tx.signedDate),
     paidAt: new Date(tx.purchaseDate ?? tx.signedDate),
   };
@@ -389,6 +397,7 @@ export interface AppleSubscription {
   transactionId: string;
   expiresAt: Date | null;
   readAt: Date;
+  isTest: boolean;
 }
 
 /** Apple's `status` of a subscription: 1 active, 2 expired, 3 billing retry, 4 grace period, 5 revoked. */
@@ -452,7 +461,14 @@ export async function fetchAppleSubscription(
     if (!tx || !state || !verifyAppleBundle(tx.bundleId) || !(STORE_PRODUCT_IDS as readonly string[]).includes(tx.productId)) {
       throw new Error("App Store answered with a subscription that cannot be read");
     }
-    return { state, productId: tx.productId, transactionId: tx.transactionId, expiresAt: periodEnd(state, tx, renewal), readAt };
+    return {
+      state,
+      productId: tx.productId,
+      transactionId: tx.transactionId,
+      expiresAt: periodEnd(state, tx, renewal),
+      readAt,
+      isTest: isTestEnvironment(tx.environment) || api.includes("sandbox"),
+    };
   }
   return null;
 }

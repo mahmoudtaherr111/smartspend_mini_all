@@ -45,7 +45,7 @@ const FIRST = 7_400_001;
 const LAST = FIRST + PEOPLE - 1;
 const ready = process.env.RUN_DB_INTEGRATION === "1";
 const ids = Array.from({ length: PEOPLE }, (_, index) => FIRST + index);
-const context = { user: { id: FIRST, type: "oauth", role: "admin", plan: "ultra", name: "Synthetic admin" }, req: new Request("http://localhost"), ip: "127.0.0.1" } as never;
+const context = { user: { id: FIRST, type: "oauth", role: "admin", plan: "ultra", name: "Synthetic admin", staffUntil: Date.now() + 3_600_000 }, req: new Request("http://localhost"), ip: "127.0.0.1" } as never;
 const admin = adminRouter.createCaller(context);
 const quick = { pauseMs: 0 };
 /** What each person holds in the bell, as `type:id` → titles. */

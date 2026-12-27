@@ -656,7 +656,7 @@ export async function updateLedgerEntryInTx(
       const nonPendingFilingChanged = filingChanged && details?.categoryPending !== true;
       if (amountChanged || typeChanged || dateChanged || meaningChanged || descChanged || walletChanged || nonPendingFilingChanged || feeChanged) {
         const [ev] = await tx
-          .select({ linkedEventId: captureEvents.linkedEventId })
+          .select({ kind: captureEvents.kind, linkedEventId: captureEvents.linkedEventId })
           .from(captureEvents)
           .where(and(
             eq(captureEvents.id, captured),
@@ -664,15 +664,29 @@ export async function updateLedgerEntryInTx(
             eq(captureEvents.userType, owner.userType),
           ))
           .limit(1);
-        const relatedIds = typeof ev?.linkedEventId === "number" ? [captured, ev.linkedEventId] : [captured];
+        const now = new Date();
+        // `linked_event_id` is also used by refunds pointing at an earlier purchase; only adopted fee events share
+        // `corrected_at` with their parent payment so purchases and refunds stay independent in the breaker and undo.
+        const parentEventId = ev?.kind === "fee" && typeof ev.linkedEventId === "number" ? ev.linkedEventId : captured;
+        const directIds = parentEventId === captured ? [captured] : [captured, parentEventId];
         await tx
           .update(captureEvents)
-          .set({ correctedAt: new Date() })
+          .set({ correctedAt: now })
           .where(and(
             eq(captureEvents.userId, owner.userId),
             eq(captureEvents.userType, owner.userType),
+            inArray(captureEvents.id, directIds),
             isNull(captureEvents.correctedAt),
-            or(inArray(captureEvents.id, relatedIds), inArray(captureEvents.linkedEventId, relatedIds)),
+          ));
+        await tx
+          .update(captureEvents)
+          .set({ correctedAt: now })
+          .where(and(
+            eq(captureEvents.userId, owner.userId),
+            eq(captureEvents.userType, owner.userType),
+            eq(captureEvents.linkedEventId, parentEventId),
+            eq(captureEvents.kind, "fee"),
+            isNull(captureEvents.correctedAt),
           ));
       }
     }

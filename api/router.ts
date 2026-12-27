@@ -34,6 +34,7 @@ import { commitmentsRouter } from "./commitments-router";
 import { captureRouter } from "./capture-router";
 import { captureAdminRouter } from "./capture-admin-router";
 import { clientReportRouter } from "./client-report-router";
+import { staffAccessRouter } from "./staff-access-router";
 
 export const appRouter = router({
   adminConsole: adminConsoleRouter,
@@ -71,6 +72,7 @@ export const appRouter = router({
   commitments: commitmentsRouter,
   capture: captureRouter,
   captureAdmin: captureAdminRouter,
+  staffAccess: staffAccessRouter,
 });
 
 export type AppRouter = typeof appRouter;

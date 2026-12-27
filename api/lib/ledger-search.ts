@@ -3,6 +3,7 @@
  * words it was recorded with, its category (under its Arabic or English name), the person or wallet on it, or, for a
  * number, its amount. Arabic letters people write in several ways are read as one, in the query and in the row alike.
  */
+import { ARABIC_LETTER_FORMS, westernDigits } from "../../contracts/arabic-text";
 import { and, eq, inArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { englishCategoryNames } from "../../contracts/category-names";
 import { TAXONOMY } from "../../contracts/taxonomy";
@@ -10,10 +11,6 @@ import { TAXONOMY } from "../../contracts/taxonomy";
 /** Past this many words the rest are left out, so one request stays bounded. */
 const MAX_WORDS = 6;
 
-/** The letters written in place of one another, each replaced by the first of its family. */
-const LETTERS: ReadonlyArray<readonly [string, string]> = [
-  ["أ", "ا"], ["إ", "ا"], ["آ", "ا"], ["ٱ", "ا"], ["ى", "ي"], ["ئ", "ي"], ["ة", "ه"], ["ؤ", "و"],
-];
 /** Harakat and the tatweel, which change nothing about the word. */
 const MARKS = ["ـ", "ً", "ٌ", "ٍ", "َ", "ُ", "ِ", "ّ", "ْ"];
 
@@ -21,10 +18,8 @@ const MARKS = ["ـ", "ً", "ٌ", "ٍ", "َ", "ُ", "ِ", "ّ", "ْ"];
 export function foldSearchText(text: string): string {
   let folded = text.toLowerCase();
   for (const mark of MARKS) folded = folded.replaceAll(mark, "");
-  for (const [from, to] of LETTERS) folded = folded.replaceAll(from, to);
-  return folded
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+  for (const [from, to] of ARABIC_LETTER_FORMS) folded = folded.replaceAll(from, to);
+  return westernDigits(folded)
     .replace(/(\d)[,٬](?=\d{3})/g, "$1")
     .replace(/٫/g, ".")
     .replace(/\s+/g, " ")
@@ -45,7 +40,7 @@ export function searchWords(query: string): string[] {
 function foldedColumns(columns: readonly unknown[]): SQL {
   let text: SQL = sql`CONCAT_WS(' ', ${sql.join(columns.map((column) => sql`${column}`), sql`, `)})`;
   for (const mark of MARKS) text = sql`REPLACE(${text}, ${mark}, '')`;
-  for (const [from, to] of LETTERS) text = sql`REPLACE(${text}, ${from}, ${to})`;
+  for (const [from, to] of ARABIC_LETTER_FORMS) text = sql`REPLACE(${text}, ${from}, ${to})`;
   return text;
 }
 

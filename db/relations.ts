@@ -67,6 +67,7 @@ import {
   apiKeyErrors,
   pushSubscriptions,
   userCredentials,
+  staffSecondSteps,
   authChallenges,
   notificationTemplates,
   inAppNotifications,
@@ -108,6 +109,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   commitmentQuestions: many(commitmentQuestions),
   coachingPlans: many(coachingPlans),
   userCredentials: many(userCredentials),
+  staffSecondSteps: many(staffSecondSteps),
   pushSubscriptions: many(pushSubscriptions),
   userDictionaries: many(userDictionaries),
   voiceUsage: many(voiceUsage),
@@ -156,6 +158,7 @@ export const localUsersRelations = relations(localUsers, ({ many }) => ({
   commitmentQuestions: many(commitmentQuestions),
   coachingPlans: many(coachingPlans),
   userCredentials: many(userCredentials),
+  staffSecondSteps: many(staffSecondSteps),
   pushSubscriptions: many(pushSubscriptions),
   userDictionaries: many(userDictionaries),
   voiceUsage: many(voiceUsage),
@@ -489,6 +492,11 @@ export const coachingStepsRelations = relations(coachingSteps, ({ one }) => ({
 export const pushSubscriptionsRelations = relations(pushSubscriptions, ({ one }) => ({
   localUser: one(localUsers, { fields: [pushSubscriptions.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [pushSubscriptions.userId], references: [users.id] }),
+}));
+
+export const staffSecondStepsRelations = relations(staffSecondSteps, ({ one }) => ({
+  localUser: one(localUsers, { fields: [staffSecondSteps.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [staffSecondSteps.userId], references: [users.id] }),
 }));
 
 export const userCredentialsRelations = relations(userCredentials, ({ one }) => ({

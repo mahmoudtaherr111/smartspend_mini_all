@@ -264,9 +264,8 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("who a phone number opens
   it("writes every notice about the account whole in English for an app in English", async () => {
     const owner = await register(phone);
     await expect((await app()).localAuth.resetPassword({ verificationTicket: await proved(phone), newPassword: "x".repeat(8) })).rejects.toThrow();
-    await expect((await app()).localAuth.verifyOtp({ verificationTicket: await proved(phone) })).rejects.toThrow();
     await (await app({ token: owner.token })).localAuth.changePassword({ currentPassword: "first-password", newPassword: "owner-password" });
-    expect(pushes).toHaveLength(3);
+    expect(pushes).toHaveLength(2);
     for (const notice of pushes) {
       const english = translateNotice(notice, "en");
       expect(`${english.title} ${english.body}`).not.toMatch(ARABIC);

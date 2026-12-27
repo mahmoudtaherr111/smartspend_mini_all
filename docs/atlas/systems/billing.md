@@ -24,7 +24,7 @@ flowchart LR
     job_renewal_reminders["Job · renewal-reminders"]
     job_subscription_expiry["Job · subscription-expiry"]
     router_ai["ai API · 1 procedure"]
-    router_pro["pro API · 8 procedures"]
+    router_pro["pro API · 7 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_billing["Billing"]
@@ -130,21 +130,20 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `billing` — Billing | Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them. | 13 |
+| `billing` — Billing | Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, with limits kept in tokens and money turned into recordings, minutes and messages by what one usually costs, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them. | 14 |
 
 ## API procedures
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `ai.getAllowances` | query | `authedProcedure` | — | — | — |
-| `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | `More`, `Pro` |
-| `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.listSubscriptions` | query | `adminProcedure` | `pro_subscriptions` | — | — |
-| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `Home`, `More`, `Pro`, `Settings` |
-| `pro.planCatalog` | query | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.storeBilling` | query | `authedProcedure` | — | — | — |
-| `pro.upgrade` | mutation | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | — |
+| `ai.getAllowances` | query | `authedProcedure` | — | — | `app: LimitsCard` |
+| `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | — |
+| `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | — |
+| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.planCatalog` | query | `authedProcedure` | — | — | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.storeBilling` | query | `authedProcedure` | — | — | `app: PlanScreen` |
+| `pro.upgrade` | mutation | `authedProcedure` | — | — | — |
+| `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | `app: PlanScreen` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -166,7 +165,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_usage` | C | — | `billing` |
 | `chat_messages` | G | — | `billing` |
 | `local_users` | A | — | `billing`, `pro.myPlan` |
-| `pro_subscriptions` | A | `billing`, `pro.cancel`, `pro.myPlan` | `billing`, `pro.listSubscriptions`, `pro.myPlan` |
+| `pro_subscriptions` | A | `billing`, `pro.cancel`, `pro.myPlan` | `billing`, `pro.myPlan` |
 | `recording_requests` | D | — | `billing` |
 | `store_accounts` | A | `billing` | `billing` |
 | `store_events` | E | `billing` | — |
@@ -207,12 +206,13 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `PAYMOB_API_KEY` | yes | `api/lib/paymob.ts` |
 | `PAYMOB_IFRAME_ID` | yes | `api/lib/paymob.ts` |
 | `PAYMOB_INTEGRATION_ID` | yes | `api/lib/paymob.ts` |
+| `STORE_TEST_ACCOUNTS` | yes | `api/lib/store-billing/testers.ts` |
 
 ## Source its explanation describes
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/billing.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>24 files and declarations</summary>
+<details><summary>25 files and declarations</summary>
 
 - `api/ai-router.ts#ai.getAllowances`
 - `api/ai-router.ts#rest-of-file`
@@ -231,6 +231,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/store-billing/index.ts`
 - `api/lib/store-billing/ledger.ts`
 - `api/lib/store-billing/store-sync.ts`
+- `api/lib/store-billing/testers.ts`
 - `api/lib/subscription-service.ts`
 - `api/pro-router.ts`
 - `api/services/plan-allowances.ts`

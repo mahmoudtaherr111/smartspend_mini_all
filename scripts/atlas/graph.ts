@@ -6,6 +6,7 @@ import { buildTableLookup, extractDatabase, type DatabaseFacts } from "./extract
 import { extractApi, type ApiFacts } from "./extract/api";
 import { extractEntrypoints, type EntrypointFacts } from "./extract/entrypoints";
 import { extractFrontend, type FrontendFacts } from "./extract/frontend";
+import { extractShippedClients, type ShippedClientsFacts } from "./extract/clients";
 import {
   extractModules,
   type ClusterRule,
@@ -20,6 +21,7 @@ export interface AtlasGraph {
   api: ApiFacts;
   entrypoints: EntrypointFacts;
   frontend: FrontendFacts;
+  clients: ShippedClientsFacts;
   modules: ModuleFacts[];
   clusters: ClusterRule[];
   externals: ExternalsConfig;
@@ -58,6 +60,7 @@ export async function buildAtlasGraph(): Promise<AtlasGraph> {
   const api = extractApi(contextFor, tables, warnings);
   const entrypoints = extractEntrypoints(contextFor, tables, warnings);
   const frontend = extractFrontend(contextFor);
+  const clients = extractShippedClients();
   const clusters = readJson<{ clusters: ClusterRule[] }>("docs/architecture/clusters.json").clusters;
   const externals = readJson<ExternalsConfig>("docs/architecture/externals.json");
 
@@ -73,7 +76,7 @@ export async function buildAtlasGraph(): Promise<AtlasGraph> {
 
   const routerKeys = new Set(api.routers.map((router) => router.key));
   const procedurePaths = new Set(api.routers.flatMap((router) => router.procedures.map((p) => p.path)));
-  for (const call of frontend.calls) {
+  for (const call of [...frontend.calls, ...clients.calls]) {
     if (!routerKeys.has(call.router)) {
       warnings.push(`${call.file}: calls unknown tRPC router "${call.router}".`);
     } else if (call.procedure && !procedurePaths.has(`${call.router}.${call.procedure}`)) {
@@ -94,6 +97,7 @@ export async function buildAtlasGraph(): Promise<AtlasGraph> {
     api,
     entrypoints,
     frontend,
+    clients,
     modules,
     clusters,
     externals,

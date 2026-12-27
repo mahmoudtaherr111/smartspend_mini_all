@@ -24,7 +24,7 @@ const staff = router({
 
 const caller = (role: "admin" | "moderator") =>
   staff.createCaller({
-    user: { id: 1, name: "Staff", type: "local", role, plan: "free" },
+    user: { id: 1, name: "Staff", type: "local", role, plan: "free", staffUntil: Date.now() + 3_600_000 },
     req: new Request("http://localhost/api/trpc"),
     ip: "127.0.0.1",
   } as Ctx);

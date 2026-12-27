@@ -8,6 +8,7 @@
  * It returns the data with the page it was grounded on, or a reason. A number the model wrote without a page is never
  * returned, and a refusal of Google Search is `search_unavailable`, never a guess.
  */
+import { westernDigits } from "../../../contracts/arabic-text";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { costAtRates, PUBLISHED_RATES, ratesFor, type ModelRates } from "../../lib/ai-pricing";
 import { assertDailyAiCost } from "../../lib/feature-switches";
@@ -101,8 +102,7 @@ export function extractJsonObject(text: string): Record<string, unknown> | null 
 export function toNumber(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value !== "string") return null;
-  const western = value
-    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+  const western = westernDigits(value)
     .replace(/٫/g, ".")
     .replace(/[٬,\s]/g, "")
     .replace(/[^\d.+-]/g, "");
@@ -114,8 +114,7 @@ export function toNumber(value: unknown): number | null {
 /** True when the line the model quoted from the page contains the number it gave. */
 export function evidenceHas(evidence: unknown, value: number): boolean {
   if (typeof evidence !== "string" || !evidence.trim()) return false;
-  const text = evidence
-    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+  const text = westernDigits(evidence)
     .replace(/٫/g, ".")
     .replace(/[٬,\s]/g, "");
   const forms = new Set([String(value), value.toFixed(2), value.toFixed(1)]);

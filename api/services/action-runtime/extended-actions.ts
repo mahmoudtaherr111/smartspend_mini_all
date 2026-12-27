@@ -1,3 +1,4 @@
+import { westernDigits } from "../../../contracts/arabic-text";
 import { CAPTURE_WALLET_KINDS } from "../../../contracts/capture";
 import { MOVEMENT_KINDS, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
 import { createLedgerEntry, deleteLedgerEntryInTx, updateLedgerEntry } from "../ledger-writer";
@@ -146,19 +147,8 @@ const undoPayloadSchema = z.object({
     .optional(),
 });
 
-function normalizeDigits(value: string): string {
-  const arabic = "٠١٢٣٤٥٦٧٨٩";
-  const eastern = "۰۱۲۳۴۵۶۷۸۹";
-  return value.replace(/[٠-٩۰-۹]/g, (digit) => {
-    const arabicIndex = arabic.indexOf(digit);
-    if (arabicIndex >= 0) return String(arabicIndex);
-    const easternIndex = eastern.indexOf(digit);
-    return easternIndex >= 0 ? String(easternIndex) : digit;
-  });
-}
-
 function extractAmount(message: string): number | undefined {
-  const normalized = normalizeDigits(message.toLowerCase());
+  const normalized = westernDigits(message.toLowerCase());
   const match = normalized.match(/(\d+(?:[.,]\d+)?)\s*(الف|ألف|k|مليون|million)?/i);
   if (!match) return undefined;
   const base = Number(match[1].replace(",", "."));
@@ -195,7 +185,7 @@ function categoryFromMessage(message: string): string | undefined {
 }
 
 function isExpenseCaptureMessage(message: string): boolean {
-  const normalized = normalizeDigits(message.toLowerCase());
+  const normalized = westernDigits(message.toLowerCase());
   if (!extractAmount(message)) return false;
   if (/(كام|كم|قد ايه|اجمالي|مجموع|ملخص|تقرير)/i.test(normalized)) return false;
   return /(سجل|احفظ|اضف|ضيف|اشتريت|دفعت|صرفت|مصروف|expense|add)/i.test(normalized);
@@ -293,8 +283,8 @@ export function createWalletPayloadFromMessage(message: string): WalletCreatePay
   if (!/(ضيف|اضف|اربط|سجل|add|create|link)/i.test(normalized)) return null;
 
   const provider = providerFromMessage(message);
-  const lastFour = normalizeDigits(message).match(/(?:اخر|آخر|ending|last)?\s*(\d{4})(?!\d)/i)?.[1];
-  const balanceMatch = normalizeDigits(message).match(/(?:رصيد|balance)\s*(\d+(?:[.,]\d+)?)/i);
+  const lastFour = westernDigits(message).match(/(?:اخر|آخر|ending|last)?\s*(\d{4})(?!\d)/i)?.[1];
+  const balanceMatch = westernDigits(message).match(/(?:رصيد|balance)\s*(\d+(?:[.,]\d+)?)/i);
   const balance = balanceMatch ? Number(balanceMatch[1].replace(",", ".")) : undefined;
 
   return {
@@ -306,7 +296,7 @@ export function createWalletPayloadFromMessage(message: string): WalletCreatePay
 }
 
 function extractEntityId(message: string, labels: string[]): number | undefined {
-  const normalized = normalizeDigits(message.toLowerCase());
+  const normalized = westernDigits(message.toLowerCase());
   for (const label of labels) {
     const match = normalized.match(new RegExp(`${label}\\s*#?\\s*(\\d+)`, "i"));
     if (match?.[1]) {
@@ -328,7 +318,7 @@ export function createGoalUpdatePayloadFromMessage(message: string): GoalUpdateP
   const goalId = extractEntityId(message, ["goal", "target"]);
   if (!goalId) return null;
 
-  const amountMatch = normalizeDigits(message).match(/(?:targetAmount|target amount|amount)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i);
+  const amountMatch = westernDigits(message).match(/(?:targetAmount|target amount|amount)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i);
   const amount = amountMatch ? Number(amountMatch[1].replace(",", ".")) : undefined;
   const titleMatch = message.match(/(?:title|name)\s*[:=]\s*([^,\n]{2,120})/i);
   const statusMatch = normalized.match(/\b(active|completed|cancelled)\b/i);
@@ -372,8 +362,8 @@ export function createWalletUpdatePayloadFromMessage(message: string): WalletUpd
   const walletId = extractEntityId(message, ["wallet", "card"]);
   if (!walletId) return null;
   const provider = providerFromMessage(message);
-  const balanceMatch = normalizeDigits(message).match(/(?:balance)\s*(\d+(?:[.,]\d+)?)/i);
-  const lastFour = normalizeDigits(message).match(/(?:last|ending)\s*(\d{4})(?!\d)/i)?.[1];
+  const balanceMatch = westernDigits(message).match(/(?:balance)\s*(\d+(?:[.,]\d+)?)/i);
+  const lastFour = westernDigits(message).match(/(?:last|ending)\s*(\d{4})(?!\d)/i)?.[1];
   const nameMatch = message.match(/(?:name|title)\s*[:=]\s*([^,\n]{2,100})/i);
   const payload: WalletUpdatePayload = {
     walletId,

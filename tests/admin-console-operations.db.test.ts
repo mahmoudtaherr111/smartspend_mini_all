@@ -58,7 +58,7 @@ const ALL_IDS = [ADMIN, USER_A, USER_B, USER_C, USER_D, USER_E, USER_F];
 
 const admin = () =>
   appRouter.createCaller({
-    user: { id: ADMIN, name: "Ops Admin", type: "local", role: "admin", plan: "ultra" },
+    user: { id: ADMIN, name: "Ops Admin", type: "local", role: "admin", plan: "ultra", staffUntil: Date.now() + 3_600_000 },
     req: new Request("http://localhost/api/trpc"),
     ip: "127.0.0.1",
   } as never);
@@ -937,5 +937,60 @@ describeWithDatabase("admin console observability, economics, clarifications, an
     expect(keptRows.map((r) => r.id).sort((a, b) => a - b)).toEqual(
       [parentA.expenseId, feeA.expenseId, parentB.expenseId, feeB.expenseId].sort((a, b) => a - b),
     );
+
+    // 6. Refund events linked via linkedEventId stay independent from their parent purchase (and from an edited fee).
+    const purchaseR = await makeEventAndExpense({ sourceSlug: "banque_misr", kind: "card_purchase", amount: 600, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+    const refundR = await makeEventAndExpense({
+      sourceSlug: "banque_misr",
+      kind: "refund",
+      amount: 600,
+      direction: "in",
+      movementKind: "refund",
+      linkedEventId: purchaseR.eventId,
+      category: "الأكل والشرب",
+      subCategory: "مطاعم",
+    });
+    const feeR = await makeEventAndExpense({
+      sourceSlug: "banque_misr",
+      kind: "fee",
+      amount: 12,
+      movementKind: "spending",
+      category: "أقساط والتزامات",
+      subCategory: "رسوم بنكية",
+      parentExpenseId: purchaseR.expenseId,
+      clientRequestId: `cap:e${purchaseR.eventId}:fee`,
+      linkedEventId: purchaseR.eventId,
+      metadataExtra: { feeOfEventId: purchaseR.eventId, parentExpenseId: purchaseR.expenseId },
+    });
+    // Editing the fee marks feeR and purchaseR, NOT refundR.
+    await updateLedgerEntry(owner, feeR.expenseId, { amount: 14 });
+    const [pEv, rEv, fEv] = await Promise.all([
+      db.select().from(captureEvents).where(eq(captureEvents.id, purchaseR.eventId)).then((r) => r[0]),
+      db.select().from(captureEvents).where(eq(captureEvents.id, refundR.eventId)).then((r) => r[0]),
+      db.select().from(captureEvents).where(eq(captureEvents.id, feeR.eventId)).then((r) => r[0]),
+    ]);
+    expect(fEv.correctedAt).not.toBeNull();
+    expect(pEv.correctedAt).not.toBeNull();
+    expect(rEv.correctedAt).toBeNull();
+
+    // Editing a separate refund does NOT mark its original purchase corrected.
+    const purchaseS = await makeEventAndExpense({ sourceSlug: "banque_misr", kind: "card_purchase", amount: 700, movementKind: "spending", category: "الأكل والشرب", subCategory: "مطاعم" });
+    const refundS = await makeEventAndExpense({
+      sourceSlug: "banque_misr",
+      kind: "refund",
+      amount: 700,
+      direction: "in",
+      movementKind: "refund",
+      linkedEventId: purchaseS.eventId,
+      category: "الأكل والشرب",
+      subCategory: "مطاعم",
+    });
+    await updateLedgerEntry(owner, refundS.expenseId, { amount: 650 });
+    const [pSEv, rSEv] = await Promise.all([
+      db.select().from(captureEvents).where(eq(captureEvents.id, purchaseS.eventId)).then((r) => r[0]),
+      db.select().from(captureEvents).where(eq(captureEvents.id, refundS.eventId)).then((r) => r[0]),
+    ]);
+    expect(rSEv.correctedAt).not.toBeNull();
+    expect(pSEv.correctedAt).toBeNull();
   });
 });

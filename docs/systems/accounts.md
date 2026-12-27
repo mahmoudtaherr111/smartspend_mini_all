@@ -48,7 +48,8 @@ A new password, changed or reset, takes the added Google account off and the not
 2. The start route builds the redirect address from the request's origin, which must be an allowed web origin, sets a
    random `oauth_state` cookie and the redirect address for ten minutes, and redirects to Google
    (`api/auth-router.ts#buildGoogleAuthorizationUrl`).
-3. The callback route compares the state with the cookie in constant time and calls `auth.googleCallback`, which
+3. The callback route enforces the strict per-IP rate limit (`strictPublicIpLimiter`, returning HTTP 429 on excess),
+   compares the state with the cookie in constant time and calls `completeGoogleOAuthCallback` (`api/auth-router.ts`), which
    exchanges the code, finds the user by Google id or creates one (with a `referral_code` kept for later offers), updates the last sign-in and
    creates a session.
 4. The route sets the `google_session` cookie (HttpOnly, seven days) and redirects to the dashboard; any failure
@@ -133,9 +134,7 @@ when the person hides it behind a WhatsApp username.
    and marks the challenge verified. A wrong code is counted in the same statement that checks the limit, so five wrong
    codes close the challenge even when guessed in parallel; the answer says how many tries are left, then asks for a
    new code.
-4. `localAuth.register` then takes the ticket; `localAuth.verifyOtp` does the same for an existing account and returns
-   a session. It asks for the password too, five tries per 15 minutes, and tells the account when it is signed in on
-   another installation or was left for 90 days (`codeAloneIsNotEnough`). Both spend the challenge with a conditional delete, so a ticket works once. Challenges nobody
+4. `localAuth.register` then takes the ticket and spends the challenge with a conditional delete, so a ticket works once. Challenges nobody
    finished are deleted by the nightly `daily-auth-cleanup`.
 
 The Login screen shows a six-box code field (`autocomplete="one-time-code"`) that confirms itself when full, the time
@@ -163,14 +162,20 @@ push keys never offers an unusable permission prompt after sign-in.
   sessions on it (`replaceSessionsOfInstallation`), so the devices list shows a phone once.
 - **Resolving the caller** (`createContext`): a Bearer header first, then the `smartspend_token` or older
   `local_session` cookie, then the `google_session` cookie. The resolved user is cached in Redis for up to 15 minutes
-  under the token hash together with the user's auth version. Without a cached copy, the JWT is verified, the session
-  row must exist and be unexpired (`validateActiveSessionToken`), and the role and plan are read from the user table.
+  under the token hash together with the user's auth version. Without a cached copy, `validateActiveSessionToken` reads
+  the user's `authver` before loading the session row, verifies the JWT and unexpired row (including `staff_until` for
+  staff console access, [decision 0100](../decisions/0100-staff-second-step.md)), and caches under that earlier
+  `authver` so a session ended or role changed mid-request is never cached under the newer version.
   A database that cannot answer the lookup makes the request fail with 503, which the app treats as "try again" and
   keeps its session.
 - **Revocation.** `sessions`, `push_subscriptions` and capture devices share the phone's `installation_id` (sent via
   `x-installation-id`, migration 0072). Logout (`revokeSessionByToken`) and single-device revocation (`revokeSession`)
-  remove the session row, its cached copy, and the matching installation's push subscription and capture device, unless
-  another live session of the same person runs on that installation (`stopInstallationOf`).
+  delete the session row, remove its cached copy, bump the user's auth version, and stop the matching installation's
+  push subscription and capture device unless another live session of the same person runs on that installation
+  (`stopInstallationOf`). Staff second-step recovery codes (`api/lib/staff-totp.ts`) verify against `AI_GATEWAY_SECRET`,
+  `AI_GATEWAY_SECRET_PREVIOUS`, and `JWT_SECRET` so secret rotation keeps saved codes valid. `assertOtherAdminRemains`
+  locks admin rows in `users` then `local_users` inside the role-change or deletion transaction so concurrent changes
+  cannot leave zero admins.
   `session.listMine` returns only active (non-expired) sessions and flags the caller's current token. Bumping the auth
   version (`bumpAuthVersion`) drops every cached session of a user at once; phone changes, `session.revokeMine`, and
   `session.revokeOthers` (`revokeOtherSessions`, which ends every other session, other installations' push
@@ -215,7 +220,7 @@ Every HTTP request passes, in the order `api/boot.ts` mounts them:
 
 Then, per procedure:
 - **Client IP** (`getClientIp`): the socket address, or the one header named in `TRUSTED_PROXY_HEADER` when
-  `TRUST_PROXY` is on and the peer is loopback or listed in `TRUSTED_PROXY_IPS`, as an address or in a range (`api/lib/proxy-list.ts`).
+  `TRUST_PROXY` is on and the peer is loopback or listed in `TRUSTED_PROXY_IPS`, as an address or in a range (`api/lib/proxy-list.ts`). The same IP/CIDR matcher (`isIpInAllowlist`) enforces `ADMIN_ALLOWED_IPS` on `/admin` and staff procedures.
 - **Rate limits** (`api/middleware.ts`, `createRateLimiter`): per IP for public procedures, a stricter per-IP limit for
   registration, verification and passkey sign-in, and per user for signed-in and AI procedures; each limit counts both
   in Redis and in the process.
@@ -243,17 +248,18 @@ Then, per procedure:
   `profile.confirmPhoneChange` takes the code typed back and moves the account in one transaction that spends the challenge.
   Without WhatsApp configured the change is refused with a plain message.
 - `purgeUserData` first locks the identity row, which delayed memory writers also lock; it deletes, inside the caller's transaction, every user-owned row (conversations and memory, the ledger,
-  goals, contacts, sessions, passkeys, the profile, logs, voice usage, live calls with their incidents and a wait for a free call line, the capture
+  goals, contacts, sessions, staff second-step secrets (`staff_second_steps`), passkeys, the profile, logs, voice usage, live calls with their incidents and a wait for a free call line, the capture
   devices, consents, signals, events, monthly use, memory and pairs, the model's queue, the redacted message samples, a message an admin wrote to them alone, the cards and phrases it ignores, the
   WhatsApp messages sent to them, the messages they sent the assistant (`whatsapp_inbound`) and their WhatsApp link and consents, their commitments with their schedule items, overrides,
   learned hints, sent reminders and questions, and referrals, and the assignments of their support
   tickets and, for a staff member, the tickets given to them; before migration 0049 there is no assignment table and
   that step is skipped)
-  and then the identity row. `admin.deleteUser`, `localAuth.deleteUser` and `profile.deleteMyAccount` call it, then
+  and then the identity row. `admin.deleteUser` and `profile.deleteMyAccount` call it, then
   drop the cached principal (`invalidatePrincipal`), so a session resolved before the deletion stops answering at once;
   `tests/knowledge/architecture.test.ts` fails when a user-owned table is left out.
 - **Deleting your own account** (`profile.deleteMyAccount`, the profile's "حذف الحساب"): the person types «احذف حسابي»
-  (or "delete my account"; `contracts/account-deletion.ts`), and a phone account also gives its password, checked at
+  (or "delete my account"; `contracts/account-deletion.ts`, folded with `foldWords` on both client and server while
+  rejecting zero-width characters), and a phone account also gives its password, checked at
   most five times in fifteen minutes (a wrong one answers `BAD_REQUEST`, since the app reads `UNAUTHORIZED` as a
   session that ended). An admin is refused, so the console never loses its last admin by accident. The data is purged
   in one transaction, the session cookies are cleared, and the app then signs out as usual.
@@ -358,8 +364,7 @@ Checked against the code; each one names where it lives.
    number.
 3. **Gap.** Changing a phone number and seeing sessions have screens in the mobile app only; the website shows the number
    read-only and has no sessions screen. A phone change needs WhatsApp to be configured.
-5. **Gap.** The `localAuth` admin procedures and `session.trackEvent` have no screen or caller.
-6. **Security.** The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in
+4. **Security.** The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in
    `localStorage`, so it stops a passer-by and not anyone who can open the browser's tools (`src/lib/biometricAuth.ts`).
 7. **Gap.** Google sign-in in the mobile app is off until it is configured on both sides: `GOOGLE_ANDROID_CLIENT_IDS` or
    `GOOGLE_IOS_CLIENT_IDS` on the server, `GOOGLE_SERVER_CLIENT_ID` (and on iOS `GOOGLE_IOS_CLIENT_ID` with the reversed id
@@ -367,8 +372,7 @@ Checked against the code; each one names where it lives.
 8. **Gap.** In the mobile app Turnstile runs in a web view loaded as the API's origin, so the site key must list the
    API's host. A build without `TURNSTILE_SITE_KEY` sends no token, and a production server with verification on then
    refuses its sign-ups, as known issue 2 says for the web.
-9. **Gap.** The mobile app has no passkey sign-in, and neither the app nor the web's Login screen offers WhatsApp
-    sign-in (`localAuth.verifyOtp`).
+9. **Gap.** The mobile app has no passkey sign-in.
 
 ## Related systems
 - [Notifications and WhatsApp](notifications.md): the WhatsApp Cloud API that sends the codes, and push subscriptions.

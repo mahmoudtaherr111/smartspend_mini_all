@@ -570,10 +570,17 @@
       "breakpoints": true
     },
     {
-      "idx": 86,
+      "idx": 81,
       "version": "5",
-      "when": 1798261486022,
-      "tag": "0086_admin_observability_and_capture_corrections",
+      "when": 1798202615969,
+      "tag": "0081_staff_second_step_and_test_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "5",
+      "when": 1798378962044,
+      "tag": "0082_admin_observability_and_capture_corrections",
       "breakpoints": true
     }
   ]
