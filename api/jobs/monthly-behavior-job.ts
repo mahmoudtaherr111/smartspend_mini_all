@@ -1,68 +1,74 @@
+import { and, asc, gt, gte } from "drizzle-orm";
+import { localUsers, users } from "../../db/schema";
 import { db } from "../queries/connection";
-import { sql } from "drizzle-orm";
+import { createLogger } from "../lib/log";
 import { refreshMonthlyInferences } from "../profile-router";
 import { businessMonthKeyRange, previousBusinessMonth, shiftMonthKey } from "../lib/app-time";
+import { schedulerIsStopping } from "../services/scheduler-lock";
+
+const log = createLogger("monthly-behavior-job");
+const PAGE = 500;
 
 export interface MonthlyBehaviorJobResult {
   month: string;
   usersProcessed: number;
   errors: number;
+  ok: number;
+  failed: number;
   durationMs: number;
 }
 
 /**
- * On the 1st of a month, what each person's last closed month says about how they spend: the calendar month that ended,
- * or the last whole one from payday to payday. `month` asks for one month of everybody instead.
+ * On the 1st of a month, refreshes what each active account's last closed month says about how they spend: the
+ * calendar month that ended, or the last whole one from payday to payday. Lists candidates from account activity
+ * timestamps (`last_streak_at`) in pages rather than scanning `expenses`.
  */
 export async function runMonthlyBehaviorJob(options: {
   month?: string;
 } = {}): Promise<MonthlyBehaviorJobResult> {
   const startTime = performance.now();
-
   const targetMonth = options.month ?? previousBusinessMonth();
-
-  console.log(
-    `[MonthlyBehaviorJob] Generating monthly behavior snapshots for month: ${targetMonth}...`,
-  );
-
-  // Whoever recorded something in that month or the one before it (a payday month starts there), or has a profile.
   const from = businessMonthKeyRange(shiftMonthKey(targetMonth, -1)).start;
-  const until = businessMonthKeyRange(targetMonth).endExclusive;
-  const [activeUsers] = (await db.execute(sql`
-    SELECT DISTINCT user_id, user_type
-    FROM (
-      SELECT user_id, user_type FROM expenses WHERE date >= ${from} AND date < ${until}
-      UNION
-      SELECT user_id, user_type FROM user_profiles
-    ) AS candidates
-  `)) as unknown as [[{ user_id: number; user_type: string }]];
 
-  const users = (activeUsers as unknown as Array<{ user_id: number; user_type: string }>) || [];
+  log.info({ event: "monthly_behavior.start", month: targetMonth }, "Generating monthly behavior snapshots");
+
   let processed = 0;
   let errors = 0;
 
-  for (const u of users) {
-    try {
-      await refreshMonthlyInferences(Number(u.user_id), u.user_type, options.month);
-      processed++;
-    } catch (err: any) {
-      errors++;
-      console.warn(
-        `[MonthlyBehaviorJob] Failed to generate snapshot for ${u.user_type}:${u.user_id}:`,
-        err.message || err,
-      );
+  for (const [userType, table] of [["oauth", users], ["local", localUsers]] as const) {
+    let lastId = 0;
+    while (!schedulerIsStopping()) {
+      const batch = await db
+        .select({ id: table.id })
+        .from(table)
+        .where(and(gt(table.id, lastId), gte(table.lastStreakAt, from)))
+        .orderBy(asc(table.id))
+        .limit(PAGE);
+      if (batch.length === 0) break;
+      lastId = batch[batch.length - 1].id;
+      for (const account of batch) {
+        if (schedulerIsStopping()) break;
+        try {
+          await refreshMonthlyInferences(account.id, userType, options.month);
+          processed++;
+        } catch (err) {
+          errors++;
+          log.warn({ event: "monthly_behavior.user_failed", userType, userId: account.id, err }, "Failed to generate monthly behavior snapshot");
+        }
+      }
+      if (batch.length < PAGE) break;
     }
   }
 
   const durationMs = Math.round(performance.now() - startTime);
-  console.log(
-    `[MonthlyBehaviorJob] Finished for ${targetMonth}: ${processed} snapshots generated, ${errors} errors in ${durationMs}ms.`,
-  );
+  log.info({ event: "monthly_behavior.done", month: targetMonth, processed, errors, durationMs }, "Finished monthly behavior snapshots");
 
   return {
     month: targetMonth,
     usersProcessed: processed,
     errors,
+    ok: processed,
+    failed: errors,
     durationMs,
   };
 }

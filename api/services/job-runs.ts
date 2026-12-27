@@ -8,8 +8,10 @@
 import os from "node:os";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { scheduledJobRuns } from "../../db/schema";
+import { businessDateKey, businessTimeLabel, parseBusinessInstant, shiftMonthKey } from "../lib/app-time";
 import { createLogger } from "../lib/log";
 import { db } from "../queries/connection";
+import { addDays } from "./coach/schedule";
 
 const log = createLogger("job-runs");
 const HOST = os.hostname().slice(0, 120);
@@ -47,8 +49,8 @@ export async function recordJobRun(run: { jobName: string; startedAt: Date; dura
 }
 
 /**
- * Minutes between two runs of a cron expression, for the patterns this server uses: every N minutes, daily, weekly and
- * monthly. Null for anything else, so the console does not guess.
+ * Minutes between two runs of a cron expression, for the patterns this server uses: every N minutes, fixed-minute
+ * hourly, daily (including hour-window jobs), weekly and monthly. Null for anything else, so the console does not guess.
  */
 export function cronIntervalMinutes(expression: string): number | null {
   const [minute, hour, dayOfMonth, month, dayOfWeek] = expression.trim().split(/\s+/);
@@ -56,11 +58,117 @@ export function cronIntervalMinutes(expression: string): number | null {
   if (minute === "*" && hour === "*") return 1;
   const every = /^\*\/(\d+)$/.exec(minute ?? "");
   if (every && hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") return Number(every[1]);
+  if (/^\d+$/.test(minute ?? "") && hour === "*" && dayOfMonth === "*" && dayOfWeek === "*") return 60;
+  if ((minute === "*" || every) && /^\d+-\d+$/.test(hour ?? "") && dayOfMonth === "*" && dayOfWeek === "*") return 24 * 60;
   if (!/^\d+$/.test(minute ?? "") || !/^\d+$/.test(hour ?? "")) return null;
   if (dayOfMonth === "*" && dayOfWeek === "*") return 24 * 60;
   if (dayOfMonth === "*" && /^\d$/.test(dayOfWeek ?? "")) return 7 * 24 * 60;
   if (/^\d+$/.test(dayOfMonth ?? "") && dayOfWeek === "*") return 31 * 24 * 60;
   return null;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Latest scheduled Cairo fire time at or before `now` for fixed-minute hourly, daily, weekly and monthly cron
+ * expressions. Returns null for continuous schedules that retry within minutes on their own.
+ */
+export function lastScheduledFireAt(expression: string, now = new Date()): Date | null {
+  const [minuteStr, hourStr, domStr, monthStr, dowStr] = expression.trim().split(/\s+/);
+  if (monthStr !== "*" || !/^\d+$/.test(minuteStr ?? "")) return null;
+  const minute = Number(minuteStr);
+  const label = businessTimeLabel(now); // YYYY-MM-DD HH:mm
+  const today = label.slice(0, 10);
+  const hourNow = Number(label.slice(11, 13));
+
+  if (hourStr === "*" && domStr === "*" && dowStr === "*") {
+    const thisHour = parseBusinessInstant(`${today}T${pad2(hourNow)}:${pad2(minute)}`);
+    return thisHour.getTime() <= now.getTime() ? thisHour : new Date(thisHour.getTime() - 3_600_000);
+  }
+  if (!/^\d+$/.test(hourStr ?? "")) return null;
+  const hour = Number(hourStr);
+
+  if (domStr === "*" && dowStr === "*") {
+    const todayFire = parseBusinessInstant(`${today}T${pad2(hour)}:${pad2(minute)}`);
+    return todayFire.getTime() <= now.getTime() ? todayFire : parseBusinessInstant(`${addDays(today, -1)}T${pad2(hour)}:${pad2(minute)}`);
+  }
+  if (domStr === "*" && /^\d$/.test(dowStr ?? "")) {
+    const targetDow = Number(dowStr) % 7;
+    const todayDow = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const diff = (todayDow - targetDow + 7) % 7;
+    const candidateDay = addDays(today, -diff);
+    const candidate = parseBusinessInstant(`${candidateDay}T${pad2(hour)}:${pad2(minute)}`);
+    return candidate.getTime() <= now.getTime()
+      ? candidate
+      : parseBusinessInstant(`${addDays(candidateDay, -7)}T${pad2(hour)}:${pad2(minute)}`);
+  }
+  if (/^\d+$/.test(domStr ?? "") && dowStr === "*") {
+    const dom = Number(domStr);
+    const monthKey = today.slice(0, 7);
+    const candidate = parseBusinessInstant(`${monthKey}-${pad2(dom)}T${pad2(hour)}:${pad2(minute)}`);
+    if (candidate.getTime() <= now.getTime()) return candidate;
+    const prevMonth = shiftMonthKey(monthKey, -1);
+    return parseBusinessInstant(`${prevMonth}-${pad2(dom)}T${pad2(hour)}:${pad2(minute)}`);
+  }
+  return null;
+}
+
+/**
+ * Checks fixed-schedule jobs against their last successful run and invokes any whose latest scheduled fire time was
+ * missed while the server was down or busy. Uses the caller's lock runner so multiple replicas never double-run.
+ */
+export async function catchUpMissedJobs(
+  now: Date,
+  runners: Map<string, () => Promise<unknown>>,
+  runJob: (jobName: string, task: () => Promise<unknown>) => Promise<boolean>,
+): Promise<string[]> {
+  let firstRow: Array<{ at: Date | null }> = [];
+  let lastOkRows: Array<{ jobName: string; at: Date | null }> = [];
+  try {
+    [firstRow, lastOkRows] = await Promise.all([
+      db.select({ at: sql<Date | null>`MIN(${scheduledJobRuns.startedAt})` }).from(scheduledJobRuns),
+      db
+        .select({ jobName: scheduledJobRuns.jobName, at: sql<Date | null>`MAX(${scheduledJobRuns.startedAt})` })
+        .from(scheduledJobRuns)
+        .where(eq(scheduledJobRuns.status, "ok"))
+        .groupBy(scheduledJobRuns.jobName),
+    ]);
+  } catch (err) {
+    log.warn({ event: "job_runs.catch_up_read_failed", err }, "Could not inspect job history for missed runs");
+    return [];
+  }
+  const recordingSince = firstRow[0]?.at ? new Date(firstRow[0].at).getTime() : null;
+  const lastOkByName = new Map(
+    lastOkRows
+      .filter((row) => row.at !== null)
+      .map((row) => [row.jobName, new Date(row.at!).getTime()]),
+  );
+  const caughtUp: string[] = [];
+  for (const [jobName, schedule] of schedules) {
+    if (jobName === "job-catch-up") continue;
+    const runner = runners.get(jobName);
+    if (!runner) continue;
+    const lastFire = lastScheduledFireAt(schedule, now);
+    if (!lastFire) continue;
+    const lastOk = lastOkByName.get(jobName) ?? null;
+    if (lastOk !== null && lastOk >= lastFire.getTime()) continue;
+    if (lastOk === null && (recordingSince === null || recordingSince >= lastFire.getTime())) continue;
+    // Skip re-running a fixed daily evening check outside its normal evening window.
+    if (jobName === "smart-activity-notifications") {
+      const hourNow = Number(businessDateKey(now) ? businessTimeLabel(now).slice(11, 13) : "0");
+      if (hourNow < 20 || hourNow > 21) continue;
+    }
+    try {
+      const ran = await runJob(jobName, runner);
+      if (ran) caughtUp.push(jobName);
+    } catch (err) {
+      log.error({ event: "job_runs.catch_up_failed", jobName, err }, "A caught-up scheduled job failed");
+    }
+  }
+  if (caughtUp.length > 0) {
+    log.info({ event: "job_runs.catch_up", caughtUp }, "Caught up missed scheduled jobs");
+  }
+  return caughtUp;
 }
 
 export interface JobOverview {
@@ -123,7 +231,8 @@ export async function loadJobOverview(now = new Date()): Promise<{ jobs: JobOver
     const ok = lastOk.find((row) => row.jobName === jobName)?.at ?? null;
     const okAt = ok ? new Date(ok) : null;
     const counts = stats.find((row) => row.jobName === jobName);
-    const allowedGap = intervalMinutes === null ? null : Math.max(intervalMinutes * 2, 60) * 60_000;
+    const graceMinutes = intervalMinutes === null ? null : intervalMinutes >= 7 * 24 * 60 ? 24 * 60 : Math.min(intervalMinutes, 120);
+    const allowedGap = intervalMinutes === null || graceMinutes === null ? null : Math.max(intervalMinutes + graceMinutes, 60) * 60_000;
     return {
       jobName,
       schedule,

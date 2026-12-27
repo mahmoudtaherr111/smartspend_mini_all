@@ -398,7 +398,8 @@ or the records, never inferred from a balance. A reminder is its own consent: `s
 hour read on Cairo's clock) raises the step's reminder revision; the `coaching-reminders` job (every five minutes,
 `scheduleProtectedJob` in `api/boot.ts`) delivers each due one as an in-app notification, then a push that opens the calendar; the notification is written in the same transaction that
 moves it from `scheduled` to `sent` for that revision (`deliverDueReminders`), so a restart, a retry or a second
-replica sends nothing twice and a moved or cancelled reminder never fires the old one. The notification says a step is
+replica sends nothing twice and a moved or cancelled reminder never fires the old one. Due reminders are processed in
+pages within a three-minute time budget, returning delivered, failed and remaining counts. The notification says a step is
 due, never an amount.
 
 The page «خطتك والتزاماتك» (`/plan`, linked from the More page) shows what is free until payday

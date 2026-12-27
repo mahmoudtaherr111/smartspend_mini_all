@@ -452,6 +452,8 @@ export const SETTINGS: SettingDef[] = [
   // at most this many a run (an unverified business reaches 250 people a day).
   { key: "whatsapp_report_hour", default: "10" },
   { key: "whatsapp_report_max_per_run", default: "200" },
+  // Optional Cairo-day cap across all hourly monthly-report runs; empty leaves only the per-run batch cap.
+  { key: "whatsapp_report_daily_limit", default: "" },
   { key: "whatsapp_yearly_report_enabled", default: "true" },
   // What Meta charges per message by category, in US dollars (Egypt's rate card when left empty), for the console's costs.
   { key: "whatsapp_rate_usd_marketing", default: "" },

@@ -33,7 +33,7 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Procedure builders | 17 |
 | HTTP routes (outside tRPC) | 16 |
 | WebSocket upgrade prefixes | 2 |
-| Scheduled jobs | 31 |
+| Scheduled jobs | 32 |
 | Flutter app screens | 44 |
 | Admin console pages | 48 |
 | Runtime source files | 660 |

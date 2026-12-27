@@ -103,7 +103,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | `subscription_ending`, from `runRenewalReminders` in the job `renewal-reminders` | daily at 06:00 | a subscriber whose plan ends in three days, and again on its last day, unless a paid renewal runs past it ([Plans and payments](billing.md)) |
 | `budget_exceeded`, from `checkUserBudgetExceeded` | after an item is saved ([Recording spending](expense-capture.md)) | a user without budgets whose personal spending in their own month (payday to payday) passed its income: the one stated in the profile, or what was recorded so far when that is more; once a month |
 | `manual_scheduled` templates, from `processNotificationSends` in the job `scheduled-notifications` | every minute, for active templates whose send time has passed | one user, or every user filtered by plan and a minimum number of transactions; the template is then switched off |
-| `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily at 20:00 Cairo time | users whose streak meets the template threshold (default 1) and whose last recorded Cairo day is yesterday; once a day |
+| `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily, spread over 20:00–21:59 Cairo time by account id | users whose streak meets the template threshold (default 1) and whose last recorded Cairo day is yesterday; once a day |
 | `pro_conversion_streak` | the same run | Free users with a streak of at least 4 who recorded today; once a week |
 | `dormant_reactivation` | the same run | users whose last recorded Cairo day was 7 days ago (`inactivityDays`, two at least); once a week |
 | Admin messages from «التواصل والإعلانات», `admin.sendInstantNotification` | on demand | everyone, Free, Pro or Ultra users, one user, or the admin's own devices («أنا (تجربة)»), in the bell; the push goes by the message's kind: offers and news to those who chose them, a service notice to every phone ([above](#messages-to-many-people)); the admin's own trial is sent as a service notice |
@@ -211,8 +211,10 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 - **Outbox** (`api/lib/whatsapp/outbox.ts`, table `whatsapp_messages`): outbox messages have a row with their
   purpose, template, non-secret parameters and status — never its text or a verification code. `sendMessageNow` sends a
   code in the request that asks for it; `enqueueMessage` queues the rest for the protected job `whatsapp-outbox`
-  (every minute), which claims each row, sends it, and retries what may pass after 1, 5, 30, 120 and 720 minutes before
-  giving up. Status webhooks move a row forward only (sent, delivered, read) and end one that failed before delivery.
+  (every minute), which first recovers rows left in `sending` past five minutes (re-queuing reports and reminders with
+  attempts remaining and failing the rest), sends non-broadcast messages ahead of broadcasts, claims each row with a
+  five-minute lease, sends it, and retries what may pass after 1, 5, 30, 120 and 720 minutes before giving up. Status
+  webhooks move a row forward only (sent, delivered, read) and end one that failed before delivery.
 - **People who write to us** (`recordInbound`, table `whatsapp_contacts`): found by Meta's user id, a linked WhatsApp
   number, or a phone account whose number was proved (`phone_verified_at`), never an unproved phone account; explicit
   link commands are left to the link flow so they never bind a sender's identity to a prior account, and a different

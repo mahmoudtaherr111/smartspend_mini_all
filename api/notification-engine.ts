@@ -7,7 +7,7 @@ import { eq, and, or, gte, lte, lt, gt, asc, sql, isNull, inArray, type SQL } fr
 import webpush from "web-push";
 import { messaging, isFirebaseInitialized } from "./services/firebase";
 import { env } from "./lib/env";
-import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
+import { businessDateKey, businessTimeLabel, parseBusinessInstant } from "./lib/app-time";
 import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
 import { notificationAllowed, notificationType } from "../contracts/notification-types";
@@ -584,6 +584,7 @@ async function triggerTemplateNotificationsBatch(
     const report = await sendPushBatch(pushBatchList);
     await markUnreachedLogs(template.id, runStartedAt, pushedUsers, report);
   }
+  return inAppInserts.length;
 }
 
 /** The log of a user none of whose devices took the push says so, with the refusals of this delivery. */
@@ -911,52 +912,89 @@ async function activityTargets(
   return found;
 }
 
+/** Minutes across which the evening activity notices are spread by account id (20:00–21:59 Cairo). */
+export const ACTIVITY_SPREAD_MINUTES = 120;
+
 /**
  * The evening's activity notices. They go by Cairo days, never by hours: `last_streak_at` is the first save of a
  * person's last recorded day. Whoever recorded today, whoever last recorded yesterday and whoever stopped days ago are
  * three separate groups, so nobody gets two of them in one evening.
+ *
+ * When `spread` is true (the scheduled job running during 20:00–21:59 Cairo), each account is processed in its own
+ * minute slot (`id % 120`) so no single minute carries more than ~1% of the evening's traffic.
  */
-export async function checkAndTriggerSmartActivityNotifications(now = new Date()) {
-  try {
-    await seedDefaultTemplates();
-    const activeTemplate = async (eventType: string) => {
-      const [template] = await db.select().from(notificationTemplates)
-        .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)))
-        .limit(1);
-      return template ? { template, segment: parseSegment(template.targetSegment) } : null;
-    };
-    const today = businessDateKey(now);
-    const startOf = (daysAgo: number) => parseBusinessInstant(addDays(today, -daysAgo));
-    const lastRecorded = (table: typeof users | typeof localUsers, daysAgo: number) =>
-      and(gte(table.lastStreakAt, startOf(daysAgo)), daysAgo > 0 ? lt(table.lastStreakAt, startOf(daysAgo - 1)) : undefined);
-
-    // 1. inactivity_reminder: whoever recorded yesterday and not today, from the first day on, which is when the habit
-    // is still forming.
-    const inactivity = await activeTemplate("inactivity_reminder");
-    if (inactivity) {
-      const minStreak = Number(inactivity.segment.minStreak ?? 1);
-      const targets = await activityTargets(inactivity.template.id, startOf(0), (table) =>
-        and(gte(table.currentStreak, minStreak), lastRecorded(table, 1)));
-      await triggerTemplateNotificationsBatch(inactivity.template, targets, (user) => ({ name: user.name || "المستخدم" }));
-    }
-
-    // 2. pro_conversion_streak: on the free plan, recorded today, several days in a row; once a week.
-    const conversion = await activeTemplate("pro_conversion_streak");
-    if (conversion) {
-      const minStreak = Number(conversion.segment.minStreak ?? 4);
-      const targets = await activityTargets(conversion.template.id, startOf(6), (table) =>
-        and(eq(table.plan, "free"), gte(table.currentStreak, minStreak), lastRecorded(table, 0)));
-      await triggerTemplateNotificationsBatch(conversion.template, targets, (user) => ({ currentStreak: String(user.currentStreak || 0) }));
-    }
-
-    // 3. dormant_reactivation: the last recorded day is this many days ago (two at least: yesterday's have the reminder).
-    const dormant = await activeTemplate("dormant_reactivation");
-    if (dormant) {
-      const daysAgo = Math.max(2, Math.floor(Number(dormant.segment.inactivityDays ?? 7)) || 7);
-      const targets = await activityTargets(dormant.template.id, startOf(6), (table) => lastRecorded(table, daysAgo));
-      await triggerTemplateNotificationsBatch(dormant.template, targets, (user) => ({ name: user.name || "المستخدم" }));
-    }
-  } catch (error) {
-    log.error({ err: error, event: "notifications.activity_failed" }, "Smart activity notifications failed");
+export async function checkAndTriggerSmartActivityNotifications(
+  now = new Date(),
+  options: { spread?: boolean } = {},
+): Promise<{ ok: number; failed: number }> {
+  let slotFilter: ((table: typeof users | typeof localUsers) => SQL | undefined) | undefined;
+  if (options.spread) {
+    const label = businessTimeLabel(now); // YYYY-MM-DD HH:mm
+    const hour = Number(label.slice(11, 13));
+    const minute = Number(label.slice(14, 16));
+    if (hour < 20 || hour > 21) return { ok: 0, failed: 0 };
+    const slot = (hour - 20) * 60 + minute;
+    slotFilter = (table) => sql`MOD(${table.id}, ${ACTIVITY_SPREAD_MINUTES}) = ${slot}`;
   }
+
+  await seedDefaultTemplates();
+  const activeTemplate = async (eventType: string) => {
+    const [template] = await db.select().from(notificationTemplates)
+      .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)))
+      .limit(1);
+    return template ? { template, segment: parseSegment(template.targetSegment) } : null;
+  };
+  const today = businessDateKey(now);
+  const startOf = (daysAgo: number) => parseBusinessInstant(addDays(today, -daysAgo));
+  const lastRecorded = (table: typeof users | typeof localUsers, daysAgo: number) =>
+    and(
+      gte(table.lastStreakAt, startOf(daysAgo)),
+      daysAgo > 0 ? lt(table.lastStreakAt, startOf(daysAgo - 1)) : undefined,
+      slotFilter?.(table),
+    );
+
+  let ok = 0;
+  let failed = 0;
+  const runTemplate = async (
+    eventType: string,
+    notSince: Date,
+    who: (table: typeof users | typeof localUsers, segment: Record<string, unknown>) => SQL | undefined,
+    vars: (user: ActivityTarget) => Record<string, string>,
+  ) => {
+    try {
+      const entry = await activeTemplate(eventType);
+      if (!entry) return;
+      const targets = await activityTargets(entry.template.id, notSince, (table) => who(table, entry.segment));
+      ok += (await triggerTemplateNotificationsBatch(entry.template, targets, vars)) ?? 0;
+    } catch (error) {
+      failed += 1;
+      log.error({ err: error, event: "notifications.activity_failed", eventType }, "Smart activity notifications failed");
+    }
+  };
+
+  // 1. inactivity_reminder: whoever recorded yesterday and not today, from the first day on.
+  await runTemplate(
+    "inactivity_reminder",
+    startOf(0),
+    (table, segment) => and(gte(table.currentStreak, Number(segment.minStreak ?? 1)), lastRecorded(table, 1)),
+    (user) => ({ name: user.name || "المستخدم" }),
+  );
+
+  // 2. pro_conversion_streak: on the free plan, recorded today, several days in a row; once a week.
+  await runTemplate(
+    "pro_conversion_streak",
+    startOf(6),
+    (table, segment) => and(eq(table.plan, "free"), gte(table.currentStreak, Number(segment.minStreak ?? 4)), lastRecorded(table, 0)),
+    (user) => ({ currentStreak: String(user.currentStreak || 0) }),
+  );
+
+  // 3. dormant_reactivation: the last recorded day is this many days ago (two at least: yesterday's have the reminder).
+  await runTemplate(
+    "dormant_reactivation",
+    startOf(6),
+    (table, segment) => lastRecorded(table, Math.max(2, Math.floor(Number(segment.inactivityDays ?? 7)) || 7)),
+    (user) => ({ name: user.name || "المستخدم" }),
+  );
+
+  return { ok, failed };
 }

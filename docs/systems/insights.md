@@ -120,9 +120,10 @@ when `whatsapp_reports_enabled` is `false`.
 4. The closed month's figures come from the finance layer (`getFinanceSummary`, `getFinanceBreakdown`), with no model:
    the template carries the month's name («نوفمبر 2026», or «25 نوفمبر – 24 ديسمبر» for a payday month), what was
    spent and the largest category. They are kept in `monthly_reports` (one row per person and month, no written
-   analysis: the analysis is written when the person opens it in the app). At most `whatsapp_report_max_per_run` are
-   queued in the outbox a run, under Meta's 250 people a day for an unverified business; anyone left is due the next
-   hour or the next day, within the three days.
+   analysis: the analysis is written when the person opens it in the app). People already reported in the last 20 days
+   are excluded in the candidate query; those whose WhatsApp contact existed before their cycle closed stay due until
+   sent even past the initial three-day window. `whatsapp_report_max_per_run` bounds each hourly batch, and
+   `whatsapp_report_daily_limit` (when set) caps total monthly reports queued per Cairo day.
 
 `yearly-report` (`api/jobs/yearly-report-job.ts#runYearlyReportJob`, hourly, same hours, off with
 `whatsapp_yearly_report_enabled`) sends `smartspend_yearly_report` to a person on a paid plan with reports consent on
@@ -158,9 +159,9 @@ records, spending and largest category.
   none yet). The work question offers its quick answers in both forms (مهندس / مهندسة …), since the form is how the call
   knows how to address the user. The profile screen
   (`src/components/profile/ProfileScreen.tsx`) shows and edits the same fields with the same control.
-- **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for every user with
-  recent entries or a profile, over their own last closed month: the calendar month that ended, or the last whole one
-  from payday to payday. It reads confirmed personal rows of that month and the one before it, skips month-over-month
+- **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for accounts
+  active since the prior month (paged from `users`/`local_users` by `last_streak_at`, without scanning `expenses`), over
+  their own last closed month: the calendar month that ended, or the last whole one from payday to payday. It reads confirmed personal rows of that month and the one before it, skips month-over-month
   comparison when recording began inside the previous month, groups days and weekdays by the Cairo date
   (`businessDateKey`, `businessWeekday`), builds the behaviour snapshot via `financialBucket`, saves the inferred
   attributes into the profile, upserts `monthly_behavior_snapshots` and records a learning event.

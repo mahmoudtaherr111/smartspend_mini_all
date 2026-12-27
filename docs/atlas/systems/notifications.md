@@ -137,7 +137,7 @@ flowchart LR
 | `POST /api/webhooks/whatsapp` | webhook | `api/boot.ts` |
 | `scheduled-notifications` | job, `* * * * *` | `api/boot.ts` |
 | `seed-default-templates` | job, once at boot | `api/boot.ts` |
-| `smart-activity-notifications` | job, `0 20 * * *` | `api/boot.ts` |
+| `smart-activity-notifications` | job, `* 20-21 * * *` | `api/boot.ts` |
 | `whatsapp-inbound` | job, `* * * * *` | `api/boot.ts` |
 | `whatsapp-outbox` | job, `* * * * *` | `api/boot.ts` |
 

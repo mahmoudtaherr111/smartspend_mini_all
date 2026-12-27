@@ -21,6 +21,7 @@ flowchart LR
     http__sitemap_xml["GET /sitemap.xml"]
     http__sw_js["GET /sw.js"]
     job_data_retention_lifecycle["Job · data-retention-lifecycle"]
+    job_job_catch_up["Job · job-catch-up"]
     job_ops_watch["Job · ops-watch"]
     router_appConfig["appConfig API · 1 procedure"]
     router_clientReport["clientReport API · 1 procedure"]
@@ -144,6 +145,7 @@ flowchart LR
   http__sitemap_xml --> mod_platform
   http__sw_js --> mod_platform
   job_data_retention_lifecycle --> mod_jobs
+  job_job_catch_up --> mod_platform
   job_ops_watch --> mod_platform
   mod_api_core --> mod_api_routers
   mod_api_core --> mod_contracts
@@ -255,8 +257,8 @@ flowchart LR
   mod_jobs --> sys_notifications
   mod_jobs -.-> tbl_expenses
   mod_jobs -.-> tbl_local_users
+  mod_jobs -.-> tbl_pro_subscriptions
   mod_jobs -.-> tbl_store_purchases
-  mod_jobs -.-> tbl_user_profiles
   mod_jobs -.-> tbl_users
   mod_jobs -.-> tbl_whatsapp_contacts
   mod_jobs ==> tbl_ad_clicks
@@ -287,7 +289,6 @@ flowchart LR
   mod_jobs ==> tbl_notification_logs
   mod_jobs ==> tbl_notification_sends
   mod_jobs ==> tbl_pending_clarifications
-  mod_jobs ==> tbl_pro_subscriptions
   mod_jobs ==> tbl_profile_learning_events
   mod_jobs ==> tbl_recording_requests
   mod_jobs ==> tbl_scheduled_job_runs
@@ -310,6 +311,7 @@ flowchart LR
   mod_platform --> sys_ai_center
   mod_platform --> sys_ai_platform
   mod_platform --> sys_expense_capture
+  mod_platform --> sys_money
   mod_platform --> sys_notifications
   mod_platform -.-> tbl_ai_providers
   mod_platform -.-> tbl_local_users
@@ -359,6 +361,7 @@ flowchart LR
 | `GET /sitemap.xml` | http | `api/boot.ts` |
 | `GET /sw.js` | http | `api/boot.ts` |
 | `data-retention-lifecycle` | job, `0 5 * * *` | `api/boot.ts` |
+| `job-catch-up` | job, `7 * * * *` | `api/boot.ts` |
 | `ops-watch` | job, `*/15 * * * *` | `api/boot.ts` |
 
 ## Data
@@ -417,7 +420,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `notification_sends` | E | `jobs` | — |
 | `notification_templates` | A | `api-routers` | `api-routers` |
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |
-| `pro_subscriptions` | A | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `pro_subscriptions` | A | `api-routers` | `api-routers`, `jobs` |
 | `profile_learning_events` | E | `jobs` | — |
 | `push_subscriptions` | A | `api-routers` | `api-routers`, `platform` |
 | `recording_requests` | D | `jobs` | — |
@@ -439,7 +442,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_correction_rules` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_credentials` | A | `api-routers` | `api-routers` |
 | `user_dictionaries` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
-| `user_profiles` | A | `api-routers`, `platform` | `api-routers`, `jobs`, `platform` |
+| `user_profiles` | A | `api-routers`, `platform` | `api-routers`, `platform` |
 | `user_wallets` | A | `api-routers` | `api-routers` |
 | `users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `voice_call_incidents` | E | `jobs` | — |
@@ -530,7 +533,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>80 files and declarations</summary>
+<details><summary>81 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -541,6 +544,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#GET /sitemap.xml`
 - `api/boot.ts#GET /sw.js`
 - `api/boot.ts#job:data-retention-lifecycle`
+- `api/boot.ts#job:job-catch-up`
 - `api/boot.ts#job:ops-watch`
 - `api/boot.ts#rest-of-file`
 - `api/client-report-router.ts`

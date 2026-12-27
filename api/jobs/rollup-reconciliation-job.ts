@@ -25,6 +25,7 @@ export interface RollupReconciliationJobResult {
   usersProcessed: number;
   driftCount: number;
   totalRepairedDays: number;
+  failed: number;
   durationMs: number;
 }
 
@@ -50,6 +51,7 @@ export async function runRollupReconciliationJob(options: { trailingDays?: numbe
   const checked = new Set<string>();
   let driftCount = 0;
   let totalRepairedDays = 0;
+  let failed = 0;
 
   const check = async (userId: number, userType: string, spans: Array<{ from: string; to: string }>) => {
     checked.add(`${userType}:${userId}`);
@@ -61,6 +63,7 @@ export async function runRollupReconciliationJob(options: { trailingDays?: numbe
       if (err instanceof TRPCError && err.code === "UNAUTHORIZED") {
         await db.delete(ledgerDayChecks).where(and(eq(ledgerDayChecks.userId, userId), eq(ledgerDayChecks.userType, userType)));
       } else {
+        failed++;
         log.error({ err, event: "rollup.check_failed", userId, userType }, "Daily totals could not be checked");
       }
     }
@@ -99,6 +102,6 @@ export async function runRollupReconciliationJob(options: { trailingDays?: numbe
   }
 
   const durationMs = Math.round(performance.now() - startTime);
-  log.info({ event: "rollup.check_done", accounts: checked.size, drift: driftCount, days: totalRepairedDays, durationMs }, "Daily totals checked");
-  return { usersProcessed: checked.size, driftCount, totalRepairedDays, durationMs };
+  log.info({ event: "rollup.check_done", accounts: checked.size, drift: driftCount, days: totalRepairedDays, failed, durationMs }, "Daily totals checked");
+  return { usersProcessed: checked.size, driftCount, totalRepairedDays, failed, durationMs };
 }

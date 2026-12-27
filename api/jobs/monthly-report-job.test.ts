@@ -123,14 +123,14 @@ describe("the hourly run", () => {
 
   it("does nothing when the console turned reports off", async () => {
     mocks.settings.whatsapp_reports_enabled = "false";
-    expect(await runMonthlyReportJob(firstAtTen)).toEqual({ due: 0, queued: 0, skipped: 0 });
+    expect(await runMonthlyReportJob(firstAtTen)).toEqual({ due: 0, queued: 0, skipped: 0, failed: 0 });
   });
 
   it("skips a phone account whose number was never proved and has no linked WhatsApp", async () => {
     mocks.candidates = [{ userId: 5, userType: "local", waNumber: null }];
     mocks.locals = [{ id: 5, plan: "pro", phone: "01000000005", phoneVerifiedAt: null }];
     const run = await runMonthlyReportJob(firstAtTen);
-    expect(run).toEqual({ due: 1, queued: 0, skipped: 1 });
+    expect(run).toEqual({ due: 1, queued: 0, skipped: 1, failed: 0 });
     expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });

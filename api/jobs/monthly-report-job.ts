@@ -5,15 +5,16 @@
  * largest category) in the approved utility template; the written analysis is made only when the person opens it in
  * the app, so nobody pays for a report no one reads.
  *
- * The job runs every hour. A person is due when their month closed in the last three days, they agreed to reports,
- * their plan has `whatsapp_report`, and no report reached them since it closed (the outbox row is the proof, so a rerun
- * or a second replica sends nothing twice). At most `whatsapp_report_max_per_run` are queued a run, which keeps an
- * unverified business under Meta's 250 people a day; whoever is left is due the next hour or the next day.
+ * The job runs every hour. A person is due when their month closed in the last three days (or later inside the same
+ * cycle if they consented before it closed and a cap delayed delivery), they agreed to reports, their plan has
+ * `whatsapp_report`, and no report reached them since it closed (the outbox row is the proof, so a rerun or a second
+ * replica sends nothing twice). `whatsapp_report_max_per_run` bounds each hourly batch, and `whatsapp_report_daily_limit`
+ * (when set) caps total monthly reports queued per Cairo day.
  */
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { PLAN_IDS, isPlanFeatureEnabled } from "../../contracts/plan-features";
 import { localUsers, monthlyReports, users, whatsappContacts, whatsappMessages } from "../../db/schema";
-import { previousBusinessMonth } from "../lib/app-time";
+import { previousBusinessMonth, startOfBusinessDay } from "../lib/app-time";
 import { createLogger } from "../lib/log";
 import { getSystemSettings } from "../lib/settings-cache";
 import { enqueueMessage } from "../lib/whatsapp/outbox";
@@ -80,19 +81,40 @@ interface Candidate {
   phone: string | null;
   phoneVerifiedAt: Date | null;
   waNumber: string | null;
+  contactCreatedAt: Date | null;
 }
 
-async function candidates(reportPlans: string[]): Promise<Candidate[]> {
+/** Excludes people who already received a monthly report in the last 20 days, keeping idle runs fast. */
+async function candidates(reportPlans: string[], now: Date): Promise<Candidate[]> {
   const db = getDb();
-  // Only people who agreed to reports and did not opt out can receive one.
+  const recentCutoff = new Date(now.getTime() - 20 * DAY_MS);
+  // Only people who agreed to reports, did not opt out, and have not been reported yet in this cycle.
   const consented = await db
-    .select({ userId: whatsappContacts.userId, userType: whatsappContacts.userType, waNumber: whatsappContacts.waNumber })
+    .select({
+      userId: whatsappContacts.userId,
+      userType: whatsappContacts.userType,
+      waNumber: whatsappContacts.waNumber,
+      contactCreatedAt: whatsappContacts.createdAt,
+    })
     .from(whatsappContacts)
-    .where(and(eq(whatsappContacts.reportsConsent, true), isNull(whatsappContacts.optedOutAt)));
+    .where(
+      and(
+        eq(whatsappContacts.reportsConsent, true),
+        isNull(whatsappContacts.optedOutAt),
+        sql`NOT EXISTS (
+          SELECT 1 FROM ${whatsappMessages} wm
+          WHERE wm.user_id = ${whatsappContacts.userId}
+            AND wm.user_type = ${whatsappContacts.userType}
+            AND wm.purpose = 'report'
+            AND wm.template_name = ${MONTHLY_REPORT_TEMPLATE.name}
+            AND wm.created_at >= ${recentCutoff}
+        )`,
+      ),
+    );
   if (!consented.length || !reportPlans.length) return [];
   const local = consented.filter((row) => row.userType === "local").map((row) => row.userId);
   const oauth = consented.filter((row) => row.userType === "oauth").map((row) => row.userId);
-  const numbers = new Map(consented.map((row) => [`${row.userType}:${row.userId}`, row.waNumber]));
+  const meta = new Map(consented.map((row) => [`${row.userType}:${row.userId}`, row]));
   const [localRows, oauthRows] = await Promise.all([
     local.length
       ? db.select({ id: localUsers.id, plan: localUsers.plan, phone: localUsers.phone, phoneVerifiedAt: localUsers.phoneVerifiedAt }).from(localUsers).where(and(inArray(localUsers.id, local), inArray(localUsers.plan, reportPlans)))
@@ -102,9 +124,31 @@ async function candidates(reportPlans: string[]): Promise<Candidate[]> {
       : Promise.resolve([]),
   ]);
   return [
-    ...localRows.map((row) => ({ id: row.id, type: "local" as const, plan: String(row.plan), phone: row.phone ?? null, phoneVerifiedAt: row.phoneVerifiedAt ?? null, waNumber: numbers.get(`local:${row.id}`) ?? null })),
-    ...oauthRows.map((row) => ({ id: row.id, type: "oauth" as const, plan: String(row.plan), phone: null, phoneVerifiedAt: null, waNumber: numbers.get(`oauth:${row.id}`) ?? null })),
+    ...localRows.map((row) => {
+      const m = meta.get(`local:${row.id}`);
+      return { id: row.id, type: "local" as const, plan: String(row.plan), phone: row.phone ?? null, phoneVerifiedAt: row.phoneVerifiedAt ?? null, waNumber: m?.waNumber ?? null, contactCreatedAt: m?.contactCreatedAt ?? null };
+    }),
+    ...oauthRows.map((row) => {
+      const m = meta.get(`oauth:${row.id}`);
+      return { id: row.id, type: "oauth" as const, plan: String(row.plan), phone: null, phoneVerifiedAt: null, waNumber: m?.waNumber ?? null, contactCreatedAt: m?.contactCreatedAt ?? null };
+    }),
   ];
+}
+
+/** How many monthly report messages have already been queued today (Cairo day). */
+async function sentReportsToday(now: Date): Promise<number> {
+  const dayStart = startOfBusinessDay(now);
+  const [row] = await getDb()
+    .select({ total: count() })
+    .from(whatsappMessages)
+    .where(
+      and(
+        eq(whatsappMessages.purpose, "report"),
+        eq(whatsappMessages.templateName, MONTHLY_REPORT_TEMPLATE.name),
+        gte(whatsappMessages.createdAt, dayStart),
+      ),
+    );
+  return Number(row?.total ?? 0);
 }
 
 /** Whether a monthly report already went to this person since `since` (queued, sent or delivered). */
@@ -142,25 +186,39 @@ export interface MonthlyReportRun {
   due: number;
   queued: number;
   skipped: number;
+  failed: number;
 }
 
 export async function runMonthlyReportJob(now = new Date()): Promise<MonthlyReportRun> {
-  const run: MonthlyReportRun = { due: 0, queued: 0, skipped: 0 };
+  const run: MonthlyReportRun = { due: 0, queued: 0, skipped: 0, failed: 0 };
   const settings = await getSystemSettings();
   if (settings.whatsapp_reports_enabled === "false") return run;
   const hour = Math.min(Math.max(Number.parseInt(settings.whatsapp_report_hour || "10", 10) || 10, 0), 23);
   const hourNow = cairoHour(now);
   // From the console's hour to nine in the evening; nobody is woken by a report.
   if (hourNow < hour || hourNow > 21) return run;
-  const cap = Math.max(1, Number.parseInt(settings.whatsapp_report_max_per_run || "200", 10) || 200);
+  const perRunCap = Math.max(1, Number.parseInt(settings.whatsapp_report_max_per_run || "200", 10) || 200);
+  const dailyLimitRaw = Number.parseInt(settings.whatsapp_report_daily_limit || "", 10);
+  let cap = perRunCap;
+  if (Number.isFinite(dailyLimitRaw) && dailyLimitRaw > 0) {
+    const remainingDaily = dailyLimitRaw - (await sentReportsToday(now));
+    if (remainingDaily <= 0) return run;
+    cap = Math.min(perRunCap, remainingDaily);
+  }
   const reportPlans = PLAN_IDS.filter((plan) => isPlanFeatureEnabled(settings, plan, "whatsapp_report"));
 
-  for (const candidate of await candidates(reportPlans)) {
+  for (const candidate of await candidates(reportPlans, now)) {
     if (run.queued >= cap) break;
     try {
       const ctx = { userId: candidate.id, userType: candidate.type };
       const profile = await getProfileSnapshot(ctx).catch(() => null);
-      const cycle = closedCycle(now, profile?.salaryDay ?? undefined);
+      const salaryDay = profile?.salaryDay ?? undefined;
+      // Anyone whose WhatsApp contact existed before their cycle closed stays due until sent, even if a cap delayed delivery past day 3.
+      const broadCycle = closedCycle(now, salaryDay, 28);
+      const cycle =
+        broadCycle && candidate.contactCreatedAt && candidate.contactCreatedAt.getTime() <= broadCycle.closedAt.getTime()
+          ? broadCycle
+          : closedCycle(now, salaryDay, 3);
       if (!cycle) continue;
       run.due += 1;
       if (await alreadyReported(candidate, cycle.closedAt)) {
@@ -212,10 +270,10 @@ export async function runMonthlyReportJob(now = new Date()): Promise<MonthlyRepo
         log.warn({ event: "monthly_report.enqueue_refused", userId: candidate.id, error: outcome.error }, "A monthly report was not queued");
       }
     } catch (error) {
-      run.skipped += 1;
+      run.failed += 1;
       log.error({ err: error, event: "monthly_report.failed", userId: candidate.id }, "A monthly report failed");
     }
   }
-  if (run.due) log.info({ event: "monthly_report.run", ...run }, "Monthly reports queued");
+  if (run.due || run.failed) log.info({ event: "monthly_report.run", ...run }, "Monthly reports queued");
   return run;
 }

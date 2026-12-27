@@ -4,7 +4,7 @@ const inserted: unknown[] = [];
 const insert = vi.fn(() => ({ values: (row: unknown) => { inserted.push(row); return Promise.resolve(); } }));
 vi.mock("../queries/connection", () => ({ db: { insert: (...args: unknown[]) => insert(...(args as [])) } }));
 
-const { cronIntervalMinutes, errorClass, recordJobRun } = await import("./job-runs");
+const { catchUpMissedJobs, cronIntervalMinutes, errorClass, lastScheduledFireAt, recordJobRun } = await import("./job-runs");
 
 describe("what a background job's run leaves behind", () => {
   beforeEach(() => {
@@ -32,5 +32,24 @@ describe("what a background job's run leaves behind", () => {
     expect(cronIntervalMinutes("0 3 * * 0")).toBe(10080);
     expect(cronIntervalMinutes("0 2 1 * *")).toBe(44640);
     expect(cronIntervalMinutes("0 9-17 * * 1-5")).toBeNull();
+  });
+
+  it("reads fixed-minute hourly and daily window schedules", () => {
+    expect(cronIntervalMinutes("5 * * * *")).toBe(60);
+    expect(cronIntervalMinutes("10 * * * *")).toBe(60);
+    expect(cronIntervalMinutes("15 * * * *")).toBe(60);
+    expect(cronIntervalMinutes("17 * * * *")).toBe(60);
+    expect(cronIntervalMinutes("20 * * * *")).toBe(60);
+    expect(cronIntervalMinutes("* 20-21 * * *")).toBe(1440);
+  });
+
+  it("computes the latest scheduled Cairo fire time for fixed schedules", () => {
+    // 2026-12-01 01:10 Cairo (UTC+2 in winter) = 2026-11-30T23:10:00Z
+    const dec1At0110 = new Date("2026-11-30T23:10:00Z");
+    expect(lastScheduledFireAt("0 1 1 * *", dec1At0110)?.toISOString()).toBe("2026-11-30T23:00:00.000Z");
+    expect(lastScheduledFireAt("0 4 * * *", dec1At0110)?.toISOString()).toBe("2026-11-30T02:00:00.000Z");
+    expect(lastScheduledFireAt("5 * * * *", dec1At0110)?.toISOString()).toBe("2026-11-30T23:05:00.000Z");
+    expect(lastScheduledFireAt("*/15 * * * *", dec1At0110)).toBeNull();
+    expect(typeof catchUpMissedJobs).toBe("function");
   });
 });

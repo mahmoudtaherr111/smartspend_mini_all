@@ -3645,6 +3645,14 @@ model {
         file 'api/boot.ts'
       }
     }
+    job-catch-up = job 'job-catch-up' {
+      technology 'cron 7 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '7 * * * *'
+        file 'api/boot.ts'
+      }
+    }
     memory-consolidation = job 'memory-consolidation' {
       technology 'cron 10 * * * *'
       description 'Scheduled in api/boot.ts.'
@@ -3726,10 +3734,10 @@ model {
       }
     }
     smart-activity-notifications = job 'smart-activity-notifications' {
-      technology 'cron 0 20 * * *'
+      technology 'cron * 20-21 * * *'
       description 'Scheduled in api/boot.ts.'
       metadata {
-        schedule '0 20 * * *'
+        schedule '* 20-21 * * *'
         file 'api/boot.ts'
       }
     }
