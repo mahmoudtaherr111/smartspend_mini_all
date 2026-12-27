@@ -392,7 +392,6 @@ export const ENGLISH: Record<string, string> = {
   "مش مسموح تفتح لوحة الإدارة من الشبكة دي.": "The admin console isn't reachable from this network.",
   "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة.": "Verify your second step to open the admin console.",
   "ماينفعش تشيل أو تمسح آخر أدمن. لازم يفضل أدمن واحد على الأقل.": "You can't demote or delete the last admin. At least one admin must remain.",
-  "ماينفعش تمسح حسابك بنفسك من هنا.": "You can't delete your own account from here.",
   "لازم تكون داخل بجلسة فعلية عشان تأكد الخطوة التانية.": "You need an active session to verify the second step.",
   "محاولات كتير غلط للخطوة التانية. استنى ربع ساعة وحاول تاني.": "Too many wrong codes. Wait 15 minutes and try again.",
   "الخطوة التانية متفعّلة بالفعل على الحساب ده.": "Two-step verification is already set up on this account.",
