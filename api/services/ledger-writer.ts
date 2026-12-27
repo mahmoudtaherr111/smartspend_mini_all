@@ -18,7 +18,7 @@
 import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, supersedeReading, withoutRepeatedReading, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, not, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
 import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";

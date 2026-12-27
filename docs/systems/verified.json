@@ -508,7 +508,7 @@
         "api/services/installments.ts": "4a6020f09cff",
         "api/services/ledger-bundles.ts": "752db6703618",
         "api/services/ledger-semantics.ts": "6428964501ec",
-        "api/services/ledger-writer.ts": "23add9353350",
+        "api/services/ledger-writer.ts": "c3ac7c50f1b6",
         "api/services/payment-evidence.ts": "a2fa17db03f5",
         "api/services/rollup-reconciliation.ts": "7cd68eaa29da",
         "api/services/wallet-balance-now.ts": "7dd348d2eb36",
@@ -538,7 +538,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-27 6a829724",
+      "checked": "2026-12-27 1fc487e9",
       "arabic": "a90c5d5258e6",
       "arabicChecked": "2026-12-27 58abec9d"
     },
