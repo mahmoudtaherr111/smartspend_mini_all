@@ -32,6 +32,14 @@ export function Sources() {
   const done = (message: string) => { toast.success(message); setForm(null); void utils.captureAdmin.catalog.invalidate(); };
   const save = trpc.captureAdmin.saveSource.useMutation({ onSuccess: () => done("اتحفظ، والموبايلات بتاخد التغيير في أول مزامنة"), onError: (e) => toast.error(e.message) });
   const status = trpc.captureAdmin.setSourceStatus.useMutation({ onSuccess: () => void utils.captureAdmin.catalog.invalidate(), onError: (e) => toast.error(e.message) });
+  const setPaused = trpc.captureAdmin.setSourcePaused.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.paused ? "وقف التسجيل لوحده — الرسايل هتستنى المستخدم" : "رجع يسجّل لوحده");
+      void utils.captureAdmin.catalog.invalidate();
+      void utils.captureAdmin.funnel.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const restore = trpc.captureAdmin.restoreSeed.useMutation({ onSuccess: () => done("رجع زي ما اتشحن"), onError: (e) => toast.error(e.message) });
   const sync = trpc.captureAdmin.syncSeed.useMutation({ onSuccess: () => done("القايمة الأصلية اتحمّلت، واللي إنت عدّلته فضل زي ما هو"), onError: (e) => toast.error(e.message) });
 
@@ -41,6 +49,7 @@ export function Sources() {
   }, [catalog.data, search]);
   if (catalog.isLoading) return <Loading />;
   if (!catalog.data) return <LoadError message="ماقدرناش نجيب القايمة." onRetry={() => catalog.refetch()} />;
+  const pausedSet = new Set(catalog.data.paused ?? []);
 
   const submit = () => {
     if (!form) return;
@@ -60,18 +69,32 @@ export function Sources() {
         <span className="text-xs text-muted-foreground">{catalog.data.sources.length} مصدر</span>
       </div>
       <ul className="divide-y rounded-xl border">
-        {rows.map((row) => (
+        {rows.map((row) => {
+          const isPaused = pausedSet.has(row.slug.toLowerCase());
+          return (
           <li key={row.id} className="flex flex-wrap items-center gap-3 p-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">{row.nameAr}</span>
                 <Badge variant="secondary">{KINDS[row.kind as Kind] ?? row.kind}</Badge>
                 {row.adminEditedAt && <Badge variant="outline">متعدّل</Badge>}
+                {row.kind !== "sms_app" && isPaused && <Badge variant="destructive">موقّف تلقائي</Badge>}
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground" dir="ltr">
                 {row.slug}{row.senderIds.length ? ` · SMS: ${row.senderIds.join(", ")}` : ""}{row.androidPackages.length ? ` · ${row.androidPackages.length} app` : ""}
               </div>
             </div>
+            {row.kind !== "sms_app" && (
+              <label className="flex items-center gap-2 text-xs">
+                {row.status !== "active" ? "بيسأل (البنك موقوف)" : isPaused ? "بيسأل المستخدم" : "بيسجّل لوحده"}
+                <Switch
+                  checked={row.status === "active" && !isPaused}
+                  disabled={setPaused.isPending || row.status !== "active"}
+                  aria-label={`التسجيل التلقائي لبنك ${row.nameAr}`}
+                  onCheckedChange={(autoOn) => setPaused.mutate({ sourceSlug: row.slug, paused: !autoOn })}
+                />
+              </label>
+            )}
             <label className="flex items-center gap-2 text-xs">
               {row.status === "active" ? "شغال" : "موقوف"}
               <Switch checked={row.status === "active"} aria-label={`تشغيل ${row.nameAr}`} onCheckedChange={(on) => status.mutate({ id: row.id, status: on ? "active" : "disabled" })} />
@@ -80,7 +103,8 @@ export function Sources() {
               androidPackages: row.androidPackages.join("\n"), senderIds: row.senderIds.join(", "), aliases: row.aliases.join(", "), notes: row.notes ?? "", priority: String(row.priority), status: row.status as SourceForm["status"] })}>عدّل</Button>
             {row.origin === "seed" && row.adminEditedAt && <Button size="sm" variant="ghost" onClick={() => restore.mutate({ id: row.id, table: "source" })}>رجّعه</Button>}
           </li>
-        ))}
+          );
+        })}
       </ul>
 
       <Dialog open={!!form} onOpenChange={(open) => !open && setForm(null)}>

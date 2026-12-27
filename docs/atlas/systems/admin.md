@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    router_adminConsole["adminConsole API · 21 procedures"]
+    router_adminConsole["adminConsole API · 22 procedures"]
     router_admin["admin API · 32 procedures"]
     router_ads["ads API · 8 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
@@ -38,7 +38,7 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
-    tbl_more[("11 tables it only reads, listed under Data")]
+    tbl_more[("14 tables it only reads, listed under Data")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
@@ -63,6 +63,7 @@ flowchart LR
   page_Support --> router_support
   router_admin --> sys_accounts
   router_admin --> sys_ai_platform
+  router_admin --> sys_bank_messages
   router_admin --> sys_money
   router_admin --> sys_notifications
   router_admin --> sys_platform
@@ -163,7 +164,7 @@ _None._
 | `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
 | `admin.updateAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
-| `admin.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | — |
+| `admin.updateSettings` | mutation | `adminProcedure` | `capture_sources` | `system_settings` | — |
 | `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | `pro_subscriptions` | — |
 | `admin.updateUserRole` | mutation | `adminProcedure` | — | — | — |
 | `admin.validateApiKey` | mutation | `adminProcedure` | — | — | — |
@@ -176,6 +177,7 @@ _None._
 | `adminConsole.markAlertsRead` | mutation | `adminProcedure` | — | — | — |
 | `adminConsole.minVersionImpact` | query | `adminProcedure` | — | — | — |
 | `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | — |
+| `adminConsole.monthlyEconomics` | query | `adminProcedure` | `ai_cost_monthly`, `ai_token_ledgers`, `expense_daily_rollups`, `store_purchases`, `whatsapp_messages` | — | — |
 | `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | — |
 | `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
 | `adminConsole.promptCache` | query | `adminProcedure` | — | — | — |
@@ -235,13 +237,15 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ad_impressions` | E | `ads.delete`, `ads.recordImpression` | `ads.list`, `ads.recordImpression` |
 | `admin_audit_logs` | B | — | `admin.getAuditLogs` |
 | `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.impression`, `ads.recordImpression`, `ads.update` | `ads.list`, `ads.stats` |
+| `ai_cost_monthly` | C | — | `adminConsole.monthlyEconomics` |
 | `ai_models` | A | `admin.deleteAiProvider`, `aiSetup.removeModel`, `aiSetup.reorder`, `aiSetup.saveModel` | `admin.getAiModels`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
 | `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
-| `ai_token_ledgers` | E | — | `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.person`, `adminConsole.personUsage`, `adminConsole.today` |
+| `ai_token_ledgers` | E | — | `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.personUsage`, `adminConsole.today` |
 | `api_key_errors` | E | — | `adminConsole.today` |
 | `capture_devices` | A | — | `adminConsole.person` |
+| `capture_sources` | A | — | `admin.updateSettings` |
 | `classification_logs` | E | — | `admin.getClassificationQuality`, `adminConsole.classifications`, `adminConsole.understandingQuality` |
-| `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.today`, `analytics.getDashboardStats` |
+| `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.monthlyEconomics`, `adminConsole.today`, `analytics.getDashboardStats` |
 | `expenses` | B | — | `adminConsole.growth`, `adminConsole.person`, `analytics.getAllUserStats` |
 | `in_app_notifications` | D | `support.respond` | — |
 | `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
@@ -252,7 +256,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `seo_pages` | A | `seo.delete`, `seo.upsert` | `seo.getPage`, `seo.list`, `seo.upsert` |
 | `sessions` | D | — | `adminConsole.person` |
 | `store_events` | E | — | `adminConsole.money` |
-| `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.today` |
+| `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.today` |
 | `support_assignments` | A | `support.assign` | `adminConsole.supportTeam`, `support.listAll` |
 | `support_tickets` | A | `support.close`, `support.create`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.getById`, `support.listAll`, `support.listMine`, `support.respond` |
 | `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings` | `admin.setUserTokenLimit` |
@@ -260,6 +264,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `whatsapp_messages` | E | — | `adminConsole.monthlyEconomics` |
 
 ## Outside systems
 

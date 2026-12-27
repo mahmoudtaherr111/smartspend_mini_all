@@ -26,7 +26,9 @@ import {
   subscriptionInput,
   syncCaptureSeed,
 } from "./lib/capture/catalog";
-import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, captureTimeline, previewBulkUndo, resumeSource } from "./lib/capture/operations";
+import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, captureTimeline, pauseSource, previewBulkUndo, resumeSource } from "./lib/capture/operations";
+import { autoPolicyOf } from "./lib/capture/intake";
+import { getSystemSettings } from "./lib/settings-cache";
 import { READ_AGAIN_MAX, readGivenUpAgain } from "./lib/capture/ai-queue";
 import { db } from "./queries/connection";
 import { simulateCaptureMessage } from "./lib/capture/simulator";
@@ -60,15 +62,17 @@ async function assertSlugFree(table: typeof captureSources | typeof subscription
 }
 
 export const captureAdminRouter = router({
-  /** Everything in both tables, disabled rows included, with the version phones currently see. */
+  /** Everything in both tables, disabled rows included, with the version phones currently see and paused sources. */
   catalog: adminProcedure.query(async () => {
-    const [sourceRows, subscriptionRows, live] = await Promise.all([
+    const [sourceRows, subscriptionRows, live, settings] = await Promise.all([
       db.select().from(captureSources),
       db.select().from(subscriptionCatalog),
       getCaptureCatalog(),
+      getSystemSettings(),
     ]);
     return {
       version: live.version,
+      paused: [...autoPolicyOf(settings).paused],
       sources: sourceRows.map(sourceFromRow).sort((a, b) => a.priority - b.priority || a.slug.localeCompare(b.slug)),
       subscriptions: subscriptionRows
         .map((row) => ({ ...subscriptionFromRow(row), fetchedLogoUrl: row.fetchedLogoUrl ?? null, logoFetchedAt: row.logoFetchedAt ?? null }))
@@ -245,6 +249,24 @@ export const captureAdminRouter = router({
     .input(z.object({ days: z.number().int().min(1).max(30).default(7) }))
     .query(async ({ input }) => captureFunnel(input.days)),
 
+  /** Pauses or resumes one known bank from recording on its own without a question. */
+  setSourcePaused: adminProcedure
+    .input(z.object({ sourceSlug: z.string().trim().min(1).max(64), paused: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const slug = input.sourceSlug.toLowerCase();
+      const [known] = await db.select({ slug: captureSources.slug }).from(captureSources).where(eq(captureSources.slug, slug)).limit(1);
+      if (!known) throw new TRPCError({ code: "BAD_REQUEST", message: "البنك ده مش موجود في القايمة." });
+      const changed = input.paused ? await pauseSource(slug) : await resumeSource(slug);
+      if (changed) {
+        await logAdminAction(ctx, {
+          action: input.paused ? "PAUSE_CAPTURE_SOURCE" : "RESUME_CAPTURE_SOURCE",
+          targetType: "capture_source",
+          targetId: slug,
+        });
+      }
+      return { changed, paused: input.paused };
+    }),
+
   /** Lets a bank the breaker or an admin stopped record on its own again. */
   resumeSource: adminProcedure
     .input(z.object({ sourceSlug: z.string().trim().min(1).max(64) }))
@@ -280,8 +302,9 @@ export const captureAdminRouter = router({
       const range = { ...input, from: new Date(input.from), to: new Date(input.to) };
       if (range.from > range.to) throw new TRPCError({ code: "BAD_REQUEST", message: "بداية الفترة بعد نهايتها." });
       const preview = await previewBulkUndo(range);
-      if (!input.apply) return { ...preview, removed: 0, max: BULK_UNDO_MAX };
+      if (!input.apply) return { ...preview, removed: 0, remaining: preview.rows, max: BULK_UNDO_MAX };
       const removed = await applyBulkUndo(range);
+      const after = await previewBulkUndo(range);
       await logAdminAction(ctx, {
         action: "BULK_UNDO_CAPTURE",
         targetType: "capture_bulk_undo",
@@ -293,9 +316,11 @@ export const captureAdminRouter = router({
           to: input.to,
           onlyAuto: input.onlyAuto,
           removed,
+          remaining: after.rows,
+          correctedSkipped: preview.corrected,
         },
       });
-      return { ...preview, removed, max: BULK_UNDO_MAX };
+      return { ...preview, removed, remaining: after.rows, max: BULK_UNDO_MAX };
     }),
 
   /**

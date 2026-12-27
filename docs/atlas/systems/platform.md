@@ -170,6 +170,7 @@ flowchart LR
   mod_api_routers --> sys_money
   mod_api_routers --> sys_notifications
   mod_api_routers --> sys_voice_calls
+  mod_api_routers -.-> tbl_ai_cost_monthly
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
   mod_api_routers -.-> tbl_capture_signals
@@ -359,7 +360,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ads` | A | `api-routers` | `api-routers` |
 | `ai_action_audit_logs` | E | `jobs` | — |
 | `ai_conversation_summaries` | F | `api-routers` | — |
-| `ai_cost_monthly` | C | `jobs` | — |
+| `ai_cost_monthly` | C | `jobs` | `api-routers` |
 | `ai_memory_embeddings` | F | `api-routers` | — |
 | `ai_memory_items` | F | `api-routers` | `api-routers` |
 | `ai_models` | A | `api-routers` | `api-routers` |

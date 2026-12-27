@@ -175,6 +175,8 @@ export interface SignalReading {
   missing: string[];
   sourceSlug: string | null;
   sourceName: { ar: string; en: string } | null;
+  /** True when the matched catalog source is disabled: kept for attribution, never recorded on its own. */
+  sourceDisabled?: boolean;
   /** HMAC of the message's reference number, taken before the text was redacted (absent on older rows). */
   referenceHmac?: string | null;
   /** Who read it: the reader, or the admin's model when the reader was unsure (decision 0031). Absent means the reader. */
@@ -218,6 +220,7 @@ export function newSignalReading(source: CaptureSource | null, receivedAt: Date,
     missing: [],
     sourceSlug: source?.slug ?? null,
     sourceName: source ? { ar: source.nameAr, en: source.nameEn } : null,
+    ...(source && source.status !== "active" ? { sourceDisabled: true } : {}),
     // Kept only as a bank's or wallet's id: one the catalog knows, or one shaped like a sender id (never a contact).
     sender: sender && !isPersonalSender(sender) && (source || looksLikeSenderId(sender)) ? sender.slice(0, 40) : null,
     referenceHmac: null,
@@ -341,13 +344,17 @@ export interface AutoPolicy {
   dailyQuestions: number;
 }
 
-const list = (value: string | undefined) =>
-  new Set(
-    (value ?? "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean),
-  );
+/** Parses a paused-sources list: ASCII or Arabic commas and whitespace separate slugs, compared in lower case. */
+export function parsePausedSources(value: string | undefined): string[] {
+  return [
+    ...new Set(
+      (value ?? "")
+        .split(/[,،\s]+/)
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+}
 
 export function autoPolicyOf(settings: Record<string, string | undefined>): AutoPolicy {
   const number = (value: string | undefined, fallback: number) => {
@@ -355,18 +362,20 @@ export function autoPolicyOf(settings: Record<string, string | undefined>): Auto
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
   };
   return {
-    paused: list(settings.capture_paused_sources),
+    paused: new Set(parsePausedSources(settings.capture_paused_sources)),
     dailyQuestions: number(settings.capture_daily_question_notices, 2),
   };
 }
 
 /**
- * A complete reading is recorded on its own (decision 0049): an amount in pounds and a direction, from a source the
- * admin has not paused, and not possibly the same payment as one already recorded (that one asks the user).
+ * A complete reading is recorded on its own (decision 0049): an amount in pounds and a direction, from an active
+ * source the admin has not paused, and not possibly the same payment as one already recorded (that one asks the user).
  */
-export function mayRecordAlone(input: { policy: AutoPolicy; reading: SignalReading; possibleDuplicate: boolean }): boolean {
+export function mayRecordAlone(input: { policy: AutoPolicy; reading: SignalReading; possibleDuplicate: boolean; catalog?: CaptureCatalog }): boolean {
   const { policy, reading } = input;
-  if (input.possibleDuplicate || (reading.sourceSlug && policy.paused.has(reading.sourceSlug))) return false;
+  const slug = reading.sourceSlug?.toLowerCase() ?? null;
+  if (input.possibleDuplicate || reading.sourceDisabled || (slug && policy.paused.has(slug))) return false;
+  if (slug && input.catalog?.sources.some((source) => source.slug === slug && source.status !== "active")) return false;
   return reading.modelRead?.posting?.status === "ready";
 }
 
@@ -556,7 +565,7 @@ export async function releaseHeldEvents(owner: CaptureOwner, now = new Date()): 
       released++;
       // What the user or the admin let record on its own is recorded now; the rest waits for an answer.
       if (!reading) return;
-      if (mayRecordAlone({ policy, reading, possibleDuplicate: event.possibleDuplicateOf !== null })) {
+      if (mayRecordAlone({ policy, reading, possibleDuplicate: event.possibleDuplicateOf !== null, catalog })) {
         const done = await recordEventInTx(tx, owner, { ...event, status: "review" }, reading, catalog, {}, { auto: true });
         recorded++;
         spending ||= done.spending;
@@ -881,7 +890,7 @@ async function adoptBankAccount(tx: LedgerTx, run: IntakeRun, input: SignalToPla
   // An edit takes back a notice the phone has not shown yet; this one is still true.
   const waiting = await tx.select({ id: captureAiJobs.id, notice: captureAiJobs.notice }).from(captureAiJobs)
     .where(and(eq(captureAiJobs.userId, device.userId), eq(captureAiJobs.userType, device.userType), eq(captureAiJobs.eventId, event.id), isNull(captureAiJobs.noticeDeliveredAt)));
-  await updateLedgerEntryInTx(tx, device, event.expenseId, { walletId });
+  await updateLedgerEntryInTx(tx, device, event.expenseId, { walletId }, { internal: true });
   for (const job of waiting) if (job.notice) await tx.update(captureAiJobs).set({ notice: job.notice }).where(eq(captureAiJobs.id, job.id));
   run.wrote = true;
 }
@@ -1074,7 +1083,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
   const nearLimit =
     run.limit > 0 && reservedNow === Math.ceil(run.limit * 0.8) && run.limit - reservedNow > 0 ? nearLimitLine(run.limit - reservedNow, run.lang) : "";
 
-  if (mayRecordAlone({ policy: run.policy, reading, possibleDuplicate: match.type === "possible_duplicate" })) {
+  if (mayRecordAlone({ policy: run.policy, reading, possibleDuplicate: match.type === "possible_duplicate", catalog })) {
     const [event] = await tx.select().from(captureEvents).where(eq(captureEvents.id, eventId)).limit(1);
     const recorded = await recordEventInTx(tx, device, event, reading, catalog, {}, { auto: true });
     run.wrote = true;

@@ -12,6 +12,8 @@ vi.mock("./model", () => ({
       readonly code: string,
       message: string,
       readonly streamed = false,
+      readonly httpStatus = 0,
+      readonly attempts: Array<{ provider: string; providerId: number | null; model: string; outcome: string; httpStatus: number; latencyMs: number }> = [],
     ) {
       super(message);
     }
@@ -20,7 +22,9 @@ vi.mock("./model", () => ({
     if (busyOnce.pinned && input.pinned) {
       busyOnce.pinned = false;
       const { AgentModelError } = await import("./model");
-      throw new AgentModelError("overloaded", "http_503");
+      throw new AgentModelError("overloaded", "http_503", false, 503, [
+        { provider: input.pinned.provider, providerId: null, model: input.pinned.model, outcome: "overloaded", httpStatus: 503, latencyMs: 120 },
+      ]);
     }
     seen.push({ ...input, items: [...input.items] });
     const next = steps.shift();
@@ -39,6 +43,7 @@ vi.mock("./model", () => ({
       costUsd: 0.0001,
       latencyMs: 10,
       finishReason: answer.finishReason,
+      ...(answer.failedAttempts ? { failedAttempts: answer.failedAttempts } : {}),
     };
   }),
 }));
@@ -326,5 +331,24 @@ describe("an agent turn", () => {
     steps.push(() => ({ text: "Shall I set up a monthly saving goal?" }));
     const result = await turn("make me a goal", { language: "en" }).promise;
     expect(result.text).toBe("Shall I set up a monthly saving goal?");
+  });
+
+  it("records failed chat model attempts to the AI ledger", async () => {
+    const { recordAiLedger } = await import("../../lib/ai-ledger");
+    const { agentModelStep, AgentModelError } = await import("./model");
+    vi.mocked(recordAiLedger).mockClear();
+    vi.mocked(agentModelStep).mockRejectedValueOnce(
+      new AgentModelError("overloaded", "http_503", false, 503, [
+        { provider: "gemini", providerId: null, model: "gemini-3.5-flash-lite", outcome: "overloaded", httpStatus: 503, latencyMs: 250 },
+      ]),
+    );
+    await expect(turn("صرفت كام؟").promise).rejects.toThrow("http_503");
+    expect(recordAiLedger).toHaveBeenCalledWith(expect.objectContaining({
+      channel: "chat",
+      providerSlug: "gemini",
+      modelId: "gemini-3.5-flash-lite",
+      httpStatus: 503,
+      outcome: "overloaded",
+    }));
   });
 });

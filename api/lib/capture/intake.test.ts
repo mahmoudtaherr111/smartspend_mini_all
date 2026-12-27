@@ -126,6 +126,21 @@ describe("what is recorded on its own", () => {
   it("asks about a possible duplicate and holds back a source the admin paused", () => {
     expect(mayRecordAlone({ policy: autoPolicyOf({}), reading, possibleDuplicate: true })).toBe(false);
     expect(mayRecordAlone({ policy: autoPolicyOf({ capture_paused_sources: "cib" }), reading, possibleDuplicate: false })).toBe(false);
+    // Case-insensitive and Arabic comma/whitespace tolerant
+    for (const raw of ["CIB", "nbe، cib", "cib nbe"]) {
+      expect(mayRecordAlone({ policy: autoPolicyOf({ capture_paused_sources: raw }), reading, possibleDuplicate: false }), raw).toBe(false);
+    }
+  });
+  it("never records a disabled bank on its own, whether paused or not", () => {
+    const disabledBank: CaptureSource = { ...source("cib", "bank", ["com.example.cib"], ["CIB"]), status: "disabled" };
+    const disabledCatalog: CaptureCatalog = { ...catalog, sources: [disabledBank, catalog.sources[1]] };
+    const admitted = admitSignal(signal({}), disabledCatalog);
+    expect(admitted).toMatchObject({ accept: true, source: { slug: "cib", status: "disabled" } });
+    if (!admitted.accept) throw new Error("expected accept");
+    const disabledReading = modelReading("Paid EGP 85 at ZED", { party: "ZED", partyType: "merchant" }, admitted.source);
+    expect(disabledReading.sourceSlug).toBe("cib");
+    expect(mayRecordAlone({ policy: autoPolicyOf({ capture_paused_sources: "cib" }), reading: disabledReading, possibleDuplicate: false })).toBe(false);
+    expect(mayRecordAlone({ policy: autoPolicyOf({}), reading: disabledReading, possibleDuplicate: false })).toBe(false);
   });
   it("tells the phone what it recorded, with undo", () => {
     const notice = recordedNotice(reading, suggestLedgerEntry(reading, catalog), "ar");

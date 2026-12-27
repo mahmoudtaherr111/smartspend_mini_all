@@ -525,7 +525,13 @@ export async function updateLedgerEntry(
 }
 
 /** Shared edit inside an existing owner transaction; the caller invalidates caches after commit. */
-export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id: number, change: LedgerEntryChange): Promise<LedgerRow> {
+export async function updateLedgerEntryInTx(
+  tx: LedgerTx,
+  owner: LedgerOwner,
+  id: number,
+  change: LedgerEntryChange,
+  options: { internal?: boolean } = {},
+): Promise<LedgerRow> {
   const set: Partial<typeof expenses.$inferInsert> = {};
   if (change.type !== undefined) set.type = change.type;
   if (change.category !== undefined) set.category = change.category;
@@ -634,9 +640,34 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   await applyPurposeCountDeltasInTx(tx, owner, [{ row, delta: -1 }, { row: after, delta: 1 }]);
 
   // A row recorded from a bank message that the user files elsewhere teaches where that merchant goes next time
-  // (decision 0030).
+  // (decision 0030). An edit that changes what the message read (amount, type, date, description, wallet, or a
+  // non-pending category) marks the captured payment as user-corrected so bulk undo leaves it intact and the breaker
+  // counts it as a mistake.
   const captured = (row.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;
-  if (typeof captured === "number") await tx.update(captureAiJobs).set({ notice: null }).where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.eventId, captured), isNull(captureAiJobs.noticeDeliveredAt)));
+  if (typeof captured === "number") {
+    await tx.update(captureAiJobs).set({ notice: null }).where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.eventId, captured), isNull(captureAiJobs.noticeDeliveredAt)));
+    if (!options.internal) {
+      const details = capturedMetadata?.capture?.details;
+      const amountChanged = set.amount !== undefined && Number(set.amount) !== Number(row.amount);
+      const typeChanged = set.type !== undefined && set.type !== row.type;
+      const dateChanged = set.date !== undefined && set.date.getTime() !== row.date.getTime();
+      const descChanged = set.description !== undefined && set.description !== row.description;
+      const walletChanged = set.walletId !== undefined && set.walletId !== row.walletId && details?.walletPending !== true;
+      const nonPendingFilingChanged = filingChanged && details?.categoryPending !== true;
+      const feeChanged = change.linkedFeeAmount !== undefined;
+      if (amountChanged || typeChanged || dateChanged || meaningChanged || descChanged || walletChanged || nonPendingFilingChanged || feeChanged) {
+        await tx
+          .update(captureEvents)
+          .set({ correctedAt: new Date() })
+          .where(and(
+            eq(captureEvents.id, captured),
+            eq(captureEvents.userId, owner.userId),
+            eq(captureEvents.userType, owner.userType),
+            isNull(captureEvents.correctedAt),
+          ));
+      }
+    }
+  }
   if (typeof captured === "number" && ((set.category !== undefined && set.category !== row.category) || (set.subCategory !== undefined && set.subCategory !== row.subCategory))) {
     const [event] = await tx
       .select({ merchantKey: captureEvents.merchantKey })

@@ -221,10 +221,19 @@ interface Spend {
   latencyMs: number;
 }
 
-/** The tokens on the user's count, one ledger row per paid attempt, and the cost metric, as the pipeline records them. */
-async function recordSpend(user: SentenceUser, input: ReadSentenceInput, spend: Spend, metadata: Record<string, unknown>): Promise<void> {
+/** The tokens on the user's count, one ledger row per attempt, and the cost metric, as the pipeline records them. */
+async function recordSpend(
+  user: SentenceUser,
+  input: ReadSentenceInput,
+  spend: Spend,
+  metadata: Record<string, unknown>,
+  alreadyLogged?: ReadonlySet<LlmAttempt>,
+): Promise<void> {
   if (spend.totalTokens > 0) await trackAiTokens(user, spend.totalTokens, "parse", spend.model ?? undefined);
-  recordModelCalls(user, "parse", spend.attempts, { model: spend.model, tokens: spend.totalTokens, providerSlug: spend.servedBy ?? undefined });
+  const unlogged = alreadyLogged?.size ? spend.attempts.filter((attempt) => !alreadyLogged.has(attempt)) : spend.attempts;
+  if (unlogged.length || !alreadyLogged?.size) {
+    recordModelCalls(user, "parse", unlogged, { model: spend.model, tokens: spend.totalTokens, providerSlug: spend.servedBy ?? undefined });
+  }
   void recordAICostMetric({
     userId: user.id,
     userType: user.type,
@@ -272,17 +281,19 @@ export function chargeableTokens(totalTokens: number, cachedTokens: number, sett
 
 function chargeReadingAttempts(user: SentenceUser, spend: Pick<Spend, "attempts" | "totalTokens" | "cachedTokens">, settings: Record<string, string>, reservedTokens: number, attemptEstimate: number) {
   let charged = chargeableTokens(spend.totalTokens, spend.cachedTokens, settings);
+  const logged = new Set<LlmAttempt>();
   for (const attempt of spend.attempts) {
     if (attempt.totalTokens || attempt.promptTokens || attempt.completionTokens || attempt.latencyMs <= 0 ||
         (attempt.failure !== "timeout" && attempt.failure !== "network")) continue;
     const estimate = Math.min(attemptEstimate, Math.max(0, reservedTokens - charged));
     if (!estimate) break;
     charged += estimate;
+    logged.add(attempt);
     void recordAiLedger({ userId: user.id, userType: user.type, channel: "parse", providerSlug: attempt.slug,
       modelId: attempt.model, promptTokens: estimate, completionTokens: 0, latencyMs: attempt.latencyMs,
-      httpStatus: attempt.status ?? 0, finishReason: attempt.failure, metadata: { estimated: true } });
+      httpStatus: attempt.status ?? 0, finishReason: attempt.failure, outcome: attempt.failure, metadata: { estimated: true } });
   }
-  return charged;
+  return { charged, logged };
 }
 
 function traceOf(input: ReadSentenceInput, understanding: Understanding, decision: ParseDecision, confidence: number, itemCount: number, latencyMs: number): UnderstandingTrace {
@@ -413,10 +424,11 @@ async function readWithReservation(
     const failed = err instanceof UnderstandingUnavailableError ? err : null;
     const attempts = failed?.attempts ?? [];
     const tokens = failed?.tokens ?? { promptTokens: 0, completionTokens: 0, cachedTokens: 0, totalTokens: 0 };
-    if (lease && failed) checkpoint(lease, chargeReadingAttempts(user, { attempts, totalTokens: tokens.totalTokens, cachedTokens: tokens.cachedTokens }, settings, reservedTokens, attemptEstimate));
+    const billed = lease && failed ? chargeReadingAttempts(user, { attempts, totalTokens: tokens.totalTokens, cachedTokens: tokens.cachedTokens }, settings, reservedTokens, attemptEstimate) : null;
+    if (lease && billed) checkpoint(lease, billed.charged);
     await recordSpend(user, input, {
       attempts, model: attempts.at(-1)?.model ?? null, servedBy: attempts.at(-1)?.slug ?? null, ...tokens, latencyMs: Date.now() - startedAt,
-    }, { outcome: "unavailable" });
+    }, { outcome: "unavailable" }, billed?.logged);
     // The error itself is not logged: its attempts may carry a provider's message about what it was sent.
     log.warn(
       {
@@ -428,7 +440,8 @@ async function readWithReservation(
     );
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE, cause: err });
   }
-  const chargedTokens = lease ? chargeReadingAttempts(user, understanding.usage, settings, reservedTokens, attemptEstimate) : 0;
+  const billed = lease ? chargeReadingAttempts(user, understanding.usage, settings, reservedTokens, attemptEstimate) : null;
+  const chargedTokens = billed?.charged ?? 0;
   if (lease) checkpoint(lease, chargedTokens);
 
   const itemContext = { people: context.people, businessId, today: context.today, now: new Date() };
@@ -445,7 +458,7 @@ async function readWithReservation(
   const restateSentence = understanding.restateSentence;
   const processingTimeMs = Date.now() - startedAt;
 
-  await recordSpend(user, input, spendOf(understanding.usage), { decision, itemCount: items.length, source: understanding.source });
+  await recordSpend(user, input, spendOf(understanding.usage), { decision, itemCount: items.length, source: understanding.source }, billed?.logged);
 
   const flags = [...new Set(understanding.events.flatMap((event) => event.flags))];
   const parseModel = understanding.usage.model ?? "";

@@ -335,6 +335,7 @@ export const pendingClarifications = mysqlTable(
   (t) => [
     index("clarifications_user_idx").on(t.userId, t.userType),
     index("clarifications_status_idx").on(t.status),
+    index("clarifications_status_created_idx").on(t.status, t.createdAt, t.id),
     index("clarifications_expense_idx").on(t.expenseId),
   ]
 );
@@ -1542,6 +1543,8 @@ export const captureEvents = mysqlTable(
     walletId: int("wallet_id"),
     expenseId: int("expense_id"),
     deviceId: int("device_id").notNull(),
+    /** Set when the user edited the recorded ledger entry by hand: excluded from bulk undo and counted against the bank. */
+    correctedAt: datetime("corrected_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     resolvedAt: datetime("resolved_at"),
   },
@@ -2410,6 +2413,8 @@ export const aiTokenLedgers = mysqlTable(
     latencyMs: int("latency_ms").notNull().default(0),
     httpStatus: int("http_status").notNull().default(200),
     finishReason: varchar("finish_reason", { length: 30 }).default("stop"),
+    /** "ok" when a model answered, or the failure kind ("rate_limited", "timeout", "auth", "server", ...). */
+    outcome: varchar("outcome", { length: 32 }).notNull().default("ok"),
     conversationId: int("conversation_id"),
     classificationLogId: int("classification_log_id"),
     metadata: json("metadata"),
@@ -2518,6 +2523,7 @@ export const aiCostMonthly = mysqlTable(
     userId: int("user_id").notNull(),
     userType: varchar("user_type", { length: 50 }).notNull(),
     billingPeriod: varchar("billing_period", { length: 7 }).notNull(), // "YYYY-MM"
+    channel: varchar("channel", { length: 30 }).notNull().default(""),
     providerSlug: varchar("provider_slug", { length: 50 }).notNull(),
     modelId: varchar("model_id", { length: 200 }).notNull(),
     totalTokens: int("total_tokens").notNull().default(0),
@@ -2533,9 +2539,11 @@ export const aiCostMonthly = mysqlTable(
       t.userId,
       t.userType,
       t.billingPeriod,
+      t.channel,
       t.providerSlug,
       t.modelId,
     ),
+    index("ai_cost_monthly_period_idx").on(t.billingPeriod),
   ],
 );
 

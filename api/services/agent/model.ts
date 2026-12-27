@@ -16,7 +16,7 @@ import { geminiFallbackChain, mapModelName } from "../../lib/model-mapper";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { analystKeys } from "../voice/analyst/gemini";
 import type { ToolDeclaration } from "../voice/engine/types";
-import type { AgentStepAnswer, AgentStepInput, AgentToolCall, AgentTurnItem } from "./types";
+import type { AgentFailedAttempt, AgentStepAnswer, AgentStepInput, AgentToolCall, AgentTurnItem } from "./types";
 
 export class AgentModelError extends Error {
   constructor(
@@ -24,6 +24,8 @@ export class AgentModelError extends Error {
     message: string,
     /** Words already reached the user: the step cannot move to another route. */
     readonly streamed = false,
+    readonly httpStatus = 0,
+    readonly attempts: AgentFailedAttempt[] = [],
   ) {
     super(message);
   }
@@ -62,10 +64,10 @@ interface Route {
 const GEMINI_REST = "https://generativelanguage.googleapis.com/v1beta/models";
 
 function failure(status: number, body: string): AgentModelError {
-  if (status === 429 || /quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(body)) return new AgentModelError("quota", `http_${status}`);
-  if (status >= 500) return new AgentModelError("overloaded", `http_${status}`);
-  if (status === 401 || status === 403) return new AgentModelError("refused", `http_${status}`);
-  return new AgentModelError("bad_request", `http_${status}`);
+  if (status === 429 || /quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(body)) return new AgentModelError("quota", `http_${status}`, false, status);
+  if (status >= 500) return new AgentModelError("overloaded", `http_${status}`, false, status);
+  if (status === 401 || status === 403) return new AgentModelError("refused", `http_${status}`, false, status);
+  return new AgentModelError("bad_request", `http_${status}`, false, status);
 }
 
 /** Reads a server-sent-events body, handing each `data:` payload (with the `event:` before it) to `onData`. */
@@ -491,7 +493,7 @@ async function stepOn(route: Route, input: AgentStepInput): Promise<AgentStepAns
     return { ...answer, costUsd: cost?.usd ?? 0, latencyMs: Date.now() - started };
   } catch (error) {
     if (error instanceof AgentModelError) {
-      if (streamed && !error.streamed) throw new AgentModelError(error.code, error.message, true);
+      if (streamed && !error.streamed) throw new AgentModelError(error.code, error.message, true, error.httpStatus);
       throw error;
     }
     if (input.signal.aborted) throw new AgentModelError("timeout", "turn_aborted", streamed);
@@ -510,11 +512,23 @@ export async function agentModelStep(input: AgentStepInput): Promise<AgentStepAn
     : routes;
   if (!usable.length) throw new AgentModelError("no_route", "no_chat_model");
   let last = new AgentModelError("no_route", "no_answer");
+  const failedAttempts: AgentFailedAttempt[] = [];
   for (const route of usable) {
+    const started = Date.now();
     try {
-      return await stepOn(route, input);
+      const answer = await stepOn(route, input);
+      return failedAttempts.length ? { ...answer, failedAttempts } : answer;
     } catch (error) {
-      last = error instanceof AgentModelError ? error : new AgentModelError("network", "unknown");
+      const err = error instanceof AgentModelError ? error : new AgentModelError("network", "unknown");
+      failedAttempts.push({
+        provider: route.slug,
+        providerId: route.providerId,
+        model: route.model,
+        outcome: err.code,
+        httpStatus: err.httpStatus,
+        latencyMs: Date.now() - started,
+      });
+      last = new AgentModelError(err.code, err.message, err.streamed, err.httpStatus, [...failedAttempts]);
       if (last.streamed || last.code === "timeout" || input.signal.aborted) throw last;
     }
   }

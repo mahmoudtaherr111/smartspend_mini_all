@@ -99,6 +99,21 @@ describe("ai ledger", () => {
     expect(Number(written)).toBeCloseTo(6, 6);
   });
 
+  it("records zero-token refused and timed-out attempts with their failure outcome", async () => {
+    recordModelCalls({ id: 7, type: "local" }, "business", [
+      { slug: "gemini", model: "gemini-3.5-flash-lite", ok: false, latencyMs: 200, failure: "rate_limited", status: 429, promptTokens: 0, completionTokens: 0 },
+      { slug: "gemini", model: "gemini-3.5-flash-lite", ok: false, latencyMs: 300, failure: "server", status: 503, promptTokens: 0, completionTokens: 0 },
+      { slug: "gemini", model: "gemini-3.5-flash-lite", ok: false, latencyMs: 8000, failure: "timeout", promptTokens: 0, completionTokens: 0 },
+      { slug: "groq", model: "llama", ok: false, latencyMs: 0, failure: "timeout", message: "skipped: 50ms left of the 8000ms budget" },
+    ], { model: null, tokens: 0 });
+    await vi.waitFor(() => expect(inserted).toHaveLength(3));
+    expect(inserted.map((row) => ({ httpStatus: row.httpStatus, outcome: row.outcome }))).toEqual([
+      { httpStatus: 429, outcome: "rate_limited" },
+      { httpStatus: 503, outcome: "server" },
+      { httpStatus: 0, outcome: "timeout" },
+    ]);
+  });
+
   it("names the provider behind a base URL", () => {
     expect(providerSlugForBaseUrl("https://api.fireworks.ai/inference/v1")).toBe("fireworks");
     expect(providerSlugForBaseUrl("https://openrouter.ai/api/v1")).toBe("openrouter");

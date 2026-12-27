@@ -108,8 +108,8 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/admin-agent-router.ts` | `api-core`, `database`, `platform`, `whatsapp` | — | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — |
-| `api/admin-console-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `arabic-nlp`, `billing`, `contracts`, `database`, `platform`, `understanding` | — | `ai_token_ledgers`, `api_key_errors`, `capture_devices`, `classification_logs`, `expense_daily_rollups`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_events`, `store_purchases`, `support_assignments`, `support_tickets`, `user_analytics`, `users` | — |
-| `api/admin-router.ts` | `accounts`, `ai-governance`, `ai-providers`, `api-core`, `auth`, `coaching`, `contracts`, `database`, `notifications`, `platform`, `security` | — | `admin_audit_logs`, `ai_models`, `ai_providers`, `ai_token_ledgers`, `classification_logs`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `system_settings`, `user_correction_rules`, `user_dictionaries`, `users` | `ai_models`, `ai_providers`, `local_users`, `notification_templates`, `pending_clarifications`, `pro_subscriptions`, `system_settings`, `user_correction_rules`, `user_dictionaries`, `users` |
+| `api/admin-console-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `arabic-nlp`, `billing`, `contracts`, `database`, `platform`, `understanding` | — | `ai_cost_monthly`, `ai_token_ledgers`, `api_key_errors`, `capture_devices`, `classification_logs`, `expense_daily_rollups`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_events`, `store_purchases`, `support_assignments`, `support_tickets`, `user_analytics`, `users`, `whatsapp_messages` | — |
+| `api/admin-router.ts` | `accounts`, `ai-governance`, `ai-providers`, `api-core`, `auth`, `capture-intake`, `coaching`, `contracts`, `database`, `notifications`, `platform`, `security` | — | `admin_audit_logs`, `ai_models`, `ai_providers`, `ai_token_ledgers`, `capture_sources`, `classification_logs`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `system_settings`, `user_correction_rules`, `user_dictionaries`, `users` | `ai_models`, `ai_providers`, `local_users`, `notification_templates`, `pending_clarifications`, `pro_subscriptions`, `system_settings`, `user_correction_rules`, `user_dictionaries`, `users` |
 | `api/admin-whatsapp-router.ts` | `api-core`, `database`, `platform`, `security`, `whatsapp` | — | `local_users`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `system_settings`, `whatsapp_messages` |
 | `api/ads-router.ts` | `api-core`, `contracts`, `database`, `platform`, `security` | — | `ad_impressions`, `ads` | `ad_clicks`, `ad_impressions`, `ads` |
 | `api/ai-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `billing`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `gemini` | `ai_summaries` | `ai_summaries`, `user_dictionaries` |
@@ -120,7 +120,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/auth-router.ts` | `api-core`, `auth`, `database`, `platform` | `google-oauth` | `local_users`, `users` | `local_users`, `users` |
 | `api/budget-router.ts` | `ai-insights`, `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security`, `understanding` | — | `user_budgets` | `user_budgets` |
 | `api/business-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `business_categories`, `user_businesses`, `user_contacts` | `business_categories`, `user_businesses`, `user_contacts` |
-| `api/capture-admin-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `database`, `security` | — | `capture_signals`, `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` |
+| `api/capture-admin-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `database`, `platform`, `security` | — | `capture_signals`, `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` |
 | `api/capture-router.ts` | `ai-consent`, `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `platform`, `security` | — | — | — |
 | `api/chat-router.ts` | `ai-actions`, `ai-agent`, `ai-memory`, `api-core`, `contracts`, `database`, `platform`, `voice` | — | `ai_memory_items`, `chat_conversations`, `chat_messages` | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `ai_pending_actions`, `chat_conversations`, `chat_messages`, `pending_clarifications` |
 | `api/client-report-router.ts` | `api-core`, `platform`, `security` | — | — | — |
@@ -214,7 +214,7 @@ Environment validation, Redis client (cache, shared state for one-time codes, ge
 | `api/lib/shared-generation.ts` | — | — | — | — |
 | `api/lib/system-settings-registry.ts` | `contracts` | — | — | — |
 | `api/lib/voice-settings.ts` | — | — | — | — |
-| `api/services/admin-alerts.ts` | `database`, `whatsapp` | — | `in_app_notifications`, `local_users`, `users` | `in_app_notifications` |
+| `api/services/admin-alerts.ts` | `ai-providers`, `database`, `whatsapp` | — | `in_app_notifications`, `local_users`, `users` | `in_app_notifications` |
 | `api/services/job-runs.ts` | `database` | — | `scheduled_job_runs` | `scheduled_job_runs` |
 | `api/services/scheduler-lock.ts` | `database` | — | — | — |
 | `api/services/server-status.ts` | `ai-providers`, `database`, `notifications`, `storage`, `whatsapp` | — | `ai_providers`, `local_users`, `push_subscriptions`, `scheduled_job_runs`, `users`, `whatsapp_messages` | — |
@@ -541,7 +541,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/ios-shortcuts.ts` | `contracts`, `database`, `platform` | — | `capture_events` | — |
 | `api/lib/capture/markers.ts` | `arabic-nlp`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security` | — | `capture_markers`, `user_wallets` | `capture_markers` |
 | `api/lib/capture/memory.ts` | `contracts`, `database`, `platform` | — | `capture_memory`, `capture_user_pairs` | `capture_memory`, `capture_user_pairs` |
-| `api/lib/capture/operations.ts` | `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage` | `capture_events`, `system_settings` |
+| `api/lib/capture/operations.ts` | `capture-catalog`, `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_sources`, `capture_usage` | `capture_events`, `in_app_notifications`, `system_settings` |
 | `api/lib/capture/own-pairs.ts` | `database`, `ledger` | — | `capture_events`, `capture_markers`, `expenses` | `capture_markers` |
 | `api/lib/capture/questions.ts` | `contracts`, `database`, `ledger`, `platform`, `understanding` | — | `capture_questions`, `expenses` | `capture_questions` |
 | `api/lib/capture/same-payment-question.ts` | `contracts`, `database`, `ledger`, `platform` | — | `expenses` | — |

@@ -38,6 +38,15 @@ export interface AgentStepInput {
   onText?: (delta: string) => void;
 }
 
+export interface AgentFailedAttempt {
+  provider: string;
+  providerId: number | null;
+  model: string;
+  outcome: string;
+  httpStatus: number;
+  latencyMs: number;
+}
+
 export interface AgentStepAnswer {
   provider: string;
   providerId: number | null;
@@ -52,6 +61,8 @@ export interface AgentStepAnswer {
   costUsd: number;
   latencyMs: number;
   finishReason?: string;
+  /** Routes that failed before this route answered. */
+  failedAttempts?: AgentFailedAttempt[];
 }
 
 /** What a turn tells the client while it works and when it is done. */

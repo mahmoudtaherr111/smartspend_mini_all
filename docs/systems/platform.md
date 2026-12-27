@@ -129,8 +129,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
   (`ad_impressions`, of which only today's are counted) and 400 for messages admins sent to many people (`notification_sends`), sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
   stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
-  days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
-  in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
+  days once the conversation has a summary; expired challenges and pending actions, answered clarifications after 7 days, and unanswered pending clarifications after 30 days. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` (grouped with `channel`) and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.
 
 ## Cache
@@ -178,7 +177,7 @@ the host), kept 14 days; a write that fails, as before migration 0048 is applied
 (`job_runs.write_failed`). Every process registers the schedules (`registerJobSchedule`), crons on or off, so
 `adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is
 older than twice its interval, at least an hour, counted from the first recorded run. `ops-watch` (every 15 minutes)
-tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour) and a server check that
+tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour), elevated AI call failure rates over the last hour (`ai-failures`, once an hour), and a server check that
 fails on two passes in a row (once per 6 hours; a refused credential, payment or template on the first), so a Redis or database a moment from connected after a restart wakes
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
@@ -230,15 +229,13 @@ Checked against the code; each one names where it lives.
    `api/services/storage/index.ts` and the S3 driver read the storage driver, bucket, endpoint, keys and
    public URL; `GROQ_API_KEY` in `api/ai-router.ts`, `GEMINI_API_KEY` in `api/lib/ai-gateway.ts`, and `NODE_ENV` in `api/chat-router.ts`, `api/local-auth-router.ts` and
    `api/middleware.ts` are read directly too.
-2. **Debt.** `ai_cost_monthly` is written by the retention rollup and read by nothing but account deletion, so the
-   history the admin screens show ends where the ninety-day pruning starts.
-3. **Debt.** `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
-4. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
+2. **Debt.** `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
+3. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
    update can silently turn into zeroes.
-5. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
+4. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
    entry and `NODE_ENV=production`; `api/server.ts` runs the API alone, without the console. Both start through
    `startHttpServer` in `api/lib/http-server.ts`.
-6. **Debt.** The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten:
+5. **Debt.** The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten:
    they write plain text without event names, and only an error handed to them whole is scrubbed. The ones that
    print `error.message` as text print provider, socket and storage errors today, or failed reads whose values
    are ids and dates (`api/ai-router.ts`,
@@ -317,7 +314,9 @@ Migration 0074 gives `expenses` the columns that say what an entry is and adds `
 `scheduled_cashflows.stopped_on`, the day a commitment was paused or ended. Migration 0079 adds the
 indexes the app's bounded reads use and `user_wallets.settled_from`, `settled_to` and `settled_moved`, the older part of a balance (decision 0098). Migration 0080
 adds `notification_sends`, a message to many people and how far it got, `scheduled_cashflows.next_reminder_at`, what became of each reminder and
-notification, and an index on the WhatsApp messages Meta bills.
+notification, and an index on the WhatsApp messages Meta bills. Migration 0086 adds `ai_token_ledgers.outcome`,
+`ai_cost_monthly.channel` (with its updated unique key and `billing_period` index), `capture_events.corrected_at`, and
+`clarifications_status_created_idx` on `pending_clarifications`.
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

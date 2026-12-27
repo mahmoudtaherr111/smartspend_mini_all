@@ -165,9 +165,9 @@ describe("finding the source of a notification", () => {
     expect(sourceForPackage(catalog, "com.whatsapp")).toBeNull();
   });
 
-  it("by a confirmed sender id, without case or spaces", () => {
+  it("by a confirmed sender id, without case or spaces, keeping disabled banks attributed", () => {
     expect(sourceForSender(catalog, " cib ")?.slug).toBe("cib");
-    expect(sourceForSender(catalog, "OLDBANK")).toBeNull();
+    expect(sourceForSender(catalog, "OLDBANK")).toMatchObject({ slug: "old_bank", status: "disabled" });
     expect(sourceForSender(catalog, "")).toBeNull();
   });
 

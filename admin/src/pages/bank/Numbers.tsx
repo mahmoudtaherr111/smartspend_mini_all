@@ -22,8 +22,10 @@ const OUTCOME: Record<string, string> = {
 export function Numbers() {
   const [days, setDays] = useState(7);
   const funnel = trpc.captureAdmin.funnel.useQuery({ days });
+  const catalog = trpc.captureAdmin.catalog.useQuery();
   const [undo, setUndo] = useState({ sourceSlug: "", hours: "24" });
-  const [preview, setPreview] = useState<{ rows: number; users: number; range: { sourceSlug: string; from: string; to: string; onlyAuto: boolean } } | null>(null);
+  const [preview, setPreview] = useState<{ rows: number; users: number; corrected: number; max: number; range: { sourceSlug: string; from: string; to: string; onlyAuto: boolean } } | null>(null);
+  const [undoProgress, setUndoProgress] = useState<{ removed: number; total: number } | null>(null);
   const bulk = trpc.captureAdmin.bulkUndo.useMutation({ onError: (error) => toast.error(error.message) });
 
   const resume = trpc.captureAdmin.resumeSource.useMutation({
@@ -44,17 +46,45 @@ export function Numbers() {
   const waiting = data.model.filter((row) => row.status !== "done").reduce((sum, row) => sum + row.jobs, 0);
 
   const runUndo = async () => {
-    const range = { sourceSlug: undo.sourceSlug.trim(), from: new Date(Date.now() - Number(undo.hours) * 3600_000).toISOString(), to: new Date().toISOString(), onlyAuto: true };
+    const range = { sourceSlug: undo.sourceSlug.trim().toLowerCase(), from: new Date(Date.now() - Number(undo.hours) * 3600_000).toISOString(), to: new Date().toISOString(), onlyAuto: true };
     const counted = await bulk.mutateAsync({ ...range, apply: false });
-    if (!counted.rows) return void toast.info("مفيش عمليات اتسجلت لوحدها من البنك ده في الفترة دي.");
-    setPreview({ rows: counted.rows, users: counted.users, range });
+    if (!counted.rows) {
+      if (counted.corrected > 0) {
+        return void toast.info(`مفيش عمليات هتتلغي — فيه ${counted.corrected} عملية أصحابها عدّلوها بإيدهم وبتفضل زي ما هي.`);
+      }
+      return void toast.info("مفيش عمليات اتسجلت لوحدها من البنك ده في الفترة دي.");
+    }
+    setPreview({ rows: counted.rows, users: counted.users, corrected: counted.corrected, max: counted.max, range });
   };
   const applyUndo = async () => {
     if (!preview) return;
-    const done = await bulk.mutateAsync({ ...preview.range, apply: true });
-    setPreview(null);
-    toast.success(`اتلغت ${done.removed} عملية`);
-    void funnel.refetch();
+    let totalRemoved = 0;
+    let remaining = preview.rows;
+    setUndoProgress({ removed: 0, total: preview.rows });
+    try {
+      for (;;) {
+        const done = await bulk.mutateAsync({ ...preview.range, apply: true });
+        totalRemoved += done.removed;
+        remaining = done.remaining;
+        setUndoProgress({ removed: totalRemoved, total: preview.rows });
+        if (remaining <= 0 || done.removed === 0) break;
+      }
+      setPreview(null);
+      toast.success(
+        remaining > 0
+          ? `اتلغت ${totalRemoved} عملية، ولسه فاضل ${remaining} — دوس تاني عشان تكمل.`
+          : `اتلغت ${totalRemoved} عملية بالكامل، واتبعت تنبيه لكل مستخدم.`,
+      );
+      void funnel.refetch();
+    } catch {
+      if (totalRemoved > 0) {
+        setPreview({ ...preview, rows: remaining });
+        toast.info(`اتلغت ${totalRemoved} عملية قبل ما يحصل خطأ، ولسه فاضل ${remaining} — دوس تاني عشان تكمل.`);
+        void funnel.refetch();
+      }
+    } finally {
+      setUndoProgress(null);
+    }
   };
 
   return (
@@ -68,7 +98,7 @@ export function Numbers() {
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="اتسجلت لوحدها" value={data.rows.reduce((sum, row) => sum + row.auto, 0)} />
-        <Stat label="المستخدمين لغوها" value={data.rows.reduce((sum, row) => sum + row.autoUndone, 0)} tone="warn" />
+        <Stat label="اتلغت أو اتعدّلت" value={data.rows.reduce((sum, row) => sum + row.autoUndone, 0)} tone="warn" />
         <Stat label="مستنية الموديل دلوقتي" value={waiting} hint={data.oldestWaitingAt ? `أقدم واحدة من ${new Date(data.oldestWaitingAt).toLocaleTimeString("ar-EG")}` : undefined} />
       </div>
       {data.paused.length > 0 && (
@@ -86,7 +116,7 @@ export function Numbers() {
       <section className="overflow-x-auto rounded-xl border">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-xs text-muted-foreground">
-            <tr>{["البنك", "النوع", "اتسجلت", "لوحدها", "اتلغت", "مستنية", "فوق الحد"].map((head) => <th key={head} className="p-2 text-start font-medium">{head}</th>)}</tr>
+            <tr>{["البنك", "النوع", "اتسجلت", "لوحدها", "اتلغت/اتعدّلت", "مستنية", "فوق الحد"].map((head) => <th key={head} className="p-2 text-start font-medium">{head}</th>)}</tr>
           </thead>
           <tbody>
             {data.rows.length === 0 ? (
@@ -99,7 +129,10 @@ export function Numbers() {
                   <td className="p-2">{KIND[row.kind] ?? row.kind}</td>
                   <td className="num p-2">{row.recorded}</td>
                   <td className="num p-2">{row.auto}</td>
-                  <td className={`num p-2 ${undoneShare >= 0.1 ? "font-bold text-rose-700" : ""}`}>{row.autoUndone}</td>
+                  <td className={`num p-2 ${undoneShare >= 0.1 ? "font-bold text-rose-700" : ""}`}>
+                    {row.autoUndone}
+                    {row.autoCorrected > 0 && <span className="ms-1 text-xs font-normal text-muted-foreground">({row.autoCorrected} اتعدّلت)</span>}
+                  </td>
                   <td className="num p-2">{row.review}</td>
                   <td className="num p-2">{row.held}</td>
                 </tr>
@@ -141,15 +174,33 @@ export function Numbers() {
         <h3 className="font-semibold">إلغاء جماعي لبنك</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">لو بنك غيّر شكل رسايله واتسجلت عمليات غلط، الغي اللي اتسجل لوحده منه في آخر كام ساعة. هتشوف العدد قبل ما تأكد.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Input className="w-40" dir="ltr" placeholder="cib" aria-label="البنك" value={undo.sourceSlug} onChange={(e) => setUndo({ ...undo, sourceSlug: e.target.value })} />
+          <Input className="w-40" dir="ltr" list="bulk-undo-sources" placeholder="cib" aria-label="البنك" value={undo.sourceSlug} onChange={(e) => setUndo({ ...undo, sourceSlug: e.target.value })} />
+          <datalist id="bulk-undo-sources">
+            {(catalog.data?.sources ?? []).filter((s) => s.kind !== "sms_app").map((s) => <option key={s.slug} value={s.slug}>{s.nameAr}</option>)}
+          </datalist>
           <Input className="w-24" dir="ltr" inputMode="numeric" aria-label="الساعات" value={undo.hours} onChange={(e) => setUndo({ ...undo, hours: e.target.value.replace(/\D/g, "") })} />
           <span className="text-sm text-muted-foreground">ساعة</span>
           <Button variant="destructive" size="sm" disabled={!undo.sourceSlug.trim() || !Number(undo.hours) || bulk.isPending} onClick={() => void runUndo()}>شوف العدد وألغي</Button>
         </div>
       </section>
-      <Confirm open={!!preview} onOpenChange={(open) => !open && setPreview(null)} title={`تلغي ${preview?.rows ?? 0} عملية؟`} confirmLabel="ألغيها" danger
-        typeToConfirm={preview?.range.sourceSlug} busy={bulk.isPending} onConfirm={() => void applyUndo()}>
-        <p>هتتمسح من دفاتر {preview?.users ?? 0} مستخدم، وكل واحد هيرجعله عدد عملياته في الشهر. ده مابيترجعش.</p>
+      <Confirm open={!!preview} onOpenChange={(open) => !open && !undoProgress && setPreview(null)} title={`تلغي ${preview?.rows ?? 0} عملية؟`} confirmLabel="ألغيها" danger
+        typeToConfirm={preview?.range.sourceSlug} busy={bulk.isPending || !!undoProgress} onConfirm={() => void applyUndo()}>
+        <div className="space-y-2">
+          <p>هتتمسح من دفاتر {preview?.users ?? 0} مستخدم، وكل واحد هيرجعله عدد عملياته في الشهر وهيوصله تنبيه في التطبيق بالعدد والتواريخ. ده مابيترجعش.</p>
+          {preview && preview.corrected > 0 && (
+            <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+              فيه {preview.corrected} عملية أصحابها عدّلوها بإيدهم — دي هتفضل في دفاترهم ومش هتتمسح.
+            </p>
+          )}
+          {preview && preview.rows > preview.max && (
+            <p className="text-xs text-muted-foreground">
+              العدد أكبر من {preview.max}، فهيتلغي على دفعات لحد ما يخلص كله.
+            </p>
+          )}
+          {undoProgress && (
+            <p className="text-xs font-semibold">جاري الإلغاء… اتلغت {undoProgress.removed} من {undoProgress.total}</p>
+          )}
+        </div>
       </Confirm>
     </div>
   );
