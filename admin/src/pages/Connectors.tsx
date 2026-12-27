@@ -142,7 +142,6 @@ export function Connectors() {
                             <span dir="ltr">{model.displayName || model.modelId}</span>
                             <span className="text-xs text-muted-foreground">
                               {purposes.map((p) => PURPOSE[p] ?? p).join("، ") || "مالوش استخدام"}
-                              {model.isDefaultForPurpose ? " · الأساسي" : " · احتياطي"}
                               {" · "}دخول {usd(model.inputPricePer1M)} وخروج {usd(model.outputPricePer1M)} لكل مليون توكن
                             </span>
                           </li>

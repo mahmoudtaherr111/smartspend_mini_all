@@ -8,6 +8,7 @@ import {
   aiCostMonthly,
   aiTokenLedgers,
   apiKeyErrors,
+  captureAiDays,
   captureDevices,
   classificationLogs,
   expenseDailyRollups,
@@ -23,7 +24,8 @@ import {
   users,
   whatsappMessages,
 } from "../db/schema";
-import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
+import { cachedInputShareSince, generalCostUsdSince, voiceCostUsdSince } from "./lib/ai-ledger";
+import { captureDailyCaps } from "./lib/capture/model-reader";
 import { arabicToEnglishNumbers } from "./lib/text-normalizer";
 import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
@@ -32,7 +34,7 @@ import { paceOf } from "./lib/understanding/pace";
 import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { minVersionImpact, readClient } from "./lib/client-platform";
-import { dailyAiCapUsd } from "./lib/feature-switches";
+import { dailyAiCapUsd, dailyVoiceCapUsd } from "./lib/feature-switches";
 import { businessDateKey, businessDayRange, businessMonthRange, shiftMonthKey, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -213,9 +215,28 @@ export const adminConsoleRouter = router({
 
     let aiCostToday: number | null = null;
     try {
-      aiCostToday = await ledgerTotalCostUsdSince(today);
+      aiCostToday = await generalCostUsdSince(today);
     } catch {
       aiCostToday = null;
+    }
+
+    let captureCostToday: number | null = null;
+    try {
+      const [captureRow] = await db
+        .select({ costUsd: captureAiDays.costUsd })
+        .from(captureAiDays)
+        .where(eq(captureAiDays.day, todayDay))
+        .limit(1);
+      captureCostToday = Number(captureRow?.costUsd ?? 0);
+    } catch {
+      captureCostToday = null;
+    }
+
+    let voiceCostToday: number | null = null;
+    try {
+      voiceCostToday = await voiceCostUsdSince(today);
+    } catch {
+      voiceCostToday = null;
     }
 
     const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
@@ -272,6 +293,10 @@ export const adminConsoleRouter = router({
         lastWeek === null || returned === null || lastWeek === 0 ? null : Math.round((returned / lastWeek) * 100),
       aiCostToday,
       aiDailyCapUsd: dailyAiCapUsd(settings),
+      captureCostToday,
+      captureDailyCapUsd: captureDailyCaps(settings)?.all ?? 0,
+      voiceCostToday,
+      voiceDailyCapUsd: dailyVoiceCapUsd(settings),
       activeStoreSubs,
       openTickets,
       oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
@@ -286,6 +311,22 @@ export const adminConsoleRouter = router({
       },
     };
   }),
+
+  // How many accounts are on each plan (for confirming plan-wide switches).
+  planCounts: adminProcedure.query(() =>
+    withCache("admin:plan-counts", 60, async () => {
+      const [google, local] = await Promise.all([
+        db.select({ plan: users.plan, count: count() }).from(users).groupBy(users.plan),
+        db.select({ plan: localUsers.plan, count: count() }).from(localUsers).groupBy(localUsers.plan),
+      ]);
+      const counts = { free: 0, pro: 0, ultra: 0 };
+      for (const row of [...google, ...local]) {
+        const plan = asPlan(row.plan ?? undefined);
+        counts[plan] += Number(row.count ?? 0);
+      }
+      return counts;
+    }),
+  ),
 
   // Find a person by name, phone or email, or list those of a role or a plan, across Google and phone accounts,
   // newest first. A page at a time: the cursor is the lowest id already shown of each kind of account.
@@ -794,8 +835,9 @@ export const adminConsoleRouter = router({
   // people record, which platforms and versions they use, and store subscriptions. Days are Cairo days.
   growth: adminProcedure
     .input(z.object({ days: z.number().int().min(7).max(60).default(30) }))
-    .query(async ({ input }) => {
+    .query(({ input }) => {
       const todayStart = startOfBusinessDay();
+      return withCache(`admin:growth:${businessDateKey(todayStart)}:${input.days}`, 300, async () => {
       // One boundary per day, oldest first, from Cairo's own midnights (a DST change makes a day 23 or 25 hours).
       const starts: Date[] = [];
       for (let back = input.days - 1; back >= 0; back--) {
@@ -930,6 +972,7 @@ export const adminConsoleRouter = router({
           .map((row) => ({ platform: row.platform, version: row.version && row.version !== "null" ? row.version : "قديم", people: Number(row.people) })),
         subscriptions: subscriptions.map((row) => ({ store: row.store, status: row.status, count: Number(row.count) })),
       };
+      });
     }),
   // Money: store subscriptions now and this month, a monthly revenue estimate from the published prices, and the
   // latest subscriptions with who holds them.

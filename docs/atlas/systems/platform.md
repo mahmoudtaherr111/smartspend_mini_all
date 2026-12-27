@@ -181,6 +181,7 @@ flowchart LR
   mod_api_routers -.-> tbl_ai_cost_monthly
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
+  mod_api_routers -.-> tbl_capture_ai_days
   mod_api_routers -.-> tbl_capture_devices
   mod_api_routers -.-> tbl_capture_signals
   mod_api_routers -.-> tbl_expense_daily_rollups
@@ -387,7 +388,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `auth_challenges` | D | `api-core`, `api-routers`, `jobs` | `api-routers` |
 | `business_categories` | A | `api-routers` | `api-routers` |
 | `capture_ai_accounts` | D | `jobs` | — |
-| `capture_ai_days` | D | `jobs` | — |
+| `capture_ai_days` | D | `jobs` | `api-routers` |
 | `capture_ai_jobs` | D | `jobs` | — |
 | `capture_ai_reservations` | D | `jobs` | — |
 | `capture_devices` | A | — | `api-routers` |

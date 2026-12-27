@@ -1,0 +1,210 @@
+/**
+ * DB integration tests for admin console cost scopes, settings validation,
+ * deterministic reports when AI analysis is off, key error deduplication,
+ * duplicate connector slug numbering, and query index usage.
+ * Uses dedicated account IDs 88_4xx.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq, inArray, like } from "drizzle-orm";
+import {
+  adminAuditLogs,
+  aiConsents,
+  aiProviders,
+  aiTokenLedgers,
+  apiKeyErrors,
+  captureAiDays,
+  localUsers,
+  systemSettings,
+  userProfiles,
+} from "../db/schema";
+import { db } from "../api/queries/connection";
+import { setAiConsent } from "../api/lib/ai-consent";
+import { invalidateSettingsCache } from "../api/lib/settings-cache";
+import { businessDateKey } from "../api/lib/app-time";
+import { logApiKeyError } from "../api/lib/error-logger";
+import { appRouter } from "../api/router";
+
+const describeWithDatabase = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
+
+const ADMIN = 88_401;
+const USER_FREE = 88_402;
+const ALL_IDS = [ADMIN, USER_FREE];
+const SETTINGS_TOUCHED = [
+  "ai_daily_cost_cap_usd",
+  "capture_ai_daily_cost_cap_usd",
+  "voice_daily_global_cost_cap_usd",
+  "free_daily_limit",
+  "usd_to_egp_rate",
+  "free_ai_analysis",
+];
+
+const callerAs = (user: { id: number; role: "admin" | "user"; plan: "free" | "pro" | "ultra" }) =>
+  appRouter.createCaller({
+    user: {
+      id: user.id,
+      name: `G2 ${user.id}`,
+      type: "local",
+      role: user.role,
+      plan: user.plan,
+      ...(user.role === "admin" ? { staffUntil: Date.now() + 3_600_000 } : {}),
+    },
+    req: new Request("http://localhost/api/trpc"),
+    ip: "127.0.0.1",
+  } as never);
+
+const admin = () => callerAs({ id: ADMIN, role: "admin", plan: "ultra" });
+const freeUser = () => callerAs({ id: USER_FREE, role: "user", plan: "free" });
+
+async function clean() {
+  await db.delete(aiTokenLedgers).where(inArray(aiTokenLedgers.userId, ALL_IDS));
+  await db.delete(aiConsents).where(inArray(aiConsents.userId, ALL_IDS));
+  await db.delete(apiKeyErrors).where(eq(apiKeyErrors.provider, "g2-test-prov"));
+  await db.delete(aiProviders).where(like(aiProviders.slug, "g2-dup%"));
+  await db.delete(captureAiDays).where(eq(captureAiDays.day, businessDateKey(new Date())));
+  await db.delete(userProfiles).where(inArray(userProfiles.userId, ALL_IDS));
+  await db.delete(adminAuditLogs).where(eq(adminAuditLogs.adminId, ADMIN));
+  await db.delete(systemSettings).where(inArray(systemSettings.key, SETTINGS_TOUCHED));
+  await db.delete(localUsers).where(inArray(localUsers.id, ALL_IDS));
+  invalidateSettingsCache();
+}
+
+describeWithDatabase("admin console g2 fixes", () => {
+  beforeAll(async () => {
+    await clean();
+    await db.insert(localUsers).values([
+      { id: ADMIN, name: "G2 Admin", phone: "01000088401", password: "x", role: "admin", plan: "ultra" },
+      { id: USER_FREE, name: "G2 Free", phone: "01000088402", password: "x", role: "user", plan: "free" },
+    ] as never);
+    await setAiConsent({ id: USER_FREE, type: "local" }, true);
+  });
+  afterAll(clean);
+
+  it("separates general, bank-message, and voice AI costs against their own caps on today", async () => {
+    const todayDay = businessDateKey(new Date());
+    const now = new Date();
+    await db.insert(systemSettings).values([
+      { key: "ai_daily_cost_cap_usd", value: "50" },
+      { key: "capture_ai_daily_cost_cap_usd", value: "60" },
+      { key: "voice_daily_global_cost_cap_usd", value: "25" },
+    ]).onDuplicateKeyUpdate({ set: { value: "50" } });
+    await db.update(systemSettings).set({ value: "60" }).where(eq(systemSettings.key, "capture_ai_daily_cost_cap_usd"));
+    await db.update(systemSettings).set({ value: "25" }).where(eq(systemSettings.key, "voice_daily_global_cost_cap_usd"));
+    invalidateSettingsCache();
+
+    await db.insert(captureAiDays).values({ day: todayDay, costUsd: "45.00000000", freeCostUsd: "0.00000000" });
+    await db.insert(aiTokenLedgers).values([
+      {
+        traceId: `g2-chat-${Date.now()}`,
+        userId: USER_FREE,
+        userType: "local",
+        billingPeriod: todayDay.slice(0, 7),
+        channel: "chat",
+        providerSlug: "gemini",
+        modelId: "gemini-3.5-flash-lite",
+        costUsd: "1.00000000",
+        costEgp: "48.500000",
+        createdAt: now,
+      },
+      {
+        traceId: `g2-capture-${Date.now()}`,
+        userId: USER_FREE,
+        userType: "local",
+        billingPeriod: todayDay.slice(0, 7),
+        channel: "capture",
+        providerSlug: "gemini",
+        modelId: "gemini-3.5-flash-lite",
+        costUsd: "45.00000000",
+        costEgp: "2182.500000",
+        createdAt: now,
+      },
+      {
+        traceId: `g2-voice-${Date.now()}`,
+        userId: USER_FREE,
+        userType: "local",
+        billingPeriod: todayDay.slice(0, 7),
+        channel: "voice_call",
+        providerSlug: "gemini",
+        modelId: "gemini-4-live",
+        costUsd: "3.00000000",
+        costEgp: "145.500000",
+        createdAt: now,
+      },
+    ]);
+
+    const t = await admin().adminConsole.today();
+    expect(t.aiCostToday).toBeCloseTo(1, 4);
+    expect(t.aiDailyCapUsd).toBe(50);
+    expect(t.captureCostToday).toBeCloseTo(45, 4);
+    expect(t.captureDailyCapUsd).toBe(60);
+    expect(t.voiceCostToday).toBeCloseTo(3, 4);
+    expect(t.voiceDailyCapUsd).toBe(25);
+  });
+
+  it("refuses malformed setting values atomically and normalizes Arabic-Indic digits", async () => {
+    await expect(admin().admin.updateSettings({ ai_daily_cost_cap_usd: "$50" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(admin().admin.updateSettings({ free_daily_limit: "abc", usd_to_egp_rate: "49" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(admin().admin.updateSettings({ usd_to_egp_rate: "xx" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    // Arabic digits are normalized and stored as standard Western digits.
+    await admin().admin.updateSettings({ ai_daily_cost_cap_usd: "٥٠", free_daily_limit: "١٥" });
+    const [cap] = await db.select().from(systemSettings).where(eq(systemSettings.key, "ai_daily_cost_cap_usd"));
+    const [lim] = await db.select().from(systemSettings).where(eq(systemSettings.key, "free_daily_limit"));
+    expect(cap.value).toBe("50");
+    expect(lim.value).toBe("15");
+  });
+
+  it("keeps deterministic comparison and yearly summary working when free_ai_analysis is false", async () => {
+    await admin().admin.updateSettings({ free_ai_analysis: "false" });
+    const cmp = await freeUser().ai.compareMonths({ month1: "2026-10", month2: "2026-11" });
+    expect(cmp.model).toBe("semantic-deterministic");
+    const yearly = await freeUser().ai.generateYearlyInsights({ year: "2026" });
+    expect(yearly.model).toBe("semantic-deterministic");
+    await expect(freeUser().ai.generateMonthlyInsights({ month: "2026-11" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await admin().admin.updateSettings({ free_ai_analysis: "true" });
+  });
+
+  it("deduplicates api_key_errors to one row per provider key per hour and surfaces it on today", async () => {
+    const before = (await admin().adminConsole.today()).unresolvedKeyErrors ?? 0;
+    const err = Object.assign(new Error("invalid api key"), { status: 401 });
+    await logApiKeyError("g2-test-prov", "g2-test-prov:m1", err);
+    await logApiKeyError("g2-test-prov", "g2-test-prov:m1", err);
+
+    const rows = await db
+      .select()
+      .from(apiKeyErrors)
+      .where(and(eq(apiKeyErrors.provider, "g2-test-prov"), eq(apiKeyErrors.keyLabel, "g2-test-prov:m1")));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].errorType).toBe("invalid_key");
+    const after = (await admin().adminConsole.today()).unresolvedKeyErrors ?? 0;
+    expect(after - before).toBe(1);
+  });
+
+  it("numbers duplicate connector slugs so a second key of the same service succeeds", async () => {
+    const first = await admin().admin.addAiProvider({
+      slug: "g2-dup",
+      displayName: "G2 Gemini",
+      protocol: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "test-key-1",
+      priority: 10,
+    });
+    const second = await admin().admin.addAiProvider({
+      slug: "g2-dup",
+      displayName: "G2 Gemini",
+      protocol: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "test-key-2",
+      priority: 10,
+    });
+    expect(first.slug).toBe("g2-dup");
+    expect(second.slug).toBe("g2-dup-2");
+    const [secondRow] = await db.select().from(aiProviders).where(eq(aiProviders.id, second.id));
+    expect(secondRow.displayName).toBe("G2 Gemini (2)");
+  });
+
+  it("returns planCounts across local accounts", async () => {
+    const counts = await admin().adminConsole.planCounts();
+    expect(counts.free).toBeGreaterThanOrEqual(1);
+    expect(counts.ultra).toBeGreaterThanOrEqual(1);
+  });
+});

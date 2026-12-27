@@ -309,7 +309,7 @@ model {
     }
     chat_messages = table 'chat_messages' {
       #classG
-      description '10 columns, 1 indexes, storage class G.'
+      description '10 columns, 2 indexes, storage class G.'
       metadata {
         export 'chatMessages'
         storageClass 'G'
@@ -397,7 +397,7 @@ model {
     }
     expense_daily_rollups = table 'expense_daily_rollups' {
       #classC #dualOwner
-      description '12 columns, 2 indexes, storage class C.'
+      description '12 columns, 3 indexes, storage class C.'
       metadata {
         export 'expenseDailyRollups'
         storageClass 'C'
@@ -485,7 +485,7 @@ model {
     }
     notification_logs = table 'notification_logs' {
       #classE #dualOwner
-      description '9 columns, 3 indexes, storage class E.'
+      description '9 columns, 4 indexes, storage class E.'
       metadata {
         export 'notificationLogs'
         storageClass 'E'
@@ -677,7 +677,7 @@ model {
     }
     user_analytics = table 'user_analytics' {
       #classE #dualOwner
-      description '6 columns, 2 indexes, storage class E.'
+      description '6 columns, 3 indexes, storage class E.'
       metadata {
         export 'userAnalytics'
         storageClass 'E'

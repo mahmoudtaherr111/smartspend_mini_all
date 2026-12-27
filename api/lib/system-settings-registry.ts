@@ -17,6 +17,7 @@
  * always saveable.
  */
 import { env } from "./env";
+import { westernDigits } from "../../contracts/arabic-text";
 import {
   PLAN_IDS,
   planSettingDefinitions,
@@ -321,7 +322,6 @@ export const SETTINGS: SettingDef[] = [
   { key: "chatbot_api_key", default: "", secret: true },
   { key: "chatbot_base_url", default: "" },
   { key: "chatbot_model", default: "" },
-  { key: "ai_kernel_enabled", default: "true" },
   // The agent (chat and WhatsApp): model steps per turn, turns of history it rereads, Gemini model when no route is set.
   { key: "agent_max_steps", default: "6" },
   { key: "agent_history_turns", default: "8" },
@@ -510,6 +510,98 @@ export function settingDefaults(): Record<string, string> {
       typeof def.default === "function" ? def.default() : def.default;
   }
   return out;
+}
+
+const SETTING_MAP: ReadonlyMap<string, SettingDef> = new Map(
+  SETTINGS.map((s) => [s.key, s]),
+);
+
+const DECIMAL_KEY_PATTERN = /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^agent_monthly_budget_egp_|^recording_cached_token_weight$/;
+const PERCENT_LIMITS: Readonly<Record<string, { min: number; max: number }>> = {
+  ai_daily_free_share_percent: { min: 1, max: 100 },
+  understanding_auto_save_alert_percent: { min: 0, max: 100 },
+  understanding_auto_save_stop_percent: { min: 0, max: 100 },
+  market_gold_parity_tolerance_pct: { min: 0, max: 100 },
+  market_fx_tolerance_pct: { min: 0, max: 100 },
+};
+const HOUR_KEYS: ReadonlySet<string> = new Set([
+  "commitments_remind_hour_default",
+  "memory_consolidation_hour",
+  "whatsapp_report_hour",
+]);
+const STRICTLY_POSITIVE_KEYS: Readonly<Record<string, number>> = {
+  usd_to_egp_rate: 1_000,
+  capture_ai_daily_cost_cap_usd: 100_000,
+};
+
+/**
+ * Validates and normalizes a single system setting before saving.
+ * Arabic-Indic and Persian digits are converted to Western digits for numeric settings;
+ * unreadable numbers, negative numbers, out-of-range values, and invalid booleans are refused.
+ */
+export function validateSettingValue(
+  key: string,
+  rawValue: string,
+): { ok: true; value: string } | { ok: false; message: string } {
+  const def = SETTING_MAP.get(key);
+  if (!def) return { ok: false, message: "إعداد غير معروف." };
+  if (def.secret) return { ok: true, value: rawValue };
+
+  const defaultValue = typeof def.default === "function" ? def.default() : def.default;
+
+  if (defaultValue === "true" || defaultValue === "false") {
+    const trimmed = rawValue.trim();
+    if (trimmed === "true" || trimmed === "false") return { ok: true, value: trimmed };
+    return { ok: false, message: "لازم تكون القيمة true أو false." };
+  }
+
+  const isOptionalDecimal = key.startsWith("whatsapp_rate_usd_");
+  const isNumericDefault = /^\d+(\.\d+)?$/.test(defaultValue);
+  if (!isNumericDefault && !isOptionalDecimal) {
+    return { ok: true, value: rawValue };
+  }
+
+  const normalized = westernDigits(rawValue).trim();
+  if (normalized === "") return { ok: true, value: "" };
+
+  const allowDecimal = defaultValue.includes(".") || DECIMAL_KEY_PATTERN.test(key);
+  const pattern = allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/;
+  if (!pattern.test(normalized)) {
+    return {
+      ok: false,
+      message: allowDecimal
+        ? "اكتب رقم صحيح موجب من غير رموز أو حروف."
+        : "اكتب رقم صحيح (من غير كسور أو رموز أو حروف).",
+    };
+  }
+
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num < 0) {
+    return { ok: false, message: "اكتب رقم صحيح موجب." };
+  }
+
+  const percentRule = PERCENT_LIMITS[key];
+  if (percentRule && (num < percentRule.min || num > percentRule.max)) {
+    return { ok: false, message: `النسبة لازم تكون بين ${percentRule.min} و${percentRule.max}.` };
+  }
+  if (HOUR_KEYS.has(key) && (num < 0 || num > 23)) {
+    return { ok: false, message: "الساعة لازم تكون بين 0 و23." };
+  }
+  const positiveMax = STRICTLY_POSITIVE_KEYS[key];
+  if (positiveMax !== undefined && (num <= 0 || num > positiveMax)) {
+    return { ok: false, message: `القيمة لازم تكون أكبر من 0 ولحد ${positiveMax}.` };
+  }
+  if (key === "recording_cached_token_weight" && (num < 0 || num > 1)) {
+    return { ok: false, message: "النسبة لازم تكون بين 0 و1." };
+  }
+  if ((key === "ai_daily_cost_cap_usd" || key === "voice_daily_global_cost_cap_usd") && num > 100_000) {
+    return { ok: false, message: "السقف لازم يكون بين 0 و100000 دولار." };
+  }
+  if (isOptionalDecimal && num > 100) {
+    return { ok: false, message: "سعر الرسالة لازم يكون بين 0 و100 دولار." };
+  }
+
+  return { ok: true, value: normalized };
 }
 
 /** The dots the client sees in place of a secret. */

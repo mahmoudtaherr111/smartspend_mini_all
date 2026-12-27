@@ -1,6 +1,6 @@
 import { db } from "../queries/connection";
 import { apiKeyErrors } from "../../db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, gte } from "drizzle-orm";
 
 // ─── Error Type Constants ───
 export const API_ERROR_TYPES = {
@@ -35,20 +35,6 @@ export function classifyApiError(
     return API_ERROR_TYPES.INVALID_KEY;
   }
   if (
-    statusCode === 429 ||
-    msg.includes("rate limit") ||
-    msg.includes("too many requests")
-  ) {
-    return API_ERROR_TYPES.RATE_LIMITED;
-  }
-  if (
-    statusCode === 403 ||
-    msg.includes("permission denied") ||
-    msg.includes("forbidden")
-  ) {
-    return API_ERROR_TYPES.PERMISSION_DENIED;
-  }
-  if (
     msg.includes("quota") ||
     msg.includes("exceeded") ||
     msg.includes("billing")
@@ -62,6 +48,20 @@ export function classifyApiError(
     statusCode === 402
   ) {
     return API_ERROR_TYPES.INSUFFICIENT_CREDIT;
+  }
+  if (
+    statusCode === 429 ||
+    msg.includes("rate limit") ||
+    msg.includes("too many requests")
+  ) {
+    return API_ERROR_TYPES.RATE_LIMITED;
+  }
+  if (
+    statusCode === 403 ||
+    msg.includes("permission denied") ||
+    msg.includes("forbidden")
+  ) {
+    return API_ERROR_TYPES.PERMISSION_DENIED;
   }
   if (
     msg.includes("model not found") ||
@@ -108,9 +108,25 @@ export async function logApiKeyError(
       err?.status || err?.statusCode || err?.response?.status || null;
     const errorType = classifyApiError(httpStatus, message);
 
+    const safeProvider = provider.slice(0, 50);
+    const safeKeyLabel = keyLabel.slice(0, 100);
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const [recent] = await db
+      .select({ id: apiKeyErrors.id })
+      .from(apiKeyErrors)
+      .where(
+        and(
+          eq(apiKeyErrors.provider, safeProvider),
+          eq(apiKeyErrors.keyLabel, safeKeyLabel),
+          gte(apiKeyErrors.createdAt, hourAgo),
+        ),
+      )
+      .limit(1);
+    if (recent) return;
+
     await db.insert(apiKeyErrors).values({
-      provider,
-      keyLabel,
+      provider: safeProvider,
+      keyLabel: safeKeyLabel,
       errorType,
       message: message.substring(0, 2000), // cap message length
       httpStatus,

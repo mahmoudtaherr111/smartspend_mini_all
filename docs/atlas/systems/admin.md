@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    router_adminConsole["adminConsole API · 22 procedures"]
+    router_adminConsole["adminConsole API · 23 procedures"]
     router_admin["admin API · 32 procedures"]
     router_ads["ads API · 7 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
@@ -39,7 +39,7 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
-    tbl_more[("15 tables it only reads, listed under Data")]
+    tbl_more[("16 tables it only reads, listed under Data")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
@@ -81,6 +81,7 @@ flowchart LR
   router_admin ==> tbl_users
   router_adminConsole --> sys_accounts
   router_adminConsole --> sys_ai_platform
+  router_adminConsole --> sys_bank_messages
   router_adminConsole --> sys_billing
   router_adminConsole --> sys_expense_capture
   router_adminConsole --> sys_platform
@@ -138,7 +139,7 @@ _None._
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `admin.addAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | `admin: Connectors` |
+| `admin.addAiProvider` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | `admin: Connectors` |
 | `admin.checkProviderHealth` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | `admin: Connectors` |
 | `admin.createNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
 | `admin.deleteAiProvider` | mutation | `adminProcedure` | — | `ai_models`, `ai_providers` | `admin: Connectors` |
@@ -182,6 +183,7 @@ _None._
 | `adminConsole.monthlyEconomics` | query | `adminProcedure` | `ai_cost_monthly`, `ai_token_ledgers`, `expense_daily_rollups`, `store_purchases`, `whatsapp_messages` | — | `admin: Money` |
 | `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | `admin: Person`, `admin: VoiceOverrides` |
 | `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | `admin: Person` |
+| `adminConsole.planCounts` | query | `adminProcedure` | `local_users`, `users` | — | `admin: Plans` |
 | `adminConsole.promptCache` | query | `adminProcedure` | — | — | `admin: ClassificationTools` |
 | `adminConsole.readingPace` | query | `adminProcedure` | — | — | `admin: ClassificationTools` |
 | `adminConsole.recordingReach` | query | `adminProcedure` | — | — | `admin: RecordingReach` |
@@ -190,7 +192,7 @@ _None._
 | `adminConsole.settingsCatalog` | query | `adminProcedure` | — | — | `admin: AllSettings` |
 | `adminConsole.status` | query | `adminProcedure` | — | — | `admin: Status`, `admin: Today` |
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `users` | — | `admin: Support` |
-| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | `admin: Today` |
+| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | `admin: Today` |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | `classification_logs` | — | `admin: ClassificationTools` |
 | `ads.click` | mutation | `authedProcedure` | `ads` | `ad_clicks`, `ads` | `app: SponsoredCard` |
 | `ads.create` | mutation | `adminProcedure` | — | `ads` | `admin: Ads` |
@@ -239,16 +241,17 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.recordImpression`, `ads.update` | `ads.click`, `ads.list`, `ads.recordImpression`, `ads.stats` |
 | `ai_cost_monthly` | C | — | `adminConsole.monthlyEconomics` |
 | `ai_models` | A | `admin.deleteAiProvider`, `aiSetup.removeModel`, `aiSetup.reorder`, `aiSetup.saveModel` | `admin.getAiModels`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
-| `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `admin.updateAiProvider`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
+| `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.getAiProviders`, `admin.updateAiProvider`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
 | `ai_token_ledgers` | E | — | `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.personUsage`, `adminConsole.today` |
 | `api_key_errors` | E | — | `adminConsole.today` |
+| `capture_ai_days` | D | — | `adminConsole.today` |
 | `capture_devices` | A | — | `adminConsole.person` |
 | `capture_sources` | A | — | `admin.updateSettings` |
 | `classification_logs` | E | — | `admin.getClassificationQuality`, `adminConsole.classifications`, `adminConsole.understandingQuality` |
 | `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.monthlyEconomics`, `adminConsole.today` |
 | `expenses` | B | — | `adminConsole.growth`, `adminConsole.person` |
 | `in_app_notifications` | D | `support.respond` | — |
-| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `notification_logs` | E | — | `admin.getNotificationLogs` |
 | `notification_templates` | A | `admin.createNotificationTemplate`, `admin.deleteNotificationTemplate`, `admin.toggleNotificationTemplate`, `admin.updateNotificationTemplate` | `admin.getNotificationTemplates` |
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
@@ -264,7 +267,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth` |
 | `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
-| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
+| `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `whatsapp_messages` | E | — | `adminConsole.monthlyEconomics` |
 
 ## Outside systems

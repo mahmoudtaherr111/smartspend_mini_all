@@ -331,6 +331,7 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.api_key_errors
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.auth_challenges
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.business_categories
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_devices
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_events
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_markers
@@ -932,6 +933,7 @@ model {
   smartspend.api.scheduler.whatsapp-inbound -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.scheduler.whatsapp-outbox -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.scheduler.yearly-report -[uses]-> smartspend.api.modules.jobs
+  smartspend.api.trpc.admin.addAiProvider -[reads]-> smartspend.mysql.ai_providers
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.addAiProvider -[writes]-> smartspend.mysql.ai_providers
@@ -1078,6 +1080,10 @@ model {
   smartspend.api.trpc.adminConsole.personUsage -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.trpc.adminConsole.personUsage -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.personUsage -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.adminConsole.planCounts -[reads]-> smartspend.mysql.local_users
+  smartspend.api.trpc.adminConsole.planCounts -[reads]-> smartspend.mysql.users
+  smartspend.api.trpc.adminConsole.planCounts -[uses]-> smartspend.api.modules.ai-governance
+  smartspend.api.trpc.adminConsole.planCounts -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.promptCache -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.adminConsole.promptCache -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.adminConsole.readingPace -[uses]-> smartspend.api.modules.platform
@@ -1097,6 +1103,7 @@ model {
   smartspend.api.trpc.adminConsole.supportTeam -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.api_key_errors
+  smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.capture_ai_days
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.store_purchases
@@ -1105,6 +1112,7 @@ model {
   smartspend.api.trpc.adminConsole.today -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.adminConsole.today -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.adminConsole.today -[uses]-> smartspend.api.modules.billing
+  smartspend.api.trpc.adminConsole.today -[uses]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.trpc.adminConsole.today -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.understandingQuality -[reads]-> smartspend.mysql.classification_logs
   smartspend.api.trpc.adminConsole.understandingQuality -[uses]-> smartspend.api.modules.platform

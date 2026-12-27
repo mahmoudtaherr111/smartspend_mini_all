@@ -477,6 +477,7 @@ export const userAnalytics = mysqlTable(
   (t) => [
     index("analytics_user_idx").on(t.userId, t.userType),
     index("analytics_event_idx").on(t.event),
+    index("analytics_event_created_idx").on(t.event, t.createdAt),
   ],
 );
 
@@ -2146,6 +2147,7 @@ export const notificationLogs = mysqlTable(
   (t) => [
     index("notif_logs_user_idx").on(t.userId, t.userType),
     index("notif_logs_template_idx").on(t.templateId),
+    index("notif_logs_sent_at_idx").on(t.sentAt),
     uniqueIndex("notif_logs_send_person_unique").on(t.sendId, t.userType, t.userId),
   ]
 );
@@ -2188,6 +2190,7 @@ export const chatMessages = mysqlTable(
   },
   (t) => [
     index("chat_msg_created_idx").on(t.conversationId, t.createdAt),
+    index("chat_msg_role_created_idx").on(t.role, t.createdAt),
   ]
 );
 
@@ -2528,6 +2531,7 @@ export const expenseDailyRollups = mysqlTable(
       t.day,
     ),
     index("expense_daily_rollups_day_idx").on(t.day),
+    index("expense_daily_rollups_day_user_idx").on(t.day, t.userType, t.userId, t.txnCount),
   ],
 );
 

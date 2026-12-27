@@ -18,7 +18,7 @@ const queryClient = new QueryClient({
         if (code === "FORBIDDEN" || code === "UNAUTHORIZED") return false;
         return failureCount < 1;
       },
-      refetchOnWindowFocus: true,
+      refetchOnWindowFocus: false,
     },
   },
 });

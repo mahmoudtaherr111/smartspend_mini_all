@@ -1,8 +1,10 @@
 import { useSearchParams } from "react-router-dom";
 import { PLAN_FEATURE_DEFAULTS, PLAN_FEATURE_LABELS, planFeatureKey, type PlanFeature } from "@contracts/plan-features";
 import { Button } from "@admin/kit/button";
+import { trpc } from "@admin/lib/trpc";
 import { SettingsEditor } from "../../ui/SettingsEditor";
 import { PageHeader } from "../../ui/states";
+import { PLAN } from "../../ui/words";
 import { PlanMatrix, type Row } from "./PlanMatrix";
 import { RecordingReach } from "./RecordingReach";
 import { MarketData } from "./MarketData";
@@ -26,9 +28,35 @@ const FEATURE_HINTS: Record<PlanFeature, string> = {
   whatsapp_voice_notes: "الفويس نوت على الواتساب بتتحول لكلام وتتسجل أو تتجاوب، من نفس رصيد الصوت بتاع الباقة.",
 };
 
-const FEATURES: Row[] = [
-  { kind: "switch", label: "فهم الجمل بالذكاء الاصطناعي", hint: "لو اتقفل، الجملة بتتفهم بالقواعد والقاموس بس.", key: (plan) => `${plan}_ai_parse`, fallback: ALL_ON },
-  { kind: "switch", label: "التحليل الشهري بالذكاء الاصطناعي", hint: "لو اتقفل، المستخدم بياخد التقرير الأساسي اللي التطبيق بيكتبه بنفسه.", key: (plan) => `${plan}_ai_analysis`, fallback: ALL_ON },
+const makeFeatures = (counts?: { free: number; pro: number; ultra: number }): Row[] => [
+  {
+    kind: "switch",
+    label: "فهم الجمل بالذكاء الاصطناعي",
+    hint: "لو اتقفل، التسجيل الذكي بالجملة (كتابة وصوت) بيقف للباقة دي. التسجيل اليدوي والفواتير بيفضلوا شغالين.",
+    key: (plan) => `${plan}_ai_parse`,
+    fallback: ALL_ON,
+    confirmOff: (plan) => {
+      const affected = counts?.[plan];
+      return {
+        title: `تقفل التسجيل الذكي لباقة ${PLAN[plan]}؟`,
+        body: (
+          <p>
+            {affected !== undefined
+              ? `كل حسابات ${PLAN[plan]} (${affected.toLocaleString("en-US")} حساب) مش هتقدر تسجل جمل بالكتابة أو الصوت لحد ما تشغّله تاني. `
+              : `كل حسابات ${PLAN[plan]} مش هتقدر تسجل جمل بالكتابة أو الصوت لحد ما تشغّله تاني. `}
+            التسجيل اليدوي والفواتير بيفضلوا شغالين.
+          </p>
+        ),
+      };
+    },
+  },
+  {
+    kind: "switch",
+    label: "التحليل الشهري بالذكاء الاصطناعي",
+    hint: "لو اتقفل، التقرير الشهري بالذكاء الاصطناعي بيقف للباقة دي. مقارنة الشهور والملخص السنوي بيفضلوا شغالين من غير ذكاء.",
+    key: (plan) => `${plan}_ai_analysis`,
+    fallback: ALL_ON,
+  },
   { kind: "switch", label: "الشات", key: (plan) => `chatbot_enabled_${plan}`, fallback: ALL_ON },
   ...(Object.keys(PLAN_FEATURE_DEFAULTS) as PlanFeature[]).map((feature): Row => ({
     kind: "switch",
@@ -85,6 +113,8 @@ export function Plans() {
   const asked = params.get("tab");
   const open = TABS.find((tab) => tab.id === asked)?.id ?? "features";
   const setOpen = (id: (typeof TABS)[number]["id"]) => setParams({ tab: id }, { replace: true });
+  const planCounts = trpc.adminConsole.planCounts.useQuery(undefined, { enabled: open === "features", staleTime: 60_000 });
+  const features = makeFeatures(planCounts.data);
   return (
     <div>
       <PageHeader
@@ -101,7 +131,7 @@ export function Plans() {
       <SettingsEditor>
         {(props) => (
           <div className="space-y-4">
-            {open === "features" && <PlanMatrix {...props} title="مميزات كل باقة" rows={FEATURES} note="الميزة المقفولة بتختفي من التطبيق أو بتطلب الترقية." />}
+            {open === "features" && <PlanMatrix {...props} title="مميزات كل باقة" rows={features} note="الميزة المقفولة بتختفي من التطبيق أو بتطلب الترقية." />}
             {open === "limits" && (
               <>
                 <PlanMatrix {...props} title="حدود الذكاء الاصطناعي" rows={AI_LIMITS} note="القاعدة في كل الحدود: في العدد (طلبات، رسايل، تسجيلات) 0 = من غير حد، وفي طول الرد أو الميزة 0 = مقفولة. الكلام العربي بياخد توكنز أكتر من الإنجليزي: الكلمة حوالي 3 توكنز بتقدير التطبيق." />

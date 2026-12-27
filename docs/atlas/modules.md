@@ -108,7 +108,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/admin-agent-router.ts` | `api-core`, `database`, `platform`, `whatsapp` | — | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — |
-| `api/admin-console-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `arabic-nlp`, `billing`, `contracts`, `database`, `platform`, `security`, `understanding` | — | `ai_cost_monthly`, `ai_token_ledgers`, `api_key_errors`, `capture_devices`, `classification_logs`, `expense_daily_rollups`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_events`, `store_purchases`, `support_assignments`, `support_tickets`, `user_analytics`, `users`, `whatsapp_messages` | — |
+| `api/admin-console-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `arabic-nlp`, `billing`, `capture-ai-reader`, `contracts`, `database`, `platform`, `security`, `understanding` | — | `ai_cost_monthly`, `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `capture_devices`, `classification_logs`, `expense_daily_rollups`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_events`, `store_purchases`, `support_assignments`, `support_tickets`, `user_analytics`, `users`, `whatsapp_messages` | — |
 | `api/admin-router.ts` | `accounts`, `ai-governance`, `ai-providers`, `api-core`, `auth`, `capture-intake`, `coaching`, `contracts`, `database`, `notifications`, `platform`, `security` | — | `admin_audit_logs`, `ai_models`, `ai_providers`, `ai_token_ledgers`, `capture_sources`, `classification_logs`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `system_settings`, `user_correction_rules`, `user_dictionaries`, `users` | `ai_models`, `ai_providers`, `local_users`, `notification_templates`, `pending_clarifications`, `pro_subscriptions`, `system_settings`, `user_correction_rules`, `user_dictionaries`, `users` |
 | `api/admin-whatsapp-router.ts` | `api-core`, `database`, `platform`, `security`, `whatsapp` | — | `local_users`, `whatsapp_contacts`, `whatsapp_messages` | `system_settings`, `whatsapp_messages` |
 | `api/ads-router.ts` | `api-core`, `contracts`, `database`, `platform`, `security` | — | `ad_impressions`, `ads` | `ad_clicks`, `ad_impressions`, `ads` |
@@ -485,7 +485,7 @@ Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the r
 | `api/lib/llm-router.ts` | `security` | `gemini` | — | — |
 | `api/lib/model-mapper.ts` | `contracts` | — | — | — |
 | `api/lib/prompt-cache.ts` | `platform` | `gemini` | — | — |
-| `api/lib/provider-health.ts` | `database` | — | — | `ai_providers` |
+| `api/lib/provider-health.ts` | `database`, `platform` | — | — | `ai_providers` |
 | `api/lib/provider-key-crypto.ts` | `platform` | — | — | — |
 | `api/lib/speech-routes.ts` | `platform` | — | — | — |
 
@@ -496,7 +496,7 @@ Per-plan token limits and per-request caps, burst counting, the day's cost ceili
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/lib/ai-usage-policy.ts` | `contracts`, `database`, `platform` | — | `ai_token_ledgers`, `classification_logs`, `local_users`, `user_analytics`, `users` | `local_users`, `user_analytics`, `users` |
-| `api/lib/feature-switches.ts` | `ai-providers`, `platform` | — | — | — |
+| `api/lib/feature-switches.ts` | `ai-providers`, `contracts`, `platform` | — | — | — |
 | `api/services/ai-ceiling.ts` | `coaching`, `database`, `platform` | — | `ai_token_ledgers`, `expense_daily_rollups` | — |
 | `api/services/ai-cost-policy.ts` | `contracts`, `database`, `platform` | — | — | — |
 

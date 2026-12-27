@@ -12,7 +12,6 @@ import { LoadError, Loading, PageHeader } from "../ui/states";
 export const LABELS: Record<string, { label: string; hint?: string }> = {
   usd_to_egp_rate: { label: "سعر الدولار بالجنيه", hint: "عمود الجنيه في تكلفة الذكاء الاصطناعي بيتحسب بيه." },
   agent_history_turns: { label: "أدوار المحادثة اللي المساعد بيفتكرها", hint: "آخر كام دور بيتبعت للموديل مع كل سؤال." },
-  ai_kernel_enabled: { label: "محرك الفهم المحلي في الشات", hint: "بيجاوب أسئلة الأرقام والذاكرة من غير استهلاك موديل." },
   chatbot_api_key: { label: "الشات الاحتياطي: المفتاح", hint: "بيتجرب بعد موديلات الشات في «إعداد الذكاء»." },
   chatbot_base_url: { label: "الشات الاحتياطي: عنوان الخدمة" },
   chatbot_model: { label: "الشات الاحتياطي: الموديل" },
@@ -112,7 +111,22 @@ function Editor({ entry, value, onChange }: { entry: Entry; value: string; onCha
     return <Textarea aria-label={label} rows={3} className="max-w-xl" value={value} onChange={(e) => onChange(e.target.value)} />;
   }
   const numeric = /^\d+(\.\d+)?$/.test(entry.default);
-  return <Input aria-label={label} dir="ltr" inputMode={numeric ? "decimal" : undefined} className={numeric ? "w-36" : "max-w-sm"} value={value} onChange={(e) => onChange(e.target.value)} />;
+  const allowDecimal = entry.default.includes(".") || /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^agent_monthly_budget_egp_|^recording_cached_token_weight$/.test(entry.key);
+  const handleChange = (raw: string) => {
+    if (!numeric) {
+      onChange(raw);
+      return;
+    }
+    const normalized = raw.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
+    onChange(normalized);
+  };
+  const invalidNumeric = numeric && value.trim() !== "" && !(allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(value.trim());
+  return (
+    <div className="flex flex-col gap-1">
+      <Input aria-label={label} aria-invalid={invalidNumeric || undefined} dir="ltr" inputMode={numeric ? (allowDecimal ? "decimal" : "numeric") : undefined} className={numeric ? `w-36${invalidNumeric ? " border-red-500" : ""}` : "max-w-sm"} value={value} onChange={(e) => handleChange(e.target.value)} />
+      {invalidNumeric && <span className="text-xs text-red-700 dark:text-red-400">{allowDecimal ? "اكتب رقم صحيح موجب من غير رموز." : "اكتب رقم صحيح من غير كسور أو رموز."}</span>}
+    </div>
+  );
 }
 
 /** Every setting the server reads, in one place: the pages edit them in words, this edits any of them directly. */

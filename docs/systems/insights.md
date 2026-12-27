@@ -91,9 +91,9 @@ file in the app's language with the month's figures of now. The mobile report, c
 display the cycle dates when a payday is set.
 
 ## Comparing months and the yearly summary
-- `ai.compareMonths` checks `<plan>_ai_analysis`, takes both months from the finance layer and writes the comparison
-  (spending, income, net flow, transaction counts and the difference) without a model. Each period is labelled with
-  its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
+- `ai.compareMonths` takes both months from the finance layer and writes the comparison
+  (spending, income, net flow, transaction counts and the difference) without a model, even when `<plan>_ai_analysis`
+  is `false`. Each period is labelled with its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
 - `ai.generateYearlyInsights` does the same for a year of twelve months, the year chart's own (`yearMonths` in
   `api/services/expense-rollups.ts`: payday to payday for a fixed salary, Cairo calendar months otherwise): totals, daily average, the peak month, active months, the
   month distribution and the top categories, in Egyptian Arabic with month names. The app's AI Center shows it

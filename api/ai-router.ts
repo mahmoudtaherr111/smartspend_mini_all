@@ -455,16 +455,7 @@ export const aiRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const startedAt = Date.now();
-      const settings = await getSystemSettings();
-
       const plan = asPlan(ctx.user.plan);
-      if (settings[`${plan}_ai_analysis`] === "false") {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "تحليلات المقارنة غير متاحة في خطتك الحالية.",
-        });
-      }
-
       const userProfile = await getSmartProfile(ctx.user.id, ctx.user.type).catch(() => null);
       const salaryDay = Number((userProfile?.financialInfo as any)?.salaryDay) || 0;
       const financeCtx = {
@@ -630,16 +621,7 @@ export const aiRouter = router({
         });
       }
 
-      const settings = await getSystemSettings();
-
       const plan = asPlan(ctx.user.plan);
-      if (settings[`${plan}_ai_analysis`] === "false") {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "التحليلات السنوية غير متاحة في خطتك الحالية.",
-        });
-      }
-
       const userProfile = await getSmartProfile(ctx.user.id, ctx.user.type).catch(() => null);
       const payday = userProfile?.financialInfo as { salaryDay?: unknown; hasFixedSalary?: boolean } | undefined;
       const salaryDay = payday?.hasFixedSalary ? Number(payday.salaryDay) || 0 : 0;

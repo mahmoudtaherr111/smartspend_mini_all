@@ -336,6 +336,27 @@ export function setHealthReporter(fn: HealthReporter): void {
   reportHealth = fn;
 }
 
+/** Called on auth or quota/billing failures so key errors surface in the admin console. Wired at boot. */
+export type KeyErrorReporter = (info: {
+  slug: string;
+  model: string;
+  kind: FailureKind;
+  status?: number;
+  message: string;
+}) => void;
+
+let reportKeyError: KeyErrorReporter = () => {};
+
+export function setKeyErrorReporter(fn: KeyErrorReporter): void {
+  reportKeyError = fn;
+}
+
+function isKeyOrQuotaFailure(kind: FailureKind, status: number | undefined, message: string): boolean {
+  if (kind === "auth" || status === 402) return true;
+  if (kind === "rate_limited" && /quota|billing|insufficient|credit|exceeded|payment required/i.test(message)) return true;
+  return false;
+}
+
 function stateIsOpen(state: BreakerState | undefined, now: number): boolean {
   if (!state || state.consecutiveFailures < OPEN_AFTER_FAILURES) return false;
   return now < state.openUntil;
@@ -383,12 +404,17 @@ function recordFailure(
   kind: FailureKind,
   message: string,
   retryAfterMs?: number,
+  status?: number,
 ): void {
   const key = routeKey(route.slug, route.model);
   const state = breakers.get(key) || { consecutiveFailures: 0, openedAt: 0, openUntil: 0 };
   state.consecutiveFailures++;
   state.lastFailure = kind;
   state.lastMessage = message;
+
+  if (isKeyOrQuotaFailure(kind, status, message)) {
+    reportKeyError({ slug: route.slug, model: route.model, kind, status, message });
+  }
 
   // An unusable key is not a flaky provider — open on the first one rather than paying
   // for two more round trips to learn what the 401 already said.
@@ -1329,7 +1355,7 @@ export async function executeLlmChain(
 
         // A route that refuses even an unstructured request counts against its health like any other failure, so
         // it opens after repeated refusals and the console sees it, instead of costing every request three 400s.
-        if (MOVES_ON.has(pe.kind) || pe.kind === "unsupported_schema") recordFailure(route, pe.kind, pe.message, pe.retryAfterMs);
+        if (MOVES_ON.has(pe.kind) || pe.kind === "unsupported_schema") recordFailure(route, pe.kind, pe.message, pe.retryAfterMs, pe.status);
         break;
       }
     }
