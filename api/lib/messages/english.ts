@@ -58,11 +58,9 @@ export const ENGLISH: Record<string, string> = {
   "جهة الاتصال غير موجودة": "Contact not found",
   // api/capture-router.ts
   "تسجيل رسايل البنك مش متاح دلوقتي": "Recording bank messages isn't available right now",
-  "الاقتراح ده مش موجود": "This suggestion no longer exists",
   "اختار البنك من القايمة.": "Choose the bank from the list.",
   "الجهاز ده مش موجود": "This device doesn't exist",
   "نص الموافقة اتغير، حدّث التطبيق": "The consent text has changed. Update the app",
-  "مفيش عرض بالشكل ده": "There's no view like that",
   // api/chat-router.ts
   "المحادثة مش موجودة.": "This chat doesn't exist.",
   "الذاكرة مش موجودة أو تم حذفها بالفعل.": "This memory doesn't exist or was already deleted.",
@@ -127,7 +125,7 @@ export const ENGLISH: Record<string, string> = {
   "سجلنا {} عملية من رسايل البنك فاتتك{}.": "We recorded {} missed transactions from bank messages{}.",
   "{} عملية من رسايل البنك فاتتك مستنية ردك.": "{} missed transactions from bank messages are waiting for your answer.",
   "وصلت لحد الشهر": "You've reached this month's limit",
-  "وصلت لحد الـ {} عملية المجانية الشهر ده. هنفضل نحفظ عمليات البنك من غير ما نسجّلها، ولو اشتركت في Pro بتتسجل كلها.": "You've used this month's {} free transactions. We'll keep saving bank transactions without recording them; subscribe to Pro and they're all recorded.",
+  "وصلت لحد الـ {} عملية المجانية الشهر ده. هنحفظ عمليات البنك الجاية {} يوم من غير ما نسجّلها، ولو اشتركت في Pro خلالهم بتتسجل كلها.": "You've used this month's {} free transactions. We'll keep the next bank transactions for {} days without recording them; subscribe to Pro in that time and they're all recorded.",
   "الحساب مش متاح. ادخل تاني.": "This account isn't available. Sign in again.",
   "اكتب المبلغ بالجنيه الأول": "Write the amount in pounds first",
   "قولنا الأول: الفلوس دخلت لك ولا خرجت منك؟": "Tell us first: did the money come in or go out?",
@@ -237,7 +235,6 @@ export const ENGLISH: Record<string, string> = {
   "التوثيق ده اتستخدم قبل كده": "This verification was already used",
   "رقم التليفون أو الباسورد غلط": "Wrong phone number or password",
   "برجاء توثيق رقم التليفون عبر واتساب أولاً": "Please verify the phone number over WhatsApp first",
-  "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.": "For your account's safety, enter your password along with the code to sign in.",
   // api/services/account-security.ts
   "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو اطلب كود جديد بعد {} ساعة.": "For your account's safety, we notified the device signed in to it. Approve from there, or ask for a new code in {} hours.",
   "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو استنى كام ساعة واطلب كود جديد.": "For your account's safety, we notified the device signed in to it. Approve from there, or wait a few hours and ask for a new code.",
@@ -248,8 +245,6 @@ export const ENGLISH: Record<string, string> = {
   "صاحب الرقم أكّده بكود واتساب. مصاريفك زي ما هي. ضيف رقمك من «الملف الشخصي» عشان تعرف تدخل حسابك بعدين.": "The number's owner confirmed it with a WhatsApp code. Your expenses are as they were. Add your number in \"Profile\" so you can sign in later.",
   // api/local-auth-router.ts
   "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.": "This number already has an account. If it's yours, sign in with the password or use \"Forgot password?\" and you'll find your expenses as they were.",
-  "محاولة دخول بكود واتساب": "A sign-in try with a WhatsApp code",
-  "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
   "اتغيّر باسورد حسابك": "Your password was changed",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
   "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية وفكينا ربط حساب Google. تقدر تربطه تاني من «الملف الشخصي».":

@@ -46,7 +46,7 @@ in tokens. The labels and values of `included` and `pro.planCatalog` follow the 
 | Mobile plans & store billing | `mobile/app/lib/src/features/plans/plan_screen.dart`, `cancel_plan_screen.dart`, `store_purchases.dart` | Native Google Play (Android) and App Store (iOS) purchases and restores only (no Paymob on mobile), following the store from `mobile/app/lib/src/app.dart`, and opening the store's subscriptions page to cancel |
 | Web plans screen (parked) | `src/pages/Pro.tsx#Pro`, `src/hooks/usePro.ts` | The parked website's plan cards, Paymob checkout and cancelling |
 | Ultra page | `src/pages/UltraLounge.tsx` | A placeholder for Ultra members |
-| Plan API | `api/pro-router.ts` | `pro.myPlan`, `pro.planCatalog`, `pro.storeBilling`, `pro.verifyStorePurchase`, `pro.createCheckoutSession`, `pro.upgrade`, `pro.cancel`, `pro.listSubscriptions` |
+| Plan API | `api/pro-router.ts` | `pro.myPlan`, `pro.planCatalog`, `pro.storeBilling`, `pro.verifyStorePurchase`, `pro.createCheckoutSession`, `pro.upgrade`, `pro.cancel` |
 | Paymob checkout | `api/lib/paymob.ts#createPaymobHostedCheckoutUrl` | The order, the payment key and the hosted checkout address |
 | Webhook | the `/api/webhooks/paymob` route in `api/boot.ts` | Verifies Paymob's callback and grants the plan |
 | Grant | `api/lib/subscription-service.ts#grantProSubscription` | One transaction: the subscription row, the user's plan, the session refresh |

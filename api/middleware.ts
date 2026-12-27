@@ -75,8 +75,10 @@ const procedure = t.procedure.use(async ({ ctx, next, path, type }) => {
 // Mobile carriers put many customers behind one address, so a per-IP cap only stops a flood; accounts have their own
 // limits (login-protection.ts).
 const publicIpLimiter = createRateLimiter(3000, 60_000);
-/** Sensitive auth endpoints — stricter per-IP cap. */
-const strictPublicIpLimiter = createRateLimiter(300, 15 * 60_000);
+/** Sensitive auth endpoints — stricter per-IP cap; also guards `GET /api/auth/google/callback` in `api/boot.ts`. */
+export const strictPublicIpLimiter = createRateLimiter(300, 15 * 60_000);
+export const STRICT_PUBLIC_LIMIT_MESSAGE =
+  "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.";
 /** Authed general user traffic */
 const userRateLimiter = createRateLimiter(300, 60_000);
 /** AI Rate Limiter (expensive operations) */
@@ -92,7 +94,7 @@ export const publicProcedure = procedure.use(async ({ ctx, next }) => {
 export const strictPublicProcedure = procedure.use(async ({ ctx, next }) => {
   await strictPublicIpLimiter.hit(
     `strict:${ctx.ip}`,
-    "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني."
+    STRICT_PUBLIC_LIMIT_MESSAGE,
   );
   return next();
 });

@@ -62,8 +62,8 @@ model {
     ai-providers = module 'AI provider access' {
       description 'Provider clients (Claude through Anthropic’s SDK, Gemini through Google’s, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, prompt caching at each provider (a Gemini context cache, Claude and GPT-5.6 cache marks, an OpenAI cache key) once a prompt is busy enough to pay for it, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own.'
       metadata {
-        files '17'
-        paths 'api/lib/ai-gateway.ts, api/lib/anthropic-client.ts, api/lib/ai-pricing.ts, api/lib/ai-ledger.ts, api/lib/embedding-provider.ts, api/lib/provider-key-crypto.ts, api/lib/ai-provider-registry.ts, api/lib/llm-provider-chain.ts, api/lib/llm-router.ts, api/lib/groq-client.ts, api/lib/fireworks-client.ts, api/lib/deepseek-client.ts, api/lib/model-mapper.ts, api/lib/speech-routes.ts, api/lib/feature-routes.ts, api/lib/prompt-cache.ts, api/lib/provider-health.ts'
+        files '16'
+        paths 'api/lib/ai-gateway.ts, api/lib/anthropic-client.ts, api/lib/ai-pricing.ts, api/lib/ai-ledger.ts, api/lib/embedding-provider.ts, api/lib/provider-key-crypto.ts, api/lib/ai-provider-registry.ts, api/lib/llm-provider-chain.ts, api/lib/llm-router.ts, api/lib/groq-client.ts, api/lib/fireworks-client.ts, api/lib/model-mapper.ts, api/lib/speech-routes.ts, api/lib/feature-routes.ts, api/lib/prompt-cache.ts, api/lib/provider-health.ts'
       }
     }
     api-core = module 'API server core' {
@@ -81,10 +81,10 @@ model {
       }
     }
     arabic-nlp = module 'Arabic and Egyptian text processing' {
-      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog’s ChatGPT (decision 0074) and speech-to-text corrections.'
+      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog’s ChatGPT (decision 0074), the single contact-name matcher shared by saving and chat/voice queries (decision 0103) and speech-to-text corrections.'
       metadata {
-        files '12'
-        paths 'api/lib/names/name-key.ts, api/lib/names/brand-names.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
+        files '13'
+        paths 'api/lib/names/name-key.ts, api/lib/names/brand-names.ts, api/lib/names/contact-name.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
       }
     }
     auth = module 'Authentication and sessions' {
@@ -118,8 +118,8 @@ model {
     capture-intake = module 'Capture intake' {
       description 'Where captured bank and wallet messages come in and become ledger rows (decisions 0028, 0049): the device tokens phones register while signed in and send with every request, the user’s consents with their text version, the /api/capture/v1 routes (signals, config with the phone’s keyword list, notices and their acknowledgement, a notification’s button, heartbeats), the server’s admission (a listed app, no personal sender, a keyword) before every message is sealed with one model job, the worker that reads each job with the model and places the reading, the rules that merge the signals of one payment into one event and link a fee sent apart (decision 0029), recording every complete reading on its own with undo, the user’s memory of where each merchant and person is filed (decision 0030), the account each payment belongs to by its sender and digits with «which account?» asked once, and the accounts made from messages when none fits, keyed by a catalog source or an unknown sender id, with a credit card kept as its position and withdrawals raising cash when the user chose so (decision 0069), the pairing of two legs of a move between the user’s own accounts at two banks (decision 0063), the question whether a bank message repeats a payment the user typed (decision 0064), the ready-made iPhone shortcuts the admin publishes as iCloud links, one per word a bank writes, with the ones each user’s banks need first (decision 0061), optional questions after saving for users who turn them on, the monthly limit with the payments held over it, the breaker that pauses a bank whose recordings are taken back, the admin’s bulk undo and the numbers, phone health and deleting the user’s data, and the cards, senders and phrases a user says are not theirs: ignored by who sends them and their digits before anything is kept or after the reading shows the side the money moved on, each counting what it hid, with what was recorded from a card and its account removed in one step when the user asks (decision 0084). The admin’s simulator sends a typed message through the same path into the admin’s own ledger.'
       metadata {
-        files '28'
-        paths 'api/capture-v1-routes.ts, api/lib/capture/intake.ts, api/lib/capture/events.ts, api/lib/capture/fees.ts, api/lib/capture/activity.ts, api/lib/capture/questions.ts, api/lib/capture/identity-links.ts, api/lib/capture/instruments.ts, api/lib/capture/schema-state.ts, api/lib/capture/memory.ts, api/lib/capture/ai-queue.ts, api/lib/capture/operations.ts, api/lib/capture/access.ts, api/lib/capture/markers.ts, api/lib/capture/care.ts, api/lib/capture/devices.ts, api/lib/capture/consent.ts, api/lib/capture/simulator.ts, api/lib/capture/ios-shortcuts.ts, api/lib/capture/wallet-choice.ts, api/lib/capture/own-pairs.ts, api/lib/capture/same-payment.ts, api/lib/capture/same-payment-question.ts, api/lib/capture/drops.ts, api/lib/capture/accounts-from-messages.ts, api/lib/capture/wallet-links.ts, api/lib/capture/atm-cash.ts, api/lib/capture/account-removal.ts'
+        files '29'
+        paths 'api/capture-v1-routes.ts, api/lib/capture/intake.ts, api/lib/capture/events.ts, api/lib/capture/fees.ts, api/lib/capture/activity.ts, api/lib/capture/questions.ts, api/lib/capture/identity-links.ts, api/lib/capture/instruments.ts, api/lib/capture/stated-moment.ts, api/lib/capture/schema-state.ts, api/lib/capture/memory.ts, api/lib/capture/ai-queue.ts, api/lib/capture/operations.ts, api/lib/capture/access.ts, api/lib/capture/markers.ts, api/lib/capture/care.ts, api/lib/capture/devices.ts, api/lib/capture/consent.ts, api/lib/capture/simulator.ts, api/lib/capture/ios-shortcuts.ts, api/lib/capture/wallet-choice.ts, api/lib/capture/own-pairs.ts, api/lib/capture/same-payment.ts, api/lib/capture/same-payment-question.ts, api/lib/capture/drops.ts, api/lib/capture/accounts-from-messages.ts, api/lib/capture/wallet-links.ts, api/lib/capture/atm-cash.ts, api/lib/capture/account-removal.ts'
       }
     }
     classification = module 'Expense classification pipeline' {
@@ -254,7 +254,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '26'
+        files '27'
         paths 'contracts/**'
       }
     }

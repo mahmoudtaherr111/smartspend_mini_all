@@ -11,7 +11,7 @@ import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitme
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
 import { balanceGiven } from "../../lib/capture/wallet-links";
 import { validateBusinessOwnership } from "../../lib/ownership-guard";
-import { normalizeArabic } from "../../lib/unified-normalizer";
+import { contactKey } from "../../lib/names/contact-name";
 import { db } from "../../queries/connection";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { walletBalancePolicies } from "../wallet-balance-policy";
@@ -163,12 +163,11 @@ export async function listCashflows(user: CoachUser): Promise<ScheduleRow[]> {
 
 /** Exact normalized names only: overlapping or duplicate names need the user's choice, never a fuzzy guess. */
 export async function resolveCashflowContact(user: CoachUser, input: { id?: number; name?: string }) {
-  const key = (name: string) => normalizeArabic(name).toLocaleLowerCase().replace(/\s+/g, " ");
   const rows = await db.select({ id: userContacts.id, name: userContacts.name, relation: userContacts.relation }).from(userContacts).where(and(
     eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType), isNull(userContacts.archivedAt),
     ...(input.id !== undefined ? [eq(userContacts.id, input.id)] : []),
   ));
-  const matches = input.name ? rows.filter((row) => key(row.name) === key(input.name!)) : rows;
+  const matches = input.name ? rows.filter((row) => contactKey(row.name) === contactKey(input.name!)) : rows;
   if (matches.length > 1) return { error: "الاسم ده متسجل أكتر من مرة. اسأل مين المقصود من الاختيارات، من غير تخمين ولا قراءة أرقام الأشخاص.", choices: matches.slice(0, 10).map((row) => ({ contact_id: row.id, name: row.name, relation: row.relation })) };
   if (!matches.length) return input.id !== undefined
     ? { error: "الشخص ده مش موجود بالاسم والرقم دول في جهات اتصالك. راجع الشخص قبل المسودة." }
@@ -716,7 +715,7 @@ export async function upcoming(user: CoachUser, from: string, to: string, today 
 }
 
 async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null; source: string | null }>) {
-  const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt })));
+  const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt, balanceSource: wallet.source })));
   return wallets.map((wallet) => ({
     balance: now.get(wallet.id)?.now ?? wallet.balance, observedAt: wallet.observedAt,
     given: balanceGiven({ balance: wallet.balance, balanceObservedAt: wallet.observedAt, balanceSource: wallet.source }),

@@ -4,29 +4,23 @@ import Foundation
 /// cannot send, which `BankCapturePlugin` sends when the app becomes active, and the one message handed to the app
 /// while capture is not connected (`SmartSpendShareBridge` in the Runner).
 ///
-/// Both hold a message's raw text, so they live in files, never in `UserDefaults`: the files sit in a folder excluded
+/// Beside the queue, the messages of a sender the phone does not know are held until the person says whether it is a bank
+/// (`SenderGate`); nothing reads that list to send it. Messages stay until they are taken or are 30 days old, the age past
+/// which the server takes none.
+///
+/// All hold a message's raw text, so they live in files, never in `UserDefaults`: the files sit in a folder excluded
 /// from iCloud and computer backups, are readable only after the first unlock (a Shortcut automation runs while the
 /// phone is locked), and are emptied as soon as the server has taken the messages or the app has read the hand-off.
-/// Earlier builds kept both in the App Group's `UserDefaults`, which iOS backs up; they are moved out on first use.
+/// Earlier builds kept the queue and the hand-off in the App Group's `UserDefaults`, which iOS backs up; they are moved out on first use.
 public enum CaptureSharedStore {
   static let appGroupId = "group.com.smartspend.app"
   /// The keys earlier builds used in `UserDefaults` (App Group and standard).
   static let legacyQueueKey = "smartspend.capture.pendingSignals"
   static let legacyHandoffKey = "pendingSharedText"
-  /// What the queue keeps at most; the oldest go first.
-  public static let maxQueued = 100
+  private static let queueFile = "queue.json"
+  private static let heldFile = "held.json"
 
   private static let lock = NSLock()
-
-  /// Whether a sender is a person: a phone number, an e-mail address or a name in Arabic letters. Such a message never
-  /// leaves the phone and is not kept. The rule of `SenderGate.isPerson` (Kotlin) and the server's `isPersonalSender`.
-  public static func isPerson(_ sender: String) -> Bool {
-    if sender.contains("@") { return true }
-    let letters = sender.unicodeScalars.filter { $0.properties.isAlphabetic }
-    if letters.contains(where: { (0x0600...0x06FF).contains($0.value) }) { return true }
-    let digits = sender.unicodeScalars.filter { $0.properties.numericType == .decimal }
-    return letters.isEmpty && digits.count >= 8
-  }
 
   // MARK: - The queue
 
@@ -41,12 +35,7 @@ public enum CaptureSharedStore {
   public static func enqueue(_ signal: [String: Any]) {
     lock.lock()
     defer { lock.unlock() }
-    var queue = readQueue()
-    queue.append(signal)
-    if queue.count > maxQueued {
-      queue = Array(queue.suffix(maxQueued))
-    }
-    writeQueue(queue)
+    writeQueue(readQueue() + [signal])
   }
 
   /// Takes the sent messages out of the queue as it is now (the Shortcut may have added to it while a batch was on its
@@ -63,11 +52,50 @@ public enum CaptureSharedStore {
     return left
   }
 
-  /// Empties the queue: the account changed or capture was disconnected.
+  /// Empties the queue and what is held: the account changed or capture was disconnected.
   public static func clearQueue() {
     lock.lock()
     defer { lock.unlock() }
     writeQueue([])
+    writeSignals([], to: heldFile)
+  }
+
+  // MARK: - Held for the person's word
+
+  /// Keeps a message of a sender the phone does not know. It is not sent before the person picks that sender.
+  public static func hold(_ signal: [String: Any]) {
+    lock.lock()
+    defer { lock.unlock() }
+    writeSignals(CaptureQueueRules.holding(signal, in: readSignals(heldFile)), to: heldFile)
+  }
+
+  /// The senders whose messages wait, the latest first, with how many wait.
+  static func heldSenders() -> [(name: String, messages: Int)] {
+    lock.lock()
+    defer { lock.unlock() }
+    var found: [(name: String, messages: Int)] = []
+    for signal in readSignals(heldFile).reversed() {
+      let name = SenderGate.clean(signal["sender"] as? String ?? "")
+      if let index = found.firstIndex(where: { SenderGate.key($0.name) == SenderGate.key(name) }) {
+        found[index].messages += 1
+      } else {
+        found.append((name: name, messages: 1))
+      }
+    }
+    return found
+  }
+
+  /// Moves the held messages `gate` now lets go into the queue and deletes those it drops. Returns how many go.
+  static func settleHeld(_ gate: SenderGate) -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    let held = readSignals(heldFile)
+    guard !held.isEmpty else { return 0 }
+    let settled = CaptureQueueRules.settle(held, gate: gate)
+    // The queue first: stopped between the two writes, a message is sent twice under one id, never lost.
+    if !settled.send.isEmpty { writeQueue(readQueue() + settled.send) }
+    if settled.ask.count != held.count { writeSignals(settled.ask, to: heldFile) }
+    return settled.send.count
   }
 
   // MARK: - The hand-off to the app
@@ -122,13 +150,7 @@ public enum CaptureSharedStore {
   // MARK: - Files
 
   private static func readQueue() -> [[String: Any]] {
-    var queue: [[String: Any]] = []
-    if let url = fileURL(named: "queue.json"),
-       let data = try? Data(contentsOf: url),
-       let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    {
-      queue = parsed
-    }
+    var queue = readSignals(queueFile)
     // Moves a queue an earlier build left in UserDefaults into the file, once.
     var moved = false
     for defaults in legacyDefaults() {
@@ -140,22 +162,30 @@ public enum CaptureSharedStore {
         moved = true
       }
     }
-    if moved {
-      if queue.count > maxQueued {
-        queue = Array(queue.suffix(maxQueued))
-      }
-      writeQueue(queue)
-    }
+    if moved { writeQueue(queue) }
     return queue
   }
 
   private static func writeQueue(_ queue: [[String: Any]]) {
-    guard let url = fileURL(named: "queue.json") else { return }
-    if queue.isEmpty {
+    writeSignals(queue, to: queueFile)
+  }
+
+  /// A list of messages, without those too old for the server to take.
+  private static func readSignals(_ name: String) -> [[String: Any]] {
+    guard let url = fileURL(named: name),
+          let data = try? Data(contentsOf: url),
+          let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+    else { return [] }
+    return CaptureQueueRules.fresh(parsed, now: Date())
+  }
+
+  private static func writeSignals(_ signals: [[String: Any]], to name: String) {
+    guard let url = fileURL(named: name) else { return }
+    if signals.isEmpty {
       try? FileManager.default.removeItem(at: url)
       return
     }
-    if let data = try? JSONSerialization.data(withJSONObject: queue) {
+    if let data = try? JSONSerialization.data(withJSONObject: signals) {
       write(data, to: url)
     }
   }

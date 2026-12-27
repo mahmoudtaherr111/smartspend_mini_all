@@ -359,12 +359,10 @@ function renderSystem(
   const systemLink = (id: string) => `[${systemTitle.get(id) ?? id}](${id}.md)`;
 
   const callers = new Map<string, string[]>();
-  for (const page of pagesOf(graph)) {
-    for (const call of page.calls) {
-      if (!call.procedure) continue;
-      const key = `${call.router}.${call.procedure}`;
-      callers.set(key, uniqSorted([...(callers.get(key) ?? []), page.name]));
-    }
+  for (const call of graph.clients.calls) {
+    if (!call.procedure) continue;
+    const key = `${call.router}.${call.procedure}`;
+    callers.set(key, uniqSorted([...(callers.get(key) ?? []), call.screen]));
   }
   const procedures = graph.api.routers
     .flatMap((router) => router.procedures)

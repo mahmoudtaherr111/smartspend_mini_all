@@ -15,6 +15,10 @@ import AppIntents
 /// it, and the intent tells the person in a local notification (no push, no paid Apple account needed) as well as in
 /// its own reply. It records when each word's shortcut last ran, which is how the app knows that automation is on.
 ///
+/// Who sent the message is judged here, before anything leaves the phone (`SenderGate`): a person's is not kept, and one
+/// from a sender nobody knows is held on the phone until the person says in the app whether it is a bank. A shortcut that
+/// passes no sender is sent as it is.
+///
 /// Never exposes a token inside a Shortcut URL. What cannot be sent now (offline, the server busy, capture not
 /// connected yet) waits in `CaptureSharedStore` (a file kept out of backups) for `BankCapturePlugin.sendNow()`.
 @available(iOS 16.0, *)
@@ -90,9 +94,6 @@ struct RecordBankMessageIntent: AppIntent {
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .prefix(64)
       .description
-    if let trimmedSender, CaptureSharedStore.isPerson(trimmedSender) {
-      return .result(dialog: IntentDialog(stringLiteral: say.nothing("personal_sender")))
-    }
     let isoFormatter = ISO8601DateFormatter()
     isoFormatter.formatOptions = [.withInternetDateTime]
     var signal: [String: Any] = [
@@ -103,6 +104,22 @@ struct RecordBankMessageIntent: AppIntent {
     ]
     if let trimmedSender, !trimmedSender.isEmpty {
       signal["sender"] = trimmedSender
+      switch await Self.verdict(on: trimmedSender, defaults: defaults) {
+      case .send:
+        break
+      case .drop:
+        return .result(dialog: IntentDialog(stringLiteral: SenderGate.isPerson(trimmedSender) ? say.personalSender : say.refusedSender))
+      case .ask:
+        CaptureSharedStore.hold(signal)
+        guard Self.readDeviceToken() != nil else {
+          return .result(dialog: IntentDialog(stringLiteral: await Self.tell(say.notConnected, title: nil, id: nil)))
+        }
+        let name = SenderGate.clean(trimmedSender)
+        guard CaptureSenders.takeQuestion(name) else {
+          return .result(dialog: IntentDialog(stringLiteral: say.askSenderBody))
+        }
+        return .result(dialog: IntentDialog(stringLiteral: await Self.tell(say.askSenderBody, title: say.askSenderTitle(name), id: nil)))
+      }
     }
 
     guard let token = Self.readDeviceToken(),
@@ -140,10 +157,10 @@ struct RecordBankMessageIntent: AppIntent {
       let (data, response) = try await URLSession.shared.data(for: request)
       let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
 
-      if (200...299).contains(statusCode) {
+      if (200...299).contains(statusCode), let first = Self.firstResult(from: data) {
         defaults.set(Int64(Date().timeIntervalSince1970 * 1000), forKey: StorageKeys.lastUploadAt)
         defaults.removeObject(forKey: StorageKeys.lastError)
-        return .result(dialog: IntentDialog(stringLiteral: await Self.answer(Self.firstResult(from: data), say: say)))
+        return .result(dialog: IntentDialog(stringLiteral: await Self.answer(first, say: say)))
       }
 
       let serverError = Self.parseErrorCode(from: data)
@@ -173,6 +190,17 @@ struct RecordBankMessageIntent: AppIntent {
       CaptureSharedStore.enqueue(signal)
       return .result(dialog: IntentDialog(stringLiteral: say.offline))
     }
+  }
+
+  /// Whether this sender's message may leave the phone. A sender the phone does not know is looked for in the server's
+  /// list as it is today, when the one here is old.
+  private static func verdict(on sender: String, defaults: UserDefaults) async -> SenderVerdict {
+    let verdict = CaptureSenders.gate().judge(sender)
+    guard verdict == .ask, let token = readDeviceToken(),
+          let baseUrl = defaults.string(forKey: StorageKeys.baseUrl)?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !baseUrl.isEmpty, await CaptureSenders.refreshIfDue(baseUrl: baseUrl, token: token)
+    else { return verdict }
+    return CaptureSenders.gate().judge(sender)
   }
 
   /// What the person is told about one answer: the server's notice when it wrote one, else a line for where the
@@ -338,6 +366,20 @@ struct CaptureWords {
   var held: String { english ? "Past this month's limit: we kept it, and it is recorded if you upgrade." : "عدّيت حد الشهر: حفظناها، وهتتسجل لو رقّيت باقتك." }
   var reading: String { english ? "Received. You'll find it in SmartSpend in a few minutes." : "وصلت. هتلاقيها في SmartSpend خلال دقايق." }
   var failed: String { english ? "We couldn't read this message. Add it yourself in SmartSpend." : "ماقدرناش نقرا الرسالة دي. سجّلها بنفسك من SmartSpend." }
+
+  var personalSender: String {
+    english ? "This came from a person's number or name, so it was not sent. If it is a bank, save it in English letters."
+      : "الرسالة دي من رقم أو اسم شخص، فمابعتناهاش. لو ده بنك، احفظ اسمه عندك بحروف إنجليزي."
+  }
+  var refusedSender: String {
+    english ? "You said this sender is not a bank, so its message was not sent. You can change that on the bank messages page."
+      : "إنت قلت إن المرسل ده مش بنك، فمابعتناش رسالته. تقدر تغيّر ده من صفحة رسايل البنك."
+  }
+  func askSenderTitle(_ name: String) -> String { english ? "Is “\(name)” a bank or wallet?" : "«\(name)» بنك أو محفظة؟" }
+  var askSenderBody: String {
+    english ? "We kept its message on your phone. Open bank messages in SmartSpend and say, and it will be recorded."
+      : "رسالته محفوظة على موبايلك. افتح رسايل البنك في SmartSpend وقول، وهتتسجل."
+  }
 
   func delayed(_ reason: String?) -> String {
     switch reason {

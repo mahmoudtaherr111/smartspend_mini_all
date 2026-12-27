@@ -13,10 +13,9 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | --- | --- |
 | [systems/README.md](systems/README.md) | Which system owns each module, procedure, screen, route and job, with a diagram and the facts of every system |
 | [systems/files.md](systems/files.md) | Which system's explanation describes each source file, down to single procedures, routes and jobs of shared files |
-| [api.md](api.md) | Which procedures exist, who may call them, which tables they touch, which web files call them |
+| [api.md](api.md) | Which procedures exist, who may call them, which tables they touch, which app screens and console pages call them |
 | [database.md](database.md) | Tables, storage classes, relations, and which files read or write each table |
 | [entrypoints.md](entrypoints.md) | Middleware order, HTTP routes, webhooks, SSE, WebSocket upgrades, scheduled jobs |
-| [frontend.md](frontend.md) | Browser routes, route guards, and the procedures each page uses |
 | [modules.md](modules.md) | Code clusters, dependencies between them, external systems |
 | [env.md](env.md) | Environment variables: validated, unvalidated, unused |
 
@@ -28,16 +27,16 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Tables with relations | 84 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 36 |
-| tRPC procedures | 350 |
-| — queries | 144 |
-| — mutations | 206 |
+| tRPC procedures | 316 |
+| — queries | 127 |
+| — mutations | 189 |
 | Procedure builders | 17 |
 | HTTP routes (outside tRPC) | 16 |
 | WebSocket upgrade prefixes | 2 |
 | Scheduled jobs | 31 |
-| Browser routes | 20 |
-| Lazy-loaded pages | 16 |
-| Runtime source files | 658 |
+| Flutter app screens | 44 |
+| Admin console pages | 48 |
+| Runtime source files | 660 |
 | Clusters | 49 |
 | External systems in use | 23 |
 | Validated server env vars | 75 |

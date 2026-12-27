@@ -1,3 +1,4 @@
+import { westernDigits } from "../../../contracts/arabic-text";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { financialGoals } from "../../../db/schema";
@@ -15,19 +16,8 @@ export const goalCreatePayloadSchema = z.object({
   targetDate: z.string().optional(),
 });
 
-function normalizeDigits(value: string): string {
-  const arabic = "٠١٢٣٤٥٦٧٨٩";
-  const eastern = "۰۱۲۳۴۵۶۷۸۹";
-  return value.replace(/[٠-٩۰-۹]/g, (digit) => {
-    const arabicIndex = arabic.indexOf(digit);
-    if (arabicIndex >= 0) return String(arabicIndex);
-    const easternIndex = eastern.indexOf(digit);
-    return easternIndex >= 0 ? String(easternIndex) : digit;
-  });
-}
-
 function extractAmount(message: string): number | undefined {
-  const normalized = normalizeDigits(message.toLowerCase());
+  const normalized = westernDigits(message.toLowerCase());
   const match = normalized.match(/(\d+(?:[.,]\d+)?)\s*(الف|ألف|k|مليون|million)?/i);
   if (!match) return undefined;
   const base = Number(match[1].replace(",", "."));
@@ -39,7 +29,7 @@ function extractAmount(message: string): number | undefined {
 }
 
 function extractTargetDate(message: string): string | undefined {
-  const normalized = normalizeDigits(message.toLowerCase());
+  const normalized = westernDigits(message.toLowerCase());
   const now = new Date();
   if (normalized.includes("سنه") || normalized.includes("سنة") || normalized.includes("year")) {
     const date = new Date(now);
@@ -56,7 +46,7 @@ function extractTargetDate(message: string): string | undefined {
 }
 
 function cleanupGoalTitleCandidate(value: string): string {
-  return normalizeDigits(value)
+  return westernDigits(value)
     .replace(/[؟?,،.!]/g, " ")
     .replace(/خلال\s+.*$/i, " ")
     .replace(/في\s+غضون\s+.*$/i, " ")
@@ -83,7 +73,7 @@ function knownGoalTitle(candidate: string): string | undefined {
 }
 
 function extractPurposeTitle(message: string): string | undefined {
-  const normalized = normalizeDigits(message);
+  const normalized = westernDigits(message);
   const purposePatterns = [
     /(?:عشان|علشان|لجل)\s+(?:اشتري|اشترى|شراء|اجيب|أجيب|جيب)?\s*([^،,.؟\n]+)/i,
     /(?:^|\s)(?:لـ|لل)\s*([^،,.؟\n]+)/i,

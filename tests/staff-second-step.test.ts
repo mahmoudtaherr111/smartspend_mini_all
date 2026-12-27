@@ -152,17 +152,11 @@ describeWithDatabase("staff second step, last-admin guard, and read audit", () =
     await expect(admin.admin.deleteUser({ userId: ADMIN_1, userType: "local" })).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
     });
-    await expect(admin.localAuth.deleteUser({ id: ADMIN_1 })).rejects.toMatchObject({
-      code: "PRECONDITION_FAILED",
-    });
 
     if (onlyUs) {
       await expect(
         admin.admin.updateUserRole({ userId: ADMIN_1, userType: "local", role: "user" }),
       ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
-      await expect(admin.localAuth.updateRole({ id: ADMIN_1, role: "moderator" })).rejects.toMatchObject({
-        code: "PRECONDITION_FAILED",
-      });
     }
 
     // Add a second admin, then demoting ADMIN_2 succeeds.

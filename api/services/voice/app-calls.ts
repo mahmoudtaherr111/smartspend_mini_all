@@ -15,6 +15,7 @@ import type { CallIdentity } from "./gateway/call-session";
 import type { BudgetStatus, DebtStanding, InstallmentStanding, ParseOutcome, RemovedEntry, SeasonSpending, VoiceAppCalls } from "./brain/tools/types";
 import { SEASON_IDS, type SeasonId } from "../../lib/seasons";
 import { businessDateKey } from "../../lib/app-time";
+import { listInstallmentPlansForUser } from "../installments";
 import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
@@ -288,8 +289,7 @@ export function createVoiceAppCalls(router: {
     async installments(identity): Promise<InstallmentStanding[]> {
       const key = financeCacheKey(identity.userId, identity.userType, "voice_installments", "now");
       return withFinanceCache(key, 60, async () => {
-        const caller = await callerFor(identity);
-        const plans = await caller.expense.listInstallmentPlans();
+        const plans = await listInstallmentPlansForUser(identity.userId, identity.userType);
         return plans.map((plan) => ({
           title: plan.title,
           keyword: plan.keyword,

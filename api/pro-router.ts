@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { router, authedProcedure, adminProcedure } from "./middleware";
+import { router, authedProcedure } from "./middleware";
 import { db } from "./queries/connection";
 import { users, localUsers, proSubscriptions, storePurchases } from "../db/schema";
-import { eq, and, desc, count, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import {
   entitlementForStoreProduct,
@@ -330,35 +330,6 @@ export const proRouter = router({
 
     return { success: true, message: "تم إلغاء التجديد التلقائي. ستستمر خدمة Pro حتى نهاية فترة الاشتراك الحالية." };
   }),
-
-  listSubscriptions: adminProcedure
-    .input(
-      z
-        .object({
-          status: z.string().optional(),
-          page: z.number().default(1),
-          limit: z.number().default(20),
-        })
-        .optional(),
-    )
-    .query(async ({ input }) => {
-      const { status, page = 1, limit = 20 } = input ?? {};
-      const offset = (page - 1) * limit;
-      let query = db
-        .select()
-        .from(proSubscriptions)
-        .$dynamic()
-        .orderBy(desc(proSubscriptions.createdAt));
-      if (status) {
-        query = query.where(eq(proSubscriptions.status, status));
-      }
-      const list = await query.limit(limit).offset(offset);
-      const totalQuery = db.select({ count: count() }).from(proSubscriptions).$dynamic();
-      const total = status
-        ? await totalQuery.where(eq(proSubscriptions.status, status))
-        : await totalQuery;
-      return { list, total: total[0]?.count ?? 0, page, limit };
-    }),
 
   /** Whether the stores can sell here, and the value the app passes with a purchase to tie it to this account. */
   storeBilling: authedProcedure.query(async ({ ctx }) => {

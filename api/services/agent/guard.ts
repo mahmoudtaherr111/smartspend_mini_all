@@ -10,6 +10,7 @@
  * dropped and counted. Nothing held is ever logged as text. Sentences stream one by one: a sentence is the unit that can
  * be held back whole.
  */
+import { westernDigits } from "../../../contracts/arabic-text";
 import type { AppLanguage } from "../../../contracts/app-language";
 import type { CallFact, FactLedger } from "../voice/brain/facts";
 import { HELP_LINES } from "../voice/brain/distress";
@@ -89,15 +90,14 @@ export function formatFact(value: number, unit: string, source?: CallFact["sourc
   }
 }
 
-const ARABIC_DIGITS: Record<string, string> = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9", "٫": ".", "٬": "," };
-
-export function westernDigits(text: string): string {
-  return text.replace(/[٠-٩٫٬]/g, (char) => ARABIC_DIGITS[char] ?? char);
+/** A text's numbers in Western writing, its separators too: «١٬٢٥٠٫٥» is "1,250.5". */
+export function westernNumbers(text: string): string {
+  return westernDigits(text).replace(/٫/g, ".").replace(/٬/g, ",");
 }
 
 /** The numbers a text states, Western or Arabic digits, with thousands separators and decimals. */
 export function writtenNumbers(text: string): Array<{ value: number; index: number; raw: string }> {
-  const plain = westernDigits(text);
+  const plain = westernNumbers(text);
   const found: Array<{ value: number; index: number; raw: string }> = [];
   for (const match of plain.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)) {
     const value = Number(match[0].replace(/,/g, ""));
@@ -225,7 +225,7 @@ const AMOUNT_BEFORE = /(?:صرفت|دفعت|عليك|معاك|فاضلك|فاض�
 
 /** A number that is a date, a year, a time or a small count, not a figure to check. `asTyped`: written in digits, not words. */
 function isBenign(text: string, number: { value: number; index: number; raw: string }, asTyped: boolean): boolean {
-  const plain = westernDigits(text);
+  const plain = westernNumbers(text);
   const before = plain.slice(Math.max(0, number.index - 12), number.index);
   const after = plain.slice(number.index + number.raw.length, number.index + number.raw.length + 12);
   if (/^\s*[/:-]\s*\d/.test(after) || /\d\s*[/:-]\s*$/.test(before)) return true; // 15/12, 10:30, 2026-12-15
@@ -400,7 +400,7 @@ export class NumberGuard {
       // Thousands and words are read as the figure they say before anything is taken for a small count.
       const digits = numbersInDigits(typed);
       for (const number of writtenNumbers(digits)) {
-        if (isBenign(digits, number, westernDigits(typed).includes(number.raw))) continue;
+        if (isBenign(digits, number, westernNumbers(typed).includes(number.raw))) continue;
         this.stats.checkedNumbers += 1;
         if (this.ledger.allows(number.value, approximate) || shareOfTheirs(number.value, this.theirs, typed)) continue;
         unbacked.push(number.value);

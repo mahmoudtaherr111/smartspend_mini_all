@@ -16,7 +16,9 @@ export const CAPTURE_DEVICE_TOKEN_PREFIX = "cap_";
 export const CAPTURE_BATCH_MAX = 20;
 export const CAPTURE_TEXT_MAX = 2_000;
 export const CAPTURE_TITLE_MAX = 200;
-export const CAPTURE_BODY_MAX_BYTES = 64 * 1024;
+export const CAPTURE_SENDER_MAX = 64;
+/** Room for a full batch of the longest messages: up to three bytes a character, and the fields around the text. */
+export const CAPTURE_BODY_MAX_BYTES = 160 * 1024;
 /** A signal older than this is refused: the phone's queue gives up on it. */
 export const CAPTURE_SIGNAL_MAX_AGE_DAYS = 30;
 
@@ -27,15 +29,18 @@ export type CaptureChannel = (typeof CAPTURE_CHANNELS)[number];
 /** The phone's own id for a signal: it sends the same id again after a lost answer, and the server keeps one. */
 const signalId = z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
 
+/** A long name or text is cut, never a reason to refuse the message that carries it. */
+const cut = (max: number) => z.string().transform((value) => value.slice(0, max));
+
 export const captureSignalSchema = z.object({
   id: signalId,
   channel: z.enum(CAPTURE_CHANNELS),
   /** The Android package that posted the notification. */
   app: z.string().max(128).nullish(),
   /** The SMS sender or conversation title, as the messaging app showed it. */
-  sender: z.string().max(64).nullish(),
-  title: z.string().max(CAPTURE_TITLE_MAX).nullish(),
-  text: z.string().min(1).max(CAPTURE_TEXT_MAX),
+  sender: cut(CAPTURE_SENDER_MAX).nullish(),
+  title: cut(CAPTURE_TITLE_MAX).nullish(),
+  text: z.string().min(1).transform((value) => value.slice(0, CAPTURE_TEXT_MAX)),
   /** When the phone received it (ISO instant). */
   postedAt: z.string().datetime({ offset: true }),
   /** Read from the SMS inbox by an import of past days, not as it arrived: recorded without a notice on the phone. */
@@ -50,6 +55,9 @@ export const captureSignalsRequestSchema = z.object({
 });
 export type CaptureSignalsRequest = z.infer<typeof captureSignalsRequestSchema>;
 
+/** The batch as it arrives: each signal is checked on its own, so one that is not right never costs the others. */
+export const captureSignalsEnvelopeSchema = captureSignalsRequestSchema.extend({ signals: z.array(z.unknown()).min(1).max(CAPTURE_BATCH_MAX) });
+
 /**
  * What became of one signal. Every result is final: the phone deletes the text, and a result it does not know is
  * treated the same way.
@@ -58,7 +66,7 @@ export type CaptureSignalsRequest = z.infer<typeof captureSignalsRequestSchema>;
  * - held: over the plan's monthly limit: kept two months without a question, recorded if the user upgrades.
  * - recorded / dismissed: the payment was already answered (a retry, or a late signal of an answered payment).
  * - ignored: not a transaction (a code, an offer, a balance, a personal message): nothing is stored.
- * - rejected: the signal is not acceptable (too old, an app the catalog does not list).
+ * - rejected: the signal is not acceptable (its shape, too old, an app the catalog does not list).
  * - queued: the reader was unsure, and the admin's model reads it next (decision 0031); its question, if any, comes
  *   from `GET /api/capture/v1/notices` a few seconds later.
  */

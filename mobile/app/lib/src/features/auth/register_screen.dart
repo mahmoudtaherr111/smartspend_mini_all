@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/arabic_text.dart';
 import '../../l10n/app_localizations.dart';
 import '../privacy/legal_links.dart';
 import 'auth_api.dart';
@@ -495,12 +496,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 }
 
 /// Western digits from what was typed, Arabic-Indic digits included; everything else dropped.
-String readDigits(String text) => text
-    .replaceAllMapped(
-      RegExp('[٠-٩]'),
-      (match) => String.fromCharCode(match[0]!.codeUnitAt(0) - 0x0660 + 0x30),
-    )
-    .replaceAll(RegExp(r'\D'), '');
+String readDigits(String text) =>
+    westernDigits(text).replaceAll(RegExp(r'\D'), '');
 
 /// A message for the person that did not come from the server.
 final class _Shown implements Exception {

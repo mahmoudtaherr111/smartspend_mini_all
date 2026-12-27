@@ -24,7 +24,7 @@ flowchart LR
     job_renewal_reminders["Job · renewal-reminders"]
     job_subscription_expiry["Job · subscription-expiry"]
     router_ai["ai API · 1 procedure"]
-    router_pro["pro API · 8 procedures"]
+    router_pro["pro API · 7 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_billing["Billing"]
@@ -136,15 +136,14 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `ai.getAllowances` | query | `authedProcedure` | — | — | — |
-| `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | `More`, `Pro` |
-| `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.listSubscriptions` | query | `adminProcedure` | `pro_subscriptions` | — | — |
-| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `Home`, `More`, `Pro`, `Settings` |
-| `pro.planCatalog` | query | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.storeBilling` | query | `authedProcedure` | — | — | — |
-| `pro.upgrade` | mutation | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | — |
+| `ai.getAllowances` | query | `authedProcedure` | — | — | `app: LimitsCard` |
+| `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | — |
+| `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | — |
+| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.planCatalog` | query | `authedProcedure` | — | — | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.storeBilling` | query | `authedProcedure` | — | — | `app: PlanScreen` |
+| `pro.upgrade` | mutation | `authedProcedure` | — | — | — |
+| `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | `app: PlanScreen` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -166,7 +165,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_usage` | C | — | `billing` |
 | `chat_messages` | G | — | `billing` |
 | `local_users` | A | — | `billing`, `pro.myPlan` |
-| `pro_subscriptions` | A | `billing`, `pro.cancel`, `pro.myPlan` | `billing`, `pro.listSubscriptions`, `pro.myPlan` |
+| `pro_subscriptions` | A | `billing`, `pro.cancel`, `pro.myPlan` | `billing`, `pro.myPlan` |
 | `recording_requests` | D | — | `billing` |
 | `store_accounts` | A | `billing` | `billing` |
 | `store_events` | E | `billing` | — |

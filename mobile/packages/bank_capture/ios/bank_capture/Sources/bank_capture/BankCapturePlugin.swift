@@ -73,7 +73,10 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
       smsAccess: .notGranted,
       shortcutRuns: Self.intMap(defaults.dictionary(forKey: StorageKeys.shortcutRuns)),
       shortcutVersions: Self.intMap(defaults.dictionary(forKey: StorageKeys.shortcutVersions)),
-      iosMajorVersion: Int64(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+      iosMajorVersion: Int64(ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
+      newSenders: CaptureSharedStore.heldSenders().map { CaptureSender(name: $0.name, messages: Int64($0.messages)) },
+      pickedSenders: CaptureSenders.picked.sorted(),
+      refusedSenders: CaptureSenders.refused.sorted()
     )
   }
 
@@ -117,6 +120,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     if let previousOwner, previousOwner != setup.ownerKey {
       // Account switched: drop signals queued for the previous account (decision 0028).
       CaptureSharedStore.clearQueue()
+      CaptureSenders.clear()
       defaults.removeObject(forKey: StorageKeys.lastCaptureAt)
       defaults.removeObject(forKey: StorageKeys.lastUploadAt)
     }
@@ -134,6 +138,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     defaults.removeObject(forKey: StorageKeys.baseUrl)
     defaults.removeObject(forKey: StorageKeys.ownerKey)
     CaptureSharedStore.clearQueue()
+    CaptureSenders.clear()
     defaults.removeObject(forKey: StorageKeys.lastCaptureAt)
     defaults.removeObject(forKey: StorageKeys.lastUploadAt)
     defaults.removeObject(forKey: StorageKeys.lastError)
@@ -158,14 +163,28 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     defaults.set(trimmed, forKey: StorageKeys.baseUrl)
   }
 
-  // Android only: an iPhone's shortcut chooses the messages, and iOS puts no app to sleep that way.
-  func decideSender(name: String, send: Bool) throws {}
+  /// The person's word on a sender the phone does not know: what it holds of that sender goes now, or is deleted.
+  func decideSender(name: String, send: Bool) throws {
+    CaptureSenders.decide(name: name, send: send)
+    if CaptureSharedStore.settleHeld(CaptureSenders.gate()) > 0 { try sendNow() }
+  }
+
+  // Android only: iOS puts no app to sleep that way.
   func openBatterySettings() throws {}
   func openAutostartSettings() throws {}
 
   func sendNow() throws {
     uploadQueue.async { [weak self] in
       self?.flushPendingSignals()
+    }
+    // A bank the catalog learned since: what it wrote meanwhile goes now.
+    guard let token = readDeviceToken(),
+          let baseUrl = sharedDefaults().string(forKey: StorageKeys.baseUrl), !baseUrl.isEmpty
+    else { return }
+    Task { [weak self] in
+      await CaptureSenders.refreshIfDue(baseUrl: baseUrl, token: token)
+      guard CaptureSharedStore.settleHeld(CaptureSenders.gate()) > 0, let self else { return }
+      self.uploadQueue.async { self.flushPendingSignals() }
     }
   }
 
@@ -186,7 +205,9 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
   // MARK: - Pending Queue Flush
 
-  private func flushPendingSignals() {
+  /// Sends the waiting messages, oldest first, batch after batch. After a batch the server refuses as a whole they go
+  /// one by one, so the only one ever dropped is the one it refuses alone.
+  private func flushPendingSignals(batchMax: Int = 20) {
     guard !isUploading else { return }
     let defaults = sharedDefaults()
     let pending = CaptureSharedStore.queued()
@@ -205,7 +226,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     }
 
     isUploading = true
-    let batch = Array(pending.prefix(20))
+    let batch = Array(pending.prefix(batchMax))
     let lang = defaults.string(forKey: StorageKeys.language) == "en" ? "en" : "ar"
 
     let payload: [String: Any] = [
@@ -245,13 +266,30 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (200...299).contains(statusCode) {
-          let left = CaptureSharedStore.remove(ids: sentIds)
+          // Only what the answer names was taken; an answer that names none was not the server's.
+          let answered = Self.answeredIds(from: data).intersection(sentIds)
+          guard !answered.isEmpty else {
+            defaults.set("offline", forKey: StorageKeys.lastError)
+            return
+          }
+          let left = CaptureSharedStore.remove(ids: answered)
           defaults.set(Int64(Date().timeIntervalSince1970 * 1000), forKey: StorageKeys.lastUploadAt)
           defaults.removeObject(forKey: StorageKeys.lastError)
           if !left.isEmpty {
             self.uploadQueue.async { [weak self] in
-              self?.flushPendingSignals()
+              self?.flushPendingSignals(batchMax: batchMax)
             }
+          }
+          return
+        }
+
+        // A long queue passes the server's batches a minute: the rest goes when it says, while the app is open.
+        if statusCode == 429,
+           let wait = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After").flatMap({ Int($0) }),
+           (0...60).contains(wait)
+        {
+          self.uploadQueue.asyncAfter(deadline: .now() + .seconds(max(wait, 1))) { [weak self] in
+            self?.flushPendingSignals(batchMax: batchMax)
           }
           return
         }
@@ -268,13 +306,12 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
         }
 
         if statusCode == 400 || statusCode == 413 {
-          // The batch as a whole is not acceptable: drop it rather than send it forever, as Android does.
-          let left = CaptureSharedStore.remove(ids: sentIds)
+          // Refused on its own, a message would be sent forever: it is dropped, as Android does.
           defaults.set("invalid_request", forKey: StorageKeys.lastError)
-          if !left.isEmpty {
-            self.uploadQueue.async { [weak self] in
-              self?.flushPendingSignals()
-            }
+          guard !sentIds.isEmpty else { return }
+          if sentIds.count == 1 { CaptureSharedStore.remove(ids: sentIds) }
+          self.uploadQueue.async { [weak self] in
+            self?.flushPendingSignals(batchMax: 1)
           }
           return
         }
@@ -344,6 +381,17 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
       kSecAttrAccount as String: StorageKeys.keychainAccount,
     ]
     SecItemDelete(query as CFDictionary)
+  }
+
+  /// The ids a signals answer gives a result for (`contracts/capture-intake.ts`).
+  private static func answeredIds(from data: Data?) -> Set<String> {
+    guard let data,
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let results = json["results"] as? [[String: Any]]
+    else {
+      return []
+    }
+    return Set(results.compactMap { $0["id"] as? String })
   }
 
   private static func parseErrorCode(from data: Data?) -> String? {

@@ -1,3 +1,4 @@
+import { westernDigits } from "../contracts/arabic-text";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import {
@@ -5,7 +6,6 @@ import {
   publicProcedure,
   authedProcedure,
   strictPublicProcedure,
-  adminProcedure,
 } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
@@ -31,7 +31,7 @@ import {
   userContacts,
   adClicks,
 } from "../db/schema";
-import { eq, count, sum, sql, like, desc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   hashPassword,
   comparePassword,
@@ -58,7 +58,6 @@ import {
 import {
   approvePasswordReset,
   assertPasswordResetAllowed,
-  codeAloneIsNotEnough,
   forgetPasswordReset,
   releaseUnprovedNumber,
   stopPasswordReset,
@@ -71,7 +70,6 @@ import { currentSessionHash, currentSessionToken } from "./lib/current-session";
 import { guardOtpGeneration, verifyTurnstileToken } from "./services/turnstile-service";
 
 import { getSystemSettings } from "./lib/settings-cache";
-import { purgeUserData } from "./services/user-purge-service";
 import {
   beginLoginAttempt,
   completeSuccessfulLogin,
@@ -80,7 +78,7 @@ import {
   releaseLoginAttempt,
   setLoginRateLimitHeaders,
 } from "./lib/login-protection";
-import { assertOtherAdminRemains, invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
+import { invalidatePrincipal, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
 
 // A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
 // verification path as incorrect passwords without deriving a hash during each request.
@@ -277,7 +275,7 @@ export const localAuthRouter = router({
     )
     .mutation(async ({ input }) => {
       // Arabic-Indic digits are read as the same code.
-      const code = input.code.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+      const code = westernDigits(input.code);
       const { outcome, attemptsLeft } = await confirmPhoneChallenge(input.verificationTicket, code);
       if (outcome === "verified") return { verified: true };
       if (outcome === "wrong") {
@@ -410,93 +408,6 @@ export const localAuthRouter = router({
         if (!protectionFinalized) await releaseLoginAttempt(attempt);
         throw error;
       }
-    }),
-
-  /**
-   * Sign-in by WhatsApp: a session for the number whose code was typed back, given to the screen that holds the
-   * challenge's ticket, once. When the account already has a signed-in device or has been dormant for months,
-   * the password is also required and the signed-in device is notified.
-   */
-  verifyOtp: strictPublicProcedure
-    .input(
-      z.object({
-        verificationTicket: z.string().min(1).max(200),
-        password: z.string().min(1).max(1_024).optional(),
-      }),
-    )
-    .mutation(async ({ input, ctx }) => {
-      const challenge = await verifiedChallenge(input.verificationTicket);
-      if (!challenge) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "الرقم لسه ماتوثقش، أو التوثيق انتهى" });
-      }
-
-      const user = await db.query.localUsers.findFirst({
-        where: eq(localUsers.phone, challenge.phone),
-      });
-
-      if (!user) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "الحساب غير موجود",
-        });
-      }
-
-      if (await codeAloneIsNotEnough(user, readInstallationId(ctx.req))) {
-        if (!input.password) {
-          await tellAccount(
-            { userId: user.id, userType: "local" },
-            {
-              title: "محاولة دخول بكود واتساب",
-              body: "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».",
-              actionUrl: "/profile",
-            },
-          );
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.",
-          });
-        }
-        await countPasswordGuess(`code-login:${user.id}`);
-        const valid = await comparePassword(input.password, user.password);
-        if (!valid) {
-          throw new TRPCError({
-            code: "UNAUTHORIZED",
-            message: INVALID_LOGIN_MESSAGE,
-          });
-        }
-      }
-
-      if (!(await consumePhoneChallenge(challenge))) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "التوثيق ده اتستخدم قبل كده" });
-      }
-
-      const now = new Date();
-      await db
-        .update(localUsers)
-        .set({ lastSignInAt: now, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
-        .where(eq(localUsers.id, user.id));
-
-      const token = await generateToken(user.id, "local");
-      await createSession(
-        user.id,
-        "local",
-        token,
-        getSessionMetadata(ctx.req, ctx.ip),
-      );
-
-      if (ctx.resHeaders) ctx.resHeaders.append("Set-Cookie", sessionCookie(token, ctx.req));
-
-      return {
-        success: true,
-        token,
-        user: {
-          id: user.id,
-          name: user.name,
-          phone: user.phone,
-          role: user.role,
-          plan: user.plan,
-        },
-      };
     }),
 
   /**
@@ -686,108 +597,4 @@ export const localAuthRouter = router({
 
     return { success: true };
   }),
-
-  // Admin endpoints
-  listUsers: adminProcedure.query(async () => {
-    const allUsers = await db.query.localUsers.findMany({
-      columns: { password: false },
-      orderBy: desc(localUsers.createdAt),
-    });
-
-    const stats = await db
-      .select({
-        userId: expenses.userId,
-        expenseCount: sql`count(*)`,
-        totalSpent: sql`COALESCE(SUM(${expenses.amount}), 0)`,
-      })
-      .from(expenses)
-      .where(eq(expenses.userType, "local"))
-      .groupBy(expenses.userId);
-
-    const statsMap = new Map();
-    for (const stat of stats) {
-      statsMap.set(stat.userId, {
-        expenseCount: Number(stat.expenseCount),
-        totalSpent: Number(stat.totalSpent),
-      });
-    }
-
-    return allUsers.map((user) => {
-      const userStats = statsMap.get(user.id) || {
-        expenseCount: 0,
-        totalSpent: 0,
-      };
-      return {
-        ...user,
-        expenseCount: userStats.expenseCount,
-        totalSpent: userStats.totalSpent,
-      };
-    });
-  }),
-
-  getStats: adminProcedure.query(async () => {
-    const totalUsers = await db.select({ count: count() }).from(localUsers);
-    const totalExpenses = await db.select({ count: count() }).from(expenses);
-    const totalAmount = await db
-      .select({ total: sum(expenses.amount) })
-      .from(expenses);
-    const todayExpenses = await db
-      .select({ total: sum(expenses.amount) })
-      .from(expenses)
-      .where(sql`DATE(date) = CURDATE()`);
-    const adminCount = await db
-      .select({ count: count() })
-      .from(localUsers)
-      .where(eq(localUsers.role, "admin"));
-
-    return {
-      totalUsers: totalUsers[0]?.count || 0,
-      totalExpenses: totalExpenses[0]?.count || 0,
-      totalAmount: Number(totalAmount[0]?.total) || 0,
-      todayExpenses: Number(todayExpenses[0]?.total) || 0,
-      adminCount: adminCount[0]?.count || 0,
-    };
-  }),
-
-  deleteUser: adminProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      const userId = input.id;
-      const userType = "local" as const;
-      if (ctx.user.id === userId && ctx.user.type === userType) {
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "ماينفعش تمسح حسابك بنفسك من هنا." });
-      }
-
-      await db.transaction(async (tx) => {
-        await assertOtherAdminRemains({ userType, userId }, tx);
-        await purgeUserData(tx, userId, userType);
-      });
-      // Without this a session resolved before the deletion keeps answering for the deleted account.
-      await invalidatePrincipal(userType, userId);
-
-      return { success: true };
-    }),
-
-  updateRole: adminProcedure
-    .input(
-      z.object({
-        id: z.number(),
-        role: z.enum(["user", "moderator", "admin"]),
-      }),
-    )
-    .mutation(async ({ input }) => {
-      let afterCommit: (() => Promise<void>) | undefined;
-      await db.transaction(async (tx) => {
-        if (input.role !== "admin") {
-          await assertOtherAdminRemains({ userType: "local", userId: input.id }, tx);
-        }
-        const invalidate = await setRole("local", input.id, input.role, {
-          tx,
-          deferInvalidation: true,
-        });
-        if (invalidate) afterCommit = invalidate;
-      });
-      await afterCommit?.();
-      return { success: true };
-    }),
 });

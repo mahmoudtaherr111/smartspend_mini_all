@@ -11,6 +11,8 @@
 /// the server). It runs on the phone with no request and no model.
 library;
 
+import '../../core/arabic_text.dart';
+
 const _arabicSounds = <String, String>{
   'ب': 'b',
   'ت': 't',
@@ -90,25 +92,8 @@ final _genericWords = {
   'credit',
 };
 
-String _normalizeArabic(String text) => text
-    .replaceAll(RegExp('[ً-ٰٟ]'), '')
-    .replaceAll(RegExp('[إأآٱ]'), 'ا')
-    .replaceAll('ى', 'ي')
-    .replaceAll('ة', 'ه')
-    .replaceAll('ؤ', 'و')
-    .replaceAll('ئ', 'ي')
-    .trim();
-
 /// Lower case, no diacritics or tatweel, Arabic letter forms unified, digits Western; words kept apart by spaces.
-String foldName(String text) => _normalizeArabic(text)
-    .toLowerCase()
-    .replaceAll('ـ', '')
-    .replaceAllMapped(
-      RegExp('[٠-٩]'),
-      (match) => String.fromCharCode(match[0]!.codeUnitAt(0) - 0x0660 + 0x30),
-    )
-    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
-    .trim();
+String foldName(String text) => foldWords(text);
 
 String _latinKey(String word) {
   final body = word

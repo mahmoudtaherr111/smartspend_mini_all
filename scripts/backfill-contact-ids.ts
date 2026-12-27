@@ -1,7 +1,10 @@
 import { db } from "../api/queries/connection";
 import { expenses, userContacts } from "../db/schema";
 import { eq, and, isNull } from "drizzle-orm";
-import { normalizePersonLookup } from "../api/lib/fuzzy-match"; // fuzzy matching helper
+import { foldWords } from "../contracts/arabic-text";
+
+/** A name is found as whole words, never inside another word («علي» in «علياء»). */
+const wordsOf = (text: string) => ` ${foldWords(text)} `;
 
 // Run using: npx tsx scripts/backfill-contact-ids.ts [preview|execute|rollback]
 
@@ -72,11 +75,11 @@ async function run() {
     let bestMatch: { contactId: number; contactName: string; confidence: number } | null = null;
 
     for (const contact of userContactsList) {
-      const normalizedName = normalizePersonLookup(contact.name);
-      const normalizedText = normalizePersonLookup(textToMatch);
+      const normalizedName = wordsOf(contact.name);
+      const normalizedText = wordsOf(textToMatch);
 
       // Check if contact name or any alias is mentioned in the description
-      let matched = normalizedText.includes(normalizedName);
+      let matched = normalizedName.trim() !== "" && normalizedText.includes(normalizedName);
       let confidence = 85; // baseline
 
       if (!matched && contact.aliases) {
@@ -87,8 +90,8 @@ async function run() {
             : [];
             
         for (const alias of aliases) {
-          const normalizedAlias = normalizePersonLookup(String(alias));
-          if (normalizedAlias && normalizedText.includes(normalizedAlias)) {
+          const normalizedAlias = wordsOf(String(alias));
+          if (normalizedAlias.trim() && normalizedText.includes(normalizedAlias)) {
             matched = true;
             confidence = 80; // slightly lower for alias match
             break;
@@ -97,7 +100,7 @@ async function run() {
       }
 
       if (matched) {
-        if (!bestMatch || normalizedName.length > normalizePersonLookup(bestMatch.contactName).length) {
+        if (!bestMatch || normalizedName.length > wordsOf(bestMatch.contactName).length) {
           bestMatch = {
             contactId: contact.id,
             contactName: contact.name,

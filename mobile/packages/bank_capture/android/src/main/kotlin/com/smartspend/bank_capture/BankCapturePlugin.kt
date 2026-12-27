@@ -187,7 +187,7 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
 
     override fun sendNow() {
         val context = requireContext()
-        CaptureScheduler.sendSoon(context)
+        CaptureScheduler.sendSoon(context, opened = true)
         // The app was opened: a result the phone has not shown yet (a slow reading, a message put back for a while)
         // is fetched now instead of waiting for the next message.
         if (CaptureSettings(context).connected) CaptureScheduler.fetchNotices(context)

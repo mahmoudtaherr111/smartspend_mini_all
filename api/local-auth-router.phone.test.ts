@@ -232,44 +232,6 @@ describe("signing up with verification on", () => {
   });
 });
 
-describe("signing in by WhatsApp", () => {
-  it("gives no session for a challenge whose code was not typed back", async () => {
-    mocks.readPhoneChallenge.mockResolvedValue(challenge({ verified: false }));
-    await expect(caller().verifyOtp({ verificationTicket: "7.ticket" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(mocks.createSession).not.toHaveBeenCalled();
-  });
-
-  it("gives one session per ticket", async () => {
-    mocks.readPhoneChallenge.mockResolvedValue(challenge());
-    mocks.findLocalUser.mockResolvedValue({ id: 5, name: "Mona", phone: "01012345678", role: "user", plan: "free", lastSignInAt: new Date() });
-    mocks.consumePhoneChallenge.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-
-    await expect(caller().verifyOtp({ verificationTicket: "7.ticket" })).resolves.toMatchObject({ success: true });
-    await expect(caller().verifyOtp({ verificationTicket: "7.ticket" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(mocks.createSession).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks for the password and notifies the signed-in phone when a session already exists", async () => {
-    mocks.readPhoneChallenge.mockResolvedValue(challenge());
-    mocks.findLocalUser.mockResolvedValue({
-      id: 5,
-      name: "Mona",
-      phone: "01012345678",
-      password: "hashed-password",
-      role: "user",
-      plan: "free",
-      lastSignInAt: new Date(),
-    });
-    mocks.activeSessions.push({ id: 101 });
-
-    await expect(caller().verifyOtp({ verificationTicket: "7.ticket" })).rejects.toMatchObject({
-      code: "PRECONDITION_FAILED",
-    });
-    expect(mocks.sendPushToUser).toHaveBeenCalledTimes(1);
-    expect(mocks.createSession).not.toHaveBeenCalled();
-  });
-});
-
 describe("asking for a code", () => {
   const started = { code: "482913", ticket: "7.ticket", expiresAt: new Date() };
 

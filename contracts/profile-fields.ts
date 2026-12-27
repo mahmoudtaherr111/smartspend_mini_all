@@ -6,6 +6,8 @@
  * one stops asking and showing it; the answers already stored in `user_profiles` are kept.
  * The texts are shared with the server and the voice call, so they live here rather than in `src/i18n/`.
  */
+import { westernDigits } from "./arabic-text";
+
 
 export type ProfileFieldKey = "income_level" | "salary_day" | "profession";
 
@@ -120,9 +122,7 @@ export function profileField(key: string): ProfileField | undefined {
 
 /** A number as an Egyptian keyboard writes it: Arabic or Latin digits, with or without thousands separators. */
 function readNumber(typed: string): number {
-  const latin = typed
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+  const latin = westernDigits(typed)
     .replace(/٫/g, ".")
     .replace(/[,٬،\s]/g, "");
   // «15.000» is fifteen thousand: money has two decimals at most, so dots before groups of three separate thousands.

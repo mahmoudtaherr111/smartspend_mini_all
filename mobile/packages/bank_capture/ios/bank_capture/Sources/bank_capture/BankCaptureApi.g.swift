@@ -274,7 +274,7 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
   var shortcutVersions: [String: Int64]? = nil
   /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
   var iosMajorVersion: Int64? = nil
-  /// Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused.
+  /// Senders waiting for the person's word (is this a bank?), those they picked and those they refused.
   var newSenders: [CaptureSender]? = nil
   var pickedSenders: [String]? = nil
   var refusedSenders: [String]? = nil

@@ -25,7 +25,7 @@ flowchart LR
     job_smart_activity_notifications["Job · smart-activity-notifications"]
     job_whatsapp_inbound["Job · whatsapp-inbound"]
     job_whatsapp_outbox["Job · whatsapp-outbox"]
-    router_adminWhatsapp["adminWhatsapp API · 14 procedures"]
+    router_adminWhatsapp["adminWhatsapp API · 7 procedures"]
     router_profile["profile API · 4 procedures"]
     router_whatsapp["whatsapp API · 4 procedures"]
   end
@@ -84,7 +84,6 @@ flowchart LR
   router_adminWhatsapp --> sys_accounts
   router_adminWhatsapp --> sys_platform
   router_adminWhatsapp -.-> tbl_local_users
-  router_adminWhatsapp -.-> tbl_users
   router_adminWhatsapp -.-> tbl_whatsapp_contacts
   router_adminWhatsapp ==> tbl_system_settings
   router_adminWhatsapp ==> tbl_whatsapp_messages
@@ -114,28 +113,21 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `adminWhatsapp.broadcastMessage` | mutation | `adminProcedure` | — | — | — |
-| `adminWhatsapp.broadcastTemplate` | mutation | `adminProcedure` | `local_users`, `whatsapp_contacts` | — | — |
-| `adminWhatsapp.clearQueue` | mutation | `adminProcedure` | — | — | — |
-| `adminWhatsapp.getOutboxLog` | query | `adminProcedure` | `whatsapp_messages` | — | — |
-| `adminWhatsapp.getSettings` | query | `adminProcedure` | — | — | — |
-| `adminWhatsapp.getStatus` | query | `adminProcedure` | `whatsapp_contacts`, `whatsapp_messages` | — | — |
-| `adminWhatsapp.getTemplates` | query | `adminProcedure` | — | — | — |
-| `adminWhatsapp.getUsers` | query | `adminProcedure` | `local_users`, `users` | — | — |
-| `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | `local_users`, `whatsapp_contacts` | `whatsapp_messages` | — |
-| `adminWhatsapp.startService` | mutation | `adminProcedure` | — | — | — |
-| `adminWhatsapp.stopService` | mutation | `adminProcedure` | — | — | — |
-| `adminWhatsapp.syncTemplates` | mutation | `adminProcedure` | — | — | — |
-| `adminWhatsapp.toggleOtpVerification` | mutation | `adminProcedure` | — | `system_settings` | — |
-| `adminWhatsapp.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | — |
-| `profile.getInAppNotifications` | query | `authedProcedure` | `in_app_notifications` | — | `App shell`, `NotificationsPage` |
-| `profile.markAllInAppNotificationsRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `App shell`, `NotificationsPage` |
-| `profile.markInAppNotificationRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `App shell`, `NotificationsPage` |
-| `profile.savePushSubscription` | mutation | `authedProcedure` | `push_subscriptions` | `push_subscriptions` | `Home`, `More`, `Settings` |
-| `whatsapp.linkCode` | mutation | `authedProcedure` | — | — | — |
-| `whatsapp.setConsents` | mutation | `authedProcedure` | — | `whatsapp_contacts` | — |
-| `whatsapp.status` | query | `authedProcedure` | `local_users`, `whatsapp_contacts` | — | — |
-| `whatsapp.unlink` | mutation | `authedProcedure` | — | — | — |
+| `adminWhatsapp.getOutboxLog` | query | `adminProcedure` | `whatsapp_messages` | — | `admin: WhatsApp` |
+| `adminWhatsapp.getSettings` | query | `adminProcedure` | — | — | `admin: WhatsApp` |
+| `adminWhatsapp.getStatus` | query | `adminProcedure` | `whatsapp_contacts`, `whatsapp_messages` | — | `admin: WhatsApp` |
+| `adminWhatsapp.getTemplates` | query | `adminProcedure` | — | — | `admin: WhatsApp` |
+| `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | `local_users`, `whatsapp_contacts` | `whatsapp_messages` | `admin: WhatsApp` |
+| `adminWhatsapp.syncTemplates` | mutation | `adminProcedure` | — | — | `admin: WhatsApp` |
+| `adminWhatsapp.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | `admin: WhatsApp` |
+| `profile.getInAppNotifications` | query | `authedProcedure` | `in_app_notifications` | — | `app: MoreScreen`, `app: NotificationInboxScreen` |
+| `profile.markAllInAppNotificationsRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `app: NotificationInboxScreen` |
+| `profile.markInAppNotificationRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `app: NotificationInboxScreen` |
+| `profile.savePushSubscription` | mutation | `authedProcedure` | `push_subscriptions` | `push_subscriptions` | `app: AiCenterScreen`, `app: NotificationSettingsScreen`, `app: RecordScreen` |
+| `whatsapp.linkCode` | mutation | `authedProcedure` | — | — | `app: WhatsappScreen` |
+| `whatsapp.setConsents` | mutation | `authedProcedure` | — | `whatsapp_contacts` | `app: WhatsappScreen` |
+| `whatsapp.status` | query | `authedProcedure` | `local_users`, `whatsapp_contacts` | — | `app: WhatsappScreen` |
+| `whatsapp.unlink` | mutation | `authedProcedure` | — | — | `app: WhatsappScreen` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -156,15 +148,15 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `in_app_notifications` | D | `notifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead` | `profile.getInAppNotifications` |
-| `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
+| `local_users` | A | — | `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
 | `notification_logs` | E | `notifications` | `notifications` |
 | `notification_sends` | E | `notifications` | `notifications` |
 | `notification_templates` | A | `notifications` | `notifications` |
 | `push_subscriptions` | A | `notifications`, `profile.savePushSubscription` | `notifications`, `profile.savePushSubscription` |
-| `system_settings` | A | `adminWhatsapp.toggleOtpVerification`, `adminWhatsapp.updateSettings` | — |
+| `system_settings` | A | `adminWhatsapp.updateSettings` | — |
 | `user_profiles` | A | — | `notifications` |
-| `users` | A | — | `adminWhatsapp.getUsers`, `notifications` |
-| `whatsapp_contacts` | A | `whatsapp`, `whatsapp.setConsents` | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getStatus`, `adminWhatsapp.sendDirectMessage`, `whatsapp`, `whatsapp.status` |
+| `users` | A | — | `notifications` |
+| `whatsapp_contacts` | A | `whatsapp`, `whatsapp.setConsents` | `adminWhatsapp.getStatus`, `adminWhatsapp.sendDirectMessage`, `whatsapp`, `whatsapp.status` |
 | `whatsapp_messages` | E | `adminWhatsapp.sendDirectMessage`, `whatsapp` | `adminWhatsapp.getOutboxLog`, `adminWhatsapp.getStatus`, `whatsapp` |
 
 ## Outside systems

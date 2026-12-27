@@ -172,8 +172,8 @@ Checked against the code; each one names where it lives.
    omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated
    as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading
    require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
-2. **Gap.** `ai.learnWord`, `expense.createCategory` and `expense.getCategoryList` have no caller in the web app (a
-   corrected category is learned by `expense.update` through `recordCorrection`, not by `ai.learnWord`), and
+2. **Gap.** `expense.createCategory` and `expense.getCategoryList` have no caller in the web app (a
+   corrected category is learned by `expense.update` through `recordCorrection`), and
    The website has no receipt capture. (People a recording names become contacts
    when the entry is saved, as for typed text; voice seconds are counted per Cairo calendar month, `voiceMonth` in
    `api/services/entitlements/voice.ts`.)

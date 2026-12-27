@@ -9,6 +9,7 @@
  * Passing the gate claims the draft: it becomes `executing` at once, so a tap and a spoken yes arriving together
  * (or a retry) run it once. From that moment the write has started; a later "no" cannot unsay it, only undo it.
  */
+import { foldArabic } from "../../../../contracts/arabic-text";
 import { randomBytes } from "crypto";
 import type {
   VoiceCard,
@@ -52,20 +53,8 @@ export type GateRefusal =
   | "changed"
   | "not_presented";
 
-/**
- * Words are compared after this folding: diacritics and tatweel dropped, every alef as ا, ى as ي, ة as ه, so "أيوة",
- * "ايوه" and "آيوه" are one word.
- */
-function fold(word: string): string {
-  return word
-    .toLowerCase()
-    .replace(/[ً-ْـ]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه");
-}
-
-const set = (words: string[]) => new Set(words.map(fold));
+/** Words are compared folded, so "أيوة", "ايوه" and "آيوه" are one word. */
+const set = (words: string[]) => new Set(words.map(foldArabic));
 
 /** A plain yes to "أسجلها؟" / "أعملها؟". */
 const YES = set([
@@ -338,7 +327,7 @@ export function readReply(
     .replace(/[،,.!؛;:"«»()[\]-]/g, " ")
     .split(/\s+/)
     .filter(Boolean)
-    .map(fold);
+    .map(foldArabic);
   const question = /[؟?]/.test(reply);
   const yesWords = new Set([
     ...YES,

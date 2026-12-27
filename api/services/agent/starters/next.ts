@@ -3,6 +3,7 @@
  * just answered, none of them offered before in the conversation. They follow the answer and never nag: under an answer
  * that read nothing there are none. Each chip is a starter's own words, so tapping it is answered by code.
  */
+import { foldWords } from "../../../../contracts/arabic-text";
 import type { AgentBlock } from "../../../../contracts/agent-blocks";
 import type { AppLanguage } from "../../../../contracts/app-language";
 import { starterById, type StarterId } from "./catalog";
@@ -74,13 +75,7 @@ const GREETING = /^(?:(?:ازيك|ازيكم|ازي الحال|صباح الخي
 
 /** A hello and nothing else: the chips answer «what is on your mind?», even under an answer that asks something. */
 export function isGreeting(message: string): boolean {
-  const words = message
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  const words = foldWords(message);
   return words.split(" ").length <= 5 && GREETING.test(words);
 }
 

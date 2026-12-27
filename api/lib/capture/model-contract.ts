@@ -7,6 +7,7 @@
  * balance or the fee, and a direction taken from the kind when the kind has one. The person's own card or account is
  * named the same way, by the privacy marker that stands for it, so no list of words decides what a number is.
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import Decimal from "decimal.js";
 import { z } from "zod";
 import { CATEGORIES } from "../../../contracts/categories";
@@ -50,24 +51,20 @@ const CURRENCY_FORMS: Array<[string, string]> = ([
 /** Upper-case codes read as a currency when no word above matched; a short list, so "ALL" or "TOP" in a text is not one. */
 const ISO = new Set(["USD", "EUR", "GBP", "SAR", "AED", "KWD", "QAR", "OMR", "BHD", "JOD", "TRY", "CAD", "AUD", "CHF", "CNY", "JPY", "INR"]);
 
-function fold(text: string): string {
-  return text.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ً-ْـ]/g, "");
-}
-
 const LETTER = /[\p{L}$€£]/u;
 function currencyBefore(text: string): string | null {
-  const head = fold(text.slice(Math.max(0, text.length - 24))).replace(/[\s:=.-]+$/u, "");
+  const head = foldArabic(text.slice(Math.max(0, text.length - 24))).replace(/[\s:=.-]+$/u, "");
   for (const [form, code] of CURRENCY_FORMS) {
-    const word = fold(form);
+    const word = foldArabic(form);
     if (head.endsWith(word) && !LETTER.test(head.charAt(head.length - word.length - 1) || " ")) return code;
   }
   const iso = /(?:^|[^A-Za-z])([A-Z]{3})$/u.exec(text.slice(Math.max(0, text.length - 8)).replace(/[\s:=.-]+$/u, ""))?.[1];
   return iso && ISO.has(iso) ? iso : null;
 }
 function currencyAfter(text: string): string | null {
-  const tail = fold(text.slice(0, 24)).replace(/^[\s:=.-]+/u, "");
+  const tail = foldArabic(text.slice(0, 24)).replace(/^[\s:=.-]+/u, "");
   for (const [form, code] of CURRENCY_FORMS) {
-    const word = fold(form);
+    const word = foldArabic(form);
     if (tail.startsWith(word) && !LETTER.test(tail.charAt(word.length) || " ")) return code;
   }
   const iso = /^([A-Z]{3})(?![A-Za-z])/u.exec(text.slice(0, 8).replace(/^[\s:=.-]+/u, ""))?.[1];

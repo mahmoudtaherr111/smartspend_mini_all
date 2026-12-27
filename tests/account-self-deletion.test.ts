@@ -5,6 +5,7 @@ import { expenses, localUsers } from "../db/schema";
 import { profileRouter } from "../api/profile-router";
 import { hashPassword } from "../api/local-auth-utils";
 import { isAccountDeletionConfirmed } from "../contracts/account-deletion";
+import { matchesConfirmationPhrase } from "../api/services/action-runtime/confirmation-phrases";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -12,12 +13,25 @@ const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 const phone = "01099988877";
 
 describe("the confirmation phrase", () => {
-  it("accepts the phrase in Arabic or English, however spaces, hamza and case fall", () => {
+  it("accepts the phrase in Arabic or English, however spaces, hamza, punctuation and case fall", () => {
     expect(isAccountDeletionConfirmed("احذف حسابي")).toBe(true);
     expect(isAccountDeletionConfirmed("  إحذف   حسابي ")).toBe(true);
+    expect(isAccountDeletionConfirmed("احذف حسابي!")).toBe(true);
+    expect(isAccountDeletionConfirmed("«احذف حسابي»")).toBe(true);
     expect(isAccountDeletionConfirmed("Delete my account")).toBe(true);
+    expect(isAccountDeletionConfirmed("delete my account.")).toBe(true);
     expect(isAccountDeletionConfirmed("احذف")).toBe(false);
     expect(isAccountDeletionConfirmed("")).toBe(false);
+    expect(isAccountDeletionConfirmed("delete\u200B my account")).toBe(false);
+  });
+
+  it("folds punctuation consistently for high-risk action confirmation phrases", () => {
+    expect(matchesConfirmationPhrase("أوقف الهدف:", "أوقف الهدف")).toBe(true);
+    expect(matchesConfirmationPhrase("أوقف الهدف —", "أوقف الهدف")).toBe(true);
+    expect(matchesConfirmationPhrase("أوقف الهدف؛", "أوقف الهدف")).toBe(true);
+    expect(matchesConfirmationPhrase("أكد العملية!", "أكد العملية")).toBe(true);
+    expect(matchesConfirmationPhrase("تراجع عن العملية.", "تراجع عن العملية")).toBe(true);
+    expect(matchesConfirmationPhrase("أوقف", "أوقف الهدف")).toBe(false);
   });
 });
 

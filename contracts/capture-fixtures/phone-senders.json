@@ -1,5 +1,5 @@
 {
-  "about": "Which senders' messages may leave an Android phone (SenderGate.kt). `send`: the catalog knows the sender, or the person picked it. `ask`: kept on the phone until the person says. `drop`: a person, or a sender the person refused. Read by SenderGateTest and api/lib/capture/phone-gate-fixtures.test.ts. Invented senders: the repository is public.",
+  "about": "Which senders' messages may leave a phone (SenderGate.kt on Android, SenderGate in CaptureRules.swift on an iPhone). `send`: the catalog knows the sender, or the person picked it. `ask`: kept on the phone until the person says. `drop`: a person, or a sender the person refused. Read by SenderGateTest, mobile/packages/bank_capture/ios/checks/main.swift and api/lib/capture/phone-gate-fixtures.test.ts. Invented senders: the repository is public.",
   "known": ["CIB", "vf-cash", "banque misr", "19000"],
   "picked": ["NewBank-EG"],
   "refused": ["ShopOffers"],

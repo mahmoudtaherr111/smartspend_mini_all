@@ -8,6 +8,7 @@
  * Gemini fills only the keys a schema declares. This turns the call's shape into the runtime's; a runtime key sent as
  * such still counts. Every amount it carries is listed, so the call can hold it to what was read, computed or said.
  */
+import { westernDigits } from "../../../../../contracts/arabic-text";
 import { CAPTURE_WALLET_KINDS, type CaptureWalletKind } from "../../../../../contracts/capture";
 import { num, str } from "./types";
 
@@ -69,7 +70,7 @@ const calendarDay = (value: unknown): string | undefined =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? value.trim() : undefined;
 
 const lastFour = (value: unknown): string | undefined => {
-  const digits = String(value ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
+  const digits = westernDigits(String(value ?? "")).replace(/\D/g, "");
   return digits.length === 4 ? digits : undefined;
 };
 

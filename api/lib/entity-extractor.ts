@@ -3,6 +3,7 @@
  * Extracts amounts, currencies, people, merchants from normalized text
  */
 
+import { foldArabicLetters } from "../../contracts/arabic-text";
 import { extractCurrency } from "./text-normalizer";
 import { isLikelyPersonName, isKareemPersonContext } from "./egyptian-names-dictionary";
 import { matchArabicPhrase } from "./fuzzy-match";
@@ -116,13 +117,10 @@ export function isFinancialContext(text: string, matchIndex: number, matchLength
   const firstFollowingWord = followingWords[0] || "";
 
   const normalizeWord = (w: string) => {
-    return w
+    return foldArabicLetters(w
       .replace(/[^\u0600-\u06FFa-zA-Z]/g, "") // Keep only Arabic and English letters
       .replace(/^[وفبل]/, "") // Strip prefixes
-      .replace(/^ال/, "") // Strip definite article
-      .replace(/[إأآٱ]/g, "ا")
-      .replace(/ى/g, "ي")
-      .replace(/ة/g, "ه")
+      .replace(/^ال/, "")) // Strip definite article
       .trim();
   };
 
@@ -132,14 +130,14 @@ export function isFinancialContext(text: string, matchIndex: number, matchLength
   const PRECEDING_NON_FINANCIAL = [
     "شقة", "شقه", "دور", "الدور", "شارع", "سنة", "سنه", "عام", "رقم", "تليفون", "موبايل", "بوابة", "بوابه", "كود", "رمز", "سنتين", "يومين", "ساعتين", "شهرين",
     "room", "flat", "apt", "apartment", "floor", "street", "st", "year", "yr", "no", "number", "phone", "mobile", "gate", "code", "pin"
-  ].map(w => w.replace(/[إأآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase());
+  ].map(w => foldArabicLetters(w).toLowerCase());
 
   const FOLLOWING_NON_FINANCIAL = [
     "ساعة", "ساعه", "ساعات", "يوم", "ايام", "أيام", "مرة", "مره", "مرات", "سنة", "سنه", "عام", "بوابة", "بوابه", "دقيقة", "دقيقه", "دقايق", "شهر", "شهور",
     "سنتين", "يومين", "ساعتين", "دقيقتين", "شهرين", "اسبوع", "أسبوع", "اسابيع", "أسابيع", "اسبوعين", "أسبوعين",
     "hour", "hours", "hr", "hrs", "day", "days", "d", "time", "times", "year", "years", "yr", "yrs", "gate", "gates",
     "minute", "minutes", "min", "mins", "month", "months", "mo", "mos", "week", "weeks", "wk", "wks", "second", "seconds", "sec", "secs"
-  ].map(w => w.replace(/[إأآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase());
+  ].map(w => foldArabicLetters(w).toLowerCase());
 
   // "الساعة خمسة" is a clock time, not five pounds. Requires the definite article and a
   // plausible clock value, so a wristwatch — "اشتريت ساعة بـ 500" — is still an amount.
@@ -410,7 +408,8 @@ export function extractPeople(
       }
       return false;
     }
-    const norm = name.replace(/[إأآٱ]/g, "ا").replace(/ة/g, "ه");
+    // «منى» is a name and «مني» is not, so the «ى» stays.
+    const norm = foldArabicLetters(name, { keepAlefMaqsura: true });
     if (NON_PERSON_TERMS.has(norm)) {
       const reg = new RegExp(`(?:^|\\s)(?:ل|لل|من|مع|ب)${norm}(?:\\s|$)`);
       if ((norm === "علي" || norm === "على") && reg.test(text)) {

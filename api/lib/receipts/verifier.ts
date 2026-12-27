@@ -4,6 +4,7 @@
  *
  * Pure module (no DB, no network, no LLM calls) so every edge case is verified by unit tests.
  */
+import { foldArabic, foldArabicLetters } from "../../../contracts/arabic-text";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../../../contracts/constants";
@@ -147,7 +148,12 @@ const TAFQEET_TENS: Record<string, number> = {
   تسعون: 90, تسعين: 90,
 };
 
-const TAFQEET_HUNDREDS: Record<string, number> = {
+/** The words of a table as `foldArabicWord` reads them, so «مئه» and «مائه» match however their hamza is typed. */
+function foldedKeys(table: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(table).map(([word, value]) => [foldArabicLetters(word), value]));
+}
+
+const TAFQEET_HUNDREDS: Record<string, number> = foldedKeys({
   مائه: 100, ميه: 100, مئه: 100,
   مائتان: 200, مئتان: 200, مئتين: 200, مائتين: 200, ميتين: 200,
   ثلاثمائه: 300, ثلاثمئه: 300, ثلثمائه: 300, تلتميه: 300,
@@ -157,7 +163,7 @@ const TAFQEET_HUNDREDS: Record<string, number> = {
   سبعمائه: 700, سبعمئه: 700, سبعميه: 700,
   ثمانمائه: 800, ثمانمئه: 800, ثمانيه_مائه: 800, تمنميه: 800,
   تسعمائه: 900, تسعمئه: 900, تسعميه: 900,
-};
+});
 
 const TAFQEET_SCALES: Record<string, number> = {
   الف: 1_000, الاف: 1_000, الفا: 1_000,
@@ -170,15 +176,7 @@ const TAFQEET_STOPWORDS = new Set([
 ]);
 
 function foldArabicWord(raw: string): string {
-  return raw
-    .normalize("NFKC")
-    .replace(/[ً-ٰٟـ]/g, "")
-    .replace(/[إأآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ئ")
-    .replace(/[^\u0621-\u064A]/g, "");
+  return foldArabic(raw.normalize("NFKC")).replace(/[^\u0621-\u064A]/g, "");
 }
 
 /** Parses formal Egyptian/MSA written-out totals (`تفقيط`), returning null when ambiguous or partial. */

@@ -8,6 +8,7 @@
  * announced, recorded on its own when it is complete, or kept for the user's answer when something is missing.
  * Kept signals live 30 days (`api/jobs/data-retention-job.ts`).
  */
+import { foldArabic } from "../../../contracts/arabic-text";
 import { and, count, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { captureAiJobs, captureEvents, captureSignals, captureUsage, expenses, inAppNotifications, localUsers, userWallets, users } from "../../../db/schema";
@@ -76,11 +77,7 @@ export const CAPTURE_CURRENCY_WORDS = ["egp", "l.e", "usd", "eur", "sar", "aed",
 export const CAPTURE_GATE: CaptureGateConfig = { schema: 2, keywords: CAPTURE_KEYWORDS };
 
 /** Folded as the phone folds (CaptureGate.kt): lower case, ASCII digits, Arabic letter variants, no diacritics. */
-function foldGate(value: string): string {
-  return value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .toLowerCase().replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
-    .replace(/[\u064B-\u0652\u0640]/g, "");
-}
+const foldGate = foldArabic;
 const FOLDED_KEYWORDS = CAPTURE_KEYWORDS.map(foldGate);
 
 /** The phone's rule, applied again here: an older build or an inbox import may send more than it should. */
@@ -469,8 +466,9 @@ export function buildNotice(
 
 // ─── The monthly limit (decision 0028) ───
 
-/** Held payments one user may have at a time; past it a new one is not kept. */
-export const HELD_MAX = 200;
+/** Held payments one request gives back after an upgrade; the next requests go on with the rest. */
+const RELEASED_AT_ONCE = 200;
+/** How long a held payment is kept (`data-retention-job.ts`), every one of them. */
 const HELD_DAYS = 60;
 
 /** The Cairo month a payment taken in now counts in ("2026-10"). */
@@ -527,7 +525,7 @@ export async function releaseHeldEvents(owner: CaptureOwner, now = new Date()): 
     .from(captureEvents)
     .where(and(mine, eq(captureEvents.status, "held"), gte(captureEvents.createdAt, new Date(now.getTime() - HELD_DAYS * 24 * 3600 * 1000))))
     .orderBy(captureEvents.id)
-    .limit(HELD_MAX);
+    .limit(RELEASED_AT_ONCE);
   if (held.length === 0) return { released: 0, recorded: 0 };
 
   const catalog = await getCaptureCatalog();
@@ -602,12 +600,12 @@ export function limitNotice(limit: number, lang: "ar" | "en"): CaptureNotice {
   return lang === "en"
     ? {
         title: "Free limit reached",
-        body: `You reached this month's ${limit} free transactions. We keep saving your bank payments without recording them; subscribe to Pro and they are all recorded.`,
+        body: `You reached this month's ${limit} free transactions. We keep your next bank payments for ${HELD_DAYS} days without recording them; subscribe to Pro in that time and they are all recorded.`,
         actions: [],
       }
     : {
         title: "وصلت لحد الشهر",
-        body: `وصلت لحد الـ ${limit} عملية المجانية الشهر ده. هنفضل نحفظ عمليات البنك من غير ما نسجّلها، ولو اشتركت في Pro بتتسجل كلها.`,
+        body: `وصلت لحد الـ ${limit} عملية المجانية الشهر ده. هنحفظ عمليات البنك الجاية ${HELD_DAYS} يوم من غير ما نسجّلها، ولو اشتركت في Pro خلالهم بتتسجل كلها.`,
         actions: [],
       };
 }
@@ -870,7 +868,7 @@ async function adoptBankAccount(tx: LedgerTx, run: IntakeRun, input: SignalToPla
   await tx.update(captureEvents).set({ sourceSlug: input.sourceSlug }).where(eq(captureEvents.id, event.id));
   if (event.status === "dismissed" || event.status === "deleted") return;
   const { walletId } = await accountOf(tx, run, input.sourceSlug, input.reading, event.status !== "held");
-  await noteWalletBalance(run, input.reading, tx);
+  await noteWalletBalance(run, input.reading, input.receivedAt, tx);
   if (!walletId || walletId === event.walletId) return;
   await tx.update(captureEvents).set({ walletId }).where(eq(captureEvents.id, event.id));
   if (event.status !== "recorded" || !event.expenseId) return;
@@ -954,7 +952,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
       receivedAt: row.receivedAt,
     }));
 
-  const feeParent = await declaredFeeParent(tx, device, reading);
+  const feeParent = await declaredFeeParent(tx, device, reading, receivedAt);
   const match = feeParent ? { type: "merge" as const, eventId: feeParent.id, rule: "reference" as const } : matchSignal(keys, candidates, sameText, !!reading.modelRead);
 
   // A new payment counts against the month's limit; over it, it is held (no question, no ledger). A reading the
@@ -964,8 +962,6 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
   if (match.type !== "merge" && reading.confidence !== "unsure") {
     reservedNow = await reserveQuota(tx, device, run.period, run.limit);
     if (reservedNow === null) {
-      const [{ heldCount }] = await tx.select({ heldCount: count() }).from(captureEvents).where(and(mineEvents, eq(captureEvents.status, "held")));
-      if (heldCount >= HELD_MAX) return { id: input.clientSignalId, result: "ignored" as const, reason: "held_full" };
       held = true;
     }
   }
@@ -1096,9 +1092,9 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 
 /**
  * A message that only gives a balance moves the balance of the one wallet whose last digits (or mark) it names, when the message
- * is newer than what the wallet holds (decision 0033). Nothing of the message is kept.
+ * was received after what the wallet holds (decision 0033). Nothing of the message is kept.
  */
-export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, transaction?: LedgerTx): Promise<void> {
+export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, observedAt: Date, transaction?: LedgerTx): Promise<void> {
   const suffix = reading.cardSuffix ?? reading.accountSuffix;
   // Digits, or the wallet's own mark: a source alone is not enough to move a balance.
   if ((!suffix && !reading.markedWalletId) || !reading.balanceAfter || reading.balanceAfter.currency !== "EGP") return;
@@ -1109,7 +1105,6 @@ export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, 
   const kind = await walletBalanceKind(run.device, matches[0].id, reader);
   const balance = reading.modelRead ? balanceFromMessage(kind, (await walletLinksOf(run.device, reader)).get(matches[0].id), reading.balanceAfter.value) : String(reading.balanceAfter.value);
   if (balance === null) return;
-  const observedAt = new Date(reading.occurredAt);
   const [moved] = await reader
     .update(userWallets)
     .set({ balance, balanceObservedAt: observedAt, balanceSource: "bank_message" })
@@ -1155,6 +1150,33 @@ async function queueModelReading(tx: LedgerTx, device: CaptureDevice, input: Sig
 
 /** Two runs of the iPhone's automations on one SMS land this close together; a second payment with the same words does not. */
 const SAME_MESSAGE_MS = 2 * 60_000;
+/** How far the inbox's time of an SMS may be from the time it was captured with, on a phone that keeps no network time. */
+const SAME_SMS_MS = 30_000;
+/** Times are kept to the second. */
+const SAME_SECOND_MS = 1000;
+
+/**
+ * The signal that already brought this very message, under another phone id. One SMS caught by two of the iPhone's
+ * automations ("جم" and "EGP" both in it) arrives twice within seconds; one read again from the inbox by an import
+ * carries the time it was first captured with, whichever phone or install captured it. Two imported messages are one
+ * only at the same second: the same words a little later are a second payment.
+ */
+async function sameMessageBefore(tx: LedgerTx, device: CaptureDevice, signal: CaptureSignal, textHmac: string, receivedAt: Date) {
+  if (signal.channel !== "shortcut" && !signal.imported) return null;
+  const window = signal.imported ? SAME_SMS_MS : SAME_MESSAGE_MS;
+  const rows = await tx
+    .select({ id: captureSignals.id, eventId: captureSignals.eventId, receivedAt: captureSignals.receivedAt,
+      imported: sql<number>`COALESCE(JSON_CONTAINS(${captureSignals.reading}, 'true', '$.imported'), 0)` })
+    .from(captureSignals)
+    .where(and(
+      eq(captureSignals.userId, device.userId), eq(captureSignals.userType, device.userType), eq(captureSignals.textHmac, textHmac),
+      ...(signal.imported ? [] : [eq(captureSignals.deviceId, device.deviceId), eq(captureSignals.channel, "shortcut")]),
+      gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - window)), lte(captureSignals.receivedAt, new Date(receivedAt.getTime() + window)),
+    ))
+    .orderBy(captureSignals.id);
+  const apart = (row: { receivedAt: Date }) => Math.abs(row.receivedAt.getTime() - receivedAt.getTime());
+  return rows.find((row) => !signal.imported || apart(row) <= SAME_SECOND_MS) ?? rows.find((row) => !Number(row.imported)) ?? null;
+}
 
 /** What became of a signal the user's account already has: its payment, else its job. Null when it has neither. */
 async function resultOfKnownSignal(tx: LedgerTx, id: string, known: { id: number; eventId: number | null }): Promise<CaptureSignalResult | null> {
@@ -1236,20 +1258,11 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
           return (await resultOfKnownSignal(tx, signal.id, known)) ?? { id: signal.id, result: "rejected" as const, reason: "conflict" };
         }
 
-        // One SMS caught by two of the iPhone's automations ("جم" and "EGP" both in it) arrives twice within seconds
-        // under two ids: the second answers with what became of the first, and costs no second reading.
-        if (signal.channel === "shortcut") {
-          const [twin] = await tx
-            .select({ id: captureSignals.id, eventId: captureSignals.eventId, textHmac: captureSignals.textHmac })
-            .from(captureSignals)
-            .where(and(
-              mineSignals, eq(captureSignals.deviceId, device.deviceId), eq(captureSignals.channel, "shortcut"), eq(captureSignals.textHmac, textHmac),
-              gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - SAME_MESSAGE_MS)), lte(captureSignals.receivedAt, new Date(receivedAt.getTime() + SAME_MESSAGE_MS)),
-            ))
-            .orderBy(captureSignals.id)
-            .limit(1);
-          const joined = twin ? await resultOfKnownSignal(tx, signal.id, twin) : null;
-          if (joined) return { ...joined, reason: "same_message", notice: undefined, outcome: { state: "nothing" as const, reason: "same_message" } };
+        // Answered with what became of it: no second reading, and no second place in the month.
+        const before = await sameMessageBefore(tx, device, signal, textHmac, receivedAt);
+        if (before) {
+          const joined = (await resultOfKnownSignal(tx, signal.id, before)) ?? { id: signal.id, result: "ignored" as const };
+          return { ...joined, reason: "same_message", notice: undefined, outcome: { state: "nothing" as const, reason: "same_message" } };
         }
 
         await queueModelReading(tx, device, {
@@ -1376,6 +1389,10 @@ async function recordEventInTx(
   const party = reading.counterparty?.name ?? (reading.counterparty?.phoneTail ? `••${reading.counterparty.phoneTail}` : null);
   const description = ledgerDescription(reading, party) || names.category;
   const refundPurpose = refundOf && purposeFromColumns(refundOf);
+  const date = new Date(reading.occurredAt);
+  // A payment dated by an earlier day keeps when its message came, whichever account it is filed on now or later: the
+  // balance the bank gave before that message does not hold it (`entriesSinceBalance`).
+  const lateReceipt = date < event.firstReceivedAt ? { receivedAt: event.firstReceivedAt.toISOString() } : {};
 
   const [expenseId] = await insertLedgerEntriesInTx(tx, owner, [
     {
@@ -1390,7 +1407,7 @@ async function recordEventInTx(
       description,
       rawText: null,
       source: "sms",
-      date: new Date(reading.occurredAt),
+      date,
       walletId: event.walletId,
       contactId: reading.modelRead ? await contactFromIdentity(tx, owner, memoryKey, reading.counterparty?.identityKind) : null,
       clientRequestId: `cap:e${event.id}`,
@@ -1403,6 +1420,7 @@ async function recordEventInTx(
           source: reading.sourceSlug,
           kind: reading.kind,
           readerVersion: reading.readerVersion,
+          ...lateReceipt,
           ...(reading.modelRead ? { details: { feeEgp: fee, originalAmount: reading.amount, via: reading.modelRead.facts?.method,
             party: party, partyType: reading.modelRead.facts?.partyType, cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix,
             recurring: reading.modelRead.facts?.recurring ?? false, memoryKey, balanceAfter: reading.balanceAfter?.value ?? null,
@@ -1415,13 +1433,13 @@ async function recordEventInTx(
     },
   ]);
   if (fee > 0) {
-    const earlier = await adoptEarlierFee(tx, owner, event, reading, expenseId, fee);
+    const earlier = await adoptEarlierFee(tx, owner, event, reading, { id: expenseId, date }, fee);
     if (earlier.quotaPeriod) await releaseQuota(tx, owner, earlier.quotaPeriod);
     if (!earlier.adopted) {
       const fees = taxonomyNames("installments", "bank_fees");
       await insertLedgerEntriesInTx(tx, owner, [{ type: "expense", amount: fee, category: fees.category, subCategory: fees.subCategory,
-        description: "رسوم بنكية", source: "sms", date: new Date(reading.occurredAt), walletId: event.walletId, parentExpenseId: expenseId, clientRequestId: `cap:e${event.id}:fee`,
-        parsedMetadata: { capture: { feeOfEventId: event.id, parentExpenseId: expenseId, source: reading.sourceSlug } } }]);
+        description: "رسوم بنكية", source: "sms", date, walletId: event.walletId, parentExpenseId: expenseId, clientRequestId: `cap:e${event.id}:fee`,
+        parsedMetadata: { capture: { feeOfEventId: event.id, parentExpenseId: expenseId, source: reading.sourceSlug, ...lateReceipt } } }]);
     }
   }
   if (categoryPending) await enqueuePurposeQuestion(tx, owner, event.id, expenseId, names.category, names.subCategory);
@@ -1435,21 +1453,22 @@ async function recordEventInTx(
       reading: reading.modelRead?.posting?.status === "ready" ? { capturePosting: reading.modelRead.posting } : null, resolvedAt: new Date() })
     .where(and(eq(captureEvents.id, event.id), mine));
 
-  // The wallet's balance follows the bank's message when the message is newer than what the wallet holds.
+  // The wallet's balance follows the bank's message when the message came after what the wallet holds. By the time of
+  // receipt: a message that writes only a day says nothing of the order inside it.
   if (event.walletId && event.balanceAfter !== null) {
     const kind = await walletBalanceKind(owner, event.walletId, tx);
     const balance = !reading.modelRead ? event.balanceAfter : balanceFromMessage(kind, (await walletLinksOf(owner, tx)).get(event.walletId), Number(event.balanceAfter));
     if (balance !== null) {
-      const occurredAt = new Date(reading.occurredAt);
+      const observedAt = event.firstReceivedAt;
       await tx
         .update(userWallets)
-        .set({ balance, balanceObservedAt: occurredAt, balanceSource: "bank_message" })
+        .set({ balance, balanceObservedAt: observedAt, balanceSource: "bank_message" })
         .where(
           and(
             eq(userWallets.id, event.walletId),
             eq(userWallets.userId, owner.userId),
             eq(userWallets.userType, owner.userType),
-            or(isNull(userWallets.balanceObservedAt), lt(userWallets.balanceObservedAt, occurredAt)),
+            or(isNull(userWallets.balanceObservedAt), lt(userWallets.balanceObservedAt, observedAt)),
           ),
         );
     }

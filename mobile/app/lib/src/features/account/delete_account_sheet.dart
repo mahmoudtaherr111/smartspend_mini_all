@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/arabic_text.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
@@ -64,13 +65,11 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
     super.dispose();
   }
 
+  static final _zeroWidth = RegExp(r'[\u200B-\u200D\uFEFF]');
+
   bool _isConfirmed(String text) {
-    final normalized = text
-        .replaceAll('ـ', '')
-        .replaceAll(RegExp(r'[أإآ]'), 'ا')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim()
-        .toLowerCase();
+    if (_zeroWidth.hasMatch(text)) return false;
+    final normalized = foldWords(text);
     return normalized == 'احذف حسابي' || normalized == 'delete my account';
   }
 

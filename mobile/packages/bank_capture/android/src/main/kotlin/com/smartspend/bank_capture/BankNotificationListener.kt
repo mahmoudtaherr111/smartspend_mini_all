@@ -125,13 +125,21 @@ class BankNotificationListener : NotificationListenerService() {
 
 /** When a message came and what makes two sightings of it one. Pure Kotlin, for the tests. */
 internal object Sighting {
-    private const val DAY_MS = 24L * 3600 * 1000
+    private const val HOUR_MS = 3600L * 1000
+    private const val DAY_MS = 24 * HOUR_MS
 
     /** A message this old is not read: the server refuses it, and the phone forgets by then that it saw it. */
     const val MAX_AGE_MS = 30 * DAY_MS
 
     /** The notification's own time, which stays when the app updates it, unless it is plainly not when it came. */
     fun moment(whenMs: Long, postTime: Long): Long = if (whenMs in (postTime - DAY_MS)..(postTime + 60_000) && whenMs > 0) whenMs else postTime
+
+    /**
+     * An SMS's time: when the network took it, which the phone gives as it arrives and the inbox keeps, so the live
+     * message and an import of it are one. A time that cannot be right is replaced by when the phone received it.
+     */
+    fun smsMoment(sentMs: Long, receivedMs: Long): Long =
+        if (sentMs > receivedMs - MAX_AGE_MS && sentMs <= receivedMs + HOUR_MS) sentMs else receivedMs
 
     /** The system hands over one notification again when it is updated and when the listener is bound: same identity. */
     fun identity(key: String, text: String, moment: Long): String = "$key|$moment|${text.hashCode()}"

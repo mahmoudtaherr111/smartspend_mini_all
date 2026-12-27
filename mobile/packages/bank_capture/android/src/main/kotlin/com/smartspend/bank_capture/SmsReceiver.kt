@@ -25,7 +25,7 @@ class SmsReceiver : BroadcastReceiver() {
             for (part in messages) {
                 val sender = part?.originatingAddress ?: continue
                 joined.getOrPut(sender) { StringBuilder() }.append(part.messageBody.orEmpty())
-                times.putIfAbsent(sender, part.timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis())
+                times.putIfAbsent(sender, Sighting.smsMoment(part.timestampMillis, System.currentTimeMillis()))
             }
             for ((sender, body) in joined) {
                 SmsCapture.keep(context.applicationContext, sender, body.toString(), times[sender] ?: System.currentTimeMillis())
@@ -102,7 +102,7 @@ internal object SmsInbox {
         var queued = 0
         context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
-            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT),
             "${Telephony.Sms.DATE} >= ?",
             arrayOf(since.toString()),
             "${Telephony.Sms.DATE} DESC",
@@ -110,7 +110,7 @@ internal object SmsInbox {
             while (cursor.moveToNext() && queued < max) {
                 val sender = cursor.getString(0) ?: continue
                 val body = cursor.getString(1) ?: continue
-                if (SmsCapture.keep(context, sender, body, cursor.getLong(2), imported = true)) queued++
+                if (SmsCapture.keep(context, sender, body, Sighting.smsMoment(cursor.getLong(3), cursor.getLong(2)), imported = true)) queued++
             }
         }
         if (queued > 0) CaptureScheduler.sendSoon(context)
