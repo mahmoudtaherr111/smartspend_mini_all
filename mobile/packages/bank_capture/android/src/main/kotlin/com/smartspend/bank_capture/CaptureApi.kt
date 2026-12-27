@@ -6,7 +6,7 @@ import java.net.URL
 import org.json.JSONObject
 
 /** An answer from `/api/capture/v1`: the status code and the JSON body, when there is one. */
-internal class CaptureReply(val code: Int, val body: JSONObject?) {
+internal class CaptureReply(val code: Int, val body: JSONObject?, val retryAfter: String? = null) {
     val error: String? get() = body?.optString("error")?.takeIf { it.isNotEmpty() }
 }
 
@@ -46,7 +46,7 @@ internal class CaptureApi(private val baseUrl: String, private val token: String
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }
             val json = text?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
-            return CaptureReply(code, json)
+            return CaptureReply(code, json, connection.getHeaderField("Retry-After"))
         } finally {
             connection.disconnect()
         }

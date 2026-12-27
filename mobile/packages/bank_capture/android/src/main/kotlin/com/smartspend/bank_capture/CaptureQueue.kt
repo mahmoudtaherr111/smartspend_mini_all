@@ -156,7 +156,8 @@ internal class CaptureQueue(context: Context) : SQLiteOpenHelper(context, "smart
             }
         }
         remove(unreadable)
-        return signals
+        // An empty answer means nothing waits, never that the first rows could not be read.
+        return if (signals.isEmpty() && unreadable.isNotEmpty()) oldest(owner, limit) else signals
     }
 
     fun remove(ids: Collection<String>) {

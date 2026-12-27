@@ -658,7 +658,7 @@ function withdrawalWithoutCash(entry: { movementKind?: string | null; counterWal
 /** What a rule or a repair may change of a stored row; an edit by the person goes through `updateLedgerEntry`. */
 export type LedgerRowPatch = Partial<Pick<typeof expenses.$inferInsert,
   "type" | "amount" | "category" | "subCategory" | "purposeCategoryId" | "purposeSubId" | "purposeVersion"
-  | "movementKind" | "movement" | "counterWalletId" | "parentExpenseId" | "clientRequestId" | "parsedMetadata">>;
+  | "movementKind" | "movement" | "counterWalletId" | "date" | "parentExpenseId" | "clientRequestId" | "parsedMetadata">>;
 
 /**
  * Writes a patch on a row already read under its owner's lock, and moves the daily totals and the familiar purposes
@@ -668,7 +668,7 @@ export async function patchLedgerRowInTx(tx: LedgerTx, row: LedgerRow, patch: Le
   const after: LedgerRow = { ...row, ...patch };
   await tx.update(expenses).set(patch).where(ledgerRowKey(row));
   await forgetSettledBalances(tx, row, [row, after]);
-  if (after.type !== row.type || Number(after.amount) !== Number(row.amount) || after.movementKind !== row.movementKind) {
+  if (after.type !== row.type || Number(after.amount) !== Number(row.amount) || after.movementKind !== row.movementKind || after.date.getTime() !== row.date.getTime()) {
     await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
     await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
   }

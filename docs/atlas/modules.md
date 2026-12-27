@@ -29,7 +29,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `ai-providers` | AI provider access | 16 | `ai-governance`, `contracts`, `database`, `platform` | `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
 | `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `coaching`, `contracts`, `database`, `platform` | `ai-actions`, `ai-agent`, `ai-insights`, `ai-memory`, `ai-providers`, `api-routers`, `billing`, `capture-ai-reader`, `market-data`, `understanding`, `voice` | — |
 | `arabic-nlp` | Arabic and Egyptian text processing | 13 | `classification`, `contracts`, `understanding` | `ai-insights`, `ai-memory`, `api-routers`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `ledger`, `platform`, `receipt-parsing`, `understanding`, `voice` | — |
-| `capture-intake` | Capture intake | 28 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `security`, `understanding` | `accounts`, `ai-actions`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `voice` | — |
+| `capture-intake` | Capture intake | 29 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `security`, `understanding` | `accounts`, `ai-actions`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `voice` | — |
 | `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `api-routers`, `capture-intake`, `ledger` | `gemini` |
 | `capture-catalog` | Capture catalog | 4 | `arabic-nlp`, `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `ledger` | — |
 | `receipt-parsing` | Receipt parsing | 6 | `ai-providers`, `arabic-nlp`, `contracts`, `platform`, `understanding` | `api-routers` | — |
@@ -310,7 +310,7 @@ The ledger writer (adding, changing and removing an expense row in one transacti
 | `api/services/ledger-writer.ts` | `capture-ai-reader`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | — | `capture_events`, `expenses`, `local_users`, `user_contacts`, `user_wallets`, `users` | `capture_ai_jobs`, `capture_events`, `expenses`, `ledger_commitment_jobs`, `local_users`, `user_contacts`, `user_purpose_counts`, `user_wallets`, `users` |
 | `api/services/payment-evidence.ts` | `contracts` | — | — | — |
 | `api/services/rollup-reconciliation.ts` | `contracts`, `database`, `platform` | — | `expense_daily_rollups`, `expenses` | `expense_daily_rollups`, `ledger_day_checks` |
-| `api/services/wallet-balance-now.ts` | `contracts`, `database`, `platform` | — | `expenses`, `local_users`, `user_wallets`, `users` | `user_wallets` |
+| `api/services/wallet-balance-now.ts` | `capture-intake`, `contracts`, `database`, `platform` | — | `expenses`, `local_users`, `user_wallets`, `users` | `user_wallets` |
 | `api/services/wallet-balance-policy.ts` | `contracts`, `database` | — | `capture_markers` | — |
 
 ### `coaching` — Commitments and coaching plans
@@ -549,6 +549,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/same-payment.ts` | `database`, `ledger`, `understanding` | — | `expenses` | `cashflow_settlements` |
 | `api/lib/capture/schema-state.ts` | — | — | — | — |
 | `api/lib/capture/simulator.ts` | `contracts`, `database` | — | `capture_ai_jobs`, `capture_events`, `capture_signals`, `expenses` | — |
+| `api/lib/capture/stated-moment.ts` | `contracts`, `platform`, `security` | — | — | — |
 | `api/lib/capture/wallet-choice.ts` | — | — | — | — |
 | `api/lib/capture/wallet-links.ts` | `contracts`, `database` | — | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` |
 

@@ -284,6 +284,7 @@
         "api/lib/capture/questions.ts",
         "api/lib/capture/identity-links.ts",
         "api/lib/capture/instruments.ts",
+        "api/lib/capture/stated-moment.ts",
         "api/lib/capture/schema-state.ts",
         "api/lib/capture/memory.ts",
         "api/lib/capture/ai-queue.ts",
