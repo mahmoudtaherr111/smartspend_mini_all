@@ -21,7 +21,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 88 t
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 58abec9d | 2026-12-27 58abec9d | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-27 863b6eaf | 2026-12-27 58abec9d | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 a068ec9b | 2026-12-26 132776d9 | 11 | — | — | — | 6 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 e108f3b4 | 2026-12-26 132776d9 | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 
