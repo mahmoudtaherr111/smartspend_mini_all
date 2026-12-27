@@ -56,7 +56,8 @@ describe("dev-only browser QA paths", () => {
     expect(runner).toContain("retrieveMemoryContext");
     expect(runner).toContain('embedding:live');
     expect(runner).toContain('retrievalPolicy.embedding === "provider_vector"');
-    expect(runner).toContain("docs/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md");
+    expect(runner).toContain(".agents/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md");
+    expect(runner).not.toContain("docs/reports/");
   });
 
   it("keeps the classification benchmark runnable and its live pass gated", () => {
@@ -90,9 +91,15 @@ describe("dev-only browser QA paths", () => {
     expect(runner).toContain("spentTokens >= opts.maxTokens");
 
     // The offline report path is asserted elsewhere in the pipeline; the live one is
-    // separate on purpose so a live run cannot overwrite the committed baseline report.
+    // separate on purpose so a live run cannot overwrite an offline run. Both stay under
+    // gitignored `.agents/reports/`, never inside tracked `docs/`.
     const report = source("api/qa/classification-report.ts");
-    expect(report).toContain("docs/reports/CLASSIFICATION_BENCHMARK_LAST_RESULT.md");
-    expect(report).toContain("docs/reports/CLASSIFICATION_BENCHMARK_LIVE_RESULT.md");
+    expect(report).toContain(".agents/reports/CLASSIFICATION_BENCHMARK_LAST_RESULT.md");
+    expect(report).toContain(".agents/reports/CLASSIFICATION_BENCHMARK_LIVE_RESULT.md");
+    expect(report).not.toContain("docs/reports/");
+
+    const dbReport = source("scripts/db-report.ts");
+    expect(dbReport).toContain('".agents", "reports", "STORAGE_BASELINE.md"');
+    expect(dbReport).not.toContain("docs/reports/");
   });
 });

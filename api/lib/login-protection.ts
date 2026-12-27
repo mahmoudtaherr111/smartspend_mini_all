@@ -21,7 +21,7 @@ const MAX_MEMORY_BLOCK_KEYS = 10_000;
 const MAX_MEMORY_IN_FLIGHT_KEYS = 10_000;
 const PUBLIC_LIMIT = env.LOGIN_ACCOUNT_MAX_FAILURES;
 const GENERIC_LIMIT_MESSAGE =
-  "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.";
+  "مش قادرين نسجّل دخولك دلوقتي. استنى شوية وجرّب تاني.";
 const FINGERPRINT_KEY = env.RATE_LIMIT_KEY_SECRET
   ? Buffer.from(env.RATE_LIMIT_KEY_SECRET, "utf8")
   : createHmac("sha256", env.JWT_SECRET)

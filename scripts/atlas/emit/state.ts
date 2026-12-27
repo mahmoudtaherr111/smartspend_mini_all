@@ -184,14 +184,14 @@ function backlog(
 function renderEnglish(states: SystemState[]): string {
   const all = states.flatMap((state) => state.issues);
   const untested = states.filter((state) => state.tests.length === 0);
-  const queue = all.filter((issue) => issue.severity === "security" || issue.severity === "bug").length;
+  const queue = all.filter((issue) => issue.severity === "bug").length;
 
   return `${[
     BANNER,
     "# Project state",
     [
       "What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.",
-      `Security and bugs are what \`npm run issues:sync\` turns into GitHub issues (${queue} of ${all.length} today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.`,
+      `Bugs are what \`npm run issues:sync\` opens as GitHub issues by default (${queue} of ${all.length} today; security items are skipped while the repository is public). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.`,
     ].join("\n\n"),
     ["## Systems", mdTable(
       ["System", "Explanation checked", "Arabic page", "Tests it names", "Security", "Bugs", "Gaps", "Debt"],

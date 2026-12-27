@@ -17,7 +17,7 @@
         "api/lib/google-id-token.ts": "219f290d6998",
         "api/lib/http-origin-security.ts": "066096844fe2",
         "api/lib/image-magic-bytes.ts": "4e8c26a07b43",
-        "api/lib/login-protection.ts": "039b93b95223",
+        "api/lib/login-protection.ts": "00fc45fa5751",
         "api/lib/origin-policy.ts": "48b4669b572f",
         "api/lib/ownership-guard.ts": "941446a6a5a9",
         "api/lib/password-guesses.ts": "87fd94b7e5b4",
@@ -63,7 +63,7 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-27 58abec9d",
+      "checked": "2026-12-27 a068ec9b",
       "arabic": "471c945e8b12",
       "arabicChecked": "2026-12-27 58abec9d"
     },
@@ -599,7 +599,7 @@
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "df5b13461cae",
+        "api/lib/messages/english.ts": "38168aefcc77",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",

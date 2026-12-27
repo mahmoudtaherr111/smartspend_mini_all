@@ -39,8 +39,8 @@ keeps the documentation true without anyone updating it by hand. It is written f
 | Anyone pushes | `.githooks/pre-push` | Runs `agent:finish --check`; the push is refused while a rule is broken or the atlas is stale |
 | A push reaches main | `.github/workflows/knowledge-autofix.yml` | Regenerates the atlas and commits it to main when it is stale; writes an Arabic summary of the system changes into the run |
 | Any push or pull request | `.github/workflows/ci.yml`, knowledge job | Atlas freshness (outside main), `tests/knowledge`, LikeC4 validation |
-| A push or pull request changes `mobile/` | `.github/workflows/mobile.yml` | Generated Dart code matches its sources, format, analysis and the tests of the four packages, then an Android debug build and an unsigned iOS build |
-| `docs/` or `docs-site/` changes on main | `.github/workflows/docs-site.yml` | Builds the documentation site and keeps it as a private workflow artifact; nothing is published |
+| A push or pull request changes `mobile/` | `.github/workflows/mobile.yml` | Generated Dart code matches its sources, format, analysis and the tests of every workspace package in `mobile/pubspec.yaml` (listed in `mobile/README.md`), then an Android debug build and an unsigned iOS build |
+| `docs/` or `docs-site/` changes on main | `.github/workflows/docs-site.yml` | Builds the documentation site as a workflow artifact (not deployed to GitHub Pages; artifact access follows the repository's visibility) |
 
 `npm install` and `npm ci` install the git hooks through the `prepare` script, and `npm run hooks:install`
 does it by hand. The hooks live in the common git directory, so one install covers every worktree. The
@@ -96,17 +96,20 @@ it starts. It also asks GitHub whether main's last completed run of each workflo
 Both are best-effort: no token, short timeouts, and silence when the answer does not arrive.
 
 ## The queue, and who works it
-An explanation cannot be assigned or closed, so the serious part of what the pages know is mirrored into
+An explanation cannot be assigned or closed, so selected items from the system pages can be mirrored into
 GitHub issues:
 
 - Every known issue starts with its severity (`Security`, `Bug`, `Gap`, `Debt`; in Arabic `أمن`, `عطل`,
   `ناقص`, `دين تقني`), which `docs/atlas/systems/state.md` sorts by.
-- `npm run issues:sync` opens one issue per security item — `--severity security,bug` or `all` widens it —
-  labelled `agent-ready`, `system:<id>` and `severity:<x>`. It is idempotent: an issue carries a hidden
-  fingerprint of the item's text, so a second run changes nothing, and an item that leaves its page (fixed,
-  and the page corrected in the same change) closes its issue with a comment.
-- `.github/workflows/backlog-sync.yml` runs it on main with the repository's own token; nothing is published
-  and no secret is added.
+- `npm run issues:sync` defaults to `bug` items — `--severity bug,gap` or `all` widens it — labelled
+  `agent-ready`, `system:<id>` and `severity:<x>`. It is idempotent: an issue carries a hidden fingerprint
+  of the item's text, so a second run changes nothing, and an item that leaves its page (fixed, and the page
+  corrected in the same change) closes its issue with a comment. While the repository is public,
+  `issues:sync` skips opening `security` items.
+- `.github/workflows/backlog-sync.yml` runs on manual `workflow_dispatch` only (dry-run by default, default
+  severity `bug`) using the repository's own token; it does not run automatically on pushes to `main`.
+  Repository files, issues and workflow artifacts follow the repository's visibility, so operational security
+  items stay out of `docs/systems/` while the repository is public.
 - Any agent can take one: `@codex` on the issue works today with no setup, and `@claude` works as soon as
   `ANTHROPIC_API_KEY` exists in the repository secrets (`.github/workflows/agent.yml`, which also re-checks
   the oldest explanation every Monday and opens a pull request with the corrections). Until that secret

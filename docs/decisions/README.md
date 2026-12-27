@@ -48,49 +48,33 @@ A record explains why the code looks the way it does. What the code does today i
 | [0038](0038-whatsapp-cloud-api.md) | WhatsApp goes through Meta's official Cloud API, every message through a persistent outbox |
 | [0039](0039-clarifications-confirmation-vs-immediate-save.md) | Clarifications use optimistic immediate save with undo banner instead of blocking confirmation modals |
 | [0040](0040-real-device-features.md) | Device features are real or hidden |
-
+| [0041](0041-separate-admin-console.md) | The admin console is a site of its own in `admin/`, served by the API at `/admin` |
 | [0042](0042-no-codes-until-store-offers.md) | Remove discount and referral code entry points until store offers can be honoured |
-
 | [0043](0043-capture-evidence-before-automatic-recording.md) | Evidence-grounded capture contract (sms-v4 superseded by 0049) |
-
 | [0044](0044-durable-capture-worker-and-admission.md) | Bind queued identity maps cryptographically and reserve capture-only costs and capacity before HTTP |
-
 | [0045](0045-versioned-ledger-cashflow.md) | Versioned ledger cashflow (cutover procedure superseded by 0049) |
-
 | [0046](0046-atomic-capture-bundles.md) | File a captured payment, its fee and its quota in one transaction, and keep later user edits |
-
 | [0047](0047-post-save-feedback-and-explicit-wallet-semantics.md) | Optional purpose questions after saving, renewed automatic consent, and explicit wallet kinds |
-
 | [0048](0048-direct-sms-samples-and-live-contract-fixes.md) | Direct SMS and consented samples (sms-v4 and switch defaults superseded by 0049) |
-
 | [0049](0049-one-capture-path-model-decides.md) | One capture path: the phone sends on keywords, the model decides on labelled numbers, checks that read no words, everything complete recorded on its own |
-
 | [0050](0050-backend-and-console-without-the-website.md) | The server serves the API and the admin console only; the website is parked, and the console has its own styles, kit and client |
-
 | [0051](0051-commitments-ecosystem.md) | Installments, subscriptions, school fees, debts and gam3eyas are one commitments system with five shapes; a payment links on its own only when certain, else the person is asked |
-
 | [0052](0052-understanding-engine.md) | A model reads a sentence into money events and the code verifies the reading with exact checks; taxonomy v2 is the purpose alone; no confidence numbers; stored names kept through a bridge for now |
-
+| [0053](0053-ios-liquid-glass-flutter-unification.md) | Unify Android and iOS on Flutter with platform-adaptive iOS Liquid Glass (`ios_liquid_glass`) |
 | [0054](0054-recording-items-and-purpose.md) | Recording item identity and stored spending purpose |
-
+| [0055](0055-understanding-runtime.md) | Understanding is the recording engine on the shared API; the previous classifier stays in QA only |
+| [0056](0056-recording-atomic-replay-and-followups.md) | Atomic recording replay, clarification digests, and durable commitment matching queue |
+| [0057](0057-recording-evidence-before-confirmation.md) | Recording proposals require evidence for transaction, amount and movement before confirmation or auto-booking |
+| [0058](0058-shared-capture-ledger-effects.md) | Shared ledger writer and durable commitment queue effects for captured and recorded payments |
 | [0059](0059-prompt-caching-per-provider.md) | Each provider bills the recording reader's fixed instructions at its cached rate in its own way; a cache that costs to keep or write is used only once the prompt is busy |
-
 | [0060](0060-capture-answers-with-the-outcome.md) | A bank message sent alone is read before the answer (up to 8 s) and answered with its result and where it stands; waits that are not the model's keep their attempts |
-
 | [0061](0061-ready-made-iphone-shortcuts.md) | iPhones get one ready-made shortcut per word a bank writes, added from an iCloud link with its automation in two steps; a run proves the automation is on |
-
 | [0062](0062-commitment-matching-fixes.md) | A payment pays the open month nearest it, a commitment's person is evidence not a requirement, a new price starts with the next date, and a price that moved by 15% at most still links |
-
 | [0063](0063-accounts-and-own-moves.md) | A wallet names its bank, an unclear account is asked once and learned, a move between own accounts at two banks is paired and asked once, and a reversal takes its purchase back |
-
 | [0064](0064-same-payment-typed-then-captured.md) | A bank message of the same amount as a payment the person typed within three days asks «دي نفس العملية؟» once; yes keeps the bank row with what the typed one knew |
-
 | [0065](0065-one-name-key.md) | One spelling-proof consonant key for names across Arabic and Latin, used by the commitments matcher and capture's catalog; learning keeps naming words; passive phrasings pay a commitment; an optional focused context |
-
 | [0066](0066-companies-commitments-are-paid-to.md) | The catalog holds the companies commitments are paid to (lines, installment companies, clubs, insurers) with logos, offered in the commitment form; a commitment can be made from a payment |
-
 | [0067](0067-balances-move-and-a-quiet-record-tab.md) | A card's balance moves with the transactions after its last known balance, the same everywhere; bank messages leave the record tab for a six-second notice that opens the card; More keeps one row once capture runs |
-
 | [0068](0068-a-card-says-which-messages-are-its.md) | A card says which bank messages are its own: the form asks who sends them, the last digits and a word only they carry; the word picks the wallet before the bank and digits; one iPhone shortcut per word stays, with the iOS 27 steps |
 | [0069](0069-accounts-from-messages.md) | Accounts come from messages: the shortcuts pass the sender, a completed movement makes its account (never a way to pay), the choice works on sender keys and extra digits, a credit card keeps its position, withdrawals raise cash when chosen, and the iPhone is set up one step at a time |
 | [0070](0070-the-reading-always-says-its-quote-and-doubt.md) | The reading always says its quote and its doubt: `q` ("*" for the whole sentence) and `db` ("none") are required like the person, the prompt marks the required keys and its examples carry them, three examples added for doubts of meaning and family money |
@@ -123,3 +107,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0097](0097-a-way-to-pay-is-not-a-second-bank.md) | InstaPay's message and the bank's are one payment on proof (reference, account, person) and a question without it; only a number after a reference word is a reference; an app's notification posted again is not recorded twice; a one-time code is known by what names the number |
 | [0098](0098-the-app-asks-what-changed.md) | Opening the app asks for each thing once; coming back asks one small question that carries the version of the person's records and loads them only when it moved; a save says what it did; bank messages are asked for when the phone caught one; a balance given long ago keeps its older part; the wait for the database is shared between accounts |
 | [0099](0099-recording-is-replayed-paced-and-watched.md) | CI replays a real model's recorded answers through the live reader against a frozen baseline; known traps are shown before saving whatever the model; recordings are spread and briefly held inside each provider's tokens a minute; edits and deletions within a day of an automatic save are counted, and the admins are told |
+| [0100](0100-staff-second-step.md) | Staff accounts enroll an RFC 6238 TOTP authenticator app with eight one-time recovery codes, open the console via a short `sessions.staff_until` window, support an optional `ADMIN_ALLOWED_IPS` allowlist, and always keep at least one admin |
+| [0103](0103-one-arabic-folding-and-person-matching.md) | One Arabic folding module (`contracts/arabic-text.ts` and its Dart twin `mobile/app/lib/src/core/arabic_text.dart`) held to shared fixtures, and one whole-name contact matcher (`api/lib/names/contact-name.ts`) shared across saving, totals, and voice/chat lookups |
