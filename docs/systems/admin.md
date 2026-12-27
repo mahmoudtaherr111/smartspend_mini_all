@@ -155,7 +155,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «سجل الأدمن» (`admin/src/pages/Audit.tsx`, `admin.getAuditLogs`): every audit entry, filtered by action and Cairo
   day, 50 a page, each action in words (`auditAction` in `admin/src/ui/words.ts`); «التشغيل» shows the last 30. Every
   staff mutation is in it: one without an entry of its own is recorded by `api/middleware.ts` by its procedure and
-  whether it succeeded (it caught `localAuth.deleteUser` and `localAuth.updateRole`, which wrote none), and an admin
+  whether it succeeded, and an admin
   closing a ticket writes `CLOSE_SUPPORT_TICKET`.
 - «حالة السيرفر» (`admin/src/pages/Status.tsx`, `adminConsole.status`): each outside system and setting the server
   needs, green, amber or red, with what it means for the app and what to set ([platform](platform.md)), refreshed every
@@ -297,7 +297,7 @@ Checked against the code; each one names where it lives.
    not every procedure of `api/admin-router.ts` calls it yet, and a failed write of the trail does not stop the action.
 2. **Gap.** Nothing backs up the database from the console; backups are the server's scripts
    ([deploy](../guides/deploy.md)).
-3. **Gap.** No screen edits SEO pages (`seo.upsert` and `seo.delete` have no caller); the sitemap is served
+3. **Gap.** No screen edits SEO pages; `seo.getPage` reads saved metadata and the sitemap is served
    at `/sitemap.xml` from the app's address.
 4. **Gap.** Ads show only in the mobile app (`mobile/app/lib/src/features/ads/sponsored_card.dart`), which records
    impressions and clicks; the website shows none.

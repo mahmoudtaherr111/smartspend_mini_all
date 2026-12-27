@@ -9,6 +9,7 @@ model {
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.auth
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.platform
+  smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.security
   smartspend.api.http.get_auth_google_start -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_auth_google_start -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_brand-logos_file -[uses]-> smartspend.api.modules.capture-catalog
@@ -403,7 +404,6 @@ model {
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.pro_subscriptions
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.push_subscriptions
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.scheduled_cashflows
-  smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.seo_pages
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.subscription_catalog
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.support_assignments
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.support_tickets
@@ -521,7 +521,6 @@ model {
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_questions
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_signals
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_usage
-  smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_user_pairs
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.expenses
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.user_contacts
@@ -1254,9 +1253,6 @@ model {
   smartspend.api.trpc.capture.answerQuestion -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerQuestion -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.answerSamePayment -[uses]-> smartspend.api.modules.capture-intake
-  smartspend.api.trpc.capture.answerWalletOffer -[uses]-> smartspend.api.modules.capture-intake
-  smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-catalog
-  smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.deleteMyData -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.devices -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.ignore -[uses]-> smartspend.api.modules.capture-catalog
@@ -1272,7 +1268,6 @@ model {
   smartspend.api.trpc.capture.registerDevice -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.revokeDevice -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.samePayments -[uses]-> smartspend.api.modules.capture-intake
-  smartspend.api.trpc.capture.setAuto -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setConsent -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.setConsent -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.setWalletKind -[uses]-> smartspend.api.modules.capture-intake
@@ -1283,7 +1278,6 @@ model {
   smartspend.api.trpc.capture.status -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.capture.unignore -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.walletKind -[uses]-> smartspend.api.modules.capture-intake
-  smartspend.api.trpc.capture.walletOffers -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.captureAdmin.bulkUndo -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.captureAdmin.bulkUndo -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.catalog -[reads]-> smartspend.mysql.capture_sources
@@ -1550,8 +1544,6 @@ model {
   smartspend.api.trpc.localAuth.changePassword -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.confirmVerificationCode -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.confirmVerificationCode -[uses]-> smartspend.shared.contracts
-  smartspend.api.trpc.localAuth.deleteUser -[uses]-> smartspend.api.modules.accounts
-  smartspend.api.trpc.localAuth.deleteUser -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.localAuth.getVerificationSettings -[uses]-> smartspend.api.modules.platform
@@ -1569,7 +1561,6 @@ model {
   smartspend.api.trpc.localAuth.resetPassword -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.resetPassword -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.resetPassword -[writes]-> smartspend.mysql.local_users
-  smartspend.api.trpc.localAuth.updateRole -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.waitingPasswordReset -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.privacy.aiConsent -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.privacy.setAiConsent -[uses]-> smartspend.api.modules.ai-consent
@@ -1661,10 +1652,7 @@ model {
   smartspend.api.trpc.profile.updateSmartProfile -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.profile.updateUserInfo -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.profile.updateUserInfo -[writes]-> smartspend.mysql.users
-  smartspend.api.trpc.seo.delete -[writes]-> smartspend.mysql.seo_pages
   smartspend.api.trpc.seo.getPage -[reads]-> smartspend.mysql.seo_pages
-  smartspend.api.trpc.seo.upsert -[reads]-> smartspend.mysql.seo_pages
-  smartspend.api.trpc.seo.upsert -[writes]-> smartspend.mysql.seo_pages
   smartspend.api.trpc.session.listMine -[reads]-> smartspend.mysql.sessions
   smartspend.api.trpc.session.listMine -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.session.listMine -[uses]-> smartspend.api.modules.security

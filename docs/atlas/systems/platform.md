@@ -184,6 +184,7 @@ flowchart LR
   mod_api_routers -.-> tbl_expense_daily_rollups
   mod_api_routers -.-> tbl_expenses
   mod_api_routers -.-> tbl_notification_logs
+  mod_api_routers -.-> tbl_seo_pages
   mod_api_routers -.-> tbl_sessions
   mod_api_routers -.-> tbl_store_events
   mod_api_routers -.-> tbl_store_purchases
@@ -219,7 +220,6 @@ flowchart LR
   mod_api_routers ==> tbl_pro_subscriptions
   mod_api_routers ==> tbl_push_subscriptions
   mod_api_routers ==> tbl_scheduled_cashflows
-  mod_api_routers ==> tbl_seo_pages
   mod_api_routers ==> tbl_subscription_catalog
   mod_api_routers ==> tbl_support_assignments
   mod_api_routers ==> tbl_support_tickets
@@ -421,7 +421,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `recording_requests` | D | `jobs` | — |
 | `scheduled_cashflows` | C | `api-routers` | `api-routers` |
 | `scheduled_job_runs` | E | `jobs`, `platform` | `platform` |
-| `seo_pages` | A | `api-routers` | `api-routers` |
+| `seo_pages` | A | — | `api-routers` |
 | `sessions` | D | — | `api-routers` |
 | `store_events` | E | — | `api-routers` |
 | `store_purchases` | A | — | `api-routers`, `jobs` |

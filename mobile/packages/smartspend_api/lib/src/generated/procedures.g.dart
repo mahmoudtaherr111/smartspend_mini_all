@@ -134,8 +134,6 @@ final class CaptureProcedures {
   ApiMutation get answerOwnPair => const ApiMutation('capture.answerOwnPair', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerQuestion => const ApiMutation('capture.answerQuestion', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerSamePayment => const ApiMutation('capture.answerSamePayment', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get answerWalletOffer => const ApiMutation('capture.answerWalletOffer', builder: 'authedProcedure', hasInput: true);
-  ApiQuery get autoOffers => const ApiQuery('capture.autoOffers', builder: 'authedProcedure');
   ApiMutation get deleteMyData => const ApiMutation('capture.deleteMyData', builder: 'authedProcedure');
   ApiQuery get devices => const ApiQuery('capture.devices', builder: 'authedProcedure');
   ApiMutation get ignore => const ApiMutation('capture.ignore', builder: 'authedProcedure', hasInput: true);
@@ -148,14 +146,12 @@ final class CaptureProcedures {
   ApiMutation get registerDevice => const ApiMutation('capture.registerDevice', builder: 'authedProcedure', hasInput: true);
   ApiMutation get revokeDevice => const ApiMutation('capture.revokeDevice', builder: 'authedProcedure', hasInput: true);
   ApiQuery get samePayments => const ApiQuery('capture.samePayments', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get setAuto => const ApiMutation('capture.setAuto', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setConsent => const ApiMutation('capture.setConsent', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setWalletKind => const ApiMutation('capture.setWalletKind', builder: 'authedProcedure', hasInput: true);
   ApiQuery get sources => const ApiQuery('capture.sources', builder: 'authedProcedure');
   ApiQuery get status => const ApiQuery('capture.status', builder: 'authedProcedure', hasInput: true);
   ApiMutation get unignore => const ApiMutation('capture.unignore', builder: 'authedProcedure', hasInput: true);
   ApiQuery get walletKind => const ApiQuery('capture.walletKind', builder: 'authedProcedure', hasInput: true);
-  ApiQuery get walletOffers => const ApiQuery('capture.walletOffers', builder: 'authedProcedure');
 }
 
 /// The `chat` router, `api/chat-router.ts`.

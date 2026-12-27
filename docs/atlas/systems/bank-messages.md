@@ -26,7 +26,7 @@ flowchart LR
     job_cashflow_cutover_at_boot["Job · cashflow-cutover-at-boot"]
     job_seed_capture_catalog["Job · seed-capture-catalog"]
     router_captureAdmin["captureAdmin API · 15 procedures"]
-    router_capture["capture API · 28 procedures"]
+    router_capture["capture API · 24 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_capture_ai_reader["Message model reading"]
@@ -159,28 +159,24 @@ flowchart LR
 | `capture.answerOwnPair` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
 | `capture.answerQuestion` | mutation | `authedProcedure` | — | — | — |
 | `capture.answerSamePayment` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
-| `capture.answerWalletOffer` | mutation | `authedProcedure` | — | — | — |
-| `capture.autoOffers` | query | `authedProcedure` | — | — | — |
 | `capture.deleteMyData` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
 | `capture.devices` | query | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
 | `capture.ignore` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
 | `capture.ignoreAccount` | mutation | `authedProcedure` | — | — | `app: NotMineSheet` |
 | `capture.ignoreTarget` | query | `authedProcedure` | — | — | `app: NotMineSheet` |
-| `capture.ignored` | query | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.ignored` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
 | `capture.iosShortcuts` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: WalletDetailScreen` |
 | `capture.nextQuestion` | mutation | `authedProcedure` | — | — | — |
-| `capture.pending` | query | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
-| `capture.registerDevice` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
-| `capture.revokeDevice` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
-| `capture.samePayments` | query | `authedProcedure` | — | — | `app: EditTransactionSheet`, `app: ManualRecordSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen` |
-| `capture.setAuto` | mutation | `authedProcedure` | — | — | — |
-| `capture.setConsent` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet` |
+| `capture.pending` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.registerDevice` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.revokeDevice` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.samePayments` | query | `authedProcedure` | — | — | `app: ReceiptReviewSheet`, `app: RecordScreen` |
+| `capture.setConsent` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
 | `capture.setWalletKind` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: PendingCaptureSheet` |
-| `capture.sources` | query | `authedProcedure` | — | — | `app: CaptureSettingsScreen`, `app: NotMineSheet`, `app: TransactionDetailScreen`, `app: WalletDetailScreen`, `app: WalletsScreen` |
+| `capture.sources` | query | `authedProcedure` | — | — | `app: CaptureSettingsScreen`, `app: NotMineSheet`, `app: WalletDetailScreen`, `app: WalletForm` |
 | `capture.status` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: IosSetupScreen` |
 | `capture.unignore` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
 | `capture.walletKind` | query | `authedProcedure` | — | — | — |
-| `capture.walletOffers` | query | `authedProcedure` | — | — | — |
 | `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
 | `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | `admin: Sources`, `admin: Subscriptions` |
 | `captureAdmin.funnel` | query | `adminProcedure` | — | — | `admin: Numbers` |
@@ -231,7 +227,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_signals` | E | `capture-intake` | `capture-intake`, `captureAdmin.unknownSenders` |
 | `capture_sources` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` | `capture-catalog`, `captureAdmin.catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` |
 | `capture_usage` | C | `capture-intake` | `capture-ai-reader`, `capture-intake` |
-| `capture_user_pairs` | A | `capture-intake` | `capture-intake` |
+| `capture_user_pairs` | A | `capture-intake` | — |
 | `cashflow_settlements` | C | `capture-intake` | — |
 | `expenses` | B | — | `capture-intake` |
 | `in_app_notifications` | D | `capture-intake` | — |

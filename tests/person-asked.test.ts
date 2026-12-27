@@ -46,6 +46,11 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("a person asked about by 
     await person("فؤاد", 120);
     await person("عبد الرحمن", 130);
     await person("كريم حسن", 140);
+    await person("أم علي", 141);
+    await person("أبو مازن", 142);
+    await person("الشيخ علي", 143);
+    await person("الحاج محمود", 144);
+    await person("دكتور طارق", 145);
     await person("شيماء", 150, { aliases: ["شوشو"] });
     await person("محمد", 160, { relation: "أخ" });
     await person("محمد صاحبك", 170, { relation: "صديق" });
@@ -53,13 +58,22 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("a person asked about by 
   });
   afterAll(clean);
 
-  it.each(["علياء", "عليا", "أم علي", "ابو علي", "على مراد", "منير", "كريم سعيد"])("«%s» is nobody recorded, not someone whose name is part of it", async (name) => {
+  it.each(["علياء", "عليا", "أم حسين", "ابو علي", "على مراد", "منير", "كريم سعيد"])("«%s» is nobody recorded, not someone whose name is part of it", async (name) => {
     expect(await asked(name)).toBeNull();
   });
+
+  it.each(["أم", "ام", "أبو", "ابو", "عبد", "الشيخ", "شيخ", "الحاج", "حاج", "دكتور", "الدكتور"])(
+    "bare kunya or title «%s» does not resolve to a multi-word contact",
+    async (name) => {
+      expect(await asked(name)).toBeNull();
+    },
+  );
 
   it.each([
     ["علي", "علي", 700], ["على", "علي", 700], ["لعلي", "علي", 700], ["منى", "منى", 300], ["مني", "منى", 300],
     ["عبدالرحمن", "عبد الرحمن", 130], ["كريم", "كريم حسن", 140], ["شوشو", "شيماء", 150],
+    ["أم علي", "أم علي", 141], ["أبو مازن", "أبو مازن", 142], ["الشيخ علي", "الشيخ علي", 143],
+    ["الحاج محمود", "الحاج محمود", 144], ["دكتور طارق", "دكتور طارق", 145],
     ["محمد", "محمد", 160], ["محمد أخويا", "محمد", 160], ["محمد صاحبي", "محمد صاحبك", 170],
   ])("«%s» is «%s»", async (name, recorded, spent) => {
     expect(await asked(name)).toEqual({ name: recorded, spent });

@@ -130,11 +130,11 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/export-router.ts` | `ai-insights`, `api-core`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `ai_summaries`, `expenses`, `local_users`, `users` | — |
 | `api/goals-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `financial_goals`, `goal_contributions` | `financial_goals`, `goal_contributions`, `user_budgets` |
 | `api/image-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `ledger`, `platform`, `receipt-parsing`, `security` | — | — | — |
-| `api/local-auth-router.ts` | `accounts`, `api-core`, `auth`, `contracts`, `database`, `platform`, `security` | — | `local_users` | `local_users` |
+| `api/local-auth-router.ts` | `api-core`, `auth`, `contracts`, `database`, `platform`, `security` | — | `local_users` | `local_users` |
 | `api/privacy-router.ts` | `ai-consent`, `api-core` | — | — | — |
 | `api/pro-router.ts` | `api-core`, `auth`, `billing`, `contracts`, `database`, `platform` | — | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` |
 | `api/profile-router.ts` | `accounts`, `ai-insights`, `api-core`, `auth`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security` | — | `expenses`, `in_app_notifications`, `local_users`, `push_subscriptions`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `in_app_notifications`, `local_users`, `monthly_behavior_snapshots`, `push_subscriptions`, `scheduled_cashflows`, `user_contacts`, `user_profiles`, `users`, `whatsapp_contacts` |
-| `api/seo-router.ts` | `api-core`, `database`, `platform` | — | `seo_pages` | `seo_pages` |
+| `api/seo-router.ts` | `api-core`, `database`, `platform` | — | `seo_pages` | — |
 | `api/session-router.ts` | `api-core`, `auth`, `database`, `security` | — | `sessions` | — |
 | `api/support-router.ts` | `api-core`, `database`, `notifications`, `security` | — | `local_users`, `support_assignments`, `support_tickets`, `users` | `in_app_notifications`, `support_assignments`, `support_tickets` |
 | `api/taxonomy-router.ts` | `api-core`, `contracts` | — | — | — |
@@ -530,7 +530,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/activity.ts` | `database`, `ledger` | — | `capture_ai_jobs`, `capture_events`, `capture_signals` | — |
 | `api/lib/capture/ai-queue.ts` | `capture-ai-reader`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security` | — | `capture_ai_jobs`, `capture_events`, `capture_signals`, `local_users`, `users` | `capture_ai_jobs`, `capture_signals` |
 | `api/lib/capture/atm-cash.ts` | `contracts`, `database`, `ledger` | — | `expenses` | — |
-| `api/lib/capture/care.ts` | `capture-catalog`, `contracts`, `database`, `ledger`, `notifications`, `platform` | — | `capture_devices`, `capture_events`, `capture_markers`, `user_wallets` | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_memory`, `capture_questions`, `capture_samples`, `capture_signals`, `capture_user_pairs`, `in_app_notifications`, `user_wallets` |
+| `api/lib/capture/care.ts` | `contracts`, `database`, `ledger`, `notifications`, `platform` | — | `capture_devices` | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_memory`, `capture_questions`, `capture_samples`, `capture_signals`, `capture_user_pairs`, `in_app_notifications` |
 | `api/lib/capture/consent.ts` | `database` | — | `capture_consents`, `local_users`, `users` | `capture_consents`, `capture_samples` |
 | `api/lib/capture/devices.ts` | `auth`, `contracts`, `database`, `platform` | — | `capture_devices` | `capture_devices` |
 | `api/lib/capture/drops.ts` | `database`, `platform` | — | `capture_drop_days` | `capture_drop_days` |
@@ -541,7 +541,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/intake.ts` | `capture-ai-reader`, `capture-catalog`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `capture_ai_jobs`, `capture_events`, `capture_signals`, `capture_usage`, `expenses`, `local_users`, `user_wallets`, `users` | `capture_ai_jobs`, `capture_events`, `capture_signals`, `capture_usage`, `in_app_notifications`, `user_wallets` |
 | `api/lib/capture/ios-shortcuts.ts` | `contracts`, `database`, `platform` | — | `capture_events` | — |
 | `api/lib/capture/markers.ts` | `arabic-nlp`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security` | — | `capture_markers`, `user_wallets` | `capture_markers` |
-| `api/lib/capture/memory.ts` | `contracts`, `database`, `platform` | — | `capture_memory`, `capture_user_pairs` | `capture_memory`, `capture_user_pairs` |
+| `api/lib/capture/memory.ts` | `contracts`, `database`, `platform` | — | `capture_memory` | `capture_memory` |
 | `api/lib/capture/operations.ts` | `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage` | `capture_events`, `system_settings` |
 | `api/lib/capture/own-pairs.ts` | `database`, `ledger` | — | `capture_events`, `capture_markers`, `expenses` | `capture_markers` |
 | `api/lib/capture/questions.ts` | `contracts`, `database`, `ledger`, `platform`, `understanding` | — | `capture_questions`, `expenses` | `capture_questions` |

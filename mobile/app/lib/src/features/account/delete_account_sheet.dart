@@ -65,7 +65,10 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
     super.dispose();
   }
 
+  static final _zeroWidth = RegExp(r'[\u200B-\u200D\uFEFF]');
+
   bool _isConfirmed(String text) {
+    if (_zeroWidth.hasMatch(text)) return false;
     final normalized = foldWords(text);
     return normalized == 'احذف حسابي' || normalized == 'delete my account';
   }

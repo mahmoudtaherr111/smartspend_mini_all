@@ -1,8 +1,8 @@
 /**
  * Looking after a user's capture (decision 0034): the health each phone reports and the notice when one stops
- * capturing, the wallet suggested for a card seen in messages, and deleting what capture keeps about the user.
+ * capturing, and deleting what capture keeps about the user.
  */
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import {
   captureAiJobs,
   captureConsents,
@@ -15,20 +15,16 @@ import {
   captureSignals,
   captureUserPairs,
   inAppNotifications,
-  userWallets,
 } from "../../../db/schema";
 import { notificationType } from "../../../contracts/notification-types";
 import type { CaptureHeartbeat } from "../../../contracts/capture-intake";
 import { getDb } from "../../queries/connection";
 import { createLogger } from "../log";
-import { getCaptureCatalog } from "./catalog";
 import { captureConsentsOf } from "./consent";
 import type { CaptureDevice, CaptureOwner } from "./devices";
 import { optionalCaptureTables } from "./schema-state";
-import { sameDigits } from "./wallet-choice";
-import { captureIgnoreRulesOf, ignoredAtIntake, ignoredCardOf } from "./markers";
 import { WALLET_FACT_KINDS } from "./wallet-links";
-import { afterLedgerWrite, lockLedgerOwner } from "../../services/ledger-writer";
+import { lockLedgerOwner } from "../../services/ledger-writer";
 
 const log = createLogger("capture-care");
 const DAY_MS = 24 * 3600 * 1000;
@@ -104,109 +100,6 @@ export async function runSilentDevices(now = new Date()): Promise<number> {
   }
   if (told > 0) log.info({ event: "capture.silent_devices", told }, "Users told their phone stopped capturing");
   return told;
-}
-
-/** A card or account seen in the user's messages with no wallet yet, at least twice in 60 days. */
-export interface WalletOffer {
-  sourceSlug: string;
-  sourceName: { ar: string; en: string };
-  /** The card's or account's last digits; empty for a wallet whose messages carry none (Vodafone Cash, InstaPay). */
-  suffix: string;
-  payments: number;
-}
-
-const offerKey = (sourceSlug: string, suffix: string) => `${sourceSlug}:${suffix}`;
-
-export async function walletOffers(owner: CaptureOwner, now = new Date()): Promise<WalletOffer[]> {
-  const db = getDb();
-  const mine = and(eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType));
-  const suffix = sql<string>`RIGHT(COALESCE(${captureEvents.cardSuffix}, ${captureEvents.accountSuffix}), 3)`;
-  const seen = await db
-    .select({ sourceSlug: captureEvents.sourceSlug, suffix, payments: count() })
-    .from(captureEvents)
-    .where(
-      and(
-        mine,
-        isNotNull(captureEvents.sourceSlug),
-        or(isNotNull(captureEvents.cardSuffix), isNotNull(captureEvents.accountSuffix)),
-        inArray(captureEvents.status, ["review", "recorded"]),
-        gte(captureEvents.createdAt, new Date(now.getTime() - 60 * DAY_MS)),
-      ),
-    )
-    .groupBy(captureEvents.sourceSlug, suffix)
-    .orderBy(desc(count()));
-  // A wallet whose messages carry no digits (Vodafone Cash, InstaPay) is offered by its source alone.
-  const bare = await db
-    .select({ sourceSlug: captureEvents.sourceSlug, payments: count() })
-    .from(captureEvents)
-    .where(
-      and(
-        mine,
-        isNotNull(captureEvents.sourceSlug),
-        isNull(captureEvents.cardSuffix),
-        isNull(captureEvents.accountSuffix),
-        inArray(captureEvents.status, ["review", "recorded"]),
-        gte(captureEvents.createdAt, new Date(now.getTime() - 60 * DAY_MS)),
-      ),
-    )
-    .groupBy(captureEvents.sourceSlug)
-    .orderBy(desc(count()));
-  if (seen.length === 0 && bare.length === 0) return [];
-  const wallets = await db
-    .select({ lastFourDigits: userWallets.lastFourDigits, captureSourceSlug: userWallets.captureSourceSlug })
-    .from(userWallets)
-    .where(and(eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)));
-  // A card is held by a wallet with its digits and the same bank, or with its digits and no bank named.
-  const holds = (sourceSlug: string, suffix: string) => wallets.some((wallet) =>
-    (!wallet.captureSourceSlug || wallet.captureSourceSlug === sourceSlug) && sameDigits(wallet.lastFourDigits, suffix));
-  const linked = new Set(wallets.flatMap((wallet) => (wallet.captureSourceSlug ? [wallet.captureSourceSlug] : [])));
-  const declined = await db
-    .select({ value: captureMarkers.value })
-    .from(captureMarkers)
-    .where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "no_wallet")));
-  const no = new Set(declined.map((row) => row.value));
-  // A card the person said is not theirs is never offered as a wallet (decision 0084).
-  const ignored = await captureIgnoreRulesOf(owner, db);
-  const catalog = await getCaptureCatalog();
-  const offers = [
-    ...seen.filter((row) => Number(row.payments) >= 2 && !holds(row.sourceSlug!, row.suffix) && !no.has(offerKey(row.sourceSlug!, row.suffix))
-      && !ignoredCardOf(ignored, row.sourceSlug, row.suffix)),
-    ...bare.filter((row) => Number(row.payments) >= 2 && !linked.has(row.sourceSlug!) && !no.has(offerKey(row.sourceSlug!, ""))
-      && !ignoredAtIntake(ignored, row.sourceSlug, [], ""))
-      .map((row) => ({ ...row, suffix: "" })),
-  ];
-  return offers
-    .slice(0, 3)
-    .flatMap((row) => {
-      const source = catalog.sources.find((item) => item.slug === row.sourceSlug);
-      // A way to pay (InstaPay, Fawry) holds no money of its own: never offered as an account (decision 0069).
-      return source && source.kind !== "payment_network" ? [{ sourceSlug: source.slug, sourceName: { ar: source.nameAr, en: source.nameEn }, suffix: row.suffix, payments: Number(row.payments) }] : [];
-    });
-}
-
-/** Adds the wallet the user accepted: the bank's name and the digits, so future payments of that card land on it. */
-export async function acceptWalletOffer(owner: CaptureOwner, sourceSlug: string, suffix: string): Promise<{ walletId: number } | null> {
-  const offer = (await walletOffers(owner)).find((item) => item.sourceSlug === sourceSlug && item.suffix === suffix);
-  if (!offer) return null;
-  const [inserted] = await getDb()
-    .insert(userWallets)
-    .values({
-      userId: owner.userId,
-      userType: owner.userType,
-      name: (suffix ? `${offer.sourceName.ar} ••${suffix}` : offer.sourceName.ar).slice(0, 100),
-      provider: offer.sourceName.en.slice(0, 50),
-      lastFourDigits: suffix || null,
-      captureSourceSlug: sourceSlug,
-    });
-  await afterLedgerWrite(owner);
-  return { walletId: Number((inserted as { insertId?: number }).insertId) };
-}
-
-export async function declineWalletOffer(owner: CaptureOwner, sourceSlug: string, suffix: string): Promise<void> {
-  await getDb()
-    .insert(captureMarkers)
-    .ignore()
-    .values({ userId: owner.userId, userType: owner.userType, kind: "no_wallet", value: offerKey(sourceSlug, suffix) });
 }
 
 /**

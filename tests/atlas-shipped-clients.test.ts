@@ -35,6 +35,11 @@ describe("atlas tracks shipped clients (mobile/ and admin/src/)", () => {
     const payRow = apiMd.split("\n").find((line) => line.startsWith("| `commitments.pay` |"));
     expect(payRow).toBeDefined();
     expect(payRow).toContain("commitments_screen.dart");
+
+    const createWalletRow = apiMd.split("\n").find((line) => line.startsWith("| `wallet.createWallet` |"));
+    expect(createWalletRow).toBeDefined();
+    expect(createWalletRow).toContain("wallet_form.dart");
+    expect(createWalletRow).not.toContain("business_screen.dart");
   });
 
   it("matches the uncalled procedure list in docs/atlas/api.md against a direct scan of mobile/ and admin/src/", () => {
@@ -85,16 +90,24 @@ describe("retired procedures are no longer mounted on appRouter", () => {
     "analytics.getDashboardStats",
     "analytics.getMyAnalytics",
     "auth.googleCallback",
+    "capture.answerWalletOffer",
     "capture.atmCash",
+    "capture.autoOffers",
+    "capture.setAuto",
+    "capture.walletOffers",
     "captureAdmin.timeline",
+    "localAuth.deleteUser",
     "localAuth.getStats",
     "localAuth.listUsers",
+    "localAuth.updateRole",
     "localAuth.verifyOtp",
     "pro.listSubscriptions",
     "profile.getMyProfile",
     "profile.getQuestions",
     "profile.refreshInferences",
+    "seo.delete",
     "seo.list",
+    "seo.upsert",
     "session.listAll",
     "session.stats",
     "session.trackEvent",

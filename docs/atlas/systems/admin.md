@@ -27,7 +27,7 @@ flowchart LR
     router_aiSetup["aiSetup API · 6 procedures"]
     router_analytics["analytics API · 1 procedure"]
     router_export["export API · 1 procedure"]
-    router_seo["seo API · 3 procedures"]
+    router_seo["seo API · 1 procedure"]
     router_support["support API · 6 procedures"]
   end
   subgraph g_tables["MySQL tables"]
@@ -38,11 +38,10 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
-    tbl_more[("11 tables it only reads, listed under Data")]
+    tbl_more[("12 tables it only reads, listed under Data")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
-    tbl_seo_pages[("seo_pages")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
     tbl_system_settings[("system_settings")]
@@ -105,7 +104,7 @@ flowchart LR
   router_export --> sys_money
   router_export -.-> tbl_local_users
   router_export -.-> tbl_users
-  router_seo ==> tbl_seo_pages
+  router_seo -.-> tbl_more
   router_support --> sys_accounts
   router_support --> sys_notifications
   router_support -.-> tbl_local_users
@@ -198,9 +197,7 @@ _None._
 | `aiSetup.test` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | — | `admin: AiSetup` |
 | `analytics.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | — |
 | `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | `admin: People` |
-| `seo.delete` | mutation | `adminProcedure` | — | `seo_pages` | — |
 | `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | — |
-| `seo.upsert` | mutation | `adminProcedure` | `seo_pages` | `seo_pages` | — |
 | `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | `admin: Support` |
 | `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `admin: Support`, `app: HelpCenterScreen` |
 | `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `app: HelpCenterScreen` |
@@ -238,7 +235,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `notification_templates` | A | `admin.createNotificationTemplate`, `admin.deleteNotificationTemplate`, `admin.toggleNotificationTemplate`, `admin.updateNotificationTemplate` | `admin.getNotificationTemplates` |
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
 | `pro_subscriptions` | A | `admin.updateUserPlanV2` | `adminConsole.money`, `adminConsole.person` |
-| `seo_pages` | A | `seo.delete`, `seo.upsert` | `seo.getPage`, `seo.upsert` |
+| `seo_pages` | A | — | `seo.getPage` |
 | `sessions` | D | — | `adminConsole.person` |
 | `store_events` | E | — | `adminConsole.money` |
 | `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.today` |

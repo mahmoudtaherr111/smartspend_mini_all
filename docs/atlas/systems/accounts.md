@@ -26,7 +26,7 @@ flowchart LR
     http__api_auth["HTTP /api/auth/… · 2 routes"]
     job_daily_auth_cleanup["Job · daily-auth-cleanup"]
     router_auth["auth API · 6 procedures"]
-    router_localAuth["localAuth API · 13 procedures"]
+    router_localAuth["localAuth API · 11 procedures"]
     router_privacy["privacy API · 2 procedures"]
     router_profile["profile API · 5 procedures"]
     router_session["session API · 3 procedures"]
@@ -137,6 +137,7 @@ flowchart LR
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
   http__api_auth --> mod_auth
+  http__api_auth --> mod_security
   http__api_auth --> sys_platform
   job_daily_auth_cleanup --> mod_auth
   job_daily_auth_cleanup ==> tbl_auth_challenges
@@ -264,7 +265,6 @@ flowchart LR
   router_auth --> sys_platform
   router_auth ==> tbl_local_users
   router_auth ==> tbl_users
-  router_localAuth --> mod_accounts
   router_localAuth --> mod_auth
   router_localAuth --> mod_security
   router_localAuth --> sys_platform
@@ -321,23 +321,21 @@ flowchart LR
 | `auth.linkGoogle` | mutation | `authedProcedure` | `local_users`, `users` | `local_users` | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
 | `auth.logout` | mutation | `authedProcedure` | — | — | — |
 | `auth.me` | query | `publicProcedure` | `users` | — | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
-| `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | `app: AccountCard`, `app: DeleteAccountSheet`, `app: LockScreen`, `app: SignInScreen` |
+| `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `local_users`, `users` | `local_users`, `users` | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
 | `auth.unlinkGoogle` | mutation | `authedProcedure` | `local_users` | `local_users` | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
 | `localAuth.answerPasswordReset` | mutation | `authedProcedure` | — | — | `app: SessionsScreen` |
 | `localAuth.changePassword` | mutation | `authedProcedure` | `local_users` | `local_users` | `app: ChangePasswordSheet` |
 | `localAuth.confirmVerificationCode` | mutation | `strictPublicProcedure` | — | — | `app: ForgotPasswordSheet`, `app: RegisterScreen` |
-| `localAuth.deleteUser` | mutation | `adminProcedure` | — | — | — |
 | `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | — | — | `app: ForgotPasswordSheet`, `app: RegisterScreen` |
 | `localAuth.getVerificationSettings` | query | `publicProcedure` | — | — | `app: RegisterScreen` |
-| `localAuth.login` | mutation | `publicProcedure` | `local_users` | `local_users` | `admin: SignIn`, `app: AccountCard`, `app: DeleteAccountSheet`, `app: LockScreen`, `app: SignInScreen` |
-| `localAuth.logout` | mutation | `publicProcedure` | — | — | `admin: Shell`, `admin: SignIn`, `app: AccountCard`, `app: DeleteAccountSheet`, `app: LockScreen` |
+| `localAuth.login` | mutation | `publicProcedure` | `local_users` | `local_users` | `admin: SignIn`, `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
+| `localAuth.logout` | mutation | `publicProcedure` | — | — | `admin: Shell`, `admin: SignIn`, `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
 | `localAuth.me` | query | `publicProcedure` | `local_users` | — | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
 | `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `app: RegisterScreen` |
 | `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `app: ForgotPasswordSheet` |
-| `localAuth.updateRole` | mutation | `adminProcedure` | — | — | — |
 | `localAuth.waitingPasswordReset` | query | `authedProcedure` | — | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
-| `privacy.aiConsent` | query | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletsScreen`, `app: WhatsappScreen` |
-| `privacy.setAiConsent` | mutation | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: AiChatView`, `app: BusinessScreen`, `app: DataStoredScreen` |
+| `privacy.aiConsent` | query | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: DataStoredScreen` |
+| `privacy.setAiConsent` | mutation | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: DataStoredScreen` |
 | `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `app: DeleteAccountSheet` |
 | `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |

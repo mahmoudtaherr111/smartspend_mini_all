@@ -48,7 +48,8 @@ A new password, changed or reset, takes the added Google account off and the not
 2. The start route builds the redirect address from the request's origin, which must be an allowed web origin, sets a
    random `oauth_state` cookie and the redirect address for ten minutes, and redirects to Google
    (`api/auth-router.ts#buildGoogleAuthorizationUrl`).
-3. The callback route compares the state with the cookie in constant time and calls `completeGoogleOAuthCallback` (`api/auth-router.ts`), which
+3. The callback route enforces the strict per-IP rate limit (`strictPublicIpLimiter`, returning HTTP 429 on excess),
+   compares the state with the cookie in constant time and calls `completeGoogleOAuthCallback` (`api/auth-router.ts`), which
    exchanges the code, finds the user by Google id or creates one (with a `referral_code` kept for later offers), updates the last sign-in and
    creates a session.
 4. The route sets the `google_session` cookie (HttpOnly, seven days) and redirects to the dashboard; any failure
@@ -247,11 +248,12 @@ Then, per procedure:
   learned hints, sent reminders and questions, and referrals, and the assignments of their support
   tickets and, for a staff member, the tickets given to them; before migration 0049 there is no assignment table and
   that step is skipped)
-  and then the identity row. `admin.deleteUser`, `localAuth.deleteUser` and `profile.deleteMyAccount` call it, then
+  and then the identity row. `admin.deleteUser` and `profile.deleteMyAccount` call it, then
   drop the cached principal (`invalidatePrincipal`), so a session resolved before the deletion stops answering at once;
   `tests/knowledge/architecture.test.ts` fails when a user-owned table is left out.
 - **Deleting your own account** (`profile.deleteMyAccount`, the profile's "حذف الحساب"): the person types «احذف حسابي»
-  (or "delete my account"; `contracts/account-deletion.ts`), and a phone account also gives its password, checked at
+  (or "delete my account"; `contracts/account-deletion.ts`, folded with `foldWords` on both client and server while
+  rejecting zero-width characters), and a phone account also gives its password, checked at
   most five times in fifteen minutes (a wrong one answers `BAD_REQUEST`, since the app reads `UNAUTHORIZED` as a
   session that ended). An admin is refused, so the console never loses its last admin by accident. The data is purged
   in one transaction, the session cookies are cleared, and the app then signs out as usual.

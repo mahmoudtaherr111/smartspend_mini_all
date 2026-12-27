@@ -71,7 +71,7 @@ function walkFiles(dir: string, predicate: (rel: string) => boolean, out: string
   return out;
 }
 
-const UI_FILE_RE = /(?:_screen|_sheet|_dialog|_page|_shell|_card|_prompt|_banner|_drawer|_tab|_view)\.dart$/;
+const UI_FILE_RE = /(?:_screen|_sheet|_dialog|_page|_shell|_card|_prompt|_banner|_drawer|_tab|_view|_form)\.dart$/;
 const STOP_WALK_FILES = new Set([
   "app_router.dart",
   "providers.dart",
@@ -118,6 +118,36 @@ function enclosingDartMethod(source: string, offset: number): string | null {
   const matches = [...before.matchAll(/(?:Future<[^>]*>|void|Stream<[^>]*>)\s+([a-z][A-Za-z0-9_]*)\s*\(/g)];
   const last = matches[matches.length - 1];
   return last ? last[1] : null;
+}
+
+/** Best-effort enclosing Dart class name above `offset`. */
+function enclosingDartClass(source: string, offset: number): string | null {
+  const before = source.slice(0, offset);
+  const matches = [...before.matchAll(/^\s*(?:(?:abstract|base|final|interface|sealed|mixin)\s+)*class\s+([A-Z][A-Za-z0-9_]*)\b/gm)];
+  const last = matches[matches.length - 1];
+  return last ? last[1] : null;
+}
+
+/** Symbols (class name and Riverpod providers referencing that class) that own `ownerClass` in `file` or its direct importers. */
+function ownerSymbolsFor(
+  file: string,
+  ownerClass: string | null,
+  sources: Map<string, string>,
+  importedBy: Map<string, Set<string>>,
+): Set<string> {
+  const symbols = new Set<string>();
+  if (!ownerClass) return symbols;
+  symbols.add(ownerClass);
+  const classRe = new RegExp(`\\b${ownerClass}\\b`);
+  const candidates = [file, ...(importedBy.get(file) ?? [])];
+  for (const candidate of candidates) {
+    const src = sources.get(candidate) ?? "";
+    if (!classRe.test(src)) continue;
+    for (const m of src.matchAll(/\bfinal\s+([a-z][A-Za-z0-9_]*Provider)\s*=\s*([^;]+);/g)) {
+      if (classRe.test(m[2])) symbols.add(m[1]);
+    }
+  }
+  return symbols;
 }
 
 function extractMobileCalls(): { calls: ClientCall[]; screens: string[] } {
@@ -167,19 +197,51 @@ function extractMobileCalls(): { calls: ClientCall[]; screens: string[] } {
     for (const match of text.matchAll(procRe)) {
       const router = match[1];
       const procedure = match[2];
-      const method = enclosingDartMethod(text, match.index ?? 0);
+      const offset = match.index ?? 0;
+      const method = enclosingDartMethod(text, offset);
+      const ownerClass = enclosingDartClass(text, offset);
+      const ownerSymbols = ownerSymbolsFor(file, ownerClass, sources, importedBy);
       const uiFiles = reachableUiFiles(file);
       let attributed = uiFiles;
 
       if (uiFiles.length > 1 && method) {
         const methodRe = new RegExp(`\\.${method}\\s*\\(|\\b${method}\\s*\\(`);
-        const byMethod = uiFiles.filter((ui) => methodRe.test(sources.get(ui) ?? ""));
+        const ownerRe =
+          ownerSymbols.size > 0
+            ? new RegExp(`\\b(?:${[...ownerSymbols].join("|")})\\b`)
+            : null;
+        const callsOwnedMethod = (candidate: string) => {
+          const src = sources.get(candidate) ?? "";
+          if (!methodRe.test(src)) return false;
+          return !ownerRe || ownerRe.test(src);
+        };
+
+        const byMethod = uiFiles.filter(callsOwnedMethod);
         if (byMethod.length > 0) {
           attributed = byMethod;
         } else {
-          const dir = path.posix.dirname(file);
-          const sameFeature = uiFiles.filter((ui) => path.posix.dirname(ui) === dir);
-          if (sameFeature.length > 0) attributed = sameFeature;
+          // Check intermediate non-UI callers (e.g. a controller/provider calling the repository method).
+          const seen = new Set<string>([file]);
+          const queue = [file];
+          const intermediateCallers: string[] = [];
+          while (queue.length > 0) {
+            const current = queue.shift()!;
+            for (const importer of importedBy.get(current) ?? []) {
+              if (seen.has(importer)) continue;
+              seen.add(importer);
+              if (STOP_WALK_FILES.has(path.posix.basename(importer)) || UI_FILE_RE.test(importer)) continue;
+              if (callsOwnedMethod(importer)) intermediateCallers.push(importer);
+              queue.push(importer);
+            }
+          }
+          const viaIntermediate = uniqSorted(intermediateCallers.flatMap(reachableUiFiles));
+          if (viaIntermediate.length > 0) {
+            attributed = viaIntermediate;
+          } else {
+            const dir = path.posix.dirname(file);
+            const sameFeature = uiFiles.filter((ui) => path.posix.dirname(ui) === dir);
+            if (sameFeature.length > 0) attributed = sameFeature;
+          }
         }
       }
 

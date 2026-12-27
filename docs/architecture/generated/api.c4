@@ -1142,7 +1142,7 @@ model {
       }
     }
     capture = router 'capture' {
-      description 'api/capture-router.ts — 28 procedures.'
+      description 'api/capture-router.ts — 24 procedures.'
       metadata {
         file 'api/capture-router.ts'
       }
@@ -1204,26 +1204,6 @@ model {
           file 'api/capture-router.ts'
           builder 'authedProcedure'
           procedureKind 'mutation'
-        }
-      }
-      answerWalletOffer = procedure 'capture.answerWalletOffer' {
-        #mutation #authed #uncalled
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/capture-router.ts'
-          builder 'authedProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      autoOffers = procedure 'capture.autoOffers' {
-        #query #authed #uncalled
-        technology 'authedProcedure'
-        description 'query · authedProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/capture-router.ts'
-          builder 'authedProcedure'
-          procedureKind 'query'
         }
       }
       deleteMyData = procedure 'capture.deleteMyData' {
@@ -1346,16 +1326,6 @@ model {
           procedureKind 'query'
         }
       }
-      setAuto = procedure 'capture.setAuto' {
-        #mutation #authed #uncalled
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/capture-router.ts'
-          builder 'authedProcedure'
-          procedureKind 'mutation'
-        }
-      }
       setConsent = procedure 'capture.setConsent' {
         #mutation #authed
         technology 'authedProcedure'
@@ -1407,16 +1377,6 @@ model {
         }
       }
       walletKind = procedure 'capture.walletKind' {
-        #query #authed #uncalled
-        technology 'authedProcedure'
-        description 'query · authedProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/capture-router.ts'
-          builder 'authedProcedure'
-          procedureKind 'query'
-        }
-      }
-      walletOffers = procedure 'capture.walletOffers' {
         #query #authed #uncalled
         technology 'authedProcedure'
         description 'query · authedProcedure · no caller in mobile/ or admin/src'
@@ -2432,7 +2392,7 @@ model {
       }
     }
     localAuth = router 'localAuth' {
-      description 'api/local-auth-router.ts — 13 procedures.'
+      description 'api/local-auth-router.ts — 11 procedures.'
       metadata {
         file 'api/local-auth-router.ts'
       }
@@ -2463,16 +2423,6 @@ model {
         metadata {
           file 'api/local-auth-router.ts'
           builder 'strictPublicProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      deleteUser = procedure 'localAuth.deleteUser' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/local-auth-router.ts'
-          builder 'adminProcedure'
           procedureKind 'mutation'
         }
       }
@@ -2543,16 +2493,6 @@ model {
         metadata {
           file 'api/local-auth-router.ts'
           builder 'strictPublicProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      updateRole = procedure 'localAuth.updateRole' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/local-auth-router.ts'
-          builder 'adminProcedure'
           procedureKind 'mutation'
         }
       }
@@ -2866,19 +2806,9 @@ model {
       }
     }
     seo = router 'seo' {
-      description 'api/seo-router.ts — 3 procedures.'
+      description 'api/seo-router.ts — 1 procedures.'
       metadata {
         file 'api/seo-router.ts'
-      }
-      delete = procedure 'seo.delete' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/seo-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
       }
       getPage = procedure 'seo.getPage' {
         #query #public #uncalled
@@ -2888,16 +2818,6 @@ model {
           file 'api/seo-router.ts'
           builder 'publicProcedure'
           procedureKind 'query'
-        }
-      }
-      upsert = procedure 'seo.upsert' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in mobile/ or admin/src'
-        metadata {
-          file 'api/seo-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
         }
       }
     }

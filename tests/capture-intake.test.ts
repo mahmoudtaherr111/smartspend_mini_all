@@ -984,13 +984,12 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     const walletsNow = () => db.select().from(userWallets).where(mine(userWallets)).orderBy(userWallets.id);
     const later = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 
-    it("makes an account for a card the first time it pays, never offers it, and never makes it again once deleted", async () => {
+    it("makes an account for a card the first time it pays, and never makes it again once deleted", async () => {
       await send(purchase("signal-wo-01", "10.00", "SHOP A MAADI"), purchase("signal-wo-02", "20.00", "SHOP B MAADI"));
       const made = await walletsNow();
       expect(made).toHaveLength(1);
       expect(made[0]).toMatchObject({ captureSourceSlug: "cib", lastFourDigits: "1234" });
       expect((await ledger()).every((row) => row.walletId === made[0].id)).toBe(true);
-      expect(await caller.walletOffers()).toHaveLength(0);
       expect((await accounts.getWallets())[0]).toMatchObject({ fromMessages: "new" });
       await accounts.reviewWallet({ id: made[0].id });
       expect((await accounts.getWallets())[0]).toMatchObject({ fromMessages: "seen" });

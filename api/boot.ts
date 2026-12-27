@@ -10,6 +10,8 @@ import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
 import { completeGoogleOAuthCallback } from "./auth-router";
 import { createContext } from "./context";
+import { getClientIp } from "./lib/get-client-ip";
+import { STRICT_PUBLIC_LIMIT_MESSAGE, strictPublicIpLimiter } from "./middleware";
 import { createVoiceAppCalls as createAppCallsForAgent, unifiedUser as agentUser } from "./services/voice/app-calls";
 import { registerAgentApp } from "./services/agent/app";
 import { env } from "./lib/env";
@@ -541,6 +543,16 @@ app.get("/api/auth/google/start", (c) => {
 
 // Google OAuth callback (server-side redirect)
 app.get("/api/auth/google/callback", async (c) => {
+  const ip = getClientIp(c.req, directPeerAddress(c));
+  try {
+    await strictPublicIpLimiter.hit(`strict:${ip}`, STRICT_PUBLIC_LIMIT_MESSAGE);
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "TOO_MANY_REQUESTS") {
+      return c.json({ error: error.message }, 429);
+    }
+    throw error;
+  }
+
   const code = c.req.query("code");
   if (!code) return c.json({ error: "No code provided" }, 400);
   const stateCookie = readCookie(c.req.header("cookie"), "oauth_state");

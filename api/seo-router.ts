@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { env } from "./lib/env";
-import { router, publicProcedure, adminProcedure } from "./middleware";
+import { router, publicProcedure } from "./middleware";
 import { db } from "./queries/connection";
 import { seoPages } from "../db/schema";
 import { eq } from "drizzle-orm";
@@ -26,43 +26,6 @@ export const seoRouter = router({
         ogImage: "/og-image.png",
         canonicalUrl: `https://smartspend.app${input.path}`,
       };
-    }),
-
-  // ─── Upsert Page SEO ───
-  upsert: adminProcedure
-    .input(
-      z.object({
-        path: z.string(),
-        title: z.string(),
-        description: z.string(),
-        keywords: z.string().optional(),
-        ogImage: z.string().optional(),
-        canonicalUrl: z.string().optional(),
-      }),
-    )
-    .mutation(async ({ input }) => {
-      const existing = await db
-        .select()
-        .from(seoPages)
-        .where(eq(seoPages.path, input.path))
-        .limit(1);
-      if (existing[0]) {
-        await db
-          .update(seoPages)
-          .set(input)
-          .where(eq(seoPages.id, existing[0].id));
-      } else {
-        await db.insert(seoPages).values(input);
-      }
-      return { success: true };
-    }),
-
-  // ─── Delete SEO Page ───
-  delete: adminProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      await db.delete(seoPages).where(eq(seoPages.id, input.id));
-      return { success: true };
     }),
 });
 

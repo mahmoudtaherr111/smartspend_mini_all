@@ -6,7 +6,6 @@ import {
   publicProcedure,
   authedProcedure,
   strictPublicProcedure,
-  adminProcedure,
 } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
@@ -71,7 +70,6 @@ import { currentSessionHash, currentSessionToken } from "./lib/current-session";
 import { guardOtpGeneration, verifyTurnstileToken } from "./services/turnstile-service";
 
 import { getSystemSettings } from "./lib/settings-cache";
-import { purgeUserData } from "./services/user-purge-service";
 import {
   beginLoginAttempt,
   completeSuccessfulLogin,
@@ -80,7 +78,7 @@ import {
   releaseLoginAttempt,
   setLoginRateLimitHeaders,
 } from "./lib/login-protection";
-import { invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
+import { invalidatePrincipal, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
 
 // A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
 // verification path as incorrect passwords without deriving a hash during each request.
@@ -599,32 +597,4 @@ export const localAuthRouter = router({
 
     return { success: true };
   }),
-
-  // Admin endpoints
-  deleteUser: adminProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      const userId = input.id;
-      const userType = "local" as const;
-
-      await db.transaction(async (tx) => {
-        await purgeUserData(tx, userId, userType);
-      });
-      // Without this a session resolved before the deletion keeps answering for the deleted account.
-      await invalidatePrincipal(userType, userId);
-
-      return { success: true };
-    }),
-
-  updateRole: adminProcedure
-    .input(
-      z.object({
-        id: z.number(),
-        role: z.enum(["user", "moderator", "admin"]),
-      }),
-    )
-    .mutation(async ({ input }) => {
-      await setRole("local", input.id, input.role);
-      return { success: true };
-    }),
 });
