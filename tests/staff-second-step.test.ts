@@ -9,6 +9,7 @@ import { appRouter } from "../api/router";
 import { createContext } from "../api/context";
 import { createSession, generateToken } from "../api/local-auth-utils";
 import { env } from "../api/lib/env";
+import { cacheDel } from "../api/lib/redis-client";
 import { hashSessionToken } from "../api/lib/session-validation";
 import { isIpInAllowlist } from "../api/lib/proxy-list";
 import { consumeRecoveryCode, generateRecoveryCodes, totpCodeAt, totpStepAt } from "../api/lib/staff-totp";
@@ -27,6 +28,7 @@ async function clean() {
   await db.delete(sessions).where(inArray(sessions.userId, ids));
   await db.delete(localUsers).where(inArray(localUsers.id, ids));
   await db.delete(users).where(inArray(users.id, ids));
+  await Promise.all(ids.flatMap((id) => [cacheDel(`staff:2fa:local:${id}`), cacheDel(`staff:2fa:oauth:${id}`)]));
 }
 
 async function callerForToken(token: string, ip = "127.0.0.1") {

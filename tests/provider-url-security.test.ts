@@ -34,7 +34,7 @@ vi.mock("../api/lib/ai-gateway", async (importOriginal) => {
     ...actual,
     invalidateAiConfig: vi.fn(async () => undefined),
     resolveAdminRoutes: vi.fn(async (purpose: string, tier: string) => {
-      if (state.adminChatRoutes !== null && purpose === "chat") {
+      if (state.adminChatRoutes !== null && (purpose === "chat" || purpose === "voice_analyst")) {
         return { preferred: null, routes: state.adminChatRoutes };
       }
       return actual.resolveAdminRoutes(purpose as never, tier as never);
@@ -46,9 +46,13 @@ vi.mock("../api/lib/settings-cache", () => ({
   getSystemSettings: vi.fn(async () => ({})),
 }));
 
-vi.mock("../api/services/voice/analyst/gemini", () => ({
-  analystKeys: vi.fn(async () => []),
-}));
+vi.mock("../api/services/voice/analyst/gemini", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/services/voice/analyst/gemini")>();
+  return {
+    ...actual,
+    analystKeys: vi.fn(async () => []),
+  };
+});
 
 vi.mock("../api/lib/admin-audit", () => ({
   logAdminAction: vi.fn(async () => undefined),
@@ -80,6 +84,7 @@ import { callClaude } from "../api/lib/anthropic-client";
 import { embedTexts } from "../api/lib/embedding-provider";
 import { executeLlmChain, resetCircuitBreakers } from "../api/lib/llm-router";
 import { agentModelStep } from "../api/services/agent/model";
+import { analystProviderStep } from "../api/services/voice/analyst/providers";
 
 function adminCaller() {
   return adminRouter.createCaller({
@@ -352,5 +357,37 @@ describe("call-time URL validation and redirect refusal across all model callers
     expect(redirected).toBeNull();
     expect(state.fetchCalls).toHaveLength(2);
     expect(state.fetchCalls.every((call) => call.redirect === "error")).toBe(true);
+  });
+
+  it("voice analyst provider caller refuses private/HTTP URLs before fetch and sets redirect: error", async () => {
+    const stepInput = {
+      system: "s",
+      turns: [{ role: "user" as const, text: "hi" }],
+      tools: [],
+      level: "low" as const,
+      signal: new AbortController().signal,
+      maxOutputTokens: 64,
+      tier: "pro" as const,
+    };
+
+    for (const [protocol, bad] of [
+      ["openai", "https://127.0.0.1/v1"],
+      ["openai", "http://1.1.1.1/v1"],
+      ["anthropic", "https://10.0.0.5/v1"],
+    ] as const) {
+      state.adminChatRoutes = [
+        { slug: "custom", protocol, baseUrl: bad, apiKey: "k", model: "m", priority: 0, providerId: 1, suppressReasoning: false },
+      ];
+      await expect(analystProviderStep(stepInput)).rejects.toThrow();
+    }
+    expect(state.fetchCalls).toEqual([]);
+
+    vi.stubGlobal("fetch", stubRedirectErrorFetch());
+    state.adminChatRoutes = [
+      { slug: "custom", protocol: "openai", baseUrl: "https://1.1.1.1/v1", apiKey: "k", model: "m", priority: 0, providerId: 1, suppressReasoning: false },
+    ];
+    await expect(analystProviderStep(stepInput)).rejects.toThrow();
+    expect(state.fetchCalls).toHaveLength(1);
+    expect(state.fetchCalls[0]?.redirect).toBe("error");
   });
 });

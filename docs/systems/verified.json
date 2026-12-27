@@ -687,7 +687,7 @@
         "api/services/voice/admin-stats.ts": "377835dae587",
         "api/services/voice/analyst/gemini.ts": "0c9e03c07045",
         "api/services/voice/analyst/index.ts": "f98f3ae0b152",
-        "api/services/voice/analyst/providers.ts": "49c125b9fd60",
+        "api/services/voice/analyst/providers.ts": "ac7561a39841",
         "api/services/voice/app-calls.ts": "51a0579497de",
         "api/services/voice/brain/claims.ts": "0688ac596e1c",
         "api/services/voice/brain/distress.ts": "b163ff5c0886",
@@ -737,7 +737,7 @@
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-25 dfa13fa7",
+      "checked": "2026-12-27 8d9a5389",
       "arabic": "131f2233ac9e",
       "arabicChecked": "2026-12-25 b78c12e0"
     },

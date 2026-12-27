@@ -53,9 +53,10 @@ export default function App() {
       }
     };
     const unsubQuery = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type === "updated" && event.action.type === "error") {
-        bounceIfLocked(event.action.error);
-      }
+      if (event.type !== "updated" || event.action.type !== "error") return;
+      const head = event.query.queryKey[0];
+      const isStaffStatus = Array.isArray(head) && head[0] === "staffAccess" && head[1] === "status";
+      if (!isStaffStatus) bounceIfLocked(event.action.error);
     });
     const unsubMutation = queryClient.getMutationCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") {

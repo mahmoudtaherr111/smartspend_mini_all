@@ -850,6 +850,7 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.personas
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.voice -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.site-guide
   smartspend.api.modules.voice -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.ai_memory_items
