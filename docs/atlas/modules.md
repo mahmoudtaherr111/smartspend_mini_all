@@ -27,10 +27,10 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `voice` | Voice | 51 | `ai-actions`, `ai-consent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `security`, `site-guide` | `ai-agent`, `ai-memory`, `api-core`, `api-routers`, `billing`, `understanding` | `anthropic`, `gemini` |
 | `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | `voice` | `exchange-rates`, `gemini`, `gold-api` |
 | `ai-providers` | AI provider access | 16 | `ai-governance`, `contracts`, `database`, `platform`, `security` | `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
-| `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `coaching`, `contracts`, `database`, `platform` | `ai-actions`, `ai-agent`, `ai-insights`, `ai-memory`, `ai-providers`, `api-routers`, `billing`, `capture-ai-reader`, `market-data`, `understanding`, `voice` | — |
+| `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `capture-ai-reader`, `coaching`, `contracts`, `database`, `platform` | `ai-actions`, `ai-agent`, `ai-insights`, `ai-memory`, `ai-providers`, `api-routers`, `billing`, `capture-ai-reader`, `market-data`, `understanding`, `voice` | — |
 | `arabic-nlp` | Arabic and Egyptian text processing | 13 | `classification`, `contracts`, `understanding` | `ai-insights`, `ai-memory`, `api-routers`, `auth`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `ledger`, `platform`, `receipt-parsing`, `understanding`, `voice` | — |
 | `capture-intake` | Capture intake | 29 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `security`, `understanding` | `accounts`, `ai-actions`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `voice` | — |
-| `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `api-routers`, `capture-intake`, `ledger` | `gemini` |
+| `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `ai-governance`, `api-routers`, `capture-intake`, `ledger` | `gemini` |
 | `capture-catalog` | Capture catalog | 4 | `arabic-nlp`, `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `ledger` | — |
 | `receipt-parsing` | Receipt parsing | 6 | `ai-providers`, `arabic-nlp`, `contracts`, `platform`, `understanding` | `api-routers` | — |
 | `classification-qa` | Classification benchmark helpers | 2 | `classification` | — | — |
@@ -497,7 +497,7 @@ Per-plan token limits and per-request caps, burst counting, the day's cost ceili
 | --- | --- | --- | --- | --- |
 | `api/lib/ai-usage-policy.ts` | `contracts`, `database`, `platform` | — | `ai_token_ledgers`, `classification_logs`, `local_users`, `user_analytics`, `users` | `local_users`, `user_analytics`, `users` |
 | `api/lib/feature-switches.ts` | `ai-providers`, `contracts`, `platform` | — | — | — |
-| `api/services/ai-ceiling.ts` | `coaching`, `database`, `platform` | — | `ai_token_ledgers`, `expense_daily_rollups` | — |
+| `api/services/ai-ceiling.ts` | `capture-ai-reader`, `coaching`, `database`, `platform` | — | `ai_token_ledgers`, `expense_daily_rollups` | — |
 | `api/services/ai-cost-policy.ts` | `contracts`, `database`, `platform` | — | — | — |
 
 ### `arabic-nlp` — Arabic and Egyptian text processing

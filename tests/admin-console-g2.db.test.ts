@@ -5,7 +5,7 @@
  * Uses dedicated account IDs 88_4xx.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import {
   adminAuditLogs,
   aiConsents,
@@ -19,11 +19,13 @@ import {
 } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { setAiConsent } from "../api/lib/ai-consent";
+import { cacheDel } from "../api/lib/redis-client";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { businessDateKey } from "../api/lib/app-time";
 import { logApiKeyError, resolveApiKeyError } from "../api/lib/error-logger";
 import { installProviderHealthReporter, resetProviderHealthThrottle } from "../api/lib/provider-health";
 import { setKeyErrorReporter } from "../api/lib/llm-router";
+import { adminGrowthSourcesQuery } from "../api/admin-console-router";
 import { appRouter } from "../api/router";
 
 const describeWithDatabase = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -68,6 +70,7 @@ async function clean() {
   await db.delete(systemSettings).where(inArray(systemSettings.key, SETTINGS_TOUCHED));
   await db.delete(localUsers).where(inArray(localUsers.id, ALL_IDS));
   invalidateSettingsCache();
+  await cacheDel("admin:today");
 }
 
 describeWithDatabase("admin console g2 fixes", () => {
@@ -302,5 +305,19 @@ describeWithDatabase("admin console g2 fixes", () => {
       setKeyErrorReporter(() => {});
       resetProviderHealthThrottle();
     }
+  });
+
+  it("uses api_key_errors_resolved_idx for unresolved counts and executes the balanced growth sources query", async () => {
+    const explainRaw = await db.execute(
+      sql`EXPLAIN SELECT COUNT(*) FROM api_key_errors WHERE resolved = false`,
+    );
+    const explainRows = (Array.isArray(explainRaw) ? explainRaw[0] : explainRaw) as Array<Record<string, unknown>>;
+    expect(explainRows[0]?.key).toBe("api_key_errors_resolved_idx");
+    expect(String(explainRows[0]?.Extra ?? "")).toContain("Using index");
+
+    const fromDay = businessDateKey(new Date(Date.now() - 30 * 86_400_000));
+    const from = new Date(Date.now() - 30 * 86_400_000);
+    const res = await db.execute(adminGrowthSourcesQuery(fromDay, from));
+    expect(Array.isArray(res)).toBe(true);
   });
 });

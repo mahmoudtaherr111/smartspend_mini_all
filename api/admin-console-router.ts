@@ -130,19 +130,35 @@ export function adminRollupDayKeys(now = new Date()) {
 }
 
 /**
- * Admin Growth source breakdown: reads a bounded sample of active accounts from the covering daily-rollup
- * index and joins into `expenses` by equality on `(user_id, user_type)` with the date window so MySQL uses
- * an indexed lookup instead of a full-table scan or hash join across `expenses`.
+ * Admin Growth source breakdown: samples up to 250 recently active local accounts and 250 recently active
+ * OAuth accounts from the covering daily-rollup index and joins into `expenses` by equality on
+ * `(user_id, user_type)` with the date window so MySQL uses indexed lookups instead of scanning `expenses`.
  */
 export function adminGrowthSourcesQuery(fromDay: string, from: Date) {
   return sql`
     SELECT e.source AS source, COUNT(*) AS count
     FROM (
-      SELECT DISTINCT user_id, user_type
-      FROM expense_daily_rollups
-      WHERE day >= ${fromDay}
-        AND txn_count > 0
-      LIMIT 500
+      (
+        SELECT user_id, user_type
+        FROM expense_daily_rollups
+        WHERE day >= ${fromDay}
+          AND user_type = 'local'
+          AND txn_count > 0
+        GROUP BY user_id, user_type
+        ORDER BY MAX(day) DESC
+        LIMIT 250
+      )
+      UNION ALL
+      (
+        SELECT user_id, user_type
+        FROM expense_daily_rollups
+        WHERE day >= ${fromDay}
+          AND user_type = 'oauth'
+          AND txn_count > 0
+        GROUP BY user_id, user_type
+        ORDER BY MAX(day) DESC
+        LIMIT 250
+      )
     ) active
     STRAIGHT_JOIN expenses e
       ON e.user_id = active.user_id
@@ -164,105 +180,136 @@ export const adminConsoleRouter = router({
   // The home page: today's numbers, what needs the admin, and whether the system is really up.
   today: adminProcedure.query(async () => {
     const now = new Date();
-    const { today, weekAgo, todayDay, yesterdayDay, weekAgoDay, twoWeeksAgoDay } = adminRollupDayKeys(now);
-    const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
     const settings = await getSystemSettings();
 
-    const recorders = (fromDay: string, toDay?: string) =>
-      countOrNull(() =>
-        db
-          .select({ count: distinctRollupRecorders })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              gt(expenseDailyRollups.txnCount, 0),
-              toDay
-                ? and(gte(expenseDailyRollups.day, fromDay), lt(expenseDailyRollups.day, toDay))
-                : gte(expenseDailyRollups.day, fromDay),
+    const summary = await withCache("admin:today", 60, async () => {
+      const { today, weekAgo, todayDay, yesterdayDay, weekAgoDay, twoWeeksAgoDay } = adminRollupDayKeys(now);
+      const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+      const recorders = (fromDay: string, toDay?: string) =>
+        countOrNull(() =>
+          db
+            .select({ count: distinctRollupRecorders })
+            .from(expenseDailyRollups)
+            .where(
+              and(
+                gt(expenseDailyRollups.txnCount, 0),
+                toDay
+                  ? and(gte(expenseDailyRollups.day, fromDay), lt(expenseDailyRollups.day, toDay))
+                  : gte(expenseDailyRollups.day, fromDay),
+              ),
             ),
-          ),
-      );
-    const signups = async (from: Date) => {
-      const [g, l] = await Promise.all([
-        countOrNull(() => db.select({ count: count() }).from(users).where(gte(users.createdAt, from))),
-        countOrNull(() => db.select({ count: count() }).from(localUsers).where(gte(localUsers.createdAt, from))),
+        );
+      const signups = async (from: Date) => {
+        const [g, l] = await Promise.all([
+          countOrNull(() => db.select({ count: count() }).from(users).where(gte(users.createdAt, from))),
+          countOrNull(() => db.select({ count: count() }).from(localUsers).where(gte(localUsers.createdAt, from))),
+        ]);
+        return g === null || l === null ? null : g + l;
+      };
+
+      const [recordedToday, recordedYesterday, recordedWeek, signupsWeek, lastWeek, returned] = await Promise.all([
+        recorders(todayDay),
+        recorders(yesterdayDay, todayDay),
+        recorders(weekAgoDay),
+        signups(weekAgo),
+        recorders(twoWeeksAgoDay, weekAgoDay),
+        countOrNull(() =>
+          db
+            .select({ count: distinctRollupRecorders })
+            .from(expenseDailyRollups)
+            .where(
+              and(
+                gt(expenseDailyRollups.txnCount, 0),
+                gte(expenseDailyRollups.day, twoWeeksAgoDay),
+                lt(expenseDailyRollups.day, weekAgoDay),
+                sql`EXISTS (SELECT 1 FROM expense_daily_rollups later WHERE later.user_id = expense_daily_rollups.user_id AND later.user_type = expense_daily_rollups.user_type AND later.txn_count > 0 AND later.day >= ${weekAgoDay})`,
+              ),
+            ),
+        ),
       ]);
-      return g === null || l === null ? null : g + l;
-    };
 
-    const [recordedToday, recordedYesterday, recordedWeek, signupsWeek, lastWeek, returned] = await Promise.all([
-      recorders(todayDay),
-      recorders(yesterdayDay, todayDay),
-      recorders(weekAgoDay),
-      signups(weekAgo),
-      recorders(twoWeeksAgoDay, weekAgoDay),
-      countOrNull(() =>
+      let aiCostToday: number | null = null;
+      try {
+        aiCostToday = await generalCostUsdSince(today);
+      } catch {
+        aiCostToday = null;
+      }
+
+      let captureCostToday: number | null = null;
+      try {
+        const [captureRow] = await db
+          .select({ costUsd: captureAiDays.costUsd })
+          .from(captureAiDays)
+          .where(eq(captureAiDays.day, todayDay))
+          .limit(1);
+        captureCostToday = Number(captureRow?.costUsd ?? 0);
+      } catch {
+        captureCostToday = null;
+      }
+
+      let voiceCostToday: number | null = null;
+      try {
+        voiceCostToday = await voiceCostUsdSince(today);
+      } catch {
+        voiceCostToday = null;
+      }
+
+      const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
+        countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
+        countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
         db
-          .select({ count: distinctRollupRecorders })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              gt(expenseDailyRollups.txnCount, 0),
-              gte(expenseDailyRollups.day, twoWeeksAgoDay),
-              lt(expenseDailyRollups.day, weekAgoDay),
-              sql`EXISTS (SELECT 1 FROM expense_daily_rollups later WHERE later.user_id = expense_daily_rollups.user_id AND later.user_type = expense_daily_rollups.user_type AND later.txn_count > 0 AND later.day >= ${weekAgoDay})`,
-            ),
-          ),
-      ),
-    ]);
+          .select({ createdAt: supportTickets.createdAt })
+          .from(supportTickets)
+          .where(eq(supportTickets.status, "open"))
+          .orderBy(supportTickets.createdAt)
+          .limit(1)
+          .then((rows) => rows[0]?.createdAt ?? null)
+          .catch(() => null),
+        countOrNull(() =>
+          db
+            .select({ count: count() })
+            .from(aiTokenLedgers)
+            .where(and(gte(aiTokenLedgers.createdAt, hourAgo), aiCallFailed)),
+        ),
+        countOrNull(() => db.select({ count: count() }).from(aiTokenLedgers).where(gte(aiTokenLedgers.createdAt, hourAgo))),
+        countOrNull(() =>
+          db
+            .select({ count: count() })
+            .from(aiTokenLedgers)
+            .where(and(gte(aiTokenLedgers.createdAt, new Date(now.getTime() - DAY_MS)), aiCallUnpriced)),
+        ),
+        countOrNull(() => db.select({ count: count() }).from(apiKeyErrors).where(eq(apiKeyErrors.resolved, false))),
+      ]);
 
-    let aiCostToday: number | null = null;
-    try {
-      aiCostToday = await generalCostUsdSince(today);
-    } catch {
-      aiCostToday = null;
-    }
-
-    let captureCostToday: number | null = null;
-    try {
-      const [captureRow] = await db
-        .select({ costUsd: captureAiDays.costUsd })
-        .from(captureAiDays)
-        .where(eq(captureAiDays.day, todayDay))
-        .limit(1);
-      captureCostToday = Number(captureRow?.costUsd ?? 0);
-    } catch {
-      captureCostToday = null;
-    }
-
-    let voiceCostToday: number | null = null;
-    try {
-      voiceCostToday = await voiceCostUsdSince(today);
-    } catch {
-      voiceCostToday = null;
-    }
-
-    const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
-      countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
-      countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
-      db
-        .select({ createdAt: supportTickets.createdAt })
-        .from(supportTickets)
-        .where(eq(supportTickets.status, "open"))
-        .orderBy(supportTickets.createdAt)
+      const latestCall = await db
+        .select({ createdAt: aiTokenLedgers.createdAt })
+        .from(aiTokenLedgers)
+        .orderBy(desc(aiTokenLedgers.createdAt))
         .limit(1)
         .then((rows) => rows[0]?.createdAt ?? null)
-        .catch(() => null),
-      countOrNull(() =>
-        db
-          .select({ count: count() })
-          .from(aiTokenLedgers)
-          .where(and(gte(aiTokenLedgers.createdAt, hourAgo), aiCallFailed)),
-      ),
-      countOrNull(() => db.select({ count: count() }).from(aiTokenLedgers).where(gte(aiTokenLedgers.createdAt, hourAgo))),
-      countOrNull(() =>
-        db
-          .select({ count: count() })
-          .from(aiTokenLedgers)
-          .where(and(gte(aiTokenLedgers.createdAt, new Date(now.getTime() - DAY_MS)), aiCallUnpriced)),
-      ),
-      countOrNull(() => db.select({ count: count() }).from(apiKeyErrors).where(isNull(apiKeyErrors.resolvedAt))),
-    ]);
+        .catch(() => null);
+
+      return {
+        recordedToday,
+        recordedYesterday,
+        recordedWeek,
+        signupsWeek,
+        returnedPercent:
+          lastWeek === null || returned === null || lastWeek === 0 ? null : Math.round((returned / lastWeek) * 100),
+        aiCostToday,
+        captureCostToday,
+        voiceCostToday,
+        activeStoreSubs,
+        openTickets,
+        oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
+        failedCallsHour,
+        callsHour,
+        unpricedCallsDay,
+        unresolvedKeyErrors: keyErrors,
+        latestAiCallAt: latestCall ? new Date(latestCall).toISOString() : null,
+      };
+    });
 
     let database = false;
     try {
@@ -273,36 +320,12 @@ export const adminConsoleRouter = router({
     }
     const cache = getCacheRuntimeStatus();
 
-    const latestCall = await db
-      .select({ createdAt: aiTokenLedgers.createdAt })
-      .from(aiTokenLedgers)
-      .orderBy(desc(aiTokenLedgers.createdAt))
-      .limit(1)
-      .then((rows) => rows[0]?.createdAt ?? null)
-      .catch(() => null);
-
     return {
       checkedAt: now.toISOString(),
-      recordedToday,
-      recordedYesterday,
-      recordedWeek,
-      signupsWeek,
-      returnedPercent:
-        lastWeek === null || returned === null || lastWeek === 0 ? null : Math.round((returned / lastWeek) * 100),
-      aiCostToday,
+      ...summary,
       aiDailyCapUsd: dailyAiCapUsd(settings),
-      captureCostToday,
       captureDailyCapUsd: captureDailyCaps(settings)?.all ?? null,
-      voiceCostToday,
       voiceDailyCapUsd: dailyVoiceCapUsd(settings),
-      activeStoreSubs,
-      openTickets,
-      oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
-      failedCallsHour,
-      callsHour,
-      unpricedCallsDay,
-      unresolvedKeyErrors: keyErrors,
-      latestAiCallAt: latestCall ? new Date(latestCall).toISOString() : null,
       health: {
         database,
         redis: cache.redisConfigured ? cache.redisConnected : null,

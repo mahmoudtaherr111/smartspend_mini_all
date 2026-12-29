@@ -69,7 +69,7 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "431261afbed6",
+        "api/admin-console-router.ts": "503dc9293e7f",
         "api/admin-router.ts": "40ee914dab03",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
@@ -82,9 +82,9 @@
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-27 cba41798",
-      "arabic": "a57b58a98549",
-      "arabicChecked": "2026-12-27 cba41798"
+      "checked": "2026-12-29 3d72fff1",
+      "arabic": "ebcb27b7f45b",
+      "arabicChecked": "2026-12-29 3d72fff1"
     },
     "ai-center": {
       "files": {
@@ -200,18 +200,18 @@
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
-        "api/lib/llm-router.ts": "0fbde18082d8",
+        "api/lib/llm-router.ts": "415d0519e191",
         "api/lib/model-mapper.ts": "125b648f19ed",
         "api/lib/prompt-cache.ts": "262aeb82e8ad",
         "api/lib/provider-health.ts": "96043ae7e6ff",
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
         "api/lib/speech-routes.ts": "315ca9c01b06",
-        "api/services/ai-ceiling.ts": "a0e0369a79a0",
+        "api/services/ai-ceiling.ts": "bd5da5cfcc86",
         "api/services/ai-cost-policy.ts": "4f83964e93c4"
       },
-      "checked": "2026-12-27 cba41798",
-      "arabic": "aa0fe7751dfe",
-      "arabicChecked": "2026-12-27 cba41798"
+      "checked": "2026-12-29 3d72fff1",
+      "arabic": "0b4adafa896e",
+      "arabicChecked": "2026-12-29 3d72fff1"
     },
     "bank-messages": {
       "files": {
@@ -249,7 +249,7 @@
         "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "3966c922015d",
         "api/lib/capture/model-contract.ts": "2c0c0a74582f",
-        "api/lib/capture/model-reader.ts": "10ac044aa272",
+        "api/lib/capture/model-reader.ts": "2d481b41909b",
         "api/lib/capture/operations.ts": "64a8f6fa59ce",
         "api/lib/capture/own-pairs.ts": "580b61ebe1ba",
         "api/lib/capture/privacy.ts": "b47ee6e1da78",
@@ -268,7 +268,7 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-27 6a829724",
+      "checked": "2026-12-29 3d72fff1",
       "arabic": "967a27029d60",
       "arabicChecked": "2026-12-27 6a829724"
     },
@@ -594,7 +594,7 @@
         "api/lib/cache-keys.ts": "89dc693d0c12",
         "api/lib/client-platform.ts": "61f9ce889960",
         "api/lib/env.ts": "ea03511d49b5",
-        "api/lib/error-logger.ts": "b9b4809944cb",
+        "api/lib/error-logger.ts": "7109465e4c77",
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
@@ -606,7 +606,7 @@
         "api/lib/send-health.ts": "e4f8eecbb9a2",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "1bfd56ec0326",
+        "api/lib/system-settings-registry.ts": "d22dcf202c06",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "1f1fdbf70656",
         "api/queries/connection.ts": "72538cf50e57",
@@ -656,9 +656,9 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-27 cba41798",
-      "arabic": "e2edd572a416",
-      "arabicChecked": "2026-12-27 cba41798"
+      "checked": "2026-12-29 3d72fff1",
+      "arabic": "228409f167fb",
+      "arabicChecked": "2026-12-29 3d72fff1"
     },
     "voice-calls": {
       "files": {

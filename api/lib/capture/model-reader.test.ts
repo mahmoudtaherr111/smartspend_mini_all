@@ -101,6 +101,18 @@ describe("sms-v6 transport", () => {
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "configuration" });
     expect(state.requests).toHaveLength(0); expect(reserveCaptureCall).not.toHaveBeenCalled();
   });
+  it("falls back to safe defaults when capture numeric settings are empty strings", async () => {
+    state.settings.capture_ai_daily_cost_cap_usd = "";
+    state.settings.capture_ai_tokens_free = "";
+    state.settings.capture_ai_concurrency = "";
+    state.replies.push(reply());
+    expect(await readCaptureWithModel(prepared(), user)).toMatchObject({ outcome: "read" });
+    expect(vi.mocked(reserveCaptureCall).mock.calls[0][0]).toMatchObject({
+      dailyCapUsd: 50,
+      monthlyTokens: 2_000_000,
+      concurrency: 64,
+    });
+  });
   it("holds a free person to the free plan's share of the day, and a paying one to the whole of it", async () => {
     state.settings.capture_ai_daily_cost_cap_usd = "20";
     state.settings.ai_daily_free_share_percent = "60";

@@ -199,6 +199,7 @@ model {
   smartspend.api.modules.ai-consent -[reads]-> smartspend.mysql.users
   smartspend.api.modules.ai-consent -[writes]-> smartspend.mysql.ai_consents
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-governance -[imports]-> smartspend.shared.contracts

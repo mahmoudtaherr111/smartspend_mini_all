@@ -8,9 +8,9 @@
 import { and, gte, lt, sql } from "drizzle-orm";
 import { aiTokenLedgers, expenseDailyRollups } from "../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../lib/app-time";
+import { captureDailyCaps } from "../lib/capture/model-reader";
 import { dailyAiCapUsd } from "../lib/feature-switches";
 import { withCache } from "../lib/redis-client";
-import { settingDefaults } from "../lib/system-settings-registry";
 import { getDb } from "../queries/connection";
 import { addDays } from "./coach/schedule";
 
@@ -79,7 +79,7 @@ export async function loadAiCeilingNeeds(settings: Record<string, string>, now =
     const day = businessDateKey(new Date(noon - daysAgo * 86_400_000));
     days.push(await withCache(`admin:ai-day-cost:${day}`, 8 * 86_400, () => readDay(daysAgo)));
   }
-  const bankCap = Number(settings.capture_ai_daily_cost_cap_usd || settingDefaults().capture_ai_daily_cost_cap_usd) || 0;
+  const bankCap = captureDailyCaps(settings)?.all ?? 0;
   return {
     activeAccounts,
     general: ceilingNeed(dailyAiCapUsd(settings), activeAccounts, days.map((day) => day.general)),

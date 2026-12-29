@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./ssrf-guard", () => ({ assertSafePublicHttpsUrl: vi.fn(async () => undefined) }));
 import { SETTING_KEYS, validateSettingValue } from "./system-settings-registry";
+import { captureDailyCaps } from "./capture/model-reader";
 import { dailyAiCapUsd, dailyVoiceCapUsd, freePlanShare } from "./feature-switches";
 import { classifyHttpStatus, executeLlmChain, resetCircuitBreakers, setKeyErrorReporter } from "./llm-router";
 import { classifyApiError } from "./error-logger";
@@ -24,12 +25,20 @@ describe("settings validation and fail-closed caps", () => {
     expect(validateSettingValue("usd_to_egp_rate", "49.25")).toEqual({ ok: true, value: "49.25" });
 
     expect(validateSettingValue("capture_ai_daily_cost_cap_usd", "0").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_daily_cost_cap_usd", "").ok).toBe(false);
     expect(validateSettingValue("capture_ai_daily_cost_cap_usd", "75")).toEqual({ ok: true, value: "75" });
     expect(validateSettingValue("capture_ai_concurrency", "0").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_concurrency", "").ok).toBe(false);
     expect(validateSettingValue("capture_ai_concurrency", "1001").ok).toBe(false);
     expect(validateSettingValue("capture_ai_concurrency", "64")).toEqual({ ok: true, value: "64" });
     expect(validateSettingValue("free_daily_limit", "999999999999999999999999999").ok).toBe(false);
+    expect(validateSettingValue("free_daily_limit", "").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_tokens_free", "0").ok).toBe(false);
+    expect(validateSettingValue("capture_ai_tokens_free", "").ok).toBe(false);
     expect(validateSettingValue("capture_ai_tokens_free", "2000000")).toEqual({ ok: true, value: "2000000" });
+    expect(validateSettingValue("whatsapp_rate_usd_marketing", "")).toEqual({ ok: true, value: "" });
+    expect(validateSettingValue("agent_monthly_budget_egp_free", "10.5").ok).toBe(false);
+    expect(validateSettingValue("agent_monthly_budget_egp_free", "50")).toEqual({ ok: true, value: "50" });
 
     expect(validateSettingValue("ai_daily_free_share_percent", "0").ok).toBe(false);
     expect(validateSettingValue("ai_daily_free_share_percent", "101").ok).toBe(false);
@@ -55,6 +64,11 @@ describe("settings validation and fail-closed caps", () => {
 
     expect(freePlanShare({ ai_daily_free_share_percent: "bad" })).toBe(0.8);
     expect(freePlanShare({ ai_daily_free_share_percent: "٦٠" })).toBe(0.6);
+
+    // Empty string falls back to safe defaults; non-empty corrupt values still return null to trigger alerts.
+    expect(captureDailyCaps({ capture_ai_daily_cost_cap_usd: "" })).toEqual({ all: 50, free: 40 });
+    expect(captureDailyCaps({ capture_ai_daily_cost_cap_usd: "corrupted" })).toBeNull();
+    expect(captureDailyCaps({ capture_ai_daily_cost_cap_usd: "0" })).toBeNull();
   });
 
   it("removes retired ai_kernel_enabled key from the registry", () => {
@@ -120,6 +134,42 @@ describe("llm-router key error reporting", () => {
         ),
       ).rejects.toThrow();
       expect(reported).toHaveLength(3);
+
+      // 429 "Rate limit exceeded" and per-minute token rate limit -> NOT reported
+      globalThis.fetch = vi.fn().mockResolvedValue(new Response("Rate limit exceeded", { status: 429 }));
+      await expect(
+        executeLlmChain(
+          [{ slug: "openai-test", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "k", model: "m5", priority: 1 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16 },
+        ),
+      ).rejects.toThrow();
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        new Response("Number of request tokens has exceeded your per-minute rate limit", { status: 429 }),
+      );
+      await expect(
+        executeLlmChain(
+          [{ slug: "openai-test", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "k", model: "m6", priority: 1 }],
+          { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16 },
+        ),
+      ).rejects.toThrow();
+      expect(reported).toHaveLength(3);
+
+      // 429 real quota/billing failures -> reported
+      for (const [model, body] of [
+        ["m7", "insufficient_quota"],
+        ["m8", "monthly spend limit exceeded"],
+        ["m9", "credit balance exhausted"],
+      ] as const) {
+        globalThis.fetch = vi.fn().mockResolvedValue(new Response(body, { status: 429 }));
+        await expect(
+          executeLlmChain(
+            [{ slug: "openai-test", protocol: "openai", baseUrl: "https://api.example.invalid/v1", apiKey: "k", model, priority: 1 }],
+            { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 16 },
+          ),
+        ).rejects.toThrow();
+      }
+      expect(reported).toHaveLength(6);
+      expect(reported.slice(3).map((r) => r.model)).toEqual(["m7", "m8", "m9"]);
     } finally {
       globalThis.fetch = origFetch;
       setKeyErrorReporter(() => {});
@@ -134,6 +184,15 @@ describe("llm-router key error reporting", () => {
     expect(classifyHttpStatus(402, "payment required")).toBe("auth");
     expect(classifyHttpStatus(400, "response_format json_schema unsupported")).toBe("unsupported_schema");
     expect(classifyApiError(400, "Your credit balance is too low to access the Anthropic API.")).toBe("insufficient_credit");
+    expect(classifyApiError(400, "API key expired. Please renew the API key.")).toBe("invalid_key");
+    expect(classifyApiError(400, "API_KEY_INVALID")).toBe("invalid_key");
+    expect(classifyApiError(400, "API key revoked")).toBe("invalid_key");
+    expect(classifyApiError(400, "API key is invalid")).toBe("invalid_key");
+    expect(classifyApiError(429, "Rate limit exceeded")).toBe("rate_limited");
+    expect(classifyApiError(429, "Number of request tokens has exceeded your per-minute rate limit")).toBe("rate_limited");
+    expect(classifyApiError(429, "insufficient_quota")).toBe("quota_exceeded");
+    expect(classifyApiError(429, "monthly spend limit exceeded")).toBe("quota_exceeded");
+    expect(classifyApiError(429, "credit balance exhausted")).toBe("insufficient_credit");
 
     resetCircuitBreakers();
     const reported: Array<{ slug: string; model: string; kind: string; status?: number }> = [];

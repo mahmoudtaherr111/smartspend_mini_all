@@ -111,7 +111,7 @@ function Editor({ entry, value, onChange }: { entry: Entry; value: string; onCha
     return <Textarea aria-label={label} rows={3} className="max-w-xl" value={value} onChange={(e) => onChange(e.target.value)} />;
   }
   const numeric = /^\d+(\.\d+)?$/.test(entry.default) || entry.key.startsWith("whatsapp_rate_usd_");
-  const allowDecimal = entry.default.includes(".") || /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^agent_monthly_budget_egp_|^recording_cached_token_weight$/.test(entry.key);
+  const allowDecimal = entry.default.includes(".") || /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^recording_cached_token_weight$/.test(entry.key);
   const handleChange = (raw: string) => {
     if (!numeric) {
       onChange(raw);
@@ -120,7 +120,7 @@ function Editor({ entry, value, onChange }: { entry: Entry; value: string; onCha
     const normalized = raw.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
     onChange(normalized);
   };
-  const invalidNumeric = numeric && value.trim() !== "" && !(allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(value.trim());
+  const invalidNumeric = numeric && (value.trim() === "" ? entry.default !== "" : !(allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(value.trim()));
   return (
     <div className="flex flex-col gap-1">
       <Input aria-label={label} aria-invalid={invalidNumeric || undefined} dir="ltr" inputMode={numeric ? (allowDecimal ? "decimal" : "numeric") : undefined} className={numeric ? `w-36${invalidNumeric ? " border-red-500" : ""}` : "max-w-sm"} value={value} onChange={(e) => handleChange(e.target.value)} />

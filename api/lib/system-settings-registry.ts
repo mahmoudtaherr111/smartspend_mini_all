@@ -221,9 +221,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "ultra_max_per_request", default: "1536" },
 
   // ── Feature toggles ──
-  // AI parsing and AI analysis (monthly report, month comparison, yearly analysis) per plan. The server reads a
-  // missing row as on, so every default is on: a free default of "false" once showed the switch off in the console
-  // while free users still got the analysis.
+  // AI parsing and AI monthly report analysis per plan. The server reads a missing row as on, so every default is on:
+  // a free default of "false" once showed the switch off in the console while free users still got the analysis.
   { key: "free_ai_analysis", default: "true" },
   { key: "pro_ai_analysis", default: "true" },
   { key: "ultra_ai_analysis", default: "true" },
@@ -516,7 +515,7 @@ const SETTING_MAP: ReadonlyMap<string, SettingDef> = new Map(
   SETTINGS.map((s) => [s.key, s]),
 );
 
-const DECIMAL_KEY_PATTERN = /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^agent_monthly_budget_egp_|^recording_cached_token_weight$/;
+const DECIMAL_KEY_PATTERN = /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^recording_cached_token_weight$/;
 const PERCENT_LIMITS: Readonly<Record<string, { min: number; max: number }>> = {
   ai_daily_free_share_percent: { min: 1, max: 100 },
   understanding_auto_save_alert_percent: { min: 0, max: 100 },
@@ -533,6 +532,7 @@ const STRICTLY_POSITIVE_KEYS: Readonly<Record<string, number>> = {
   usd_to_egp_rate: 1_000,
   capture_ai_daily_cost_cap_usd: 100_000,
   capture_ai_concurrency: 1_000,
+  capture_ai_tokens_free: 2_000_000_000,
 };
 const MAX_NUMERIC_SETTING = 2_000_000_000;
 
@@ -564,7 +564,10 @@ export function validateSettingValue(
   }
 
   const normalized = westernDigits(rawValue).trim();
-  if (normalized === "") return { ok: true, value: "" };
+  if (normalized === "") {
+    if (defaultValue === "") return { ok: true, value: "" };
+    return { ok: false, message: "لازم تكتب رقم صالح، ماينفعش الإعداد ده يبقى فاضي." };
+  }
 
   const allowDecimal = defaultValue.includes(".") || DECIMAL_KEY_PATTERN.test(key);
   const pattern = allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/;

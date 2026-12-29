@@ -351,9 +351,12 @@ export function setKeyErrorReporter(fn: KeyErrorReporter): void {
   reportKeyError = fn;
 }
 
+const QUOTA_OR_BILLING_MSG = /quota|billing|insufficient|credit|payment required|monthly limit|spend limit|hard limit/i;
+const TRANSIENT_RATE_LIMIT_MSG = /rate[ _-]?limit.*exceeded|per[- ]minute|rpm|tpm|requests per/i;
+
 function isKeyOrQuotaFailure(kind: FailureKind, status: number | undefined, message: string): boolean {
   if (kind === "auth" || status === 402) return true;
-  if (kind === "rate_limited" && /quota|billing|insufficient|credit|exceeded|payment required/i.test(message)) return true;
+  if (kind === "rate_limited" && QUOTA_OR_BILLING_MSG.test(message) && !TRANSIENT_RATE_LIMIT_MSG.test(message)) return true;
   return false;
 }
 

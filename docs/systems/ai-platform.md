@@ -162,7 +162,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   failure — and stays open for a minute, ten minutes for an auth failure, or for as long as the provider's
   `Retry-After` says, up to thirty minutes. One shut-out route is probed per request, behind every route that
   is still believed in, so a recovery is noticed without paying for every dead provider. On `auth` (401/403, 402, and invalid-key or billing/credit-balance HTTP 400/422 replies, which skip looser-schema retries) and
-  billing/quota failures (429 mentioning quota/billing/insufficient credit), the router notifies the key-error
+  billing/quota failures (429 mentioning quota, billing, insufficient credit, payment required, monthly/spend/hard limits — explicitly excluding transient per-minute/RPM/TPM and generic `"rate limit exceeded"` bursts), the router notifies the key-error
   reporter registered at boot (`installProviderHealthReporter` in `api/lib/provider-health.ts`), which is also shared via `reportProviderKeyError` with the chat/WhatsApp agent and voice analyst clients and records at most
   one unresolved row per connector slug per hour in `api_key_errors` (`api/lib/error-logger.ts`). Resolving a key error clears its in-memory throttle so a new failure on a replaced key is logged right away.
 - Each attempt's tokens are added up, including the failed ones, so `attemptTotals` is what the request really
@@ -182,7 +182,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   once a day (`warnOfDailyCost`) at 50%, at 80% and at the end of each ceiling, bank messages' included, and of the Free share of the AI ceiling and of the bank messages' one.
   A voice note first takes the most it may cost out of the day (`reserveDailyAiCost`, in this process until the ledger
   has its row), so notes sent together stop at the ceiling together. The Operations page also shows what the ceilings
-  would need for the active accounts (`api/services/ai-ceiling.ts`): what a person who used AI cost on a day of the last
+  would need for the active accounts (`api/services/ai-ceiling.ts`, reading `capture_ai_daily_cost_cap_usd` through `captureDailyCaps`): what a person who used AI cost on a day of the last
   week, times everybody who recorded in the last 30 days (kept an hour; a finished day's cost is read once). All of these are edited on the
   console's Operations page.
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no

@@ -1,6 +1,7 @@
 import { db } from "../queries/connection";
 import { apiKeyErrors } from "../../db/schema";
 import { eq, desc, and, gte } from "drizzle-orm";
+import { cacheDel } from "./redis-client";
 
 // ─── Error Type Constants ───
 export const API_ERROR_TYPES = {
@@ -30,28 +31,39 @@ export function classifyApiError(
     statusCode === 401 ||
     msg.includes("invalid api key") ||
     msg.includes("api key not valid") ||
+    msg.includes("api key expired") ||
+    msg.includes("api key revoked") ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key is invalid") ||
     msg.includes("unauthorized")
   ) {
     return API_ERROR_TYPES.INVALID_KEY;
   }
+  const isTransientRateLimit =
+    /rate[ _-]?limit.*exceeded|per[- ]minute|rpm|tpm|requests per/i.test(msg);
   if (
-    msg.includes("quota") ||
-    msg.includes("exceeded") ||
-    msg.includes("billing")
+    !isTransientRateLimit &&
+    (msg.includes("quota") ||
+      msg.includes("billing") ||
+      msg.includes("monthly limit") ||
+      msg.includes("spend limit") ||
+      msg.includes("hard limit"))
   ) {
     return API_ERROR_TYPES.QUOTA_EXCEEDED;
   }
   if (
-    msg.includes("insufficient") ||
-    msg.includes("credit balance") ||
-    msg.includes("no credit") ||
-    msg.includes("payment required") ||
-    statusCode === 402
+    statusCode === 402 ||
+    (!isTransientRateLimit &&
+      (msg.includes("insufficient") ||
+        msg.includes("credit balance") ||
+        msg.includes("no credit") ||
+        msg.includes("payment required")))
   ) {
     return API_ERROR_TYPES.INSUFFICIENT_CREDIT;
   }
   if (
     statusCode === 429 ||
+    isTransientRateLimit ||
     msg.includes("rate limit") ||
     msg.includes("too many requests")
   ) {
@@ -135,6 +147,7 @@ export async function logApiKeyError(
       userId: userId ?? null,
       resolved: false,
     });
+    await cacheDel("admin:today").catch(() => {});
 
     console.warn(
       `[API Key Error Logged] provider=${provider}, key=${keyLabel}, type=${errorType}, msg=${message.substring(0, 200)}`,
@@ -187,6 +200,7 @@ export async function resolveApiKeyError(errorId: number) {
     .update(apiKeyErrors)
     .set({ resolved: true, resolvedAt: new Date() })
     .where(eq(apiKeyErrors.id, errorId));
+  await cacheDel("admin:today").catch(() => {});
   if (row) onKeyErrorResolved?.(row.provider, row.keyLabel);
 }
 

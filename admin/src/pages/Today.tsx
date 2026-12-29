@@ -112,7 +112,7 @@ export function Today() {
         text={`${Math.round(failShare * 100)}% من نداءات الذكاء فشلت في آخر ساعة (${n(d.failedCallsHour)} من ${n(d.callsHour)})`}
         action={
           <Button asChild size="sm" variant="outline">
-            <Link to="/ai-calls">شوف النداءات</Link>
+            <Link to="/ai/calls">شوف النداءات</Link>
           </Button>
         }
       />,
@@ -126,7 +126,7 @@ export function Today() {
         text={`${n(d.unpricedCallsDay)} نداء ذكاء في آخر يوم لموديل من غير سعر — تكلفتهم بتتحسب $0 ومش بتدخل في السقف`}
         action={
           <Button asChild size="sm" variant="outline">
-            <Link to="/ai">حدّد السعر</Link>
+            <Link to="/ai/setup">حدّد السعر</Link>
           </Button>
         }
       />,
