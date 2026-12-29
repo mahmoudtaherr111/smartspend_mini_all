@@ -5,11 +5,11 @@
 PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd || echo /)}"
 
 # On the host the settings are in .env. Only the ones these scripts read are taken, and what is already set wins.
-if [ -z "${DB_HOST:-}" ] && [ -f "${ENV_FILE:-$PROJECT_ROOT/.env}" ]; then
+if { [ -z "${DB_HOST:-}" ] || [ -n "${ENV_FILE:-}" ]; } && [ -f "${ENV_FILE:-$PROJECT_ROOT/.env}" ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do
     key="${key//[$' \r']/}"
     case "$key" in
-      MYSQL_DATABASE | MYSQL_ROOT_PASSWORD | BACKUP_DIR | BACKUP_REMOTE | BACKUP_PRIVATE_KEY_FILE | BACKUP_PUBLIC_KEY_FILE | SMARTSPEND_DOMAIN | SMARTSPEND_IMAGE) ;;
+      MYSQL_DATABASE | MYSQL_ROOT_PASSWORD | BACKUP_DIR | BACKUP_REMOTE | BACKUP_PRIVATE_KEY_FILE | BACKUP_PUBLIC_KEY_FILE | SMARTSPEND_DOMAIN | SMARTSPEND_IMAGE | SMARTSPEND_IMAGE_TAG | DEPLOY_STATE_FILE) ;;
       *) continue ;;
     esac
     [ -n "${!key:-}" ] && continue
@@ -22,7 +22,9 @@ fi
 
 DB_NAME="${MYSQL_DATABASE:-smartspend}"
 MYSQL_CONTAINER="${MYSQL_CONTAINER:-smartspend-mysql}"
+APP_CONTAINER="${APP_CONTAINER:-smartspend-app}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/smartspend}"
+DEPLOY_STATE_FILE="${DEPLOY_STATE_FILE:-$PROJECT_ROOT/.deploy-state}"
 export MYSQL_PWD="${MYSQL_PWD:-${MYSQL_ROOT_PASSWORD:-}}"
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
@@ -121,4 +123,45 @@ ring() {
   if send "$2"; then
     echo "$now" >"$notes/$1"
   fi
+}
+
+# Splits an image reference into repository and optional tag (handles registries with host:port).
+image_repo() {
+  local ref="$1" last="${1##*/}"
+  if [[ "$last" == *:* ]]; then
+    printf '%s' "${ref%:*}"
+  else
+    printf '%s' "$ref"
+  fi
+}
+
+image_tag() {
+  local ref="$1" last="${1##*/}"
+  if [[ "$last" == *:* ]]; then
+    printf '%s' "${ref##*:}"
+  else
+    printf '%s' ""
+  fi
+}
+
+running_app_image() {
+  docker inspect --format '{{.Config.Image}}' "${APP_CONTAINER}" 2>/dev/null | tr -d '\r' || true
+}
+
+deploy_state_get() {
+  [ -f "${DEPLOY_STATE_FILE}" ] || return 0
+  manifest_value "${DEPLOY_STATE_FILE}" "$1" | tr -d '\r'
+}
+
+deploy_state_save() {
+  local active="$1" prev="$2" dir tmp
+  dir="$(dirname "${DEPLOY_STATE_FILE}")"
+  mkdir -p "$dir"
+  tmp="${DEPLOY_STATE_FILE}.tmp.$$"
+  {
+    printf 'ACTIVE_IMAGE=%s\n' "$active"
+    printf 'PREV_IMAGE=%s\n' "$prev"
+    printf 'UPDATED_AT=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } >"$tmp"
+  mv "$tmp" "${DEPLOY_STATE_FILE}"
 }

@@ -20,12 +20,15 @@ backups are taken. Review the actual host, domain, secrets and release before us
 ## Updating and going back
 
 Update: check out the release and run `bash scripts/vps/update.sh` (or `bash scripts/vps/update.sh --image <repo>:<tag>`
-when pulling from GHCR so nothing builds on the live host). It migrates while the running release goes on answering, then
-replaces the containers; `up -d --build` would remove them first. Most migrations only add, so going back is the earlier
-code and its tagged image on the same data: `scripts/vps/rollback.sh --git-ref <ref>` (or add `--image-tag <tag>`). It
-pulls or reuses the tagged image without rebuilding whenever available. `scripts/vps/preflight.sh` checks, before a
-migration, that MySQL answers, that the copies off the server are recent and that the schema matches with no missing
-journal (printing any pending migrations instead of failing on them).
+when pulling from GHCR so nothing builds on the live host). It records the active and previous image references in
+`.deploy-state`, migrates while the running release goes on answering, and replaces the containers; `up -d --build` would
+remove them first. Most migrations only add, so going back is `scripts/vps/rollback.sh --previous` or
+`scripts/vps/rollback.sh --git-ref <ref>` (optionally with `--image-tag <tag>`). It verifies or pulls the target image
+before changing git HEAD or restoring data, and fails closed when a requested local image tag is absent without
+`--git-ref`. `scripts/vps/preflight.sh` (accepting `--image` / `--tag` or defaulting to the running container's image)
+checks, before a migration, that MySQL answers, that the copies off the server are recent, that the live database matches
+the currently running release (`--strict`), and that `__drizzle_migrations` matches a valid prefix of the incoming
+image's journal (`--check-journal`, listing any pending migrations).
 
 A migration the running release cannot work beside is different ([deploy](deploy.md#database)): `update.sh` stops the app
 and the jobs, prints the moment until which the data was still as before, and migrates. How long that takes grows with

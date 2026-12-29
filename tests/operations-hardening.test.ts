@@ -1,7 +1,8 @@
-// Focused checks for database credential parsing, storage status severity, and container/CI settings.
+// Focused checks for database credential parsing, db-doctor journal logic, storage status severity, and container/CI settings.
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { databaseName, mysqlConnectionConfig } from "../db/sign-in";
+import { evaluateJournal, shouldFailDoctor, type MigrationFile } from "../scripts/db-doctor";
 
 const storageState = vi.hoisted(() => ({ objectStorage: false }));
 
@@ -35,9 +36,11 @@ import { env } from "../api/lib/env";
 import { loadServerStatus } from "../api/services/server-status";
 
 describe("database connection configuration", () => {
-  it("passes passwords with reserved URL characters verbatim when fields are separated", () => {
-    for (const password of ["pa#ss", "pa/ss", "p@ss?w", "pa%ss", "p:a s:s"]) {
-      const cfg = mysqlConnectionConfig("mysql://smartspend@mysql:3306/smartspend", {
+  it("skips URL parsing when all five separate fields are provided, even with an unencoded raw DATABASE_URL", () => {
+    for (const password of ["pa$ss", "pa#ss", "pa/ss", "p@ss?w", "pa%ss", "p$a#s/s@w?o%rd", "p:a s:s"]) {
+      // Raw unencoded URL that would throw or misparse in `new URL(...)` if parsed unnecessarily.
+      const rawUrl = `mysql://smartspend:${password}@mysql:3306/smartspend`;
+      const cfg = mysqlConnectionConfig(rawUrl, {
         host: "mysql",
         port: "3306",
         user: "smartspend",
@@ -53,12 +56,91 @@ describe("database connection configuration", () => {
         allowPublicKeyRetrieval: true,
       });
     }
-    expect(databaseName("mysql://smartspend@mysql:3306/smartspend", { database: "money" })).toBe("money");
+    expect(databaseName("mysql://smartspend:p#a/s$s@mysql:3306/smartspend", { database: "money" })).toBe("money");
+  });
+
+  it("falls back to parsing DATABASE_URL only for omitted fields when partial overrides are supplied", () => {
+    const cfg = mysqlConnectionConfig("mysql://smartspend@mysql:3307/smartspend", {
+      host: "db-internal",
+      password: "pa#ss$1/2@3?4%5",
+    });
+    expect(cfg).toEqual({
+      host: "db-internal",
+      port: 3307,
+      user: "smartspend",
+      password: "pa#ss$1/2@3?4%5",
+      database: "smartspend",
+      allowPublicKeyRetrieval: true,
+    });
   });
 
   it("keeps URI mode with allowPublicKeyRetrieval when no separate fields are provided", () => {
     const cfg = mysqlConnectionConfig("mysql://smartspend:plain@127.0.0.1:3306/smartspend");
     expect(cfg).toEqual({ uri: "mysql://smartspend:plain@127.0.0.1:3306/smartspend?allowPublicKeyRetrieval=true" });
+  });
+});
+
+describe("db-doctor journal and strict evaluation", () => {
+  const files: MigrationFile[] = [
+    { idx: 0, when: 1000, tag: "0001_init", hash: "h1", stops: false },
+    { idx: 1, when: 2000, tag: "0002_ledger", hash: "h2", stops: true },
+    { idx: 2, when: 3000, tag: "0003_new_col", hash: "h3", stops: false },
+  ];
+
+  it("allows schema-changing pending migrations in --check-journal and --strict --allow-pending, while failing plain --strict", () => {
+    const recorded = [
+      { hash: "h1", createdAt: 1000 },
+      { hash: "app-stopped:0002_ledger", createdAt: null },
+      { hash: "h2", createdAt: 2000 },
+    ];
+    const journal = evaluateJournal(files, recorded, 10);
+    expect(journal.hasJournal).toBe(true);
+    expect(journal.journalErrors).toEqual([]);
+    expect(journal.pending.map((m) => m.tag)).toEqual(["0003_new_col"]);
+
+    const futureSchemaProblems = ["column expenses.new_col is missing (int)"];
+    expect(
+      shouldFailDoctor({ problems: futureSchemaProblems, journal, strict: false, allowPending: false, checkJournal: true }),
+    ).toBe(false);
+    expect(
+      shouldFailDoctor({ problems: futureSchemaProblems, journal, strict: true, allowPending: true, checkJournal: false }),
+    ).toBe(false);
+    expect(
+      shouldFailDoctor({ problems: futureSchemaProblems, journal, strict: true, allowPending: false, checkJournal: false }),
+    ).toBe(true);
+  });
+
+  it("fails on real schema drift when zero migrations are pending", () => {
+    const recorded = files.map((f) => ({ hash: f.hash, createdAt: f.when }));
+    const journal = evaluateJournal(files, recorded, 10);
+    expect(journal.pending).toEqual([]);
+    const drift = ["column expenses.amount is int, the schema says decimal(10,2)"];
+    expect(shouldFailDoctor({ problems: drift, journal, strict: true, allowPending: false, checkJournal: false })).toBe(true);
+    expect(shouldFailDoctor({ problems: drift, journal, strict: true, allowPending: true, checkJournal: false })).toBe(true);
+  });
+
+  it("fails on missing journal for non-empty databases, but allows fresh empty databases in --check-journal", () => {
+    const nonEmpty = evaluateJournal(files, null, 4);
+    expect(nonEmpty.missingJournalOnExistingDb).toBe(true);
+    expect(nonEmpty.journalErrors.length).toBeGreaterThan(0);
+    expect(shouldFailDoctor({ problems: [], journal: nonEmpty, strict: false, allowPending: false, checkJournal: true })).toBe(true);
+    expect(shouldFailDoctor({ problems: [], journal: nonEmpty, strict: true, allowPending: true, checkJournal: false })).toBe(true);
+
+    const empty = evaluateJournal(files, null, 0);
+    expect(empty.missingJournalOnExistingDb).toBe(false);
+    expect(empty.journalErrors).toEqual([]);
+    expect(empty.pending).toHaveLength(3);
+    expect(shouldFailDoctor({ problems: [], journal: empty, strict: false, allowPending: false, checkJournal: true })).toBe(false);
+  });
+
+  it("fails --check-journal when recorded rows contain unknown timestamps or skip an earlier migration", () => {
+    const unknown = evaluateJournal(files, [{ hash: "h1", createdAt: 1000 }, { hash: "hx", createdAt: 9999 }], 10);
+    expect(unknown.journalErrors[0]).toContain("9999");
+    expect(shouldFailDoctor({ problems: [], journal: unknown, strict: false, allowPending: false, checkJournal: true })).toBe(true);
+
+    const gapped = evaluateJournal(files, [{ hash: "h1", createdAt: 1000 }, { hash: "h3", createdAt: 3000 }], 10);
+    expect(gapped.journalErrors[0]).toContain("0002_ledger");
+    expect(shouldFailDoctor({ problems: [], journal: gapped, strict: false, allowPending: false, checkJournal: true })).toBe(true);
   });
 });
 
@@ -103,10 +185,32 @@ describe("container and CI configuration", () => {
     expect(services.get("worker")).toMatch(/oom_score_adj:\s*500/);
   });
 
-  it("pins CI integration services to the same major/minor versions as production", () => {
+  it("pins CI services, waits for MySQL TCP readiness, and alerts on main failures", () => {
     const ci = fs.readFileSync(".github/workflows/ci.yml", "utf8");
     expect(ci).toContain("image: mysql:8.4");
     expect(ci).toContain("image: redis:7.4-alpine");
     expect(ci).not.toContain("image: mysql:8.0");
+    expect(ci).toContain('mysqladmin ping -h 127.0.0.1 --silent');
+    expect(ci).toContain("--health-start-period 10s");
+    expect(ci).toContain("notify-failure:");
+    expect(ci).toContain("secrets.ALERT_WEBHOOK_URL");
+    expect(ci).toContain("failure()");
+  });
+
+  it("gates Docker image publishing on green CI on main and uses 7-char SHAs", () => {
+    const workflow = fs.readFileSync(".github/workflows/docker-image.yml", "utf8");
+    expect(workflow).toContain("workflow_run:");
+    expect(workflow).toContain('workflows: ["CI — SmartSpend AI"]');
+    expect(workflow).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(workflow).toContain("github.event.workflow_run.head_sha");
+    expect(workflow).toContain("git rev-parse --short=7 HEAD");
+    expect(workflow).toContain("workflow_dispatch:");
+    expect(workflow).not.toMatch(/^\s+push:\s*\r?\n\s+branches:\s*\[main\]/m);
+  });
+
+  it("documents single-quoted MySQL passwords in .env.example", () => {
+    const envExample = fs.readFileSync(".env.example", "utf8");
+    expect(envExample).toContain("MYSQL_PASSWORD='change-me'");
+    expect(envExample).toContain("MYSQL_ROOT_PASSWORD='change-me-too'");
   });
 });

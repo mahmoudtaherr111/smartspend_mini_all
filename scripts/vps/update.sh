@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts or updates the server from a tagged image (pulled from SMARTSPEND_IMAGE when configured, or built locally
-# under the current git SHA so the previous image stays available for rollback). The database is brought to the new
-# schema while the release that is running goes on answering, and only then are its containers replaced: `up` on its
-# own removes them before its migration step starts, and leaves them removed when that step fails.
+# under the current 7-character git SHA so the previous image stays available for rollback). The database is brought to
+# the new schema while the release that is running goes on answering, and only then are its containers replaced: `up`
+# on its own removes them before its migration step starts, and leaves them removed when that step fails.
 #
 #   update.sh                          pull SMARTSPEND_IMAGE:SMARTSPEND_IMAGE_TAG (if SMARTSPEND_IMAGE has a `/`), else build locally
 #   update.sh --image <repo[:tag]>     pull the specified image without building on the host
@@ -12,24 +12,13 @@
 # A migration the running release cannot work beside (db/app-stop.ts) is refused with 3 before anything is changed. The
 # app and the jobs are then stopped first, and people are told the server is being worked on until the new release is up.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-compose=(docker compose -f docker-compose.prod.yml)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+# shellcheck source=lib.sh
+. "${SCRIPT_DIR}/lib.sh"
 
-# Load only image settings from .env when not already set in the environment.
-if [ -f "${ENV_FILE:-.env}" ]; then
-  while IFS='=' read -r key value || [ -n "$key" ]; do
-    key="${key//[$' \r']/}"
-    case "$key" in
-      SMARTSPEND_IMAGE | SMARTSPEND_IMAGE_TAG) ;;
-      *) continue ;;
-    esac
-    [ -n "${!key:-}" ] && continue
-    value="${value%$'\r'}"
-    value="${value%\"}" && value="${value#\"}"
-    value="${value%\'}" && value="${value#\'}"
-    export "$key=$value"
-  done <"${ENV_FILE:-.env}"
-fi
+cd "${PROJECT_ROOT}"
+compose=(docker compose -f docker-compose.prod.yml)
 
 FORCE_BUILD=false
 while [[ "$#" -gt 0 ]]; do
@@ -37,13 +26,9 @@ while [[ "$#" -gt 0 ]]; do
     --image)
       [ "$#" -ge 2 ] || { echo "ERROR: --image requires a value" >&2; exit 1; }
       IMAGE_ARG="$2"
-      LAST_PART="${IMAGE_ARG##*/}"
-      if [[ "${LAST_PART}" == *:* ]]; then
-        SMARTSPEND_IMAGE="${IMAGE_ARG%:*}"
-        SMARTSPEND_IMAGE_TAG="${IMAGE_ARG##*:}"
-      else
-        SMARTSPEND_IMAGE="${IMAGE_ARG}"
-      fi
+      SMARTSPEND_IMAGE="$(image_repo "${IMAGE_ARG}")"
+      EMBEDDED_TAG="$(image_tag "${IMAGE_ARG}")"
+      [ -n "${EMBEDDED_TAG}" ] && SMARTSPEND_IMAGE_TAG="${EMBEDDED_TAG}"
       shift 2
       ;;
     --tag)
@@ -62,7 +47,12 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
-SMARTSPEND_IMAGE="${SMARTSPEND_IMAGE:-smartspend-api}"
+IMAGE_CONFIGURED=true
+if [ -z "${SMARTSPEND_IMAGE:-}" ]; then
+  IMAGE_CONFIGURED=false
+  SMARTSPEND_IMAGE="smartspend-api"
+fi
+
 PULL_MODE=false
 if [ "${FORCE_BUILD}" != "true" ] && [[ "${SMARTSPEND_IMAGE}" == */* ]]; then
   PULL_MODE=true
@@ -72,16 +62,32 @@ if [ -z "${SMARTSPEND_IMAGE_TAG:-}" ]; then
   if [ "${PULL_MODE}" = "true" ]; then
     SMARTSPEND_IMAGE_TAG="latest"
   else
-    SMARTSPEND_IMAGE_TAG="$(git rev-parse --short HEAD 2>/dev/null || echo latest)"
+    SMARTSPEND_IMAGE_TAG="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
+    SMARTSPEND_IMAGE_TAG="${SMARTSPEND_IMAGE_TAG:-latest}"
   fi
 fi
 export SMARTSPEND_IMAGE SMARTSPEND_IMAGE_TAG
+TARGET_IMAGE_REF="${SMARTSPEND_IMAGE}:${SMARTSPEND_IMAGE_TAG}"
+
+# Capture the currently running image before replacing containers so rollback.sh --previous can restore it.
+CURRENT_IMAGE="$(running_app_image)"
+if [ -z "${CURRENT_IMAGE}" ]; then
+  CURRENT_IMAGE="$(deploy_state_get ACTIVE_IMAGE)"
+fi
+if [ -n "${CURRENT_IMAGE}" ] && [ "${CURRENT_IMAGE}" != "${TARGET_IMAGE_REF}" ]; then
+  PREV_IMAGE="${CURRENT_IMAGE}"
+else
+  PREV_IMAGE="$(deploy_state_get PREV_IMAGE)"
+fi
 
 if [ "${PULL_MODE}" = "true" ]; then
-  echo "Pulling image ${SMARTSPEND_IMAGE}:${SMARTSPEND_IMAGE_TAG}..."
+  echo "Pulling image ${TARGET_IMAGE_REF}..."
   "${compose[@]}" pull app
 else
-  echo "Building image ${SMARTSPEND_IMAGE}:${SMARTSPEND_IMAGE_TAG}..."
+  if [ "${IMAGE_CONFIGURED}" = "false" ]; then
+    echo "WARNING: SMARTSPEND_IMAGE is not set; falling back to a local Docker build on this host. Set SMARTSPEND_IMAGE (e.g. ghcr.io/<owner>/<repo>) in .env or pass --image to pull pre-built CI images." >&2
+  fi
+  echo "Building image ${TARGET_IMAGE_REF}..."
   "${compose[@]}" build app
 fi
 
@@ -110,6 +116,12 @@ if [ "${PULL_MODE}" = "true" ]; then
   "${compose[@]}" up -d --no-build
 else
   "${compose[@]}" up -d
+  if [ "${SMARTSPEND_IMAGE_TAG}" != "latest" ]; then
+    docker tag "${TARGET_IMAGE_REF}" "${SMARTSPEND_IMAGE}:latest"
+  fi
 fi
+
+deploy_state_save "${TARGET_IMAGE_REF}" "${PREV_IMAGE}"
+
 # What reads its files or an address once, at start: the proxy (its templates and where the app is) and the scripts.
 "${compose[@]}" restart proxy ops backup-offsite

@@ -652,12 +652,12 @@
         "db/relations.ts": "9d0952abdc1a",
         "db/schema.ts": "0170a12d05bd",
         "db/seed.ts": "811d2a0df636",
-        "db/sign-in.ts": "412a81ab1221",
+        "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-27 263646d1",
-      "arabic": "97718789bb67",
-      "arabicChecked": "2026-12-27 263646d1"
+      "checked": "2026-12-29 e950e111",
+      "arabic": "75da18794de2",
+      "arabicChecked": "2026-12-29 e950e111"
     },
     "voice-calls": {
       "files": {

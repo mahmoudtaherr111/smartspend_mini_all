@@ -15,6 +15,7 @@ const slashes = (file: string) => file.replaceAll("\\", "/");
 
 let root: string;
 let backups: string;
+let stateFile: string;
 let env: NodeJS.ProcessEnv;
 
 const at = (...parts: string[]) => path.join(root, ...parts);
@@ -27,12 +28,12 @@ function standIn(name: string, body: string) {
   fs.writeFileSync(at("bin", name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
 }
 
-async function bash(script: string, args: string[] = [], extra: NodeJS.ProcessEnv = {}) {
+async function bash(script: string, args: string[] = [], extra: NodeJS.ProcessEnv = {}, stdinText = "") {
   // The stand-ins go first from inside the shell: Git's bash puts its own folders ahead of whatever it is given.
   fs.writeFileSync(at("with-stand-ins.sh"), `PATH="$(cd "${slashes(at("bin"))}" && pwd):$PATH" exec bash "$@"\n`);
   try {
     const running = run(BASH, [slashes(at("with-stand-ins.sh")), script, ...args], { env: { ...env, ...extra }, timeout: 200_000 });
-    running.child.stdin?.end();
+    running.child.stdin?.end(stdinText);
     const { stdout, stderr } = await running;
     return { ok: true, output: stdout + stderr };
   } catch (error) {
@@ -44,6 +45,7 @@ async function bash(script: string, args: string[] = [], extra: NodeJS.ProcessEn
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "server-scripts-"));
   backups = at("backups");
+  stateFile = at("deploy-state");
   const { publicKey, privateKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicKeyEncoding: { type: "spki", format: "pem" },
@@ -59,6 +61,7 @@ beforeEach(() => {
     MYSQL_DATABASE: "money",
     MYSQL_PWD: "stand-in",
     BACKUP_DIR: slashes(backups),
+    DEPLOY_STATE_FILE: slashes(stateFile),
     BACKUP_PUBLIC_KEY_FILE: slashes(at("backup.pub")),
     BACKUP_PRIVATE_KEY_FILE: slashes(at("backup-private.pem")),
     DISK_FULL_PERCENT: "101",
@@ -89,11 +92,33 @@ echo "-- Dump completed on today"`,
   standIn(
     "docker",
     `echo "$*" >>"$STAND/docker"
+if [ "$1" = "compose" ]; then
+  printf '%s:%s %s\\n' "\${SMARTSPEND_IMAGE:-}" "\${SMARTSPEND_IMAGE_TAG:-}" "$*" >>"$STAND/docker-compose-env"
+fi
 case "$*" in
+  "inspect --format {{.Config.Image}}"*)
+    if [ -n "\${RUNNING_IMAGE:-}" ]; then
+      printf '%s\\n' "$RUNNING_IMAGE"
+      exit 0
+    fi
+    exit 1
+    ;;
+  "inspect --format {{.State.Running}}"*)
+    if [ "\${APP_RUNNING:-false}" = "true" ]; then
+      echo true
+      exit 0
+    fi
+    exit 1
+    ;;
   "ps -a"*) printf 'smartspend-app\\nsmartspend-worker\\nsmartspend-ops\\n' ;;
   *" ps -q app worker") echo a-running-container ;;
   *"config --services") printf 'app\\nworker\\n' ;;
   "image inspect"*) [ "\${IMAGE_CACHED:-0}" = 1 ] ;;
+  *" pull app") exit "\${PULL_EXIT:-0}" ;;
+  "exec "*"node dist/db-doctor.js --strict"*)
+    [ -n "\${RUNNING_DOCTOR_OUT:-}" ] && printf '%s\\n' "$RUNNING_DOCTOR_OUT"
+    exit "\${RUNNING_DOCTOR_EXIT:-0}"
+    ;;
   *"dist/db-doctor.js"*)
     [ -n "\${DOCTOR_OUT:-}" ] && printf '%s\\n' "$DOCTOR_OUT"
     exit "\${DOCTOR_EXIT:-0}"
@@ -108,11 +133,17 @@ esac`,
 afterEach(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 describe("an update of the server", { timeout: 240_000 }, () => {
-  const compose = () => lines("docker").map((line) => line.replace("compose -f docker-compose.prod.yml ", ""));
+  const compose = () =>
+    lines("docker")
+      .filter((line) => line.startsWith("compose -f docker-compose.prod.yml "))
+      .map((line) => line.replace("compose -f docker-compose.prod.yml ", ""));
 
-  it("migrates on its own before the running containers are replaced", async () => {
-    const updated = await bash("scripts/vps/update.sh", [], { STDIN: "" });
+  it("migrates on its own before replacing containers, warns on local build, tags :latest, and records deploy state", async () => {
+    const updated = await bash("scripts/vps/update.sh", [], {
+      RUNNING_IMAGE: "smartspend-api:1111111",
+    });
     expect(updated.ok, updated.output).toBe(true);
+    expect(updated.output).toContain("WARNING: SMARTSPEND_IMAGE is not set");
     expect(compose()).toEqual([
       "build app",
       "up -d --wait mysql redis",
@@ -120,13 +151,28 @@ describe("an update of the server", { timeout: 240_000 }, () => {
       "up -d",
       "restart proxy ops backup-offsite",
     ]);
+    // Local build uses a 7-char short git SHA and tags :latest too.
+    const buildLine = lines("docker-compose-env").find((line) => line.includes(" build app"))!;
+    const builtRef = buildLine.split(" ")[0];
+    expect(builtRef).toMatch(/^smartspend-api:[0-9a-f]{7}$/);
+    expect(lines("docker")).toContain(`tag ${builtRef} smartspend-api:latest`);
+
+    const state = read("deploy-state");
+    expect(state).toContain(`ACTIVE_IMAGE=${builtRef}`);
+    expect(state).toContain("PREV_IMAGE=smartspend-api:1111111");
   });
 
-  it("replaces nothing when the migration fails", async () => {
-    const updated = await bash("scripts/vps/update.sh", [], { MIGRATION_EXIT: "1" });
+  it("replaces nothing and preserves deploy state when the migration fails", async () => {
+    fs.writeFileSync(stateFile, "ACTIVE_IMAGE=smartspend-api:1111111\nPREV_IMAGE=smartspend-api:0000000\n");
+    const updated = await bash("scripts/vps/update.sh", [], {
+      MIGRATION_EXIT: "1",
+      RUNNING_IMAGE: "smartspend-api:1111111",
+    });
     expect(updated.ok).toBe(false);
     expect(updated.output).toContain("was not replaced");
     expect(compose().at(-1)).toBe("run --rm --no-deps migrate");
+    expect(read("deploy-state")).toContain("ACTIVE_IMAGE=smartspend-api:1111111");
+    expect(lines("docker").some((l) => l.startsWith("tag "))).toBe(false);
   });
 
   // 3 is what the migration program says when the running release cannot work beside a waiting migration.
@@ -153,10 +199,13 @@ describe("an update of the server", { timeout: 240_000 }, () => {
     expect(compose()).toEqual(stopped);
   });
 
-  it("pulls a pre-built registry image without building on the live host", async () => {
-    const updated = await bash("scripts/vps/update.sh", ["--image", "ghcr.io/example/smartspend:abc1234"]);
+  it("pulls a pre-built registry image without building or warning, and preserves previous image across re-deploys", async () => {
+    const updated = await bash("scripts/vps/update.sh", ["--image", "ghcr.io/example/smartspend:abc1234"], {
+      RUNNING_IMAGE: "ghcr.io/example/smartspend:def5678",
+    });
     expect(updated.ok, updated.output).toBe(true);
     expect(updated.output).toContain("Pulling image ghcr.io/example/smartspend:abc1234");
+    expect(updated.output).not.toContain("WARNING: SMARTSPEND_IMAGE is not set");
     expect(compose()).toEqual([
       "pull app",
       "up -d --wait mysql redis",
@@ -164,19 +213,31 @@ describe("an update of the server", { timeout: 240_000 }, () => {
       "up -d --no-build",
       "restart proxy ops backup-offsite",
     ]);
+    expect(read("deploy-state")).toContain("ACTIVE_IMAGE=ghcr.io/example/smartspend:abc1234");
+    expect(read("deploy-state")).toContain("PREV_IMAGE=ghcr.io/example/smartspend:def5678");
+
+    // Re-deploying the same image keeps the earlier PREV_IMAGE intact.
+    const same = await bash("scripts/vps/update.sh", ["--image", "ghcr.io/example/smartspend:abc1234"], {
+      RUNNING_IMAGE: "ghcr.io/example/smartspend:abc1234",
+    });
+    expect(same.ok, same.output).toBe(true);
+    expect(read("deploy-state")).toContain("PREV_IMAGE=ghcr.io/example/smartspend:def5678");
   });
 });
 
 describe("going back to another release", { timeout: 240_000 }, () => {
   const LEDGER = "0074_ledger_movement_columns";
-  const back = (args: string[], extra: NodeJS.ProcessEnv = {}) => bash("scripts/vps/rollback.sh", ["--yes", ...args], extra);
+  const back = (args: string[], extra: NodeJS.ProcessEnv = {}, stdinText = "") =>
+    bash("scripts/vps/rollback.sh", ["--yes", ...args], extra, stdinText);
 
   beforeEach(() => {
     // Two releases: `with` has every migration, `before` lacks the ledger's columns.
     standIn(
       "git",
-      `case "$*" in
+      `echo "$*" >>"$STAND/git-all"
+case "$*" in
   *rev-parse*nowhere*) exit 1 ;;
+  *rev-parse*--short=7*) echo "a1b2c3d" ;;
   *cat-file*before:db/migrations/${LEDGER}.sql) exit 1 ;;
   checkout*) echo "$*" >>"$STAND/git" ;;
 esac`,
@@ -189,12 +250,14 @@ esac`,
     expect(lines("docker").filter((line) => /^(stop|start|compose)/.test(line))).toEqual([]);
   };
 
-  it("is the code alone while the older release can read the database", async () => {
+  it("is the code alone while the older release can read the database, using a 7-char short SHA", async () => {
     for (const [ref, crossed] of [["before", ""], ["with", LEDGER]]) {
       const gone = await back(["--git-ref", ref], { CROSSED: crossed });
       expect(gone.ok, gone.output).toBe(true);
       expect(read("git")).toContain(`checkout ${ref}`);
     }
+    expect(read("git-all")).toContain("rev-parse --short=7");
+    expect(read("docker-compose-env")).toContain("smartspend-api:a1b2c3d");
   });
 
   it("is refused before anything changes when it cannot", async () => {
@@ -204,8 +267,11 @@ esac`,
     untouched();
   });
 
-  it("is refused when the database cannot be asked, and for a release nobody knows", async () => {
+  it("is refused when the database cannot be asked, for unknown releases, or missing option values", async () => {
     expect((await back(["--git-ref", "nowhere"])).output).toContain("no such release");
+    expect((await bash("scripts/vps/rollback.sh", ["--git-ref"])).ok).toBe(false);
+    expect((await bash("scripts/vps/rollback.sh", ["--image-tag"])).ok).toBe(false);
+    expect((await bash("scripts/vps/rollback.sh", ["--db-backup"])).ok).toBe(false);
     standIn("mysql", "exit 1");
     const refused = await back(["--git-ref", "before"]);
     expect(refused.ok).toBe(false);
@@ -213,7 +279,51 @@ esac`,
     untouched();
   });
 
-  it("takes a backup only from before that migration, and starts nothing on it but the older release", async () => {
+  it("rolls back to the recorded previous image with --previous", async () => {
+    fs.writeFileSync(
+      stateFile,
+      "ACTIVE_IMAGE=ghcr.io/example/smartspend:new1234\nPREV_IMAGE=ghcr.io/example/smartspend:old5678\n",
+    );
+    const gone = await back(["--previous"], { RUNNING_IMAGE: "ghcr.io/example/smartspend:new1234" });
+    expect(gone.ok, gone.output).toBe(true);
+    expect(read("docker-compose-env")).toContain("ghcr.io/example/smartspend:old5678 compose -f docker-compose.prod.yml pull app");
+    expect(lines("docker")).toContain("compose -f docker-compose.prod.yml up -d --no-deps --no-build app worker");
+    expect(read("deploy-state")).toContain("ACTIVE_IMAGE=ghcr.io/example/smartspend:old5678");
+  });
+
+  it("pulls the target image BEFORE git checkout so a failed pull never leaves a detached HEAD", async () => {
+    const failed = await back(["--git-ref", "before", "--image-tag", "bad9999"], {
+      SMARTSPEND_IMAGE: "ghcr.io/example/smartspend",
+      PULL_EXIT: "1",
+    });
+    expect(failed.ok).toBe(false);
+    expect(read("git")).toBe("");
+    expect(lines("docker")).toContain("compose -f docker-compose.prod.yml pull app");
+    expect(lines("docker").some((line) => line.includes(" up "))).toBe(false);
+  });
+
+  it("fails closed without rebuilding when --image-tag is passed without --git-ref and the image is missing locally", async () => {
+    const failed = await back(["--image-tag", "missing1"], { IMAGE_CACHED: "0" });
+    expect(failed.ok).toBe(false);
+    expect(failed.output).toContain("not available locally");
+    expect(lines("docker").some((line) => line.includes("build app"))).toBe(false);
+    expect(read("git")).toBe("");
+  });
+
+  it("shows the target image tag in the interactive confirmation prompt", async () => {
+    const cancelled = await bash(
+      "scripts/vps/rollback.sh",
+      ["--image-tag", "abc1234"],
+      { SMARTSPEND_IMAGE: "ghcr.io/example/smartspend" },
+      "n\n",
+    );
+    expect(cancelled.ok, cancelled.output).toBe(true);
+    expect(cancelled.output).toContain("Target Image:     ghcr.io/example/smartspend:abc1234");
+    expect(cancelled.output).toContain("Rollback cancelled");
+    untouched();
+  });
+
+  it("takes a backup only from before an app-stopped migration, and handles --db-backup + --image-tag cleanly", async () => {
     const taken = async (crossed: string) => {
       const before = new Set(fs.existsSync(path.join(backups, "full")) ? fs.readdirSync(path.join(backups, "full")) : []);
       const copy = await bash("scripts/vps/backup.sh", ["full"], { CROSSED: crossed });
@@ -228,6 +338,27 @@ esac`,
     expect(refused.ok).toBe(false);
     expect(refused.output).toContain(`from before ${LEDGER}`);
     untouched();
+
+    // --db-backup + --image-tag against a newer backup that crossed LEDGER still refuses without --git-ref.
+    const refusedImgNewer = await back(["--image-tag", "abc1234", "--db-backup", newer], {
+      CROSSED: LEDGER,
+      IMAGE_CACHED: "1",
+    });
+    expect(refusedImgNewer.ok).toBe(false);
+    expect(refusedImgNewer.output).toContain(`passed ${LEDGER}`);
+    untouched();
+
+    // --db-backup + --image-tag against an older backup succeeds even though the LIVE database crossed LEDGER,
+    // and leaves app/worker stopped during restore before starting the rolled-back image.
+    const okImgOlder = await back(["--image-tag", "abc1234", "--db-backup", older], {
+      CROSSED: LEDGER,
+      IMAGE_CACHED: "1",
+    });
+    expect(okImgOlder.ok, okImgOlder.output).toBe(true);
+    const imgAsked = lines("docker");
+    expect(imgAsked.filter((line) => line.startsWith("start"))).toEqual(["start smartspend-ops"]);
+    expect(imgAsked).toContain("compose -f docker-compose.prod.yml up -d --no-deps --no-build app worker");
+    fs.rmSync(at("docker"), { force: true });
 
     const gone = await back(["--git-ref", "before", "--db-backup", older], { CROSSED: LEDGER });
     expect(gone.ok, gone.output).toBe(true);
@@ -262,28 +393,57 @@ describe("migration preflight checks", { timeout: 240_000 }, () => {
     fs.writeFileSync(status, `full_epoch=${now}\nbinlog_epoch=${now}\n`);
   };
 
-  it("passes with pending migrations allowed and prints what is pending", async () => {
+  it("checks live drift against running smartspend-app (--strict) and incoming journal (--check-journal) using active SHA image", async () => {
     writeFreshOffsite();
     const res = await bash("scripts/vps/preflight.sh", [], {
+      APP_RUNNING: "true",
+      RUNNING_IMAGE: "smartspend-api:a1b2c3d",
+      RUNNING_DOCTOR_EXIT: "0",
       DOCTOR_EXIT: "0",
-      DOCTOR_OUT: "Schema: matches db/schema.ts.\nMigrations: 1 pending:\n  - 0085_sample",
+      DOCTOR_OUT: "Journal: valid; 1 pending migration(s):\n  - 0085_sample",
     });
     expect(res.ok, res.output).toBe(true);
     expect(res.output).toContain("0085_sample");
-    expect(read("docker")).toContain("node dist/db-doctor.js --strict --allow-pending");
+    expect(lines("docker")).toContain("exec smartspend-app node dist/db-doctor.js --strict");
+    expect(read("docker-compose-env")).toContain(
+      "smartspend-api:a1b2c3d compose -f docker-compose.prod.yml run --rm --no-deps migrate node dist/db-doctor.js --check-journal",
+    );
   });
 
-  it("prints the doctor report on schema drift and reports database errors distinctly", async () => {
+  it("accepts --image for the incoming journal check and falls back to deploy state when app is stopped", async () => {
+    writeFreshOffsite();
+    const withImage = await bash("scripts/vps/preflight.sh", ["--image", "ghcr.io/example/smartspend:9999999"], {
+      APP_RUNNING: "true",
+      RUNNING_IMAGE: "ghcr.io/example/smartspend:1111111",
+      DOCTOR_EXIT: "0",
+    });
+    expect(withImage.ok, withImage.output).toBe(true);
+    expect(read("docker-compose-env")).toContain("ghcr.io/example/smartspend:9999999 compose -f docker-compose.prod.yml");
+
+    fs.rmSync(at("docker-compose-env"), { force: true });
+    fs.writeFileSync(stateFile, "ACTIVE_IMAGE=smartspend-api:5555555\nPREV_IMAGE=\n");
+    const stopped = await bash("scripts/vps/preflight.sh", [], {
+      APP_RUNNING: "false",
+      DOCTOR_EXIT: "0",
+    });
+    expect(stopped.ok, stopped.output).toBe(true);
+    expect(read("docker-compose-env")).toContain("smartspend-api:5555555 compose -f docker-compose.prod.yml");
+  });
+
+  it("fails preflight when running release reports live schema drift, and distinguishes database connectivity errors", async () => {
     writeFreshOffsite();
     const drift = await bash("scripts/vps/preflight.sh", [], {
-      DOCTOR_EXIT: "1",
-      DOCTOR_OUT: "column expenses.amount is int, the schema says decimal(10,2)",
+      APP_RUNNING: "true",
+      RUNNING_IMAGE: "smartspend-api:a1b2c3d",
+      RUNNING_DOCTOR_EXIT: "1",
+      RUNNING_DOCTOR_OUT: "column expenses.amount is int, the schema says decimal(10,2)",
     });
     expect(drift.ok).toBe(false);
     expect(drift.output).toContain("column expenses.amount");
     expect(drift.output).toContain("PREFLIGHT_FAIL_JOURNAL_DESYNC");
 
     const unreachable = await bash("scripts/vps/preflight.sh", [], {
+      APP_RUNNING: "false",
       DOCTOR_EXIT: "1",
       DOCTOR_OUT: "connect ECONNREFUSED 127.0.0.1:3306",
     });

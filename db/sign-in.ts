@@ -32,15 +32,23 @@ export function mysqlConnectionConfig(
   if (!hasSeparateFields) {
     return { uri: withPasswordSignIn(url) };
   }
-  const parsed = new URL(url);
-  const portRaw = overrides.port !== undefined && overrides.port !== "" ? Number(overrides.port) : Number(parsed.port || 3306);
+  const hasAllFields =
+    Boolean(overrides.host) &&
+    overrides.port !== undefined &&
+    overrides.port !== "" &&
+    overrides.user !== undefined &&
+    overrides.password !== undefined &&
+    overrides.database !== undefined;
+  const parsed = hasAllFields ? null : new URL(url);
+  const portRaw =
+    overrides.port !== undefined && overrides.port !== "" ? Number(overrides.port) : Number(parsed!.port || 3306);
   const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 3306;
   return {
-    host: overrides.host || parsed.hostname,
+    host: overrides.host || parsed!.hostname,
     port,
-    user: overrides.user ?? decodeURIComponent(parsed.username),
-    password: overrides.password ?? decodeURIComponent(parsed.password),
-    database: overrides.database ?? decodeURIComponent(parsed.pathname.replace(/^\/+/, "")),
+    user: overrides.user ?? decodeURIComponent(parsed!.username),
+    password: overrides.password ?? decodeURIComponent(parsed!.password),
+    database: overrides.database ?? decodeURIComponent(parsed!.pathname.replace(/^\/+/, "")),
     allowPublicKeyRetrieval: true,
   };
 }

@@ -2,10 +2,13 @@
  * Compares a live database with `db/schema.ts` and with the migrations in `db/migrations`, and says what to do.
  *
  *   npm run db:doctor                 read-only report for DATABASE_URL
- *   npm run db:doctor -- --strict     exit 1 when the schema differs or a recorded journal has pending migrations
+ *   npm run db:doctor -- --strict     exit 1 when the schema differs, the journal is invalid, or migrations are pending
+ *   npm run db:doctor -- --check-journal
+ *                                     verify database connectivity and that `__drizzle_migrations` matches a valid
+ *                                     prefix of `db/migrations/meta/_journal.json`, printing pending migrations without
+ *                                     comparing against future unapplied `db/schema.ts` changes (used by preflight)
  *   npm run db:doctor -- --strict --allow-pending
- *                                     exit 1 on schema differences or a missing journal on a non-empty database;
- *                                     pending migrations are printed and allowed (used by migration preflight)
+ *                                     exit 1 on journal errors, or on schema differences when no migrations are pending
  *   npm run db:doctor -- --baseline   record every migration as applied, for a database made with
  *                                     drizzle-kit push that already matches the schema (refused otherwise)
  *
@@ -25,8 +28,6 @@ import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema";
 import { appStopRow, needsAppStopped } from "../db/app-stop";
 import { databaseName, mysqlConnectionConfig, type DatabaseConnectionOverrides } from "../db/sign-in";
-
-dotenv.config();
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../db/migrations", import.meta.url));
 const JOURNAL_TABLE = "__drizzle_migrations";
@@ -119,9 +120,91 @@ function compare(expected: Map<string, Shape>, actual: Map<string, Shape>) {
   return { problems, extras };
 }
 
-type JournalEntry = { idx: number; when: number; tag: string };
+export type JournalEntry = { idx: number; when: number; tag: string };
+export type MigrationFile = JournalEntry & { hash: string; stops: boolean };
+export type RecordedMigrationRow = { hash: string; createdAt: number | null };
 
-function migrationFiles(): Array<JournalEntry & { hash: string; stops: boolean }> {
+export interface JournalEvaluation {
+  hasJournal: boolean;
+  missingJournalOnExistingDb: boolean;
+  journalErrors: string[];
+  pending: MigrationFile[];
+  recordedCount: number;
+}
+
+/**
+ * Checks whether the rows recorded in `__drizzle_migrations` form a valid prefix of `db/migrations/meta/_journal.json`.
+ * App-stop marker rows (`created_at IS NULL`, `hash LIKE 'app-stopped:%'`) are ignored for timestamp ordering.
+ */
+export function evaluateJournal(
+  files: MigrationFile[],
+  recorded: RecordedMigrationRow[] | null,
+  existingTableCount: number,
+): JournalEvaluation {
+  const applied = (recorded ?? []).filter((row): row is { hash: string; createdAt: number } => row.createdAt !== null);
+  if (recorded === null || applied.length === 0) {
+    const missingJournalOnExistingDb = existingTableCount > 0;
+    return {
+      hasJournal: false,
+      missingJournalOnExistingDb,
+      journalErrors: missingJournalOnExistingDb ? ["database has tables but no migration journal"] : [],
+      pending: files,
+      recordedCount: 0,
+    };
+  }
+
+  const byWhen = new Map(files.map((file) => [file.when, file]));
+  const journalErrors: string[] = [];
+  const recordedWhens = new Set<number>();
+
+  for (const row of applied) {
+    recordedWhens.add(row.createdAt);
+    if (!byWhen.has(row.createdAt)) {
+      journalErrors.push(
+        `recorded migration timestamp ${row.createdAt} is not present in db/migrations/meta/_journal.json`,
+      );
+    }
+  }
+
+  const last = Math.max(...applied.map((row) => row.createdAt));
+  for (const file of files) {
+    if (file.when <= last && !recordedWhens.has(file.when)) {
+      journalErrors.push(`migration ${file.tag} is missing from ${JOURNAL_TABLE} before newer recorded migrations`);
+    }
+  }
+
+  const pending = files.filter((file) => file.when > last);
+  return {
+    hasJournal: true,
+    missingJournalOnExistingDb: false,
+    journalErrors,
+    pending,
+    recordedCount: applied.length,
+  };
+}
+
+export function shouldFailDoctor(input: {
+  problems: string[];
+  journal: JournalEvaluation;
+  strict: boolean;
+  allowPending: boolean;
+  checkJournal: boolean;
+}): boolean {
+  const { problems, journal, strict, allowPending, checkJournal } = input;
+  if (checkJournal) {
+    return journal.journalErrors.length > 0;
+  }
+  if (!strict) return false;
+  if (journal.journalErrors.length > 0) return true;
+  if (!allowPending) {
+    return problems.length > 0 || (journal.hasJournal && journal.pending.length > 0);
+  }
+  // When pending migrations are allowed, schema differences from the incoming `db/schema.ts` are expected
+  // until those migrations run; if nothing is pending, schema drift must still fail.
+  return journal.pending.length === 0 && problems.length > 0;
+}
+
+function migrationFiles(): MigrationFile[] {
   const journal = JSON.parse(fs.readFileSync(path.join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8")) as { entries: JournalEntry[] };
   return journal.entries.map((entry) => {
     const text = fs.readFileSync(path.join(MIGRATIONS_DIR, `${entry.tag}.sql`), "utf8");
@@ -130,18 +213,35 @@ function migrationFiles(): Array<JournalEntry & { hash: string; stops: boolean }
   });
 }
 
-async function recordedMigrations(connection: mysql.Connection): Promise<number[] | null> {
+async function existingNonJournalTableCount(connection: mysql.Connection): Promise<number> {
+  const [rows] = await connection.query<mysql.RowDataPacket[]>(
+    "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name <> ?",
+    [JOURNAL_TABLE],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+async function recordedMigrations(connection: mysql.Connection): Promise<RecordedMigrationRow[] | null> {
   const [tables] = await connection.query<mysql.RowDataPacket[]>(
     "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
     [JOURNAL_TABLE],
   );
   if (Number(tables[0].n) === 0) return null;
-  const [rows] = await connection.query<mysql.RowDataPacket[]>(`SELECT created_at FROM \`${JOURNAL_TABLE}\``);
-  return rows.map((row) => Number(row.created_at));
+  const [rows] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT hash, created_at FROM \`${JOURNAL_TABLE}\` ORDER BY id ASC`,
+  );
+  return rows.map((row) => ({
+    hash: String(row.hash ?? ""),
+    createdAt: row.created_at === null || row.created_at === undefined ? null : Number(row.created_at),
+  }));
 }
 
 async function main() {
+  dotenv.config();
   const args = new Set(process.argv.slice(2));
+  const checkJournal = args.has("--check-journal");
+  const strict = args.has("--strict");
+  const allowPending = args.has("--allow-pending");
   const url = process.env.DATABASE_URL;
   if (!url) {
     console.error("DATABASE_URL is required.");
@@ -156,13 +256,35 @@ async function main() {
   };
   const connection = await mysql.createConnection(mysqlConnectionConfig(url, overrides));
   try {
-    const actual = await actualShape(connection);
-    const { problems, extras } = compare(expectedShape(), actual);
     const files = migrationFiles();
     const recorded = await recordedMigrations(connection);
-    const last = recorded?.length ? Math.max(...recorded) : null;
-    // drizzle's migrator applies every file newer than the newest recorded one.
-    const pending = recorded === null ? files : files.filter((file) => last === null || file.when > last);
+
+    if (checkJournal) {
+      const tableCount = await existingNonJournalTableCount(connection);
+      const journal = evaluateJournal(files, recorded, tableCount);
+      console.log(`Database ${databaseName(url, overrides)} migration journal against ${files.length} migrations\n`);
+      if (journal.journalErrors.length > 0) {
+        console.log(`Journal: ${journal.journalErrors.length} error(s):`);
+        for (const err of journal.journalErrors) console.log(`  - ${err}`);
+      } else if (!journal.hasJournal) {
+        console.log(`Journal: empty database, all ${files.length} migrations pending.`);
+      } else if (journal.pending.length === 0) {
+        console.log(`Journal: valid; all ${files.length} migrations recorded.`);
+      } else {
+        console.log(`Journal: valid; ${journal.pending.length} pending migration(s):`);
+        for (const file of journal.pending) {
+          console.log(`  - ${file.tag}${file.stops ? " (requires app stopped)" : ""}`);
+        }
+      }
+      if (shouldFailDoctor({ problems: [], journal, strict, allowPending, checkJournal: true })) {
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    const actual = await actualShape(connection);
+    const { problems, extras } = compare(expectedShape(), actual);
+    const journal = evaluateJournal(files, recorded, actual.size);
 
     console.log(`Database ${databaseName(url, overrides)} against db/schema.ts and ${files.length} migrations\n`);
     if (problems.length === 0) console.log("Schema: matches db/schema.ts.");
@@ -176,7 +298,7 @@ async function main() {
     }
 
     console.log("");
-    if (recorded === null || recorded.length === 0) {
+    if (!journal.hasJournal) {
       console.log("Migrations: no journal. This database was not built by `npm run db:migrate` (drizzle-kit push, or by hand).");
       console.log("  `npm run db:migrate` here would run every migration from the first one and stop at a table that exists.");
       console.log(
@@ -184,15 +306,18 @@ async function main() {
           ? "  The schema matches, so record the migrations as applied: `npm run db:doctor -- --baseline`."
           : "  Bring the schema in line first (the differences above), then run `npm run db:doctor -- --baseline`.",
       );
-    } else if (pending.length === 0) {
+    } else if (journal.journalErrors.length > 0) {
+      console.log(`Migrations: ${journal.journalErrors.length} journal error(s):`);
+      for (const err of journal.journalErrors) console.log(`  - ${err}`);
+    } else if (journal.pending.length === 0) {
       console.log(`Migrations: all ${files.length} recorded.`);
     } else {
-      console.log(`Migrations: ${pending.length} pending; \`npm run db:migrate\` applies them in order:`);
-      for (const file of pending) console.log(`  - ${file.tag}`);
+      console.log(`Migrations: ${journal.pending.length} pending; \`npm run db:migrate\` applies them in order:`);
+      for (const file of journal.pending) console.log(`  - ${file.tag}`);
     }
 
     if (args.has("--baseline")) {
-      if (recorded && recorded.length) throw new Error("Refused: this database already has a migration journal; use `npm run db:migrate`.");
+      if (journal.hasJournal) throw new Error("Refused: this database already has a migration journal; use `npm run db:migrate`.");
       if (problems.length) throw new Error("Refused: the schema differs from db/schema.ts; a baseline would record changes that were never made.");
       await connection.query(
         `CREATE TABLE IF NOT EXISTS \`${JOURNAL_TABLE}\` (id serial primary key, hash text not null, created_at bigint)`,
@@ -204,11 +329,7 @@ async function main() {
       console.log(`\nBaseline: recorded ${files.length} migrations as applied. From now on use \`npm run db:migrate\`.`);
     }
 
-    const allowPending = args.has("--allow-pending");
-    const hasJournal = recorded !== null && recorded.length > 0;
-    const missingJournalOnExistingDb = actual.size > 0 && !hasJournal;
-    const pendingCounts = hasJournal && pending.length > 0 && !allowPending;
-    if (args.has("--strict") && (problems.length > 0 || pendingCounts || (allowPending && missingJournalOnExistingDb))) {
+    if (shouldFailDoctor({ problems, journal, strict, allowPending, checkJournal: false })) {
       process.exitCode = 1;
     }
   } finally {
@@ -216,7 +337,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
