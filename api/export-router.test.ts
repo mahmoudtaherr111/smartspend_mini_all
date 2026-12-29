@@ -47,4 +47,37 @@ describe("an exported row", () => {
     expect(row.المكان).toBe("كشري التحرير");
     expect(row["طريقة الدفع"]).toBe("card");
   });
+
+  it("includes Cairo time, account, person and scope in Arabic and English", () => {
+    const at = new Date("2026-09-20T21:30:00Z"); // 2026-09-21 00:30 Cairo (EEST, UTC+3)
+    const options = {
+      wallets: new Map([[7, "CIB"]]),
+      contacts: new Map([[3, "أحمد"]]),
+      businesses: new Map([[2, "المكتب"]]),
+    };
+    const ar = exportRow(
+      { ...base, type: "expense", date: at, walletId: 7, contactId: 3, businessId: 2 },
+      options,
+    );
+    expect(ar).toMatchObject({
+      التاريخ: "2026-09-21",
+      الوقت: "00:30",
+      الحساب: "CIB",
+      الشخص: "أحمد",
+      النطاق: "المكتب",
+    });
+    const en = exportRow(
+      { ...base, type: "expense", amount: "-50", date: at, source: "voice", walletId: 7, businessId: null },
+      { ...options, language: "en" },
+    );
+    expect(en).toMatchObject({
+      Date: "2026-09-21",
+      Time: "00:30",
+      Type: "Refund",
+      Amount: -50,
+      Account: "CIB",
+      Scope: "Personal",
+      Source: "Voice",
+    });
+  });
 });

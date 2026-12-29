@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../../routing/app_router.dart';
 import '../capture/capture_api.dart';
@@ -354,8 +355,9 @@ class _Filled extends ConsumerWidget {
     final categorySubtitle =
         entry.purposeLabels?.label(arabic: arabic, separator: ' · ') ??
         storedCategory;
+    final cairoEntryDate = cairoNow(entry.date);
     final dateText =
-        '${words.day(entry.date, now: now)} · ${inlineName(words.clock(entry.date))}';
+        '${words.day(cairoEntryDate, now: cairoNow(now))} · ${inlineName(words.clock(cairoEntryDate))}';
     final description = entry.description?.trim();
     final rawText = entry.rawText?.trim();
     final sourceInfo = _sourceInfo(l10n, entry.source);
@@ -590,8 +592,7 @@ class _Filled extends ConsumerWidget {
                         extra: CommitmentPrefill(
                           title: entry.titleFor(arabic: arabic),
                           amount: entry.displayAmount,
-                          day:
-                              '${entry.date.year}-${entry.date.month.toString().padLeft(2, '0')}-${entry.date.day.toString().padLeft(2, '0')}',
+                          day: formatCairoIsoDate(cairoEntryDate),
                           originExpenseId: entry.id,
                         ),
                       )

@@ -13,9 +13,9 @@ import { monthlySummaryPeriod } from "./services/report-language";
 import { getSmartProfile } from "./services/user-profile-service";
 import { translateText } from "./lib/messages/translate";
 import { db } from "./queries/connection";
-import { aiSummaries, expenses, users, localUsers } from "../db/schema";
-import { eq, and, desc, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
-import { businessDateKey } from "./lib/app-time";
+import { aiSummaries, expenses, localUsers, userBusinesses, userContacts, userWallets, users } from "../db/schema";
+import { eq, and, asc, desc, gt, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
+import { businessDateKey, businessTimeLabel } from "./lib/app-time";
 import { XlsxWriter } from "./lib/xlsx-writer";
 import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
@@ -76,14 +76,21 @@ export async function generateExcelBuffer(
   return (await sheet.finish()).toString("base64");
 }
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS_AR: Record<string, string> = {
   income: "دخل",
   expense: "مصروف",
   transfer: "تحويل",
   investment: "استثمار",
 };
 
-const SOURCE_LABELS: Record<string, string> = {
+const TYPE_LABELS_EN: Record<string, string> = {
+  income: "Income",
+  expense: "Expense",
+  transfer: "Transfer",
+  investment: "Investment",
+};
+
+const SOURCE_LABELS_AR: Record<string, string> = {
   manual: "يدوي",
   ai_parsed: "مكتوب",
   voice: "صوت",
@@ -91,38 +98,131 @@ const SOURCE_LABELS: Record<string, string> = {
   sms: "رسالة بنك",
 };
 
+const SOURCE_LABELS_EN: Record<string, string> = {
+  manual: "Manual",
+  ai_parsed: "Typed",
+  voice: "Voice",
+  image: "Receipt",
+  sms: "Bank message",
+};
+
 /** The columns of the file, in order. */
-const EXPORT_HEADERS = ["التاريخ", "النوع", "المبلغ", "الفئة", "الفئة الفرعية", "الوصف", "المكان", "طريقة الدفع", "المصدر"] as const;
-type ExportedRow = Record<(typeof EXPORT_HEADERS)[number], string | number>;
+export const EXPORT_HEADERS = [
+  "التاريخ",
+  "الوقت",
+  "النوع",
+  "المبلغ",
+  "الفئة",
+  "الفئة الفرعية",
+  "الوصف",
+  "المكان",
+  "طريقة الدفع",
+  "الحساب",
+  "الشخص",
+  "النطاق",
+  "المصدر",
+] as const;
+
+export const EXPORT_HEADERS_EN = [
+  "Date",
+  "Time",
+  "Type",
+  "Amount",
+  "Category",
+  "Subcategory",
+  "Description",
+  "Place",
+  "Payment method",
+  "Account",
+  "Person",
+  "Scope",
+  "Source",
+] as const;
+
+const USER_EXPORT_HEADERS = [
+  "النوع",
+  "الاسم",
+  "التليفون",
+  "الايميل",
+  "الدور",
+  "الخطة",
+  "آخر دخول",
+] as const;
+
+export interface ExportRowOptions {
+  language?: "ar" | "en";
+  wallets?: ReadonlyMap<number, string>;
+  contacts?: ReadonlyMap<number, string>;
+  businesses?: ReadonlyMap<number, string>;
+}
+
+type ExportedRow = Record<string, string | number>;
 
 /**
- * One exported row. The day is Cairo's (golden rule 6), a transfer or an investment is named as such rather than as
- * spending, a refund (an expense saved negative, decision 0010) is named مرتجع with its signed amount so a column sum
- * is still the net, and every source keeps its own name.
+ * One exported row. The day and time are Cairo's (golden rule 6), a transfer or an investment is named as such rather
+ * than as spending, a refund (an expense saved negative, decision 0010) is named مرتجع / Refund with its signed amount
+ * so a column sum is still the net, and every source keeps its own name.
  */
-export function exportRow(e: PurposeColumns & StoredMovement & {
-  date: Date;
-  type: string;
-  amount: string | number;
-  category: string;
-  subCategory?: string | null;
-  description?: string | null;
-  placeHint?: string | null;
-  paymentMethod?: string | null;
-  source?: string | null;
-}): ExportedRow {
+export function exportRow(
+  e: PurposeColumns & StoredMovement & {
+    date: Date;
+    type: string;
+    amount: string | number;
+    category: string;
+    subCategory?: string | null;
+    description?: string | null;
+    placeHint?: string | null;
+    paymentMethod?: string | null;
+    source?: string | null;
+    walletId?: number | null;
+    contactId?: number | null;
+    businessId?: number | null;
+  },
+  options: ExportRowOptions = {},
+): ExportedRow {
+  const language = options.language ?? "ar";
   const amount = Number(e.amount);
   const purpose = labelsFromColumns(e);
+  const time = businessTimeLabel(e.date).slice(11);
+  const account = e.walletId ? (options.wallets?.get(e.walletId) ?? "") : "";
+  const person = e.contactId ? (options.contacts?.get(e.contactId) ?? "") : "";
+  const isPersonal = !e.businessId || e.businessId === 0;
+  const scope = isPersonal
+    ? (language === "en" ? "Personal" : "شخصي")
+    : (options.businesses?.get(e.businessId!) ?? (language === "en" ? "Business" : "شغل"));
+
+  if (language === "en") {
+    return {
+      Date: businessDateKey(e.date),
+      Time: time,
+      Type: e.type === "expense" && amount < 0 ? "Refund" : (TYPE_LABELS_EN[financialBucket(e)] ?? e.type),
+      Amount: amount,
+      Category: purpose?.categoryEn ?? e.category,
+      Subcategory: purpose?.subEn ?? (e.subCategory || ""),
+      Description: e.description || "",
+      Place: e.placeHint || "",
+      "Payment method": e.paymentMethod || "",
+      Account: account,
+      Person: person,
+      Scope: scope,
+      Source: SOURCE_LABELS_EN[e.source ?? "manual"] ?? e.source ?? "",
+    };
+  }
+
   return {
     التاريخ: businessDateKey(e.date),
-    النوع: e.type === "expense" && amount < 0 ? "مرتجع" : (TYPE_LABELS[financialBucket(e)] ?? e.type),
+    الوقت: time,
+    النوع: e.type === "expense" && amount < 0 ? "مرتجع" : (TYPE_LABELS_AR[financialBucket(e)] ?? e.type),
     المبلغ: amount,
     الفئة: purpose?.categoryAr ?? e.category,
     "الفئة الفرعية": purpose?.subAr ?? (e.subCategory || ""),
     الوصف: e.description || "",
     المكان: e.placeHint || "",
     "طريقة الدفع": e.paymentMethod || "",
-    المصدر: SOURCE_LABELS[e.source ?? "manual"] ?? e.source ?? "",
+    الحساب: account,
+    الشخص: person,
+    النطاق: scope,
+    المصدر: SOURCE_LABELS_AR[e.source ?? "manual"] ?? e.source ?? "",
   };
 }
 
@@ -130,7 +230,7 @@ export function exportRow(e: PurposeColumns & StoredMovement & {
 const EXPORT_PAGE = 1_000;
 
 /** Every matching entry, newest first, a page at a time until none is left. Nothing caps it: a file is all or an error. */
-async function* exportPages(conditions: SQL[]) {
+async function* exportPages(conditions: SQL[], options: ExportRowOptions) {
   let last: { id: number; date: Date } | undefined;
   while (true) {
     const page = await db
@@ -143,9 +243,73 @@ async function* exportPages(conditions: SQL[]) {
       ))
       .orderBy(desc(expenses.date), desc(expenses.id))
       .limit(EXPORT_PAGE);
-    if (page.length) yield page.map(exportRow);
+    if (page.length) yield page.map((row) => exportRow(row, options));
     if (page.length < EXPORT_PAGE) return;
     last = page[page.length - 1];
+  }
+}
+
+/** Every user account (OAuth then local), ordered by id, a page at a time until none is left. */
+async function* exportUserPages() {
+  let lastOAuthId = 0;
+  while (true) {
+    const page = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        plan: users.plan,
+        lastSignInAt: users.lastSignInAt,
+      })
+      .from(users)
+      .where(gt(users.id, lastOAuthId))
+      .orderBy(asc(users.id))
+      .limit(EXPORT_PAGE);
+    if (page.length) {
+      yield page.map((u) => ({
+        النوع: "OAuth",
+        الاسم: u.name,
+        التليفون: "",
+        الايميل: u.email || "",
+        الدور: u.role,
+        الخطة: u.plan,
+        "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
+      }));
+    }
+    if (page.length < EXPORT_PAGE) break;
+    lastOAuthId = page[page.length - 1].id;
+  }
+
+  let lastLocalId = 0;
+  while (true) {
+    const page = await db
+      .select({
+        id: localUsers.id,
+        name: localUsers.name,
+        phone: localUsers.phone,
+        email: localUsers.email,
+        role: localUsers.role,
+        plan: localUsers.plan,
+        lastSignInAt: localUsers.lastSignInAt,
+      })
+      .from(localUsers)
+      .where(gt(localUsers.id, lastLocalId))
+      .orderBy(asc(localUsers.id))
+      .limit(EXPORT_PAGE);
+    if (page.length) {
+      yield page.map((u) => ({
+        النوع: "Local",
+        الاسم: u.name,
+        التليفون: u.phone,
+        الايميل: u.email || "",
+        الدور: u.role,
+        الخطة: u.plan,
+        "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
+      }));
+    }
+    if (page.length < EXPORT_PAGE) break;
+    lastLocalId = page[page.length - 1].id;
   }
 }
 
@@ -189,23 +353,47 @@ export const exportRouter = router({
       if (input.businessId === null) conditions.push(or(isNull(expenses.businessId), eq(expenses.businessId, 0))!);
       else if (input.businessId !== undefined) conditions.push(eq(expenses.businessId, input.businessId));
 
+      const language = ctx.language === "en" ? "en" : "ar";
+      const headers = language === "en" ? EXPORT_HEADERS_EN : EXPORT_HEADERS;
+      const sheetName = language === "en" ? "Expenses" : "المصاريف";
       const filename = `expenses_${ctx.user.id}.${input.format}`;
       return inTurn(async () => {
+        const [walletRows, contactRows, businessRows] = await Promise.all([
+          db
+            .select({ id: userWallets.id, name: userWallets.name })
+            .from(userWallets)
+            .where(and(eq(userWallets.userId, ctx.user.id), eq(userWallets.userType, ctx.user.type))),
+          db
+            .select({ id: userContacts.id, name: userContacts.name })
+            .from(userContacts)
+            .where(and(eq(userContacts.userId, ctx.user.id), eq(userContacts.userType, ctx.user.type))),
+          db
+            .select({ id: userBusinesses.id, name: userBusinesses.name })
+            .from(userBusinesses)
+            .where(and(eq(userBusinesses.userId, ctx.user.id), eq(userBusinesses.userType, ctx.user.type))),
+        ]);
+        const rowOptions: ExportRowOptions = {
+          language,
+          wallets: new Map(walletRows.map((w) => [w.id, w.name])),
+          contacts: new Map(contactRows.map((c) => [c.id, c.name])),
+          businesses: new Map(businessRows.map((b) => [b.id, b.name])),
+        };
+
         if (input.format === "json") {
           const data: ExportedRow[] = [];
-          for await (const rows of exportPages(conditions)) for (const row of rows) data.push(row);
+          for await (const rows of exportPages(conditions, rowOptions)) for (const row of rows) data.push(row);
           return { format: "json" as const, data, filename };
         }
 
         if (input.format === "csv") {
-          const parts = [csvLines(EXPORT_HEADERS, [], true)];
-          for await (const rows of exportPages(conditions)) parts.push(csvLines(EXPORT_HEADERS, rows, false));
+          const parts = [csvLines(headers, [], true)];
+          for await (const rows of exportPages(conditions, rowOptions)) parts.push(csvLines(headers, rows, false));
           return { format: "csv" as const, data: parts.join("\r\n"), filename };
         }
 
-        const sheet = new XlsxWriter("المصاريف", [...EXPORT_HEADERS]);
-        for await (const rows of exportPages(conditions)) {
-          await sheet.addRows(rows.map((row) => sheetCells(EXPORT_HEADERS, row)));
+        const sheet = new XlsxWriter(sheetName, [...headers]);
+        for await (const rows of exportPages(conditions, rowOptions)) {
+          await sheet.addRows(rows.map((row) => sheetCells(headers, row)));
         }
         return { format: "xlsx" as const, data: (await sheet.finish()).toString("base64"), filename };
       });
@@ -276,72 +464,37 @@ export const exportRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Names, phone numbers and emails leave the server here, so every export is in the audit log.
       await logAdminAction(ctx, { action: "EXPORT_ALL_USERS", targetType: "users", targetId: "all", details: { format: input.format } });
-      const oauthUsers = await db
-        .select({
-          name: users.name,
-          email: users.email,
-          role: users.role,
-          plan: users.plan,
-          lastSignInAt: users.lastSignInAt,
-        })
-        .from(users)
-        .limit(5000);
 
-      const localUsersList = await db
-        .select({
-          name: localUsers.name,
-          phone: localUsers.phone,
-          email: localUsers.email,
-          role: localUsers.role,
-          plan: localUsers.plan,
-          lastSignInAt: localUsers.lastSignInAt,
-        })
-        .from(localUsers)
-        .limit(5000);
+      return inTurn(async () => {
+        if (input.format === "json") {
+          const data: Record<string, string>[] = [];
+          for await (const rows of exportUserPages()) for (const row of rows) data.push(row);
+          return {
+            format: "json" as const,
+            data,
+            filename: "users_export.json",
+          };
+        }
 
-      // Every row carries every column, in this order: the file's headings are read off the first row.
-      const formatted = [
-        ...oauthUsers.map((u) => ({
-          النوع: "OAuth",
-          الاسم: u.name,
-          التليفون: "",
-          الايميل: u.email || "",
-          الدور: u.role,
-          الخطة: u.plan,
-          "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
-        })),
-        ...localUsersList.map((u) => ({
-          النوع: "Local",
-          الاسم: u.name,
-          التليفون: u.phone,
-          الايميل: u.email || "",
-          الدور: u.role,
-          الخطة: u.plan,
-          "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
-        })),
-      ];
+        if (input.format === "csv") {
+          const parts = [csvLines(USER_EXPORT_HEADERS, [], true)];
+          for await (const rows of exportUserPages()) parts.push(csvLines(USER_EXPORT_HEADERS, rows, false));
+          return {
+            format: "csv" as const,
+            data: parts.join("\r\n"),
+            filename: "users_export.csv",
+          };
+        }
 
-      if (input.format === "json") {
+        const sheet = new XlsxWriter("المستخدمين", [...USER_EXPORT_HEADERS]);
+        for await (const rows of exportUserPages()) {
+          await sheet.addRows(rows.map((row) => sheetCells(USER_EXPORT_HEADERS, row)));
+        }
         return {
-          format: "json" as const,
-          data: formatted,
-          filename: "users_export.json",
+          format: "xlsx" as const,
+          data: (await sheet.finish()).toString("base64"),
+          filename: "users_export.xlsx",
         };
-      }
-
-      if (input.format === "csv") {
-        return {
-          format: "csv" as const,
-          data: generateCsv(formatted),
-          filename: "users_export.csv",
-        };
-      }
-
-      const base64Data = await generateExcelBuffer("المستخدمين", formatted);
-      return {
-        format: "xlsx" as const,
-        data: base64Data,
-        filename: "users_export.xlsx",
-      };
+      });
     }),
 });

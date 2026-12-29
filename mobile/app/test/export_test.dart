@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/export/export_api.dart';
@@ -87,6 +88,34 @@ void main() {
         expect(exportArgs, isNotNull);
         expect(exportArgs!['format'], 'xlsx');
         expect(find.textContaining('الملف جاهز'), findsOneWidget);
+
+        // Select a specific year and "All entries" scope.
+        await tester.drag(find.byType(ListView).first, const Offset(0, 800));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('سنة معينة'));
+        await tester.pumpAndSettle();
+        final allScope = find.text('كل العمليات (شخصي وشغل)');
+        await tester.dragUntilVisible(
+          allScope,
+          find.byType(ListView).first,
+          const Offset(0, -150),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(allScope);
+        await tester.pumpAndSettle();
+        final exportBtn = find.widgetWithText(SmartSpendButton, 'صدّر الملف');
+        await tester.dragUntilVisible(
+          exportBtn,
+          find.byType(ListView).first,
+          const Offset(0, -150),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(exportBtn);
+        await tester.pumpAndSettle();
+
+        expect(exportArgs!['startDate'], endsWith('-01-01'));
+        expect(exportArgs!['endDate'], endsWith('-12-31'));
+        expect(exportArgs!.containsKey('businessId'), isFalse);
       },
     );
   });

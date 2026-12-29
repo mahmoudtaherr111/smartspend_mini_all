@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { db } from "../api/queries/connection";
-import { expenses } from "../db/schema";
+import { expenses, localUsers } from "../db/schema";
 import { expenseRouter } from "../api/expense-router";
 import { exportRouter } from "../api/export-router";
+import { getSmartProfile } from "../api/services/user-profile-service";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -12,11 +13,20 @@ const withDatabase = process.env.RUN_DB_INTEGRATION === "1";
 
 const LONG = 88_961;
 const TODAY = 88_962;
+const SEARCH = 88_963;
+const STREAK = 88_964;
+const ADMIN_EXPORT = 88_965;
 const contextOf = (id: number, type: "local" | "oauth" = "local") => ({ user: { id, type, email: "o@example.com", name: "Owner" } });
+const adminContextOf = (id: number) => ({
+  user: { id, type: "local" as const, role: "admin" as const, plan: "free" as const, email: "a@example.com", name: "Admin", staffUntil: Date.now() + 3_600_000 },
+  req: new Request("http://localhost/api/trpc"),
+  ip: "127.0.0.1",
+});
 
 async function clean() {
   if (!withDatabase) return;
-  for (const id of [LONG, TODAY]) await db.delete(expenses).where(eq(expenses.userId, id));
+  for (const id of [LONG, TODAY, SEARCH, STREAK]) await db.delete(expenses).where(eq(expenses.userId, id));
+  await db.delete(localUsers).where(sql`${localUsers.id} BETWEEN 980000 AND 986000 OR ${localUsers.id} IN (${STREAK}, ${ADMIN_EXPORT})`);
 }
 
 const row = (userId: number, amount: number, date: Date, extra: Partial<typeof expenses.$inferInsert> = {}) => ({
@@ -97,4 +107,77 @@ describe("a range that ends today", () => {
     expect(page.total).toBe(2);
     expect(page.nextCursor).toBeNull();
   });
+});
+
+describe("search wildcards are treated literally", () => {
+  beforeAll(async () => {
+    if (!withDatabase) return;
+    await db.insert(expenses).values([
+      row(SEARCH, 50, new Date("2026-12-20T10:00:00Z"), { description: "قهوة الصبح", rawText: "قهوة 50" }),
+      row(SEARCH, 200, new Date("2026-12-21T10:00:00Z"), { description: "خصم 50% على الطلب", rawText: "خصم 50%" }),
+    ]);
+  });
+  afterAll(clean);
+
+  itWithDatabase("matches literal percent and underscore instead of every row", async () => {
+    const caller = expenseRouter.createCaller(contextOf(SEARCH));
+    expect((await caller.searchTransactions({ query: "%%" })).items).toEqual([]);
+    expect((await caller.searchTransactions({ query: "__" })).items).toEqual([]);
+    const literal = await caller.searchTransactions({ query: "50%" });
+    expect(literal.items.map((entry) => entry.description)).toEqual(["خصم 50% على الطلب"]);
+  });
+});
+
+describe("streak liveness in getSmartProfile", () => {
+  afterAll(clean);
+
+  itWithDatabase("returns 0 when the last recorded day is older than yesterday in Cairo, and keeps active streaks", async () => {
+    const staleDate = new Date(Date.now() - 5 * 86_400_000);
+    await db.insert(localUsers).values({
+      id: STREAK,
+      name: "Streak tester",
+      phone: "01000088964",
+      password: "x",
+      currentStreak: 7,
+      highestStreak: 12,
+      lastStreakAt: staleDate,
+    } as never);
+
+    const stale = await getSmartProfile(STREAK, "local");
+    expect(stale.gamification.currentStreak).toBe(0);
+    expect(stale.gamification.highestStreak).toBe(12);
+
+    await db.update(localUsers).set({ lastStreakAt: new Date() }).where(eq(localUsers.id, STREAK));
+    const active = await getSmartProfile(STREAK, "local");
+    expect(active.gamification.currentStreak).toBe(7);
+    expect(active.gamification.highestStreak).toBe(12);
+  });
+});
+
+describe("admin user export streams past 5,000 rows", () => {
+  beforeAll(async () => {
+    if (!withDatabase) return;
+    const rows = Array.from({ length: 5_001 }, (_, i) => ({
+      id: 980_000 + i,
+      name: `Export User ${i}`,
+      phone: `0109${String(i).padStart(7, "0")}`,
+      password: "x",
+      role: "user" as const,
+      plan: "free" as const,
+    }));
+    for (let i = 0; i < rows.length; i += 1_000) {
+      await db.insert(localUsers).values(rows.slice(i, i + 1_000) as never);
+    }
+  }, 120_000);
+  afterAll(clean);
+
+  itWithDatabase("exports every local user without stopping at 5,000 and preserves phone numbers", async () => {
+    const caller = exportRouter.createCaller(adminContextOf(ADMIN_EXPORT) as never);
+    const json = await caller.allUsers({ format: "json" });
+    if (json.format !== "json") throw new Error("json expected");
+    const exported = json.data.filter((u) => String(u["الاسم"]).startsWith("Export User "));
+    expect(exported).toHaveLength(5_001);
+    expect(exported[0]["التليفون"]).toBe("01090000000");
+    expect(exported[5_000]["التليفون"]).toBe("01090005000");
+  }, 120_000);
 });

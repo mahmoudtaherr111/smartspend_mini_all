@@ -1014,7 +1014,7 @@ void main() {
           ),
         );
         await tester.fling(
-          find.byType(ListView).first,
+          find.byType(CustomScrollView).first,
           const Offset(0, 500),
           1500,
         );

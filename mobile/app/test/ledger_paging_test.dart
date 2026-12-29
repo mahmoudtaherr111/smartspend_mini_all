@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/removals.dart';
@@ -56,7 +57,10 @@ void main() {
     await tester.pumpAndSettle();
 
     for (var i = 0; i < 20; i++) {
-      await tester.drag(find.byType(ListView).last, const Offset(0, -4000));
+      await tester.drag(
+        find.byType(CustomScrollView).last,
+        const Offset(0, -4000),
+      );
       await tester.pumpAndSettle();
     }
     expect(find.text('رقم 1'), findsOneWidget);
@@ -99,7 +103,10 @@ void main() {
     ) async {
       final app = await open(tester);
       for (var i = 0; i < 2; i++) {
-        await tester.drag(find.byType(ListView).last, const Offset(0, -4000));
+        await tester.drag(
+          find.byType(CustomScrollView).last,
+          const Offset(0, -4000),
+        );
         await tester.pumpAndSettle();
       }
       final loaded = app.container
@@ -263,6 +270,181 @@ void main() {
 
       expect(find.text('رقم 100'), findsNothing);
       expect(find.byType(ErrorState), findsOneWidget);
+    },
+  );
+
+  testWidgets('builds only visible rows when hundreds of entries are loaded', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    answerSampleMonth(api);
+    api
+      ..answer('localAuth.me', (_) => phoneUser())
+      ..answer('expense.list', (input) {
+        final args = input! as Map;
+        final limit = args['limit'] as int;
+        final rawCursor = args['cursor'] as String?;
+        final before = rawCursor == null
+            ? 301
+            : int.parse(rawCursor.split('|').last);
+        final ids = [for (var id = before - 1; id >= 1; id--) id]
+            .take(limit)
+            .toList();
+        return {
+          'items': [
+            for (final id in ids)
+              sampleLedgerEntry(
+                id: id,
+                amount: '10',
+                category: 'أكل وشرب',
+                description: 'صف $id',
+                date: '2026-10-18T10:00:00.000Z',
+              ),
+          ],
+          'nextCursor': ids.isNotEmpty && ids.last > 1
+              ? '2026-10-18T10:00:00.000Z|${ids.last}'
+              : null,
+          'total': null,
+        };
+      });
+    final app = TestApp(token: 'session-token', api: api);
+    await app.pump(tester);
+    app.container.read(routerProvider).go(TransactionsScreen.path);
+    await tester.pumpAndSettle();
+
+    // Load 210 entries (7 pages of 30).
+    for (var i = 0; i < 6; i++) {
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+    }
+    await tester.pumpAndSettle();
+
+    expect(
+      app.container.read(allEntriesProvider).requireValue.entries.length,
+      greaterThanOrEqualTo(210),
+    );
+    // SliverList builds only the viewport slice, never all 210 rows at once.
+    expect(find.byType(TransactionRow).evaluate().length, lessThan(40));
+  });
+
+  testWidgets(
+    'shows offline banner for cached rows and retry footer when loading more fails',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', _page);
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+
+      // Seed offline cache with 10 rows and a cursor.
+      await app.container
+          .read(localLedgerProvider)
+          .update(
+            (stored) => stored.copyWith(
+              recent: LedgerPage(
+                entries: [
+                  for (var id = 100; id > 90; id--)
+                    LedgerEntry(
+                      id: id,
+                      amount: 10,
+                      type: 'expense',
+                      category: 'أكل وشرب',
+                      description: 'مخبأ $id',
+                      date: DateTime.utc(2026, 10, 18, 10),
+                    ),
+                ],
+                nextCursor: '2026-10-18T10:00:00.000Z|91',
+              ),
+            ),
+          );
+
+      api.offline = true;
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+      expect(find.byType(OfflineBanner), findsOneWidget);
+      expect(find.text('مخبأ 100'), findsOneWidget);
+
+      // Go online, refresh, then fail loadMore and retry from the footer.
+      api.offline = false;
+      app.container.invalidate(allEntriesProvider);
+      await tester.pumpAndSettle();
+      expect(find.byType(OfflineBanner), findsNothing);
+
+      api.offline = true;
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(find.byType(OfflineBanner), findsOneWidget);
+      await tester.drag(
+        find.byType(CustomScrollView).last,
+        const Offset(0, -4000),
+      );
+      await tester.pumpAndSettle();
+      final retryButton = find.widgetWithText(SmartSpendButton, 'جرّب تاني');
+      expect(retryButton, findsOneWidget);
+
+      api.offline = false;
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(60),
+      );
+    },
+  );
+
+  testWidgets(
+    'refresh keeps loaded depth and hides a row swiped while loading more',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', _page)
+        ..answer('expense.delete', (_) => {'success': true});
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      // Load 90 entries across 3 pages.
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(90),
+      );
+
+      // Swipe row 99 away.
+      await tester.drag(find.text('رقم 99'), const Offset(500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('رقم 99'), findsNothing);
+
+      // Refreshing ledger (e.g. after edit or return) keeps 90 rows loaded instead of jumping back to 30.
+      invalidateLedgerContainer(app.container);
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(90),
+      );
+      expect(find.text('رقم 99'), findsNothing);
+
+      // Simulate an in-flight loadMore whose arrival follows a hide: row 98 stays hidden.
+      final queue = app.container.read(removalQueueProvider.notifier);
+      queue.add((
+        kind: RemovalKind.entry,
+        id: 98,
+      ), undoFor: const Duration(seconds: 10));
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(find.text('رقم 98'), findsNothing);
+      expect(find.text('رقم 99'), findsNothing);
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(100),
+      );
     },
   );
 }

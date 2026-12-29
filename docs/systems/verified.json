@@ -75,16 +75,16 @@
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
         "api/boot.ts#GET /admin": "ecbf724126aa",
-        "api/export-router.ts#export.allUsers": "735e21e03ded",
-        "api/export-router.ts#rest-of-file": "41af22fda577",
+        "api/export-router.ts#export.allUsers": "5a52d529a6e1",
+        "api/export-router.ts#rest-of-file": "b78fdbcac5a6",
         "api/seo-router.ts": "6b05cb107991",
         "api/staff-access-router.ts": "14bd26871e55",
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-27 398b73bb",
-      "arabic": "3a3a22989b9d",
-      "arabicChecked": "2026-12-27 6a829724"
+      "checked": "2026-12-29 ba20b7a3",
+      "arabic": "dcd6d5db17a4",
+      "arabicChecked": "2026-12-29 ba20b7a3"
     },
     "ai-center": {
       "files": {
@@ -427,7 +427,7 @@
         "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
         "api/boot.ts#job:yearly-report": "e9959338d29c",
         "api/export-router.ts#export.monthlyReportHtml": "e92de13ada84",
-        "api/export-router.ts#rest-of-file": "41af22fda577",
+        "api/export-router.ts#rest-of-file": "b78fdbcac5a6",
         "api/jobs/monthly-behavior-job.ts": "136037820811",
         "api/jobs/monthly-report-job.ts": "5e7ec2720303",
         "api/jobs/yearly-report-job.ts": "2fe9219aa832",
@@ -443,12 +443,12 @@
         "api/services/monthly-report.ts": "c1c6e72129ac",
         "api/services/pro-report-engine.ts": "94f3fe302805",
         "api/services/report-language.ts": "5b9a811bb8ab",
-        "api/services/user-profile-service.ts": "30b9c0f4dec8",
+        "api/services/user-profile-service.ts": "a7db2f65959a",
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
-      "checked": "2026-12-29 3c3cb2ed",
-      "arabic": "94dfc1f6e7c6",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-29 ba20b7a3",
+      "arabic": "515e5464a324",
+      "arabicChecked": "2026-12-29 ba20b7a3"
     },
     "money": {
       "files": {
@@ -476,12 +476,12 @@
         "api/expense-router.ts#expense.searchTransactions": "04fbc093852f",
         "api/expense-router.ts#expense.update": "acbf9e72a713",
         "api/expense-router.ts#rest-of-file": "99bcf8833ab6",
-        "api/export-router.ts#export.myExpenses": "f41dbd995a7e",
-        "api/export-router.ts#rest-of-file": "41af22fda577",
+        "api/export-router.ts#export.myExpenses": "9b6a5cfcea3e",
+        "api/export-router.ts#rest-of-file": "b78fdbcac5a6",
         "api/goals-router.ts": "9864143c0c65",
         "api/jobs/rollup-reconciliation-job.ts": "ab3726bce737",
         "api/jobs/taxonomy-migration-job.ts": "4ca22f5fc3fd",
-        "api/lib/ledger-search.ts": "5957543c931a",
+        "api/lib/ledger-search.ts": "8b02bed2a9b8",
         "api/lib/month-comparison.ts": "e76664ff27ed",
         "api/lib/seasons.ts": "205240329d13",
         "api/lib/xlsx-writer.ts": "56c3ef91c624",
@@ -539,9 +539,9 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-29 3c3cb2ed",
-      "arabic": "58261bccede3",
-      "arabicChecked": "2026-12-29 3c3cb2ed"
+      "checked": "2026-12-29 ba20b7a3",
+      "arabic": "3dc5606ce492",
+      "arabicChecked": "2026-12-29 ba20b7a3"
     },
     "notifications": {
       "files": {

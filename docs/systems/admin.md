@@ -225,7 +225,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 | Ads | `api/ads-router.ts`, `mobile/app/lib/src/features/ads/sponsored_card.dart` | Campaigns and the sponsored card in the app |
 | SEO | `api/seo-router.ts` | The title and description of a public page, and a sitemap |
 | Usage events | `api/analytics-router.ts` | Events the app records in `user_analytics` |
-| User export | `export.allUsers` in `api/export-router.ts` | Every account as JSON, CSV or Excel |
+| User export | `export.allUsers` in `api/export-router.ts` | Every account (OAuth then local) streamed a page of 1,000 at a time by id (`exportUserPages`) as JSON, CSV or Excel, with phone numbers preserved for local accounts |
 
 The legacy web-app admin page and tab components were deleted once every workflow moved to `admin/`; visiting `/admin` in the parked website (`src/App.tsx`) redirects verified admins to `/admin/` ([decision 0050](../decisions/0050-backend-and-console-without-the-website.md)).
 

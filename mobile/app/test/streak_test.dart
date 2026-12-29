@@ -60,6 +60,10 @@ void main() {
 
       expect(find.byType(StreakBadge), findsOneWidget);
       expect(find.text('14 يوم ورا بعض'), findsOneWidget);
+      expect(
+        api.paths.where((path) => path == 'profile.getSmartProfile'),
+        hasLength(1),
+      );
     });
   });
 }

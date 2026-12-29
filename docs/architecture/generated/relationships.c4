@@ -1551,6 +1551,9 @@ model {
   smartspend.api.trpc.export.monthlyReportHtml -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.export.monthlyReportHtml -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.expenses
+  smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.user_businesses
+  smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.export.myExpenses -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.export.myExpenses -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.export.myExpenses -[uses]-> smartspend.api.modules.understanding

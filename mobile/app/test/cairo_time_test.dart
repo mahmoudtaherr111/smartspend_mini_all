@@ -1,9 +1,16 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/core/cairo_time.dart';
 import 'package:smartspend_app/src/features/infrastructure/remote_config.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_widgets.dart';
 import 'package:smartspend_app/src/features/ledger/record_flow.dart';
+import 'package:smartspend_app/src/l10n/app_localizations.dart';
+import 'package:smartspend_ui/smartspend_ui.dart';
+
+import 'support/test_app.dart';
 
 void main() {
   group('cairo_time', () {
@@ -90,5 +97,42 @@ void main() {
         expect(noonUtcOf(DateTime(2026, 12, 23)), '2026-12-23T12:00:00.000Z');
       });
     });
+
+    testWidgets(
+      'LedgerEntry and LedgerDayList group and format late-evening entries in Cairo time',
+      (tester) async {
+        // 2026-12-22T21:30:00Z is 23:30 on Dec 22 in Cairo (UTC+2), though already Dec 23 in UTC+4.
+        final entry = LedgerEntry.fromJson(
+          sampleLedgerEntry(
+            id: 1,
+            amount: '50',
+            category: 'أكل وشرب',
+            description: 'عشاء متأخر',
+            date: '2026-12-22T21:30:00.000Z',
+          ),
+        );
+        expect(entry.date.isUtc, isTrue);
+
+        await withClock(
+          Clock.fixed(DateTime.utc(2026, 12, 22, 21, 45)),
+          () async {
+            await tester.pumpWidget(
+              ProviderScope(
+                child: MaterialApp(
+                  locale: const Locale('ar'),
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  theme: SmartSpendTheme.light(),
+                  home: Scaffold(body: LedgerDayList(entries: [entry])),
+                ),
+              ),
+            );
+            expect(find.text('النهارده'), findsOneWidget);
+            expect(find.textContaining('11:30 م'), findsOneWidget);
+          },
+        );
+      },
+    );
   });
 }
