@@ -24,14 +24,13 @@ FakeApi _api() {
   final api = FakeApi();
   answerSampleMonth(api);
   var there = true;
-  Map<String, Object?> entry() => {
-    'id': 3,
-    'amount': '185.00',
-    'type': 'expense',
-    'category': 'أكل وشرب',
-    'description': 'Talabat',
-    'date': clock.now().toUtc().toIso8601String(),
-  };
+  Map<String, Object?> entry() => sampleLedgerEntry(
+    id: 3,
+    amount: '185.00',
+    category: 'أكل وشرب',
+    description: 'Talabat',
+    date: clock.now().toUtc().toIso8601String(),
+  );
   return api
     ..answer('localAuth.me', (_) => phoneUser())
     ..answer(
@@ -45,6 +44,8 @@ FakeApi _api() {
       'expense.searchTransactions',
       (_) => {
         'items': [if (there) entry()],
+        'nextCursor': null,
+        'searchedFrom': null,
       },
     )
     ..answer('expense.getById', (_) => there ? entry() : null)
@@ -395,6 +396,7 @@ void main() {
         ..answer(
           'ai.parseExpense',
           (_) => {
+            'text': 'قهوة 50',
             'decision': 'auto_save',
             'classificationLogId': 5,
             'items': [

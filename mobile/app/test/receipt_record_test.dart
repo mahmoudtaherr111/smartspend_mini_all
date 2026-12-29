@@ -118,6 +118,7 @@ void main() {
         'parsedBy': 'gemini',
         'expenseId': null,
         'saved': false,
+        'receiptV2': null,
       },
     );
     fakeApi.answer('expense.create', (_) => {'id': 991});
@@ -192,6 +193,7 @@ void main() {
         'parsedBy': 'gemini',
         'expenseId': null,
         'saved': false,
+        'receiptV2': null,
       },
     );
 
@@ -288,6 +290,12 @@ void main() {
                   'category': 'groceries',
                   'sub': 'vegetables_fruits',
                 },
+                'purposeLabels': {
+                  'categoryAr': 'بقالة وتموين',
+                  'subAr': 'خضار وفاكهة',
+                  'categoryEn': 'Groceries',
+                  'subEn': 'Vegetables & fruit',
+                },
               },
               {
                 'id': 'i2',
@@ -297,6 +305,12 @@ void main() {
                 'category': 'سكن',
                 'subCategory': 'منظفات',
                 'purpose': {'category': 'housing', 'sub': 'supplies'},
+                'purposeLabels': {
+                  'categoryAr': 'سكن',
+                  'subAr': 'منظفات',
+                  'categoryEn': 'Housing',
+                  'subEn': 'Supplies',
+                },
               },
             ],
             'categoryGroups': [
@@ -307,6 +321,12 @@ void main() {
                 'purpose': {
                   'category': 'groceries',
                   'sub': 'vegetables_fruits',
+                },
+                'purposeLabels': {
+                  'categoryAr': 'بقالة وتموين',
+                  'subAr': 'خضار وفاكهة',
+                  'categoryEn': 'Groceries',
+                  'subEn': 'Vegetables & fruit',
                 },
                 'description': 'طماطم — كارفور',
                 'rawAmount': 200,
@@ -319,6 +339,12 @@ void main() {
                 'category': 'سكن',
                 'subCategory': 'منظفات',
                 'purpose': {'category': 'housing', 'sub': 'supplies'},
+                'purposeLabels': {
+                  'categoryAr': 'سكن',
+                  'subAr': 'منظفات',
+                  'categoryEn': 'Housing',
+                  'subEn': 'Supplies',
+                },
                 'description': 'مسحوق غسيل — كارفور',
                 'rawAmount': 300,
                 'allocatedAmount': 330,
@@ -386,23 +412,49 @@ void main() {
       'allocatedAmount': amount,
       'category': 'أكل وشرب',
       'subCategory': 'بقالة',
+      'purpose': {'category': 'groceries', 'sub': 'supermarket'},
+      'purposeLabels': {
+        'categoryAr': 'بقالة وتموين',
+        'subAr': 'سوبرماركت',
+        'categoryEn': 'Groceries',
+        'subEn': 'Supermarket',
+      },
     };
     final receipt = ReceiptData.fromJson({
       'amount': 1240,
+      'description': 'Shopping',
       'category': 'أكل وشرب',
       'subCategory': 'بقالة',
       'type': 'expense',
+      'ocrText': null,
+      'confidence': 0.9,
+      'merchant': null,
+      'expenseId': null,
       'receiptV2': {
         'version': 2,
         'receiptGroupId': 'g',
         'docType': 'retail',
+        'merchant': null,
         'description': 'Shopping',
-        'totals': {'adjustment': 0, 'finalTotal': 1240},
+        'receiptDate': null,
+        'dateSuggested': null,
+        'dateOld': false,
+        'paymentMethod': null,
+        'totals': {
+          'subtotal': null,
+          'tax': 0,
+          'serviceCharge': 0,
+          'deliveryFee': 0,
+          'discount': 0,
+          'adjustment': 0,
+          'finalTotal': 1240,
+        },
         'mathStatus': 'mismatch',
         'warnings': ['items_truncated'],
         'recommendedMode': 'single',
         'availableModes': ['single', 'itemized'],
         'items': [line('i1', 'لبن', 40), line('rest', 'باقي الفاتورة', 1200)],
+        'categoryGroups': <Object?>[],
       },
     });
     await tester.pumpWidget(
@@ -554,7 +606,11 @@ void main() {
               'ocrText': '120',
               'tokensUsed': 100,
               'parsedBy': 'gemini',
+              'expenseId': null,
+              'saved': false,
               'receiptV2': {
+                'version': 2,
+                'receiptGroupId': 'rcpt-same-day',
                 'docType': 'retail',
                 'merchant': 'سوبرماركت',
                 'description': 'مشتريات',
@@ -586,6 +642,13 @@ void main() {
                     'allocatedAmount': 120,
                     'category': 'أكل وشرب',
                     'subCategory': 'بقالة',
+                    'purpose': {'category': 'groceries', 'sub': 'dairy_eggs'},
+                    'purposeLabels': {
+                      'categoryAr': 'بقالة وتموين',
+                      'subAr': 'ألبان وبيض',
+                      'categoryEn': 'Groceries',
+                      'subEn': 'Dairy & eggs',
+                    },
                   },
                 ],
                 'categoryGroups': <Object?>[],
@@ -637,7 +700,18 @@ void main() {
       answerSampleMonth(fakeApi);
       fakeApi.answer(
         'image.parseReceipt',
-        (_) => {'amount': 100.0, 'description': 'فاتورة', 'category': 'عام'},
+        (_) => {
+          'amount': 100.0,
+          'description': 'فاتورة',
+          'category': 'عام',
+          'subCategory': null,
+          'type': 'expense',
+          'ocrText': null,
+          'confidence': 0.9,
+          'merchant': null,
+          'expenseId': null,
+          'receiptV2': null,
+        },
       );
       final held = fakeApi.hold('image.parseReceipt');
 
@@ -738,6 +812,12 @@ void main() {
                 'category': 'صحة',
                 'subCategory': 'أدوية',
                 'purpose': {'category': 'health', 'sub': 'medicine'},
+                'purposeLabels': {
+                  'categoryAr': 'صحة',
+                  'subAr': 'أدوية',
+                  'categoryEn': 'Health',
+                  'subEn': 'Medicine',
+                },
               },
             ],
             'categoryGroups': <Object?>[],

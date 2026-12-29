@@ -316,3 +316,16 @@ responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-suppli
 in the past and 5 minutes ahead of server time. In the Flutter app, `AccountScope` configures a root Riverpod retry
 policy (`appProviderRetry`) that never retries server answers (`ApiException`) and caps lost-connection retries at two
 with jitter.
+
+## Mobile output contracts
+Every procedure in `MOBILE_OUTPUT_PROCEDURES` and `MOBILE_AI_OUTPUT_PROCEDURES` (ledger, money, wallet, commitment,
+calendar, budget, goal, contact, capture and monthly insights) declares its Zod output schema in
+`contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts` and enforces it with `.output(...)` in its router so
+`tsc -b` and runtime tRPC validation reject renamed, missing or mistyped fields. `npm run atlas`
+(`scripts/atlas/emit/dart.ts`) emits matching Dart DTOs into
+`mobile/packages/smartspend_api/lib/src/generated/contracts.g.dart`, backed by strict decoders in
+`mobile/packages/smartspend_api/lib/src/json_parse.dart` (`ApiContractException`, including `requirePayloadObject`,
+`requirePayloadList` and `requireDynamic`) so required fields fail loudly rather than defaulting to zero. Live MySQL
+responses for every contracted procedure are verified by `tests/mobile-contracts-db.test.ts` (checking key coverage
+across all array elements, not only index `0`) against `contracts/mobile-contract-fixtures.json`, which Flutter's
+`mobile/app/test/contract/recorded_contract_test.dart` decodes on every mobile CI run.

@@ -106,6 +106,8 @@ export interface LedgerEntryChange {
   subCategory?: string;
   description?: string;
   rawText?: string;
+  placeHint?: string | null;
+  paymentMethod?: string | null;
   date?: Date;
   walletId?: number | null;
   businessId?: number | null;
@@ -538,6 +540,8 @@ export async function updateLedgerEntryInTx(
   if (change.subCategory !== undefined) set.subCategory = change.subCategory;
   if (change.description !== undefined) set.description = change.description;
   if (change.rawText !== undefined) set.rawText = change.rawText;
+  if (change.placeHint !== undefined) set.placeHint = change.placeHint;
+  if (change.paymentMethod !== undefined) set.paymentMethod = change.paymentMethod;
   if (change.date !== undefined) set.date = change.date;
   if (change.walletId !== undefined) set.walletId = change.walletId;
   if (change.businessId !== undefined) set.businessId = change.businessId;

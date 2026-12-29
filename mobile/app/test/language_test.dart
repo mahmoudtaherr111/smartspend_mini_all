@@ -17,19 +17,18 @@ void main() {
           'expense.list',
           (_) => {
             'items': [
-              {
-                'id': 1,
-                'amount': '185',
-                'type': 'expense',
-                'category': 'أكل وشرب',
-                'subCategory': null,
-                'description': null,
-                'date': DateTime.now()
+              sampleLedgerEntry(
+                id: 1,
+                amount: '185',
+                type: 'expense',
+                category: 'أكل وشرب',
+                date: DateTime.now()
                     .subtract(const Duration(hours: 1))
                     .toUtc()
                     .toIso8601String(),
-              },
+              ),
             ],
+            'nextCursor': null,
             'total': 1,
           },
         );

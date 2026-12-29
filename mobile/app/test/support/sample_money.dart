@@ -5,34 +5,49 @@ import 'test_app.dart';
 void answerSampleMoney(FakeApi api) {
   api.answer(
     'budget.list',
-    (_) => [
-      {
-        'id': 1,
-        'title': 'الأكل',
-        'category': 'أكل وشرب',
-        'monthlyLimit': '4000',
-        'currentSpent': 3400.0,
-        'percentage': 85,
-        'isNearLimit': true,
-      },
-      {
-        'id': 2,
-        'title': 'المواصلات',
-        'category': 'مواصلات',
-        'monthlyLimit': '1500',
-        'currentSpent': 1650.0,
-        'percentage': 110,
-        'isExceeded': true,
-      },
-      {
-        'id': 3,
-        'title': 'الخروج',
-        'category': 'ترفيه',
-        'monthlyLimit': '2000',
-        'currentSpent': 600.0,
-        'percentage': 30,
-      },
-    ],
+    (_) => {
+      'budgets': [
+        {
+          'id': 1,
+          'title': 'الأكل',
+          'category': 'أكل وشرب',
+          'purposeCategoryId': null,
+          'purposeCategory': null,
+          'linkedGoalId': null,
+          'monthlyLimit': '4000',
+          'currentSpent': 3400.0,
+          'percentage': 85,
+          'isExceeded': false,
+          'isNearLimit': true,
+        },
+        {
+          'id': 2,
+          'title': 'المواصلات',
+          'category': 'مواصلات',
+          'purposeCategoryId': null,
+          'purposeCategory': null,
+          'linkedGoalId': null,
+          'monthlyLimit': '1500',
+          'currentSpent': 1650.0,
+          'percentage': 110,
+          'isExceeded': true,
+          'isNearLimit': true,
+        },
+        {
+          'id': 3,
+          'title': 'الخروج',
+          'category': 'ترفيه',
+          'purposeCategoryId': null,
+          'purposeCategory': null,
+          'linkedGoalId': null,
+          'monthlyLimit': '2000',
+          'currentSpent': 600.0,
+          'percentage': 30,
+          'isExceeded': false,
+          'isNearLimit': false,
+        },
+      ],
+    },
   );
   final goals = [
     {
@@ -42,6 +57,9 @@ void answerSampleMoney(FakeApi api) {
       'targetAmount': '120000',
       'targetDate': '2027-06-01T00:00:00.000Z',
       'status': 'active',
+      'savedAmount': 0,
+      'remainingAmount': 120000,
+      'monthlyNeeded': 7000,
       'aiPlan': {
         'progressPercent': 35,
         'insight': 'لو حوشت 7,000 ج.م كل شهر هتوصل قبل ميعادك بشهر.',
@@ -53,17 +71,23 @@ void answerSampleMoney(FakeApi api) {
     {
       'id': 2,
       'title': 'رحلة الساحل',
+      'description': null,
       'targetAmount': '15000',
+      'targetDate': null,
       'status': 'active',
+      'savedAmount': 0,
+      'remainingAmount': 15000,
+      'monthlyNeeded': null,
       'createdAt': '2026-07-01T10:00:00.000Z',
     },
   ];
-  api.answer('goals.list', (_) => {'goals': goals, 'items': goals});
+  api.answer('goals.list', (_) => {'goals': goals, 'isPro': true});
   final people = [
     {
       'id': 11,
       'contactId': 11,
       'name': 'أحمد',
+      'relation': 'صاحبي',
       'balance': 1250,
       'lent': 2000,
       'received': 750,
@@ -74,6 +98,7 @@ void answerSampleMoney(FakeApi api) {
       'id': 12,
       'contactId': 12,
       'name': 'سارة',
+      'relation': null,
       'balance': -400,
       'lent': 0,
       'received': 400,
@@ -158,6 +183,7 @@ void answerSampleMoney(FakeApi api) {
       'byCategory': [
         {'category': 'أكل وشرب', 'amount': 5200, 'count': 20},
       ],
+      'previous': null,
     },
   );
   api.answer(

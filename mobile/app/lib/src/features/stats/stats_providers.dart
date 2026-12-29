@@ -109,7 +109,16 @@ final monthStatsByMonthProvider = FutureProvider.family<MonthStats, String>((
   month,
 ) async {
   final scope = ref.watch(_statsSessionScopeProvider);
-  if (!scope.signedIn) return MonthStats.fromJson(const {});
+  if (!scope.signedIn) {
+    return const MonthStats(
+      expense: 0,
+      income: 0,
+      dailyAverage: 0,
+      count: 0,
+      previousExpense: 0,
+      categories: [],
+    );
+  }
   final salaryDay = await ref.watch(salaryDayProvider.future);
   final businessId = ref.watch(activeBusinessIdProvider);
   final local = ref.watch(localLedgerProvider);
@@ -421,7 +430,7 @@ final yearlyStatsProvider = FutureProvider.family<YearlyStatsData, String>((
       );
   return YearlyStatsData.fromJson(
     year,
-    res is Map<String, Object?> ? res : const <String, Object?>{},
+    requirePayloadObject(res, type: 'YearlyStatsDto'),
   );
 });
 

@@ -14,7 +14,9 @@ class ContactsApi {
   /// Retrieves debts, loans and standing with other people: `expense.getDebtBalances`.
   Future<DebtsSummary> getDebtBalances() async {
     final data = await _client.query(Procedures.expense.getDebtBalances);
-    return DebtsSummary.fromJson(_object(data));
+    return DebtsSummary.fromJson(
+      requirePayloadObject(data, type: 'DebtsSummaryDto'),
+    );
   }
 
   /// Lists the people on this account: `profile.listContacts`.
@@ -29,11 +31,10 @@ class ContactsApi {
         if (search != null && search.isNotEmpty) 'search': search,
       },
     );
-    final raw = _object(data)['contacts'];
-    return [
-      for (final item in raw as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) ContactSummary.fromJson(item),
-    ];
+    final dto = ContactListDto.fromJson(
+      requirePayloadObject(data, type: 'ContactListDto'),
+    );
+    return [for (final item in dto.contacts) ContactSummary.fromDto(item)];
   }
 
   /// Adds a new contact: `profile.addContact`.

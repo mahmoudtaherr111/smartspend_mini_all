@@ -64,11 +64,11 @@ final class FakeApi {
     answer('localAuth.logout', (_) => {'success': true});
     answer('localAuth.waitingPasswordReset', (_) => null);
     // An account with nothing recorded yet: the record tab asks these as it opens.
+    answer('profile.getSmartProfile', (_) => sampleSmartProfile());
     answer(
-      'profile.getSmartProfile',
-      (_) => {'financialInfo': <String, Object?>{}},
+      'expense.list',
+      (_) => {'items': <Object?>[], 'nextCursor': null, 'total': 0},
     );
-    answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
     // Agreed already; the tests of the question answer otherwise.
     answer(
       'privacy.aiConsent',
@@ -369,6 +369,241 @@ final class FakePushService implements PushNotificationService {
   @override
   void dispose() {}
 }
+
+/// A Smart Profile payload as `profile.getSmartProfile` answers it.
+Map<String, Object?> sampleSmartProfile({
+  Map<String, Object?> financialInfo = const {},
+  bool profileCompleted = false,
+  num? legacyMonthlyIncome,
+  String? legacyGoal,
+  String? legacyPersonality,
+  int currentStreak = 0,
+  int highestStreak = 0,
+}) => {
+  'financialInfo': financialInfo,
+  'profileCompleted': profileCompleted,
+  'legacy': {
+    'monthlyIncome': legacyMonthlyIncome,
+    'financialGoal': legacyGoal,
+    'financialPersonality': legacyPersonality,
+  },
+  'gamification': {
+    'currentStreak': currentStreak,
+    'highestStreak': highestStreak,
+  },
+};
+
+/// Default nullable/required fields of a `LedgerEntryDto` wire row; merge overrides on top.
+Map<String, Object?> sampleLedgerEntry({
+  required int id,
+  required Object amount,
+  required String category,
+  String type = 'expense',
+  String? subCategory,
+  String? description,
+  String? rawText,
+  String? placeHint,
+  String? paymentMethod,
+  String source = 'manual',
+  int? walletId,
+  int? contactId,
+  int? businessId,
+  int? parentExpenseId,
+  String? movementKind,
+  String? movement,
+  String? status = 'confirmed',
+  String? clientRequestId,
+  String date = '2026-10-19T12:00:00.000Z',
+}) => {
+  'id': id,
+  'amount': amount,
+  'type': type,
+  'category': category,
+  'subCategory': subCategory,
+  'description': description,
+  'rawText': rawText,
+  'placeHint': placeHint,
+  'paymentMethod': paymentMethod,
+  'source': source,
+  'walletId': walletId,
+  'contactId': contactId,
+  'businessId': businessId,
+  'parentExpenseId': parentExpenseId,
+  'movementKind': movementKind,
+  'movement': movement,
+  'status': status,
+  'clientRequestId': clientRequestId,
+  'date': date,
+};
+
+/// Default fields of a `WalletDto` wire row; merge overrides on top.
+Map<String, Object?> sampleWallet({
+  required int id,
+  required String name,
+  String provider = 'CIB',
+  Object balance = '0.00',
+  num? currentBalance,
+  num balanceMoved = 0,
+  String? lastFourDigits,
+  String? balanceObservedAt,
+  String balanceKind = 'unknown',
+  bool cashBalanceIncluded = true,
+  String? captureSourceSlug,
+  String? captureMark,
+  String? captureSender,
+  List<String> extraDigits = const [],
+  String? fromMessages,
+  num? creditLimit,
+  bool creditPosition = false,
+  num? owed,
+  num? available,
+}) => {
+  'id': id,
+  'name': name,
+  'provider': provider,
+  'balance': balance,
+  'currentBalance':
+      currentBalance ??
+      (balance is num ? balance : num.tryParse('$balance') ?? 0),
+  'balanceMoved': balanceMoved,
+  'lastFourDigits': lastFourDigits,
+  'balanceObservedAt': balanceObservedAt,
+  'balanceKind': balanceKind,
+  'cashBalanceIncluded': cashBalanceIncluded,
+  'captureSourceSlug': captureSourceSlug,
+  'captureMark': captureMark,
+  'captureSender': captureSender,
+  'extraDigits': extraDigits,
+  'fromMessages': fromMessages,
+  'creditLimit': creditLimit,
+  'creditPosition': creditPosition,
+  'owed': owed,
+  'available': available,
+};
+
+/// Default fields of a `MonthStatsDto` wire payload; merge overrides on top.
+Map<String, Object?> sampleMonthStats({
+  Object totalExpense = 0,
+  Object totalIncome = 0,
+  num dailyAverage = 0,
+  int totalTxnCount = 0,
+  int? count,
+  num automatedExpense = 0,
+  num automatedIncome = 0,
+  num? netFlow,
+  String? firstEntryMonth,
+  List<Map<String, Object?>> categoryBreakdown = const [],
+  List<Map<String, Object?>>? purposeBreakdown,
+  List<Map<String, Object?>> dayTrend = const [],
+  List<Map<String, Object?>> dayOfWeekTrend = const [],
+  num previousExpense = 0,
+  num previousIncome = 0,
+  num? expenseChangePercent,
+  num? incomeChangePercent,
+  bool? spendingIncreased,
+  int? comparisonDays,
+  num? comparisonCurrent,
+  num? comparisonPrevious,
+  Map<String, Object?>? topSpendingDay,
+  Map<String, Object?>? mostRecurringExpense,
+}) {
+  final exp = totalExpense is num
+      ? totalExpense
+      : num.tryParse('$totalExpense') ?? 0;
+  final inc = totalIncome is num
+      ? totalIncome
+      : num.tryParse('$totalIncome') ?? 0;
+  return {
+    'totalExpense': totalExpense,
+    'totalIncome': totalIncome,
+    'dailyAverage': dailyAverage,
+    'totalTxnCount': totalTxnCount,
+    'count': count ?? totalTxnCount,
+    'automatedExpense': automatedExpense,
+    'automatedIncome': automatedIncome,
+    'netFlow': netFlow ?? (inc - exp),
+    'firstEntryMonth': firstEntryMonth,
+    'categoryBreakdown': categoryBreakdown,
+    'purposeBreakdown': purposeBreakdown ?? categoryBreakdown,
+    'dayTrend': dayTrend,
+    'dayOfWeekTrend': dayOfWeekTrend,
+    'comparativeAnalysis': {
+      'previousMonth': {
+        'totalExpense': previousExpense,
+        'totalIncome': previousIncome,
+        'netFlow': previousIncome - previousExpense,
+      },
+    },
+    'behavioralInsights': {
+      'expenseChangePercent': expenseChangePercent,
+      'incomeChangePercent': incomeChangePercent,
+      'spendingIncreased': spendingIncreased,
+      'comparison': {
+        'days': comparisonDays,
+        'current': comparisonCurrent ?? exp,
+        'previous': comparisonPrevious ?? previousExpense,
+      },
+      'topSpendingDay': topSpendingDay,
+      'mostRecurringExpense': mostRecurringExpense,
+    },
+  };
+}
+
+/// Default fields of a `GoalDto` wire row; merge overrides on top.
+Map<String, Object?> sampleGoal({
+  required int id,
+  required String title,
+  String? description,
+  Object? targetAmount = '10000.00',
+  String? targetDate,
+  String status = 'active',
+  num savedAmount = 0,
+  num? remainingAmount,
+  num? monthlyNeeded,
+  Object? aiPlan,
+  String? lastAnalyzedAt,
+  String? createdAt,
+}) => {
+  'id': id,
+  'title': title,
+  'description': description,
+  'targetAmount': targetAmount,
+  'targetDate': targetDate,
+  'status': status,
+  'savedAmount': savedAmount,
+  'remainingAmount': remainingAmount,
+  'monthlyNeeded': monthlyNeeded,
+  'aiPlan': ?aiPlan,
+  'lastAnalyzedAt': ?lastAnalyzedAt,
+  'createdAt': ?createdAt,
+};
+
+/// Default fields of a `BudgetStatusDto` wire row; merge overrides on top.
+Map<String, Object?> sampleBudget({
+  required int id,
+  required String title,
+  String? category,
+  String? purposeCategoryId,
+  String? purposeCategory,
+  Object monthlyLimit = '1000.00',
+  int? linkedGoalId,
+  num currentSpent = 0,
+  int percentage = 0,
+  bool isExceeded = false,
+  bool isNearLimit = false,
+}) => {
+  'id': id,
+  'title': title,
+  'category': category,
+  'purposeCategoryId': purposeCategoryId,
+  'purposeCategory': purposeCategory,
+  'monthlyLimit': monthlyLimit,
+  'linkedGoalId': linkedGoalId,
+  'currentSpent': currentSpent,
+  'percentage': percentage,
+  'isExceeded': isExceeded,
+  'isNearLimit': isNearLimit,
+};
 
 /// A phone user as `localAuth.me` answers it.
 Map<String, Object?> phoneUser({String name = 'منى'}) => {

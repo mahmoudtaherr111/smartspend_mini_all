@@ -52,16 +52,16 @@ void main() {
       answerSampleMonth(api);
       api.answer(
         'expense.getMonthlyStats',
-        (_) => {
-          'totalExpense': '3000',
-          'comparativeAnalysis': {
-            'previousMonth': {'totalExpense': 6000},
-          },
-          'behavioralInsights': {
-            'expenseChangePercent': null,
-            'comparison': {'days': 25, 'current': 3000, 'previous': 0},
-          },
-        },
+        (_) => sampleMonthStats(
+          totalExpense: '3000',
+          totalIncome: 0,
+          dailyAverage: 100,
+          previousExpense: 6000,
+          expenseChangePercent: null,
+          comparisonDays: 25,
+          comparisonCurrent: 3000,
+          comparisonPrevious: 0,
+        ),
       );
       await _openStats(tester, api);
 
@@ -126,13 +126,15 @@ void main() {
     answerSampleMonth(api);
     api.answer(
       'expense.getMonthlyStats',
-      (_) => {
-        'totalExpense': 200,
-        'totalTxnCount': 2,
-        'categoryBreakdown': [
+      (_) => sampleMonthStats(
+        totalExpense: 200,
+        totalIncome: 0,
+        dailyAverage: 10,
+        totalTxnCount: 2,
+        categoryBreakdown: [
           {'name': 'أكل وشرب', 'value': 200, 'count': 2},
         ],
-        'purposeBreakdown': [
+        purposeBreakdown: [
           {
             'name': 'أكل برّه',
             'value': 200,
@@ -140,7 +142,7 @@ void main() {
             'category': {'kind': 'purpose', 'id': 'dining'},
           },
         ],
-      },
+      ),
     );
     await _openStats(tester, api);
 
@@ -164,30 +166,30 @@ void main() {
       answerSampleMonth(api);
       api.answer(
         'expense.getMonthlyStats',
-        (_) => {
-          'totalExpense': 1380,
-          'totalIncome': 15000,
-          'dailyAverage': 60,
-          'totalTxnCount': 5,
-          'categoryBreakdown': [
+        (_) => sampleMonthStats(
+          totalExpense: 1380,
+          totalIncome: 15000,
+          dailyAverage: 60,
+          totalTxnCount: 5,
+          categoryBreakdown: [
             {'name': 'أكل وشرب', 'value': 1680, 'count': 4},
             {'name': 'تسوق', 'value': -300, 'count': 1},
           ],
-        },
+        ),
       );
       api.answer(
         'expense.list',
         (_) => {
           'items': [
-            {
-              'id': 91,
-              'amount': '-300.00',
-              'type': 'expense',
-              'category': 'تسوق',
-              'description': 'مرتجع أمازون',
-              'date': DateTime.now().toUtc().toIso8601String(),
-            },
+            sampleLedgerEntry(
+              id: 91,
+              amount: '-300.00',
+              category: 'تسوق',
+              description: 'مرتجع أمازون',
+              date: DateTime.now().toUtc().toIso8601String(),
+            ),
           ],
+          'nextCursor': null,
           'total': 1,
         },
       );
@@ -259,15 +261,15 @@ void main() {
     tester,
   ) async {
     final api = FakeApi()
-      ..answer(
-        'expense.getMonthlyStats',
-        (_) => {'totalExpense': 0, 'totalIncome': 0, 'totalTxnCount': 0},
-      )
+      ..answer('expense.getMonthlyStats', (_) => sampleMonthStats())
       ..answer(
         'expense.getMonthSummary',
         (_) => {'totalIncome': 0, 'totalExpense': 0, 'count': 0},
       )
-      ..answer('expense.list', (_) => {'items': <Object>[], 'total': 0});
+      ..answer(
+        'expense.list',
+        (_) => {'items': <Object>[], 'nextCursor': null, 'total': 0},
+      );
     await _openStats(tester, api);
 
     expect(find.byType(EmptyState), findsOneWidget);
@@ -335,15 +337,15 @@ void main() {
     (tester) async {
       final deleted = <int>{};
       final today = DateTime.now().toUtc().toIso8601String();
-      Map<String, Object?> row(int id, int amount, {int? feeOf}) => {
-        'id': id,
-        'amount': '$amount',
-        'type': 'expense',
-        'category': 'أكل وشرب',
-        'description': 'رقم $id',
-        'date': today,
-        'parentExpenseId': ?feeOf,
-      };
+      Map<String, Object?> row(int id, int amount, {int? feeOf}) =>
+          sampleLedgerEntry(
+            id: id,
+            amount: '$amount',
+            category: 'أكل وشرب',
+            description: 'رقم $id',
+            date: today,
+            parentExpenseId: feeOf,
+          );
       final rows = [row(9, 180), row(8, 5, feeOf: 9), row(7, 15)];
       List<Map<String, Object?>> there() => [
         for (final row in rows)
@@ -362,19 +364,22 @@ void main() {
         )
         ..answer(
           'expense.getMonthlyStats',
-          (_) => {
-            'totalExpense': 200,
-            'categoryBreakdown': [
+          (_) => sampleMonthStats(
+            totalExpense: 200,
+            totalIncome: 0,
+            dailyAverage: 10,
+            totalTxnCount: there().length,
+            categoryBreakdown: [
               {
                 'name': 'أكل وشرب',
                 'value': [
                   for (final row in there())
                     int.parse(row['amount']! as String),
-                ].fold(0, (sum, amount) => sum + amount),
+                ].fold<int>(0, (sum, amount) => sum + amount),
                 'count': there().length,
               },
             ],
-          },
+          ),
         )
         ..answer('expense.delete', (_) {
           deleted.addAll([9, 8]);
@@ -489,24 +494,31 @@ void main() {
   test(
     'reads and round-trips server answers and financial month boundaries',
     () {
-      final stats = MonthStats.fromJson(const {
-        'totalExpense': '4250.50',
-        'categoryBreakdown': [
-          {'name': 'أكل وشرب', 'value': 1680, 'count': 11},
-          {'value': 3},
-        ],
-        'behavioralInsights': {
-          'comparison': {'days': 8, 'current': 540, 'previous': 500},
-          'expenseChangePercent': 8,
-        },
-      });
+      final stats = MonthStats.fromJson(
+        sampleMonthStats(
+          totalExpense: '4250.50',
+          totalIncome: 0,
+          dailyAverage: 141.68,
+          totalTxnCount: 11,
+          categoryBreakdown: [
+            {'name': 'أكل وشرب', 'value': 1680, 'count': 11},
+          ],
+          comparisonDays: 8,
+          comparisonCurrent: 540,
+          comparisonPrevious: 500,
+          expenseChangePercent: 8,
+        ),
+      );
       expect(stats.expense, 4250.5);
       expect(stats.income, 0);
       expect(stats.categories.single.name, 'أكل وشرب');
       expect(stats.comparisonDays, 8);
       expect(stats.changePercent, 8);
       expect(stats.isEmpty, isFalse);
-      expect(MonthStats.fromJson(const {}).isEmpty, isTrue);
+      expect(
+        () => MonthStats.fromJson(const {}),
+        throwsA(isA<ApiContractException>()),
+      );
 
       final roundTrip = MonthStats.fromJson(stats.toJson());
       expect(roundTrip.expense, 4250.5);

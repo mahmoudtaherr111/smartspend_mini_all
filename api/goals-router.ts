@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { goalContributionOutputSchema, goalsListOutputSchema } from "../contracts/mobile-outputs";
 import { router, authedProcedure, goalAnalysisProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
@@ -79,7 +80,7 @@ async function trackGoalTokens(
 }
 
 export const goalsRouter = router({
-  list: authedProcedure.query(async ({ ctx }) => {
+  list: authedProcedure.output(goalsListOutputSchema).query(async ({ ctx }) => {
     try {
       const goals = await db
         .select()
@@ -204,6 +205,7 @@ export const goalsRouter = router({
 
   contributions: authedProcedure
     .input(z.object({ goalId: z.number().int().positive() }))
+    .output(z.array(goalContributionOutputSchema))
     .query(async ({ ctx, input }) =>
       db
         .select({ id: goalContributions.id, amount: goalContributions.amount, createdAt: goalContributions.createdAt })

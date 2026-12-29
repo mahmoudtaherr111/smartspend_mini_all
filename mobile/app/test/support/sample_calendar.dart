@@ -7,14 +7,14 @@ import 'test_app.dart';
 void answerSampleCalendar(FakeApi api, {int? salaryDay = 25}) {
   api.answer(
     'profile.getSmartProfile',
-    (_) => {
-      'financialInfo': {
+    (_) => sampleSmartProfile(
+      financialInfo: {
         if (salaryDay != null) ...{
           'hasFixedSalary': true,
           'salaryDay': salaryDay,
         },
       },
-    },
+    ),
   );
   api.answer('coach.overview', (_) => sampleCoachOverview());
   api.answer('coach.setStepStatus', (input) {

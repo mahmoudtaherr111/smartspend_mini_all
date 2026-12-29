@@ -1,4 +1,4 @@
-import '../ledger/ledger_models.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 
 /// One balance row from `expense.getDebtBalances`.
 final class DebtBalance {
@@ -15,21 +15,23 @@ final class DebtBalance {
     this.fromCommitments = 0,
   });
 
-  factory DebtBalance.fromJson(Map<String, Object?> json) => DebtBalance(
-    contactId: (json['contactId'] as num?)?.toInt(),
-    name: json['name'] as String? ?? '',
-    balance: readAmount(json['balance']) ?? 0,
-    lent: readAmount(json['lent']) ?? 0,
-    received: readAmount(json['received']) ?? 0,
-    count: (json['count'] as num?)?.toInt() ?? 0,
-    note: (json['note'] as String?)?.trim(),
-    expenseId: (json['expenseId'] as num?)?.toInt(),
-    fromCommitments: readAmount(json['fromCommitments']) ?? 0,
-    lastDate: switch (json['lastDate']) {
-      final String value => DateTime.tryParse(value)?.toLocal(),
-      _ => null,
-    },
+  factory DebtBalance.fromDto(DebtBalanceDto dto) => DebtBalance(
+    contactId: dto.contactId,
+    name: dto.name,
+    balance: dto.balance,
+    lent: dto.lent,
+    received: dto.received,
+    count: dto.count,
+    note: dto.note?.trim(),
+    expenseId: dto.expenseId,
+    fromCommitments: dto.fromCommitments ?? 0,
+    lastDate: dto.lastDate != null
+        ? DateTime.tryParse(dto.lastDate!)?.toLocal()
+        : null,
   );
+
+  factory DebtBalance.fromJson(Map<String, Object?> json) =>
+      DebtBalance.fromDto(DebtBalanceDto.fromJson(json));
 
   final int? contactId;
   final String name;
@@ -66,14 +68,14 @@ final class DebtsSummary {
     required this.youOwe,
   });
 
-  factory DebtsSummary.fromJson(Map<String, Object?> json) => DebtsSummary(
-    balances: [
-      for (final item in json['balances'] as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) DebtBalance.fromJson(item),
-    ],
-    owedToYou: readAmount(json['owedToYou']) ?? 0,
-    youOwe: readAmount(json['youOwe']) ?? 0,
+  factory DebtsSummary.fromDto(DebtsSummaryDto dto) => DebtsSummary(
+    balances: [for (final item in dto.balances) DebtBalance.fromDto(item)],
+    owedToYou: dto.owedToYou,
+    youOwe: dto.youOwe,
   );
+
+  factory DebtsSummary.fromJson(Map<String, Object?> json) =>
+      DebtsSummary.fromDto(DebtsSummaryDto.fromJson(json));
 
   final List<DebtBalance> balances;
   final num owedToYou;

@@ -121,44 +121,36 @@ final class PendingCapture {
   /// The bank or wallet's `capture.sources` slug, when the catalog knows it.
   final String? sourceSlug;
 
+  static PendingCapture? fromDto(PendingCaptureEventDto dto) {
+    final money = dto.reading.amount;
+    if (money == null) return null;
+    final party = dto.reading.counterparty;
+    final source = dto.reading.sourceName;
+    return PendingCapture(
+      eventId: dto.eventId,
+      kind: dto.reading.kind,
+      amount: money.value.toDouble(),
+      currency: money.currency,
+      amountEgp: dto.suggestion.amountEgp?.toDouble(),
+      party: party != null
+          ? (party.name ??
+                (party.phoneTail != null ? '••${party.phoneTail}' : null))
+          : null,
+      source: source?.ar,
+      category: dto.suggestion.category,
+      subCategory: dto.suggestion.subCategory,
+      certain: dto.reading.confidence == 'certain',
+      possibleDuplicate: dto.possibleDuplicate,
+      needsDirection: dto.reading.direction == null,
+      sourceEn: source?.en,
+      card: dto.reading.cardSuffix ?? dto.reading.accountSuffix,
+      sourceSlug: dto.reading.sourceSlug,
+    );
+  }
+
   static PendingCapture? fromJson(Object? data) {
     if (data is! Map<String, Object?>) return null;
-    final reading = data['reading'];
-    final suggestion = data['suggestion'];
-    final id = data['eventId'];
-    if (reading is! Map<String, Object?> ||
-        suggestion is! Map<String, Object?> ||
-        id is! int) {
-      return null;
-    }
-    final money = reading['amount'];
-    if (money is! Map<String, Object?> || money['value'] is! num) return null;
-    final party = reading['counterparty'];
-    final source = reading['sourceName'];
-    return PendingCapture(
-      eventId: id,
-      kind: reading['kind'] as String? ?? 'other',
-      amount: (money['value'] as num).toDouble(),
-      currency: money['currency'] as String? ?? 'EGP',
-      amountEgp: (suggestion['amountEgp'] as num?)?.toDouble(),
-      party: party is Map<String, Object?>
-          ? (party['name'] as String? ??
-                (party['phoneTail'] is String
-                    ? '••${party['phoneTail']}'
-                    : null))
-          : null,
-      source: source is Map<String, Object?> ? source['ar'] as String? : null,
-      category: suggestion['category'] as String? ?? '',
-      subCategory: suggestion['subCategory'] as String? ?? '',
-      certain: reading['confidence'] == 'certain',
-      possibleDuplicate: data['possibleDuplicate'] == true,
-      needsDirection: reading['direction'] == null,
-      sourceEn: source is Map<String, Object?> ? source['en'] as String? : null,
-      card:
-          reading['cardSuffix'] as String? ??
-          reading['accountSuffix'] as String?,
-      sourceSlug: reading['sourceSlug'] as String?,
-    );
+    return fromDto(PendingCaptureEventDto.fromJson(data));
   }
 }
 
@@ -251,32 +243,24 @@ final class NotMinePreview {
     this.moneyIn = 0,
   });
 
-  factory NotMinePreview.fromJson(Map<String, Object?> json) {
-    final past = json['past'];
-    final money = past is Map<String, Object?>
-        ? past
-        : const <String, Object?>{};
-    num amount(Object? value) => switch (value) {
-      final num number => number,
-      final String text => num.tryParse(text) ?? 0,
-      _ => 0,
-    };
-    return NotMinePreview(
-      walletId: (json['walletId'] as num?)?.toInt(),
-      walletName: json['walletName'] as String?,
-      sourceSlug: json['sourceSlug'] as String?,
-      sender: json['sender'] as String?,
-      digits: [
-        for (final digits in (json['digits'] as List<Object?>? ?? const []))
-          if (digits is String && digits.isNotEmpty) digits,
-      ],
-      mark: json['mark'] as String?,
-      wholeSender: json['wholeSender'] == true,
-      pastCount: (money['count'] as num?)?.toInt() ?? 0,
-      moneyOut: amount(money['moneyOut']),
-      moneyIn: amount(money['moneyIn']),
-    );
-  }
+  factory NotMinePreview.fromDto(NotMinePreviewDto dto) => NotMinePreview(
+    walletId: dto.walletId,
+    walletName: dto.walletName,
+    sourceSlug: dto.sourceSlug,
+    sender: dto.sender,
+    digits: [
+      for (final digits in dto.digits)
+        if (digits.isNotEmpty) digits,
+    ],
+    mark: dto.mark,
+    wholeSender: dto.wholeSender,
+    pastCount: dto.past.count,
+    moneyOut: dto.past.moneyOut,
+    moneyIn: dto.past.moneyIn,
+  );
+
+  factory NotMinePreview.fromJson(Map<String, Object?> json) =>
+      NotMinePreview.fromDto(NotMinePreviewDto.fromJson(json));
 
   /// The person's account for this card: removing the past removes it too.
   final int? walletId;
@@ -495,8 +479,18 @@ class CaptureApi {
   Future<List<PendingCapture>> pending() async {
     final data = await _client.query(Procedures.capture.pending);
     return [
-      for (final item in data is List<Object?> ? data : const <Object?>[])
-        ?PendingCapture.fromJson(item),
+      for (final item in requirePayloadList(
+        data,
+        type: 'PendingCaptureEventDto',
+      ))
+        ?PendingCapture.fromDto(
+          requireDto(
+            item,
+            PendingCaptureEventDto.fromJson,
+            type: 'PendingCaptureEventDto',
+            field: '<item>',
+          ),
+        ),
     ];
   }
 
@@ -526,7 +520,7 @@ class CaptureApi {
       input: target.input,
     );
     return NotMinePreview.fromJson(
-      data is Map<String, Object?> ? data : const {},
+      requirePayloadObject(data, type: 'NotMinePreviewDto'),
     );
   }
 

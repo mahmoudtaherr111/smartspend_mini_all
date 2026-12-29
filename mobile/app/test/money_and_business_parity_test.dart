@@ -142,12 +142,12 @@ void main() {
           final data = path == 'goals.list'
               ? {
                   'goals': [
-                    {
-                      'id': 7,
-                      'title': 'شنطة المدرسة',
-                      'targetAmount': 3000,
-                      'status': 'active',
-                    },
+                    sampleGoal(
+                      id: 7,
+                      title: 'شنطة المدرسة',
+                      targetAmount: 3000,
+                      status: 'active',
+                    ),
                   ],
                   'isPro': pro,
                 }
@@ -201,12 +201,13 @@ void main() {
       (tester) async {
         var deletedGoalId = 0;
         var currentGoals = <Map<String, Object?>>[
-          {
-            'id': 55,
-            'title': 'شراء سيارة',
-            'targetAmount': 250000,
-            'status': 'active',
-          },
+          sampleGoal(
+            id: 55,
+            title: 'شراء سيارة',
+            targetAmount: 250000,
+            status: 'active',
+            savedAmount: 0,
+          ),
         ];
 
         final client = MockClient((request) async {
@@ -280,16 +281,17 @@ void main() {
 
         // Simulate live provider update adding AI analysis to goal 55
         currentGoals = [
-          {
-            'id': 55,
-            'title': 'شراء سيارة',
-            'targetAmount': 250000,
-            'status': 'active',
-            'aiPlan': {
+          sampleGoal(
+            id: 55,
+            title: 'شراء سيارة',
+            targetAmount: 250000,
+            status: 'active',
+            savedAmount: 0,
+            aiPlan: {
               'insight': 'خطة توفير ممتازة خلال 10 شهور.',
               'plan': ['توفير 25,000 ج.م شهرياً'],
             },
-          },
+          ),
         ];
         final container = ProviderScope.containerOf(
           tester.element(find.byType(GoalDetailSheet)),

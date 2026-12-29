@@ -137,12 +137,9 @@ void main() {
     app.ledgerStore.ledger = StoredLedger(
       accountKey: 'phone:42',
       wallets: [
-        Wallet.fromJson(const {
-          'id': 1,
-          'name': 'كارت منى الخاص',
-          'provider': 'CIB',
-          'balance': '9000',
-        }),
+        Wallet.fromJson(
+          sampleWallet(id: 1, name: 'كارت منى الخاص', balance: '9000'),
+        ),
       ],
     );
     await app.pump(tester);
@@ -321,15 +318,14 @@ void main() {
   ) async {
     final api = FakeApi();
     answerSampleMonth(api);
-    Map<String, Object?> row(int id, String description) => {
-      'id': id,
-      'amount': '10.00',
-      'type': 'expense',
-      'category': 'أكل وشرب',
-      'description': description,
-      'walletId': 1,
-      'date': '2026-10-0${id}T10:00:00.000Z',
-    };
+    Map<String, Object?> row(int id, String description) => sampleLedgerEntry(
+      id: id,
+      amount: '10.00',
+      category: 'أكل وشرب',
+      description: description,
+      walletId: 1,
+      date: '2026-10-0${id}T10:00:00.000Z',
+    );
     var fail = true;
     api.answer('wallet.getWalletTransactions', (input) {
       final cursor = (input! as Map)['cursor'];
@@ -381,16 +377,16 @@ void main() {
         ..answer(
           'wallet.getWallets',
           (_) => [
-            {
-              'id': 1,
-              'name': 'كارت CIB',
-              'provider': 'CIB',
-              'balance': '100.00',
-              'currentBalance': -850,
-              'balanceMoved': -950,
-              'lastFourDigits': '4821',
-              'balanceObservedAt': observed,
-            },
+            sampleWallet(
+              id: 1,
+              name: 'كارت CIB',
+              provider: 'CIB',
+              balance: '100.00',
+              currentBalance: -850,
+              balanceMoved: -950,
+              lastFourDigits: '4821',
+              balanceObservedAt: observed,
+            ),
           ],
         )
         ..answer('wallet.updateWallet', (_) => {'success': true});
@@ -472,15 +468,15 @@ void main() {
         ..answer(
           'wallet.getWallets',
           (_) => [
-            {
-              'id': 1,
-              'name': 'كارت CIB',
-              'provider': 'CIB',
-              'balance': '0',
-              'lastFourDigits': '4821',
-              'captureSourceSlug': 'cib',
-              'fromMessages': 'new',
-            },
+            sampleWallet(
+              id: 1,
+              name: 'كارت CIB',
+              provider: 'CIB',
+              balance: '0',
+              lastFourDigits: '4821',
+              captureSourceSlug: 'cib',
+              fromMessages: 'new',
+            ),
           ],
         )
         ..answer(
@@ -489,6 +485,7 @@ void main() {
             'walletId': 1,
             'walletName': 'كارت CIB',
             'sourceSlug': 'cib',
+            'sender': null,
             'digits': ['4821'],
             'mark': null,
             'wholeSender': false,
@@ -745,15 +742,17 @@ void main() {
     },
   );
 
-  test('reads and round-trips server rows, tolerating what is missing', () {
-    final wallet = Wallet.fromJson(const {
-      'id': 4,
-      'name': 'Old card',
-      'provider': 'SomethingNew',
-      'balance': '-150.25',
-      'lastFourDigits': '',
-      'balanceObservedAt': '2026-10-30T10:15:00.000Z',
-    });
+  test('reads and round-trips server rows, enforcing required fields', () {
+    final wallet = Wallet.fromJson(
+      sampleWallet(
+        id: 4,
+        name: 'Old card',
+        provider: 'SomethingNew',
+        balance: '-150.25',
+        lastFourDigits: '',
+        balanceObservedAt: '2026-10-30T10:15:00.000Z',
+      ),
+    );
     expect(wallet.kind, WalletKind.card);
     expect(wallet.balance, -150.25);
     expect(wallet.lastFour, isNull);
@@ -768,60 +767,73 @@ void main() {
     expect(stored.wallets!.single.toJson()['provider'], 'SomethingNew');
     expect(stored.wallets!.single.balance, -150.25);
 
-    final month = WalletMonth.fromJson(const {'moneyIn': '12.50'});
+    final month = WalletMonth.fromJson(const {
+      'moneyIn': '12.50',
+      'moneyOut': '4.25',
+      'count': 2,
+    });
     expect(month.moneyIn, 12.5);
-    expect(month.moneyOut, 0);
-    expect(month.count, 0);
+    expect(month.moneyOut, 4.25);
+    expect(month.count, 2);
+    expect(
+      () => WalletMonth.fromJson(const {'moneyIn': '12.50'}),
+      throwsA(isA<ApiContractException>()),
+    );
   });
 
   test(
     'staleWallets ignores credit cards and uninitialized message accounts',
     () {
       final now = DateTime(2026, 12, 17, 12);
-      final fresh = Wallet.fromJson({
-        'id': 1,
-        'name': 'CIB',
-        'provider': 'CIB',
-        'balance': '5000',
-        'balanceObservedAt': now
-            .subtract(const Duration(days: 5))
-            .toUtc()
-            .toIso8601String(),
-      });
-      final staleManual = Wallet.fromJson({
-        'id': 2,
-        'name': 'كاش',
-        'provider': 'Cash',
-        'balance': '1200',
-        'balanceObservedAt': now
-            .subtract(const Duration(days: 10))
-            .toUtc()
-            .toIso8601String(),
-      });
-      final staleUnknownAge = Wallet.fromJson(const {
-        'id': 3,
-        'name': 'InstaPay',
-        'provider': 'InstaPay',
-        'balance': '6200',
-      });
-      final creditCard = Wallet.fromJson({
-        'id': 4,
-        'name': 'فيزا ائتمان',
-        'provider': 'CIB',
-        'balance': '-2000',
-        'balanceKind': 'credit',
-        'cashBalanceIncluded': false,
-        'balanceObservedAt': now
-            .subtract(const Duration(days: 15))
-            .toUtc()
-            .toIso8601String(),
-      });
-      final autoNoBalance = Wallet.fromJson(const {
-        'id': 5,
-        'name': 'حساب جديد',
-        'provider': 'NBE',
-        'balance': '0',
-      });
+      final fresh = Wallet.fromJson(
+        sampleWallet(
+          id: 1,
+          name: 'CIB',
+          provider: 'CIB',
+          balance: '5000',
+          balanceObservedAt: now
+              .subtract(const Duration(days: 5))
+              .toUtc()
+              .toIso8601String(),
+        ),
+      );
+      final staleManual = Wallet.fromJson(
+        sampleWallet(
+          id: 2,
+          name: 'كاش',
+          provider: 'Cash',
+          balance: '1200',
+          balanceObservedAt: now
+              .subtract(const Duration(days: 10))
+              .toUtc()
+              .toIso8601String(),
+        ),
+      );
+      final staleUnknownAge = Wallet.fromJson(
+        sampleWallet(
+          id: 3,
+          name: 'InstaPay',
+          provider: 'InstaPay',
+          balance: '6200',
+        ),
+      );
+      final creditCard = Wallet.fromJson(
+        sampleWallet(
+          id: 4,
+          name: 'فيزا ائتمان',
+          provider: 'CIB',
+          balance: '-2000',
+          balanceKind: 'credit',
+          cashBalanceIncluded: false,
+          balanceObservedAt: now
+              .subtract(const Duration(days: 15))
+              .toUtc()
+              .toIso8601String(),
+        ),
+      );
+      final autoNoBalance = Wallet.fromJson(
+        sampleWallet(id: 5, name: 'حساب جديد', provider: 'NBE', balance: '0'),
+      );
 
       final result = staleWallets([
         fresh,

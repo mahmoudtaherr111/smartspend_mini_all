@@ -1,8 +1,24 @@
-import { MOVEMENT_KINDS, movementOf, type MovementKind } from "../contracts/ledger-movement";
-import { receiptMetaSchema } from "../contracts/receipts";
+import { movementOf, type MovementKind } from "../contracts/ledger-movement";
+import {
+  ledgerEntryCreateInputSchema,
+  ledgerEntryOutputSchema,
+  ledgerEntryTypeSchema,
+  ledgerEntryUpdateInputSchema,
+  ledgerPageOutputSchema,
+  searchPageOutputSchema,
+} from "../contracts/ledger-entry";
+import {
+  categoryPreviewOutputSchema,
+  debtsSummaryOutputSchema,
+  monthStatsOutputSchema,
+  monthSummaryOutputSchema,
+  seasonSpendingOutputSchema,
+  yearlyStatsOutputSchema,
+} from "../contracts/mobile-outputs";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { economicKindSql, spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
+import { entryStatsColumns } from "./services/ledger-columns";
 import { beforeCursor, encodeExpenseCursor, ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, parseExpenseCursor, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -121,16 +137,7 @@ async function loadBusinessCategoriesForUser(
   }
 }
 
-const transactionTypeSchema = z.enum([
-  "income",
-  "expense",
-  "transfer",
-  "investment",
-]);
-
-const expenseRawText = z.string().min(1).max(ExpenseInputLimits.rawTextMax);
-const expenseCategory = z.string().min(1).max(ExpenseInputLimits.categoryMax);
-const expenseAmount = z.number().positive().max(ExpenseInputLimits.amountMax);
+const transactionTypeSchema = ledgerEntryTypeSchema;
 
 /** The most items one month's statistics load: far above a real month, a guard against abuse. */
 const MONTH_ITEMS_BOUND = 5000;
@@ -193,6 +200,8 @@ type ClarifiedItem = {
   type: string;
   description?: string;
   date?: string;
+  placeHint?: string | null;
+  paymentMethod?: string | null;
   direction?: "incoming" | "outgoing";
   businessId?: number | null;
   person_mentioned?: string;
@@ -283,6 +292,8 @@ export async function saveClarifiedItems(
         subCategory: item.subCategory,
         description: item.description || options.rawText,
         rawText: options.rawText,
+        placeHint: item.placeHint,
+        paymentMethod: item.paymentMethod,
         source: options.source,
         date: clarifiedItemDate(item, options.askedAt),
         contactId: references.contactId,
@@ -1186,8 +1197,6 @@ async function answerByReading(
 
 // Only the server writes this plan to the owner's reading log. The log row is the
 // durable idempotency key for one submission, including its follow-up questions.
-const selectedPurposeSchema = z.object({ category: z.string().min(1).max(64), sub: z.string().min(1).max(64) });
-
 const partialPlanSchema = z.object({
   missing: z.array(z.object({ clause: z.string().min(1), itemId: z.string().uuid() })).min(1),
   businessId: z.number().int().positive().nullable(),
@@ -1350,41 +1359,7 @@ export const expenseRouter = router({
     }),
 
   create: authedProcedure
-    .input(
-      z.object({
-        amount: expenseAmount,
-        type: transactionTypeSchema.default("expense"),
-        category: expenseCategory,
-        purpose: selectedPurposeSchema.optional(),
-        subCategory: z
-          .string()
-          .max(ExpenseInputLimits.subCategoryMax)
-          .optional(),
-        description: z
-          .string()
-          .max(ExpenseInputLimits.descriptionMax)
-          .optional(),
-        rawText: expenseRawText,
-        source: z
-          .enum(["voice", "manual", "ai_parsed", "image", "sms"])
-          .default("manual"),
-        date: z.string().optional(),
-        recordedAt: z.string().max(40).optional(),
-        contactId: z.number().int().positive().optional(),
-        classificationLogId: z.number().int().positive().optional(),
-        readingItemId: z.string().uuid().optional(),
-        businessId: z.number().int().positive().optional(),
-        counterWalletId: z.number().int().positive().optional(),
-        movementKind: z.enum(MOVEMENT_KINDS).optional(),
-        walletId: z.number().int().positive().optional(),
-        clientRequestId: z.string().min(1).max(64).optional(),
-        direction: z.enum(["incoming", "outgoing"]).optional(),
-        personName: z.string().max(60).optional(),
-        personRelationship: z.string().max(40).optional(),
-        receiptMeta: receiptMetaSchema.optional(),
-        parsedMetadata: z.record(z.string(), z.any()).optional(),
-      }),
-    )
+    .input(ledgerEntryCreateInputSchema)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
       const requestUserType = ctx.user!.type;
@@ -1439,6 +1414,8 @@ export const expenseRouter = router({
           subCategory: input.subCategory,
           description: input.description || "",
           rawText: input.rawText,
+          placeHint: input.placeHint,
+          paymentMethod: input.paymentMethod,
           source: input.source,
           date: expenseDate,
           contactId: references.contactId,
@@ -1472,36 +1449,7 @@ export const expenseRouter = router({
     }),
 
   batchCreate: authedProcedure
-    .input(
-      z.array(
-        z.object({
-          amount: expenseAmount,
-          type: transactionTypeSchema.default("expense"),
-          category: expenseCategory,
-          purpose: selectedPurposeSchema.optional(),
-          subCategory: z.string().max(ExpenseInputLimits.subCategoryMax).optional(),
-          description: z.string().max(ExpenseInputLimits.descriptionMax).optional(),
-          rawText: expenseRawText,
-          source: z.enum(["voice", "manual", "ai_parsed", "image", "sms"]).default("manual"),
-          date: z.string().optional(),
-          recordedAt: z.string().max(40).optional(),
-          contactId: z.number().int().positive().optional(),
-          classificationLogId: z.number().int().positive().optional(),
-          readingItemId: z.string().uuid().optional(),
-          businessId: z.number().int().positive().optional(),
-          counterWalletId: z.number().int().positive().optional(),
-          movementKind: z.enum(MOVEMENT_KINDS).optional(),
-          walletId: z.number().int().positive().optional(),
-          clientRequestId: z.string().min(1).max(64).optional(),
-          // Which way a transfer moved (a loan given or received, a gam3eya payment or payout).
-          direction: z.enum(["incoming", "outgoing"]).optional(),
-          // The person named beside a purpose category, linked to a contact on save.
-          personName: z.string().max(60).optional(),
-          personRelationship: z.string().max(40).optional(),
-          receiptMeta: receiptMetaSchema.optional(),
-        })
-      ).max(100, "حد أقصى 100 عملية في الطلب الواحد")
-    )
+    .input(z.array(ledgerEntryCreateInputSchema).max(100, "حد أقصى 100 عملية في الطلب الواحد"))
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -1569,6 +1517,8 @@ export const expenseRouter = router({
         subCategory: item.subCategory,
         description: item.description || "",
         rawText: item.rawText,
+        placeHint: item.placeHint,
+        paymentMethod: item.paymentMethod,
         source: item.source,
         date: item.date ? new Date(item.date) : resolveRecordedAt(item.recordedAt),
         contactId: references[index].contactId,
@@ -1640,6 +1590,7 @@ export const expenseRouter = router({
         partialLogId: z.number().int().positive().optional(),
       }),
     )
+    .output(z.array(ledgerEntryOutputSchema))
     .query(async ({ ctx, input }) => {
       const owner = { userId: ctx.user!.id, userType: ctx.user!.type };
       const rows = await ledgerEntriesByRequestId(owner, [...new Set(input.clientRequestIds)]);
@@ -1674,6 +1625,7 @@ export const expenseRouter = router({
         })
         .optional(),
     )
+    .output(ledgerPageOutputSchema)
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -1746,6 +1698,7 @@ export const expenseRouter = router({
         cursor: z.string().min(3).max(64).optional(),
       }),
     )
+    .output(searchPageOutputSchema)
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -1820,6 +1773,7 @@ export const expenseRouter = router({
 
   getById: authedProcedure
     .input(z.object({ id: z.number() }))
+    .output(ledgerEntryOutputSchema.nullable())
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -1836,38 +1790,7 @@ export const expenseRouter = router({
     }),
 
   update: authedProcedure
-    .input(
-      z.object({
-        id: z.number(),
-        amount: expenseAmount.optional(),
-        linkedFeeAmount: z.number().finite().min(0).max(ExpenseInputLimits.amountMax).optional(),
-        type: transactionTypeSchema.optional(),
-        /** An expense whose money came back; stored negative (ledgerAmount). */
-        refund: z.boolean().optional(),
-        category: expenseCategory.optional(),
-        purpose: selectedPurposeSchema.optional(),
-        subCategory: z
-          .string()
-          .max(ExpenseInputLimits.subCategoryMax || 100)
-          .optional(),
-        description: z
-          .string()
-          .max(ExpenseInputLimits.descriptionMax)
-          .optional(),
-        rawText: expenseRawText.optional(),
-        date: z.string().optional(),
-        counterWalletId: z.number().int().positive().nullable().optional(),
-        movementKind: z.enum(MOVEMENT_KINDS).optional(),
-        direction: z.enum(["incoming", "outgoing"]).optional(),
-        walletId: z.number().int().positive().nullable().optional(),
-        businessId: z.number().int().positive().nullable().optional(),
-        contactId: z.number().int().positive().nullable().optional(),
-        /** Links the person the entry now names, or nobody, the way `expense.create` does. */
-        relinkPerson: z.boolean().optional(),
-        personName: z.string().max(60).optional(),
-        personRelationship: z.string().max(40).optional(),
-      }),
-    )
+    .input(ledgerEntryUpdateInputSchema)
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -1910,6 +1833,8 @@ export const expenseRouter = router({
         subCategory,
         description: input.description,
         rawText: input.rawText,
+        placeHint: input.placeHint,
+        paymentMethod: input.paymentMethod,
         date: input.date !== undefined ? new Date(input.date) : undefined,
         walletId: input.walletId,
         businessId: input.businessId,
@@ -2039,6 +1964,7 @@ export const expenseRouter = router({
   /** Old clients may query while typing. Reading only runs on a submitted sentence. */
   previewCategory: authedProcedure
     .input(z.object({ text: z.string().trim().min(1).max(ExpenseInputLimits.rawTextMax) }))
+    .output(categoryPreviewOutputSchema.nullable())
     .query((): { amount: number; category: string; subCategory: string; itemCount: number } | null => null),
 
   /** Installment plans with «فاضل كام قسط» for each. */
@@ -2094,6 +2020,7 @@ export const expenseRouter = router({
    */
   getSeasonSpending: authedProcedure
     .input(z.object({ season: z.enum(SEASON_IDS), year: z.number().int().min(2000).max(2100).optional() }))
+    .output(seasonSpendingOutputSchema)
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -2154,6 +2081,7 @@ export const expenseRouter = router({
         businessId: z.number().int().positive().nullable().optional(),
       }),
     )
+    .output(monthSummaryOutputSchema)
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -2215,6 +2143,7 @@ export const expenseRouter = router({
         businessId: z.number().nullable().optional(),
       }),
     )
+    .output(monthStatsOutputSchema)
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
@@ -2420,19 +2349,7 @@ export const expenseRouter = router({
         // the latest 200 used to be taken, which under-counted any busy month. The bound is
         // a safety net far above a real month.
         const items = await db
-          .select({
-            id: expenses.id,
-            amount: expenses.amount,
-            type: expenses.type,
-            category: expenses.category,
-            subCategory: expenses.subCategory,
-            description: expenses.description,
-            rawText: expenses.rawText,
-            source: expenses.source,
-            date: expenses.date,
-            movementKind: expenses.movementKind,
-            movement: expenses.movement,
-          })
+          .select(entryStatsColumns)
           .from(expenses)
           .where(
             and(
@@ -2772,6 +2689,7 @@ export const expenseRouter = router({
         businessId: z.number().int().positive().nullable().optional(),
       }),
     )
+    .output(yearlyStatsOutputSchema)
     .query(async ({ ctx, input }) => {
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
@@ -2889,7 +2807,7 @@ export const expenseRouter = router({
     }),
 
   /** "ليك وعليك": what each person owes the user and what the user owes them, from loans. */
-  getDebtBalances: authedProcedure.query(async ({ ctx }) => {
+  getDebtBalances: authedProcedure.output(debtsSummaryOutputSchema).query(async ({ ctx }) => {
     const { getDebtAndGam3eyaStanding } = await import("./services/debt-ledger");
     const { balances, gam3eya } = await getDebtAndGam3eyaStanding(ctx.user!.id, ctx.user!.type);
     return {

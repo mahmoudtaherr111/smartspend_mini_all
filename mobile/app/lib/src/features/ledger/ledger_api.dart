@@ -40,7 +40,11 @@ class LedgerApi {
         'recordedAt': ?recordedAt?.toUtc().toIso8601String(),
       },
     );
-    return ParseResult.fromJson(_object(data));
+    return ParseResult.fromDto(
+      ParseExpenseDto.fromJson(
+        requirePayloadObject(data, type: 'ParseExpenseDto'),
+      ),
+    );
   }
 
   /// Transcribes and parses a spoken sentence: `ai.parseVoiceExpense` (REC-05).
@@ -65,7 +69,11 @@ class LedgerApi {
         'recordedAt': ?recordedAt?.toUtc().toIso8601String(),
       },
     );
-    return ParseResult.fromJson(_object(data));
+    return ParseResult.fromDto(
+      ParseExpenseDto.fromJson(
+        requirePayloadObject(data, type: 'ParseExpenseDto'),
+      ),
+    );
   }
 
   /// Parses a photographed receipt: `image.parseReceipt` (REC-06).
@@ -84,7 +92,9 @@ class LedgerApi {
         'ocrTextHint': ?ocrTextHint,
       },
     );
-    return ReceiptData.fromJson(_object(data));
+    return ReceiptData.fromJson(
+      requirePayloadObject(data, type: 'ParseReceiptDto'),
+    );
   }
 
   /// Hints which category a sentence belongs to while typing: `expense.previewCategory`.
@@ -116,6 +126,8 @@ class LedgerApi {
       'category': item.category,
       'subCategory': ?item.subCategory,
       'description': ?item.description,
+      'placeHint': ?item.placeHint,
+      'paymentMethod': ?item.paymentMethod,
       'rawText': rawText,
       'source': item.source ?? defaultSource,
       'date': ?item.date,
@@ -176,8 +188,13 @@ class LedgerApi {
       input: {'clientRequestIds': ids, 'partialLogId': ?partialLogId},
     );
     return [
-      for (final item in data as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
+      for (final item in requirePayloadList(data, type: 'LedgerEntryDto'))
+        requireDto(
+          item,
+          LedgerEntry.fromJson,
+          type: 'LedgerEntryDto',
+          field: '<item>',
+        ),
     ];
   }
 
@@ -272,6 +289,8 @@ class LedgerApi {
     String? subCategory,
     SpendingPurpose? purpose,
     String? description,
+    String? placeHint,
+    String? paymentMethod,
     String? date,
     Object? walletId = unchangedField,
     Object? contactId = unchangedField,
@@ -289,6 +308,8 @@ class LedgerApi {
       'subCategory': ?subCategory,
       'purpose': ?purpose?.toJson(),
       'description': ?description,
+      'placeHint': ?placeHint,
+      'paymentMethod': ?paymentMethod,
       'date': ?date,
       if (!identical(walletId, unchangedField)) 'walletId': walletId as int?,
       if (!identical(contactId, unchangedField)) 'contactId': contactId as int?,
@@ -422,11 +443,10 @@ class LedgerApi {
       Procedures.profile.listContacts,
       input: const {'filter': 'all'},
     );
-    final raw = _object(data)['contacts'];
-    return [
-      for (final item in raw as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) ContactSummary.fromJson(item),
-    ];
+    final dto = ContactListDto.fromJson(
+      requirePayloadObject(data, type: 'ContactListDto'),
+    );
+    return [for (final item in dto.contacts) ContactSummary.fromDto(item)];
   }
 
   /// The totals of [month] ("2026-10"), counted from [salaryDay] when the person's month starts on payday, and scoped

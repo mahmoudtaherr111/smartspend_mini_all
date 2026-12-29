@@ -15,6 +15,7 @@ import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { CAPTURE_ACTIONS, CAPTURE_CONSENT_SCOPES } from "../contracts/capture-intake";
 import { CAPTURE_WALLET_KINDS } from "../contracts/capture";
+import { captureActivityItemOutputSchema, notMinePreviewOutputSchema, pendingCaptureEventOutputSchema } from "../contracts/mobile-outputs";
 import { getCaptureCatalog, sourcesForPhones } from "./lib/capture/catalog";
 import { CAPTURE_CONSENT_TEXT_VERSION, captureConsentsOf, setCaptureConsent } from "./lib/capture/consent";
 import { listCaptureDevices, registerCaptureDevice, revokeCaptureDevice } from "./lib/capture/devices";
@@ -55,7 +56,7 @@ export const captureRouter = router({
     categoryId: z.string().max(60).optional(), subCategoryId: z.string().max(60).optional(), purpose: z.string().trim().min(1).max(200).optional(), movementKind: z.enum(MOVEMENT_KINDS).optional(), contactId: z.number().int().positive().nullable().optional(),
   }).refine((input) => input.action !== "set" || !!input.selectedPurpose || !!input.categoryId || !!input.purpose || !!input.movementKind, "اختار فئة أو اكتب الغرض من العملية.")).mutation(({ ctx, input }) => answerPurposeQuestion({ ...ownerOf(ctx), plan: ctx.user.plan }, input.questionId, input)),
   // The person is looking at their messages: what waits for the server is tried now (`nudgeCaptureJobs`).
-  activity: authedProcedure.input(z.object({ limit: z.number().int().min(1).max(50).default(30) }).optional()).query(async ({ ctx, input }) => {
+  activity: authedProcedure.input(z.object({ limit: z.number().int().min(1).max(50).default(30) }).optional()).output(z.array(captureActivityItemOutputSchema)).query(async ({ ctx, input }) => {
     await nudgeCaptureJobs(ownerOf(ctx));
     return captureActivity(ownerOf(ctx), input?.limit);
   }),
@@ -145,7 +146,10 @@ export const captureRouter = router({
     }),
 
   /** What «مش بتاعي» would ignore (an account, a transaction's card, or digits with their bank) and what was recorded from it. */
-  ignoreTarget: authedProcedure.input(ignoreTargetInput).query(async ({ ctx, input }) => ignorePreview(ownerOf(ctx), input)),
+  ignoreTarget: authedProcedure
+    .input(ignoreTargetInput)
+    .output(notMinePreviewOutputSchema)
+    .query(async ({ ctx, input }) => ignorePreview(ownerOf(ctx), input)),
 
   /** Ignores that card from now on; with `removePast`, its recorded rows and its account go too (decision 0084). */
   ignoreAccount: authedProcedure
@@ -179,7 +183,9 @@ export const captureRouter = router({
     }),
 
   /** The captured transactions waiting for the user, newest first, with where each would be filed. */
-  pending: authedProcedure.query(async ({ ctx }) => {
+  pending: authedProcedure
+    .output(z.array(pendingCaptureEventOutputSchema))
+    .query(async ({ ctx }) => {
     // After an upgrade, what was held comes back here first.
     if ((await captureLimitOf(ctx.user!.plan)) === 0) await releaseHeldEvents(ownerOf(ctx));
     return pendingEvents(ownerOf(ctx));

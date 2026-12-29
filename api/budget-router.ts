@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { budgetListOutputSchema } from "../contracts/mobile-outputs";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { db } from "./queries/connection";
@@ -23,7 +24,7 @@ function budgetCategory(input: { category?: string; purposeCategoryId?: string |
 }
 
 export const budgetRouter = router({
-  list: authedProcedure.query(async ({ ctx }) => {
+  list: authedProcedure.output(budgetListOutputSchema).query(async ({ ctx }) => {
     return { budgets: await listBudgetStatuses(ctx.user.id as number, ctx.user.type) };
   }),
 

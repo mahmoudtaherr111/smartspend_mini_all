@@ -31,12 +31,16 @@ final class CommitmentApi {
   final TrpcClient _client;
 
   Future<CommitmentsOverview> overview() async => CommitmentsOverview.fromJson(
-    _object(await _client.query(Procedures.commitments.overview)),
+    requirePayloadObject(
+      await _client.query(Procedures.commitments.overview),
+      type: 'CommitmentsOverviewDto',
+    ),
   );
 
   Future<CommitmentDetail> detail(int id) async => CommitmentDetail.fromJson(
-    _object(
+    requirePayloadObject(
       await _client.query(Procedures.commitments.detail, input: {'id': id}),
+      type: 'CommitmentDetailDto',
     ),
   );
 
@@ -47,16 +51,21 @@ final class CommitmentApi {
       input: {'month': month},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) DueDate.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'DueDateDto'))
+        requireDto(raw, DueDate.fromJson, type: 'DueDateDto', field: '<item>'),
     ];
   }
 
   Future<List<CatalogBrand>> subscriptions() async {
     final data = await _client.query(Procedures.commitments.subscriptions);
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) CatalogBrand.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'CatalogBrandDto'))
+        requireDto(
+          raw,
+          CatalogBrand.fromJson,
+          type: 'CatalogBrandDto',
+          field: '<item>',
+        ),
     ];
   }
 
@@ -68,18 +77,25 @@ final class CommitmentApi {
       input: {'kinds': kinds},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) CatalogBrand.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'CatalogBrandDto'))
+        requireDto(
+          raw,
+          CatalogBrand.fromJson,
+          type: 'CatalogBrandDto',
+          field: '<item>',
+        ),
     ];
   }
 
   /// The admin's default reminder: how many days before and at what hour.
   Future<({int days, int hour})> defaults() async {
-    final data = _object(await _client.query(Procedures.commitments.defaults));
-    return (
-      days: (data['remindDaysBefore'] as num?)?.toInt() ?? 3,
-      hour: (data['remindHour'] as num?)?.toInt() ?? 10,
+    final dto = CommitmentsDefaultsDto.fromJson(
+      requirePayloadObject(
+        await _client.query(Procedures.commitments.defaults),
+        type: 'CommitmentsDefaultsDto',
+      ),
     );
+    return (days: dto.remindDaysBefore, hour: dto.remindHour);
   }
 
   /// Creates a commitment from its shape's fixed fields; returns its id and the dates that had already passed, for the
@@ -172,8 +188,13 @@ final class CommitmentApi {
       input: {'cashflowId': cashflowId, 'dueDay': dueDay},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) PossiblePayment.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'PossiblePaymentDto'))
+        requireDto(
+          raw,
+          PossiblePayment.fromJson,
+          type: 'PossiblePaymentDto',
+          field: '<item>',
+        ),
     ];
   }
 
@@ -230,7 +251,10 @@ final class CommitmentApi {
   }
 
   Future<CommitmentQuestions> questions() async => CommitmentQuestions.fromJson(
-    _object(await _client.query(Procedures.commitments.questions)),
+    requirePayloadObject(
+      await _client.query(Procedures.commitments.questions),
+      type: 'CommitmentQuestionsDto',
+    ),
   );
 
   /// Answers a question: a due check ('paid_off_records', 'not_yet', 'skip'; "I paid it" goes through [pay] or [link]) or a link
@@ -248,8 +272,13 @@ final class CommitmentApi {
       input: {'expenseIds': expenseIds},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) CommitmentLink.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'CommitmentLinkDto'))
+        requireDto(
+          raw,
+          CommitmentLink.fromJson,
+          type: 'CommitmentLinkDto',
+          field: '<item>',
+        ),
     ];
   }
 

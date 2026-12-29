@@ -51,7 +51,9 @@ class SmartProfile extends AsyncNotifier<Map<String, Object?>> {
 
   static Future<Map<String, Object?>> _asked(TrpcClient client) async {
     final data = await client.query(Procedures.profile.getSmartProfile);
-    return data is Map<String, Object?> ? data : const {};
+    final map = requirePayloadObject(data, type: 'SmartProfileDto');
+    SmartProfileDto.fromJson(map);
+    return map;
   }
 }
 

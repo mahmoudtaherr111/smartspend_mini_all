@@ -23,25 +23,27 @@ Map<String, Object?> _entry(
   String? description,
   String? subCategory,
   DateTime? date,
-}) => {
-  'id': id,
-  'amount': amount,
-  'type': type,
-  'category': category,
-  'subCategory': subCategory,
-  'description': description,
-  'date': (date ?? _now.subtract(const Duration(hours: 2)))
+}) => sampleLedgerEntry(
+  id: id,
+  amount: amount,
+  category: category,
+  type: type,
+  subCategory: subCategory,
+  description: description,
+  date: (date ?? _now.subtract(const Duration(hours: 2)))
       .toUtc()
       .toIso8601String(),
-};
+);
 
 /// What `ai.parseExpense` answers.
 Map<String, Object?> _parsed(
   String decision,
   List<Map<String, Object?>> items, {
+  String text = 'غدا 100',
   String? question,
   int? clarificationId,
 }) => {
+  'text': text,
   'decision': decision,
   'items': items,
   'clarificationQuestion': question,
@@ -290,6 +292,7 @@ void main() {
                   date: DateTime(2026, 10, 18, 9),
                 ),
               ],
+              'nextCursor': null,
               'total': 2,
             },
           );
@@ -890,6 +893,7 @@ void main() {
           'expense.list',
           (_) => {
             'items': [_entry(3, '185.00', 'أكل وشرب', description: 'Talabat')],
+            'nextCursor': null,
             'total': 1,
           },
         )
@@ -917,6 +921,7 @@ void main() {
           'expense.list',
           (_) => {
             'items': [_entry(3, '185.00', 'أكل وشرب', description: 'Talabat')],
+            'nextCursor': null,
             'total': 1,
           },
         )
@@ -948,6 +953,7 @@ void main() {
                 'items': [
                   _entry(3, '185.00', 'أكل وشرب', description: 'Talabat'),
                 ],
+                'nextCursor': null,
                 'total': 1,
               },
             );
@@ -990,6 +996,7 @@ void main() {
               'items': [
                 _entry(3, '185.00', 'أكل وشرب', description: 'Talabat'),
               ],
+              'nextCursor': null,
               'total': 1,
             },
           );
