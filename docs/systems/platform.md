@@ -177,18 +177,10 @@ whole run, so it comes from a pool of its own (`jobLockConnections()` in `api/qu
 on first use, idle ones closed after a minute), never from the pool the job's queries use: when they shared one, ten
 jobs starting in the same minute took all ten connections of a development pool and waited forever for more, and
 every request behind them hung (`tests/scheduler-lock.test.ts`). The process that took the lock writes the
-run to `scheduled_job_runs` (start, duration, `ok` or `failed` with the error's code or class, never its message, and
-the host), kept 14 days; a write that fails, as before migration 0048 is applied, never fails the job and is logged once
+run to `scheduled_job_runs` (start, duration, `ok`, `interrupted` on clean shutdown stop, or `failed` with the error's code or class, never its message, and
+the host), kept 45 days; a write that fails, as before migration 0048 is applied, never fails the job and is logged once
 (`job_runs.write_failed`). Every process registers the schedules (`registerJobSchedule`), crons on or off, so
-`adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is
-older than twice its interval, at least an hour, counted from the first recorded run. `ops-watch` (every 15 minutes)
-tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour), elevated AI call failure rates over the last hour (`ai-failures`, once an hour), and a server check that
-fails on two passes in a row (once per 6 hours; a refused credential, payment or template on the first), so a Redis or database a moment from connected after a restart wakes
-nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
-schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
-[docs/atlas/entrypoints.md](../atlas/entrypoints.md). In short: session, challenge and phone-code cleanup
-(daily), admin messages, now or scheduled (every minute; see [notifications](notifications.md#messages-to-many-people)) and the smart activity check
-(20:00), coaching reminders (every five minutes), commitment reminders (every five) and the matching of payments
+`adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is older than its interval plus a grace window (up to 2 hours for hourly/daily jobs and 1 day for weekly/monthly jobs, at least 1 hour total), counted from the first recorded run; fixed-minute hourly and daily hour-window schedules are recognized alongside minute, daily, weekly and monthly expressions. `withScheduledJobLock` records a run as `failed` (`JOB_PARTIAL_FAILURE`) when items fail (or templates fail when template counts are reported) and either nothing succeeded or at least 10% failed, and records `interrupted` when a job stops early for graceful shutdown. `job-catch-up` (at boot and every hour, both under its advisory lock) runs fixed-schedule and evening-window jobs whose latest scheduled Cairo fire time was missed, backing off after failures (6-hour cooldown, up to 3 failures per missed schedule) while immediately resuming `interrupted` runs. `ops-watch` (every 15 minutes) tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour), elevated AI call failure rates over the last hour (`ai-failures`, once an hour), and a server check that fails on two passes in a row (once per 6 hours; a refused credential, payment or template on the first), so a Redis or database a moment from connected after a restart wakes nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in [docs/atlas/entrypoints.md](../atlas/entrypoints.md). In short: session, challenge and phone-code cleanup (daily), admin messages, now or scheduled (every minute; see [notifications](notifications.md#messages-to-many-people)) and the smart activity check (spread over 20:00–21:59 Cairo time by account id), coaching reminders (every five minutes), commitment reminders (every five) and the matching of payments
 from bank messages to commitments (every ten; see [money](money.md#commitments-hub-التزاماتي)), the known services' logos (04:23), the captured messages left for the model (every minute), the
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
 backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
@@ -322,9 +314,23 @@ adds `notification_sends`, a message to many people and how far it got, `schedul
 notification, and an index on the WhatsApp messages Meta bills. Migration 0082 adds `ai_token_ledgers.outcome`,
 `ai_cost_monthly.channel` (with its updated unique key and `billing_period` index), `capture_events.corrected_at`,
 `capture_events_user_linked_idx` on `capture_events`, and `clarifications_status_created_idx` on `pending_clarifications`.
+Migration 0083 adds `last_streak_at` indexes on `users` and `local_users`.
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days
 in the past and 5 minutes ahead of server time. In the Flutter app, `AccountScope` configures a root Riverpod retry
 policy (`appProviderRetry`) that never retries server answers (`ApiException`) and caps lost-connection retries at two
 with jitter.
+
+## Mobile output contracts
+Every procedure in `MOBILE_OUTPUT_PROCEDURES` and `MOBILE_AI_OUTPUT_PROCEDURES` (ledger, money, wallet, commitment,
+calendar, budget, goal, contact, capture and monthly insights) declares its Zod output schema in
+`contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts` and enforces it with `.output(...)` in its router so
+`tsc -b` and runtime tRPC validation reject renamed, missing or mistyped fields. `npm run atlas`
+(`scripts/atlas/emit/dart.ts`) emits matching Dart DTOs into
+`mobile/packages/smartspend_api/lib/src/generated/contracts.g.dart`, backed by strict decoders in
+`mobile/packages/smartspend_api/lib/src/json_parse.dart` (`ApiContractException`, including `requirePayloadObject`,
+`requirePayloadList` and `requireDynamic`) so required fields fail loudly rather than defaulting to zero. Live MySQL
+responses for every contracted procedure are verified by `tests/mobile-contracts-db.test.ts` (checking key coverage
+across all array elements, not only index `0`) against `contracts/mobile-contract-fixtures.json`, which Flutter's
+`mobile/app/test/contract/recorded_contract_test.dart` decodes on every mobile CI run.

@@ -7,6 +7,7 @@ import { ARABIC_LETTER_FORMS, westernDigits } from "../../contracts/arabic-text"
 import { and, eq, inArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { englishCategoryNames } from "../../contracts/category-names";
 import { TAXONOMY } from "../../contracts/taxonomy";
+import { entrySearchColumnsOf } from "../services/ledger-columns";
 
 /** Past this many words the rest are left out, so one request stays bounded. */
 const MAX_WORDS = 6;
@@ -81,7 +82,7 @@ export interface NamedRecords {
 
 /** The columns search reads, of the entry or of the linked fee's alias. */
 type Row = Record<
-  "category" | "subCategory" | "description" | "rawText" | "amount" | "contactId" | "walletId" | "counterWalletId" | "purposeCategoryId" | "purposeSubId",
+  "category" | "subCategory" | "description" | "rawText" | "placeHint" | "amount" | "contactId" | "walletId" | "counterWalletId" | "purposeCategoryId" | "purposeSubId",
   AnyColumn
 >;
 
@@ -99,7 +100,7 @@ export function ledgerSearchCondition(input: {
   const { entry, fee } = input;
   const words = searchWords(input.query);
   if (words.length === 0) return sql`FALSE`;
-  const haystack = foldedColumns([entry, fee].flatMap((row) => [row.category, row.subCategory, row.description, row.rawText]));
+  const haystack = foldedColumns([entry, fee].flatMap((row) => entrySearchColumnsOf(row)));
   const idsNamed = (records: readonly NamedRecords[], word: string) =>
     records.filter((record) => foldSearchText(record.name).includes(word)).map((record) => record.id);
 

@@ -2,7 +2,7 @@
  * Looking after a user's capture (decision 0034): the health each phone reports and the notice when one stops
  * capturing, and deleting what capture keeps about the user.
  */
-import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import {
   captureAiJobs,
   captureConsents,
@@ -25,9 +25,12 @@ import type { CaptureDevice, CaptureOwner } from "./devices";
 import { optionalCaptureTables } from "./schema-state";
 import { WALLET_FACT_KINDS } from "./wallet-links";
 import { lockLedgerOwner } from "../../services/ledger-writer";
+import { schedulerIsStopping } from "../../services/scheduler-lock";
 
 const log = createLogger("capture-care");
 const DAY_MS = 24 * 3600 * 1000;
+const SILENT_TIME_BUDGET_MS = 5 * 60_000;
+const SILENT_PAGE = 500;
 /** A phone silent this long, or one that lost notification access, is told about once. */
 export const SILENT_AFTER_MS = 2 * DAY_MS;
 
@@ -74,32 +77,63 @@ export async function recordHeartbeat(device: CaptureDevice, report: CaptureHear
 
 /**
  * Tells the user once about each active Android phone that has not reported for two days (the app was removed, or the
- * system stopped it), while they still consent to capture. Returns how many were told.
+ * system stopped it), while they still consent to capture. Pages through all due devices within a time budget.
  */
-export async function runSilentDevices(now = new Date()): Promise<number> {
+export async function runSilentDevices(now = new Date()): Promise<{ told: number; failed: number; remaining: number }> {
   const before = new Date(now.getTime() - SILENT_AFTER_MS);
-  const silent = await getDb()
-    .select({ id: captureDevices.id, userId: captureDevices.userId, userType: captureDevices.userType })
-    .from(captureDevices)
-    .where(
-      and(
-        isNull(captureDevices.revokedAt),
-        isNull(captureDevices.silentNoticeAt),
-        eq(captureDevices.platform, "android"),
-        sql`COALESCE(${captureDevices.lastHeartbeatAt}, ${captureDevices.lastSeenAt}, ${captureDevices.createdAt}) < ${before}`,
-      ),
-    )
-    .limit(500);
+  const deadline = Date.now() + SILENT_TIME_BUDGET_MS;
+  const dueFilter = and(
+    isNull(captureDevices.revokedAt),
+    isNull(captureDevices.silentNoticeAt),
+    eq(captureDevices.platform, "android"),
+    sql`COALESCE(${captureDevices.lastHeartbeatAt}, ${captureDevices.lastSeenAt}, ${captureDevices.createdAt}) < ${before}`,
+  );
   let told = 0;
-  for (const device of silent) {
-    const owner = { userId: device.userId, userType: device.userType };
-    await getDb().update(captureDevices).set({ silentNoticeAt: now }).where(eq(captureDevices.id, device.id));
-    if (!(await captureConsentsOf(owner)).capture) continue;
-    await tellStopped(owner);
-    told++;
+  let failed = 0;
+  let after = 0;
+  let stoppedEarly = false;
+
+  for (;;) {
+    if (schedulerIsStopping() || Date.now() >= deadline) {
+      stoppedEarly = true;
+      break;
+    }
+    const silent = await getDb()
+      .select({ id: captureDevices.id, userId: captureDevices.userId, userType: captureDevices.userType })
+      .from(captureDevices)
+      .where(and(dueFilter, gt(captureDevices.id, after)))
+      .orderBy(asc(captureDevices.id))
+      .limit(SILENT_PAGE);
+    if (silent.length === 0) break;
+    after = silent[silent.length - 1].id;
+
+    for (const device of silent) {
+      const owner = { userId: device.userId, userType: device.userType };
+      try {
+        await getDb().update(captureDevices).set({ silentNoticeAt: now }).where(eq(captureDevices.id, device.id));
+        if (!(await captureConsentsOf(owner)).capture) continue;
+        await tellStopped(owner);
+        told++;
+      } catch (err) {
+        failed++;
+        log.warn({ err, event: "capture.silent_device_failed", deviceId: device.id }, "Could not notify silent capture device");
+      }
+    }
+    if (silent.length < SILENT_PAGE) break;
   }
-  if (told > 0) log.info({ event: "capture.silent_devices", told }, "Users told their phone stopped capturing");
-  return told;
+
+  let remaining = 0;
+  if (stoppedEarly) {
+    const [row] = await getDb()
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(captureDevices)
+      .where(and(dueFilter, gt(captureDevices.id, after)));
+    remaining = Number(row?.total ?? 0);
+  }
+  if (told > 0 || failed > 0 || remaining > 0) {
+    log.info({ event: "capture.silent_devices", told, failed, remaining }, "Users told their phone stopped capturing");
+  }
+  return { told, failed, remaining };
 }
 
 /**

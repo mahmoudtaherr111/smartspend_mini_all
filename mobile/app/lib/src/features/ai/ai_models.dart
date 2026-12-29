@@ -1,6 +1,8 @@
 /// Models for AI Center, chat, reports, and voice calls (AI-01..AI-11).
 library;
 
+import 'package:smartspend_api/smartspend_api.dart';
+
 import 'agent_blocks.dart';
 
 /// Represents a single chat message (AI-01).
@@ -395,6 +397,7 @@ final class MonthlyInsights {
         text.contains('لسه مسجلتش') ||
         text.contains('بيانات غير كافية');
 
+    final rawFigures = optionalObject(json, 'figures', type: 'MonthlyInsights');
     final written = json['written'];
     return MonthlyInsights(
       month: month,
@@ -406,7 +409,7 @@ final class MonthlyInsights {
       cached: json['cached'] == true,
       persisted: persisted,
       isPreCloseDraft: isPreCloseDraft,
-      totals: MonthTotals.fromJson(json['figures']),
+      totals: rawFigures != null ? MonthTotals.fromJson(rawFigures) : null,
       writtenDay: written is Map<String, Object?>
           ? written['day'] as String?
           : null,
@@ -448,15 +451,15 @@ final class MonthTotals {
     required this.count,
   });
 
-  static MonthTotals? fromJson(Object? json) => switch (json) {
-    {'totalExpense': final num expense} => MonthTotals(
-      expense: expense,
-      income: (json['totalIncome'] as num?) ?? 0,
-      net: (json['netFlow'] as num?) ?? 0,
-      count: (json['transactionCount'] as num?)?.toInt() ?? 0,
-    ),
-    _ => null,
-  };
+  factory MonthTotals.fromDto(MonthTotalsDto dto) => MonthTotals(
+    expense: dto.totalExpense,
+    income: dto.totalIncome,
+    net: dto.netFlow,
+    count: dto.transactionCount,
+  );
+
+  factory MonthTotals.fromJson(Map<String, Object?> json) =>
+      MonthTotals.fromDto(MonthTotalsDto.fromJson(json));
 
   final num expense;
   final num income;
@@ -475,27 +478,27 @@ final class MonthComparison {
     this.responseText = '',
   });
 
+  factory MonthComparison.fromDto(
+    CompareMonthsDto dto, {
+    required String firstMonth,
+    required String secondMonth,
+  }) => MonthComparison(
+    firstMonth: firstMonth,
+    secondMonth: secondMonth,
+    first: MonthTotals.fromDto(dto.data.month1),
+    second: MonthTotals.fromDto(dto.data.month2),
+    responseText: dto.comparison,
+  );
+
   factory MonthComparison.fromJson(
     Map<String, Object?> json, {
     required String firstMonth,
     required String secondMonth,
-  }) {
-    final data = json['data'];
-    return MonthComparison(
-      firstMonth: firstMonth,
-      secondMonth: secondMonth,
-      first: data is Map<String, Object?>
-          ? MonthTotals.fromJson(data['month1'])
-          : null,
-      second: data is Map<String, Object?>
-          ? MonthTotals.fromJson(data['month2'])
-          : null,
-      responseText:
-          (json['comparison'] as String?) ??
-          (json['response_text'] as String?) ??
-          '',
-    );
-  }
+  }) => MonthComparison.fromDto(
+    CompareMonthsDto.fromJson(json),
+    firstMonth: firstMonth,
+    secondMonth: secondMonth,
+  );
 
   final String firstMonth;
   final String secondMonth;

@@ -19,6 +19,7 @@ import { businessDateKey } from "./lib/app-time";
 import { XlsxWriter } from "./lib/xlsx-writer";
 import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { entryExportColumns } from "./services/ledger-columns";
 import { labelsFromColumns, type PurposeColumns } from "./services/recording/saved-reading";
 
 export const FORMULA_TRIGGERS = ["=", "+", "-", "@", "\t", "\r"];
@@ -91,7 +92,7 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 /** The columns of the file, in order. */
-const EXPORT_HEADERS = ["التاريخ", "النوع", "المبلغ", "الفئة", "الفئة الفرعية", "الوصف", "المصدر"] as const;
+const EXPORT_HEADERS = ["التاريخ", "النوع", "المبلغ", "الفئة", "الفئة الفرعية", "الوصف", "المكان", "طريقة الدفع", "المصدر"] as const;
 type ExportedRow = Record<(typeof EXPORT_HEADERS)[number], string | number>;
 
 /**
@@ -106,6 +107,8 @@ export function exportRow(e: PurposeColumns & StoredMovement & {
   category: string;
   subCategory?: string | null;
   description?: string | null;
+  placeHint?: string | null;
+  paymentMethod?: string | null;
   source?: string | null;
 }): ExportedRow {
   const amount = Number(e.amount);
@@ -117,25 +120,11 @@ export function exportRow(e: PurposeColumns & StoredMovement & {
     الفئة: purpose?.categoryAr ?? e.category,
     "الفئة الفرعية": purpose?.subAr ?? (e.subCategory || ""),
     الوصف: e.description || "",
+    المكان: e.placeHint || "",
+    "طريقة الدفع": e.paymentMethod || "",
     المصدر: SOURCE_LABELS[e.source ?? "manual"] ?? e.source ?? "",
   };
 }
-
-const EXPORT_COLUMNS = {
-  id: expenses.id,
-  date: expenses.date,
-  type: expenses.type,
-  amount: expenses.amount,
-  category: expenses.category,
-  subCategory: expenses.subCategory,
-  description: expenses.description,
-  source: expenses.source,
-  movementKind: expenses.movementKind,
-  movement: expenses.movement,
-  purposeCategoryId: expenses.purposeCategoryId,
-  purposeSubId: expenses.purposeSubId,
-  purposeVersion: expenses.purposeVersion,
-};
 
 /** How many entries one query reads: ten years of a busy ledger is a few dozen of these. */
 const EXPORT_PAGE = 1_000;
@@ -145,7 +134,7 @@ async function* exportPages(conditions: SQL[]) {
   let last: { id: number; date: Date } | undefined;
   while (true) {
     const page = await db
-      .select(EXPORT_COLUMNS)
+      .select(entryExportColumns)
       .from(expenses)
       .where(and(
         ...conditions,

@@ -1,4 +1,6 @@
 import { westernDigits } from "../contracts/arabic-text";
+import { ledgerPageOutputSchema } from "../contracts/ledger-entry";
+import { walletMonthOutputSchema, walletOutputSchema } from "../contracts/mobile-outputs";
 import { z } from "zod";
 import { bumpFinanceCacheGen } from "./services/finance-semantic-layer";
 import { router, authedProcedure } from "./middleware";
@@ -131,7 +133,7 @@ export const walletBalanceSchema = z
   .pipe(z.string().regex(/^-?\d{1,10}(?:\.\d{1,2})?$/, "الرصيد لازم يكون رقم، زي 1500 أو 1500.50"));
 
 export const walletRouter = router({
-  getWallets: authedProcedure.query(async ({ ctx }) => {
+  getWallets: authedProcedure.output(z.array(walletOutputSchema)).query(async ({ ctx }) => {
     const rows = await db
       .select()
       .from(userWallets)
@@ -154,6 +156,7 @@ export const walletRouter = router({
       const currentBalance = now.get(row.id)?.now ?? null;
       return {
         ...row,
+        balance: row.balance ?? "0.00",
         // How the balance is worked out is not the app's (services/wallet-balance-now.ts).
         settledFrom: undefined,
         settledTo: undefined,
@@ -185,6 +188,7 @@ export const walletRouter = router({
         groupLinkedFees: z.boolean().default(false),
       }),
     )
+    .output(ledgerPageOutputSchema)
     .query(async ({ ctx, input }) => {
       const page = await walletEntryPage(db, { userId: ctx.user.id as number, userType: ctx.user.type }, input.walletId,
         { limit: input.limit, cursor: input.cursor ? parseExpenseCursor(input.cursor) : null, standalone: input.groupLinkedFees });
@@ -213,6 +217,7 @@ export const walletRouter = router({
         salaryDay: z.number().int().min(1).max(31).nullable().optional(),
       }),
     )
+    .output(walletMonthOutputSchema)
     .query(async ({ ctx, input }) => {
       const month = input.month ?? businessDateKey().slice(0, 7);
       const { current } = reportPeriod(month, input.salaryDay);

@@ -9,11 +9,12 @@
  *   says a step is due, never an amount.
  */
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { coachingPlans, coachingSteps, inAppNotifications } from "../../../db/schema";
 import { businessDateKey } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
+import { schedulerIsStopping } from "../scheduler-lock";
 import type { CoachUser } from "./cashflows";
 import { notificationType } from "../../../contracts/notification-types";
 
@@ -183,46 +184,94 @@ export async function endPlan(user: CoachUser, planId: number, status: "complete
     .where(and(stepScope(user), eq(coachingSteps.planId, planId), eq(coachingSteps.reminderStatus, "scheduled")));
 }
 
+const REMINDER_TIME_BUDGET_MS = 3 * 60_000;
+
 /**
- * Delivers the reminders now due, each once: the step moves from `scheduled` to `sent` for its current revision and
- * the in-app notification is written in one transaction, so a restart, a retry or a second server delivers nothing
- * twice, and a moved or cancelled reminder (a newer revision) never fires the old one.
+ * Delivers the reminders now due in pages until none is left (or the time budget ends), each once: the step moves
+ * from `scheduled` to `sent` for its current revision and the in-app notification is written in one transaction, so a
+ * restart, a retry or a second server delivers nothing twice, and a moved or cancelled reminder never fires the old one.
  */
-export async function deliverDueReminders(now = new Date(), limit = 200): Promise<{ sent: number }> {
-  const due = await db.select({
-    id: coachingSteps.id, userId: coachingSteps.userId, userType: coachingSteps.userType, revision: coachingSteps.reminderRevision,
-  }).from(coachingSteps).where(and(eq(coachingSteps.reminderStatus, "scheduled"), lte(coachingSteps.remindAt, now))).limit(limit);
-  let sent = 0;
-  // No amount and no detail in the notification itself: the step is read in the app.
+export async function deliverDueReminders(
+  now = new Date(),
+  limit = 200,
+): Promise<{ sent: number; failed: number; remaining: number }> {
+  const deadline = Date.now() + REMINDER_TIME_BUDGET_MS;
   const words = { title: "تذكير بخطتك", body: "عندك خطوة في خطتك النهارده. افتحها تشوف التفاصيل." };
   const actionUrl = notificationType("coach_reminder").destination;
-  const told: Array<{ userId: number; userType: string }> = [];
-  for (const step of due) {
-    const delivered = await db.transaction(async (tx) => {
-      const [claim] = await tx.update(coachingSteps).set({ reminderStatus: "sent" }).where(and(
-        eq(coachingSteps.id, step.id), eq(coachingSteps.reminderStatus, "scheduled"), eq(coachingSteps.reminderRevision, step.revision),
-      ));
-      if (!(claim as { affectedRows?: number }).affectedRows) return false;
-      await tx.insert(inAppNotifications).values({
-        userId: step.userId,
-        userType: step.userType,
-        ...words,
-        actionUrl,
-      });
-      return true;
-    });
-    if (delivered) {
-      sent += 1;
-      told.push({ userId: step.userId, userType: step.userType });
+  const failedIds: number[] = [];
+  let sent = 0;
+  let failed = 0;
+  let stoppedEarly = false;
+
+  for (;;) {
+    if (schedulerIsStopping() || Date.now() >= deadline) {
+      stoppedEarly = true;
+      break;
     }
+    const due = await db
+      .select({
+        id: coachingSteps.id,
+        userId: coachingSteps.userId,
+        userType: coachingSteps.userType,
+        revision: coachingSteps.reminderRevision,
+      })
+      .from(coachingSteps)
+      .where(
+        and(
+          eq(coachingSteps.reminderStatus, "scheduled"),
+          lte(coachingSteps.remindAt, now),
+          failedIds.length > 0 ? notInArray(coachingSteps.id, failedIds) : undefined,
+        ),
+      )
+      .orderBy(asc(coachingSteps.remindAt), asc(coachingSteps.id))
+      .limit(limit);
+    if (due.length === 0) break;
+
+    const told: Array<{ userId: number; userType: string }> = [];
+    for (const step of due) {
+      try {
+        const delivered = await db.transaction(async (tx) => {
+          const [claim] = await tx.update(coachingSteps).set({ reminderStatus: "sent" }).where(and(
+            eq(coachingSteps.id, step.id), eq(coachingSteps.reminderStatus, "scheduled"), eq(coachingSteps.reminderRevision, step.revision),
+          ));
+          if (!(claim as { affectedRows?: number }).affectedRows) return false;
+          await tx.insert(inAppNotifications).values({
+            userId: step.userId,
+            userType: step.userType,
+            ...words,
+            actionUrl,
+          });
+          return true;
+        });
+        if (delivered) {
+          sent += 1;
+          told.push({ userId: step.userId, userType: step.userType });
+        }
+      } catch (err) {
+        failed += 1;
+        failedIds.push(step.id);
+        log.warn({ err, event: "coach_reminders.step_failed", stepId: step.id }, "A plan reminder could not be delivered");
+      }
+    }
+    if (told.length) {
+      const { sendPushToPeople } = await import("../../notification-engine");
+      // The bell has it already, so a push that fails is not tried again.
+      await sendPushToPeople(told.map((person) => ({ ...person, ...words, actionUrl, type: "coach_reminder" })))
+        .catch((err: unknown) => log.warn({ err, event: "coach_reminders.push_failed", people: told.length }, "Plan reminders could not be pushed"));
+    }
+    if (due.length < limit) break;
   }
-  if (told.length) {
-    const { sendPushToPeople } = await import("../../notification-engine");
-    // The bell has it already, so a push that fails is not tried again.
-    await sendPushToPeople(told.map((person) => ({ ...person, ...words, actionUrl, type: "coach_reminder" })))
-      .catch((err: unknown) => log.warn({ err, event: "coach_reminders.push_failed", people: told.length }, "Plan reminders could not be pushed"));
+
+  let remaining = failed;
+  if (stoppedEarly) {
+    const [row] = await db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(coachingSteps)
+      .where(and(eq(coachingSteps.reminderStatus, "scheduled"), lte(coachingSteps.remindAt, now)));
+    remaining = Number(row?.total ?? 0);
   }
-  return { sent };
+  if (sent || failed || remaining) log.info({ event: "coach_reminders.run", sent, failed, remaining }, "Plan reminders delivered");
+  return { sent, failed, remaining };
 }
 
 /** The steps whose reminders are waiting, for a user: what the plan screen lists and can cancel. */

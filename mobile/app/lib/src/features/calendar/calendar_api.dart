@@ -64,11 +64,8 @@ final class CalendarApi {
         'limit': 100,
       },
     );
-    if (data is! Map<String, Object?>) return const [];
-    final items = data['items'] as List<Object?>? ?? const [];
-    return [
-      for (final raw in items)
-        if (raw is Map<String, Object?>) LedgerEntry.fromJson(raw),
-    ];
+    return LedgerPage.fromJson(
+      requirePayloadObject(data, type: 'LedgerPageDto'),
+    ).entries;
   }
 }

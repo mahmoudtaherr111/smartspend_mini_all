@@ -11,15 +11,14 @@ class GoalsApi {
   final TrpcClient _client;
 
   Future<GoalsListResponse> listGoals() async {
-    final response = _object(await _client.query(Procedures.goals.list));
-    final rawGoals = response['goals'];
-    final isPro = response['isPro'] as bool? ?? false;
-
-    final goals = (rawGoals is List)
-        ? rawGoals.whereType<Map<String, dynamic>>().map(Goal.fromJson).toList()
-        : <Goal>[];
-
-    return GoalsListResponse(goals: goals, isPro: isPro);
+    final data = await _client.query(Procedures.goals.list);
+    final dto = GoalsListDto.fromJson(
+      requirePayloadObject(data, type: 'GoalsListDto'),
+    );
+    return GoalsListResponse(
+      goals: [for (final item in dto.goals) Goal.fromDto(item)],
+      isPro: dto.isPro,
+    );
   }
 
   Future<int> createGoal({
@@ -62,7 +61,9 @@ class GoalsApi {
         },
       ),
     );
-    return Goal.fromJson(_object(response['goal']));
+    return Goal.fromJson(
+      requirePayloadObject(response['goal'], type: 'GoalDto'),
+    );
   }
 
   Future<bool> setStatus({required int goalId, required String status}) async {
@@ -87,12 +88,18 @@ class GoalsApi {
       Procedures.goals.contributions,
       input: {'goalId': goalId},
     );
-    return response is List
-        ? response
-              .whereType<Map<String, dynamic>>()
-              .map(GoalContribution.fromJson)
-              .toList()
-        : const [];
+    return [
+      for (final raw in requirePayloadList(
+        response,
+        type: 'GoalContributionDto',
+      ))
+        requireDto(
+          raw,
+          GoalContribution.fromJson,
+          type: 'GoalContributionDto',
+          field: '<item>',
+        ),
+    ];
   }
 
   Future<void> addContribution({

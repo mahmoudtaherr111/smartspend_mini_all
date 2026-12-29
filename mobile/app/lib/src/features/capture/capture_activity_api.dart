@@ -1,7 +1,5 @@
 import 'package:smartspend_api/smartspend_api.dart';
 
-import '../ledger/ledger_models.dart';
-
 final class CaptureActivityItem {
   const CaptureActivityItem({
     required this.key,
@@ -23,29 +21,30 @@ final class CaptureActivityItem {
     this.needsOwnPair = false,
     this.needsSameCheck = false,
   });
-  factory CaptureActivityItem.fromJson(Map<String, Object?> json) =>
+  factory CaptureActivityItem.fromDto(CaptureActivityItemDto dto) =>
       CaptureActivityItem(
-        key: json['key'] as String? ?? '',
-        state: json['state'] as String? ?? 'waiting',
-        eventId: (json['eventId'] as num?)?.toInt(),
-        expenseId: (json['expenseId'] as num?)?.toInt(),
-        amount: readAmount(json['amountEgp']),
-        canUndo: json['canUndo'] == true,
-        reason: json['reason'] as String?,
-        title: json['title'] as String?,
-        walletId: (json['walletId'] as num?)?.toInt(),
-        source: json['source'] as String?,
-        sourceNameAr: _name(json['sourceName'], 'ar'),
-        sourceNameEn: _name(json['sourceName'], 'en'),
-        kind: json['kind'] as String?,
-        at: json['at'] != null
-            ? DateTime.tryParse(json['at'].toString())
-            : null,
-        needsPurpose: json['needsPurpose'] == true,
-        needsWallet: json['needsWallet'] == true,
-        needsOwnPair: json['needsOwnPair'] == true,
-        needsSameCheck: json['needsSameCheck'] == true,
+        key: dto.key,
+        state: dto.state,
+        eventId: dto.eventId,
+        expenseId: dto.expenseId,
+        amount: dto.amountEgp,
+        canUndo: dto.canUndo ?? false,
+        reason: dto.reason,
+        title: dto.title,
+        walletId: dto.walletId,
+        source: dto.source,
+        sourceNameAr: dto.sourceName?.ar,
+        sourceNameEn: dto.sourceName?.en,
+        kind: dto.kind,
+        at: dto.at != null ? DateTime.tryParse(dto.at!) : null,
+        needsPurpose: dto.needsPurpose ?? false,
+        needsWallet: dto.needsWallet ?? false,
+        needsOwnPair: dto.needsOwnPair ?? false,
+        needsSameCheck: dto.needsSameCheck ?? false,
       );
+
+  factory CaptureActivityItem.fromJson(Map<String, Object?> json) =>
+      CaptureActivityItem.fromDto(CaptureActivityItemDto.fromJson(json));
   final String key;
   final String state;
   final int? eventId;
@@ -70,9 +69,6 @@ final class CaptureActivityItem {
   final String? sourceNameEn;
   String? sourceName({required bool arabic}) =>
       arabic ? sourceNameAr : sourceNameEn;
-
-  static String? _name(Object? names, String language) =>
-      names is Map ? names[language] as String? : null;
 
   /// Movement kind reported by capture (e.g. transfer_in, transfer_out, purchase, bill).
   final String? kind;
@@ -122,8 +118,16 @@ final class CaptureActivityApi {
       input: {'limit': 30},
     );
     return [
-      for (final item in raw is List<Object?> ? raw : const [])
-        if (item is Map<String, Object?>) CaptureActivityItem.fromJson(item),
+      for (final item in requirePayloadList(
+        raw,
+        type: 'CaptureActivityItemDto',
+      ))
+        requireDto(
+          item,
+          CaptureActivityItem.fromJson,
+          type: 'CaptureActivityItemDto',
+          field: '<item>',
+        ),
     ];
   }
 
