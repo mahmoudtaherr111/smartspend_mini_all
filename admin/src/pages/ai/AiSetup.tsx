@@ -198,7 +198,10 @@ function Models({ data, onEdit }: { data: Overview; onEdit: (form: ModelForm) =>
                 {own.map((model) => (
                   <li key={model.id} className="flex flex-wrap items-center gap-3 py-2">
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold">{model.displayName} <span className="text-xs font-normal text-muted-foreground" dir="ltr">{model.modelId}</span></div>
+                      <div className="text-sm font-semibold">
+                        {model.displayName} <span className="text-xs font-normal text-muted-foreground" dir="ltr">{model.modelId}</span>
+                        {model.inputPricePer1M === 0 && model.outputPricePer1M === 0 && <Badge variant="outline" className="ms-2">من غير سعر</Badge>}
+                      </div>
                       <div className="text-xs text-muted-foreground">
                         {model.purposes.map((purpose) => purposeLabel.get(purpose) ?? purpose).join("، ") || "مالوش وظيفة"}
                         {" · "}{model.allowedTiers.map((tier) => PLAN[tier] ?? tier).join("، ")}

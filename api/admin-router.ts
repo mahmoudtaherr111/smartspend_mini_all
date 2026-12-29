@@ -16,6 +16,7 @@ import {
   userCorrectionRules,
   userDictionaries,
   pendingClarifications,
+  captureSources,
   notificationTemplates,
   notificationLogs,
   aiProviders,
@@ -24,6 +25,7 @@ import {
   adminAuditLogs,
 } from "../db/schema";
 import { logAdminAction } from "./lib/admin-audit";
+import { parsePausedSources } from "./lib/capture/intake";
 import {
   discoverRemoteModels,
   invalidateAiConfig,
@@ -302,12 +304,30 @@ export const adminRouter = router({
         }
       }
 
+      // Validate and normalize paused capture sources against known catalog slugs.
+      const normalizedInput: Record<string, string> = { ...input };
+      if (input.capture_paused_sources !== undefined && !isMaskedValue(input.capture_paused_sources)) {
+        const requested = parsePausedSources(input.capture_paused_sources);
+        if (requested.length > 0) {
+          const knownRows = await db.select({ slug: captureSources.slug }).from(captureSources);
+          const knownSlugs = new Set(knownRows.map((row) => row.slug.toLowerCase()));
+          const unknown = requested.filter((slug) => !knownSlugs.has(slug));
+          if (unknown.length > 0) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `البنك ده مش موجود في القايمة: ${unknown.join("، ")}`,
+            });
+          }
+        }
+        normalizedInput.capture_paused_sources = requested.join(",");
+      }
+
       // What the audit log keeps: from what to what. A secret is only named, never either of its values.
       const defaults = settingDefaults();
       const changes: Record<string, { from: string; to: string }> = {};
       const secretsChanged: string[] = [];
 
-      for (const [key, value] of Object.entries(input)) {
+      for (const [key, value] of Object.entries(normalizedInput)) {
         if (!allowedKeys.has(key)) {
           console.warn(`[Admin] Rejected unknown setting key: ${key}`);
           continue;
@@ -556,9 +576,51 @@ export const adminRouter = router({
 
 
 
-  getPendingClarifications: adminProcedure.query(async () => {
-    return await db.select().from(pendingClarifications).orderBy(desc(pendingClarifications.createdAt));
-  }),
+  getPendingClarifications: adminProcedure
+    .input(
+      z
+        .object({
+          status: z.enum(["pending", "all"]).default("pending"),
+          cursor: z.number().int().positive().nullish(),
+          limit: z.number().int().min(1).max(100).default(50),
+        })
+        .optional(),
+    )
+    .query(async ({ input }) => {
+      const { status = "pending", cursor, limit = 50 } = input ?? {};
+      const [rows, [counts]] = await Promise.all([
+        db
+          .select({
+            id: pendingClarifications.id,
+            userId: pendingClarifications.userId,
+            userType: pendingClarifications.userType,
+            expenseId: pendingClarifications.expenseId,
+            question: pendingClarifications.question,
+            originalText: pendingClarifications.originalText,
+            status: pendingClarifications.status,
+            createdAt: pendingClarifications.createdAt,
+          })
+          .from(pendingClarifications)
+          .where(and(
+            status === "pending" ? eq(pendingClarifications.status, "pending") : undefined,
+            cursor ? lt(pendingClarifications.id, cursor) : undefined,
+          ))
+          .orderBy(desc(pendingClarifications.id))
+          .limit(limit + 1),
+        db
+          .select({
+            pending: sql<number>`COALESCE(SUM(CASE WHEN ${pendingClarifications.status} = 'pending' THEN 1 ELSE 0 END), 0)`,
+            total: count(),
+          })
+          .from(pendingClarifications),
+      ]);
+      const items = rows.slice(0, limit);
+      return {
+        items,
+        nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null,
+        counts: { pending: Number(counts?.pending ?? 0), total: Number(counts?.total ?? 0) },
+      };
+    }),
 
   resolveClarification: adminProcedure
     .input(z.object({ id: z.number(), status: z.enum(["resolved", "ignored"]) }))

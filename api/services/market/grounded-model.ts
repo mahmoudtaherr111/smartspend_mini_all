@@ -80,6 +80,7 @@ export async function askGrounded(request: GroundedRequest): Promise<GroundedAns
   let refused = false;
   let timedOut = false;
   let failed = false;
+  let lastStatus: number | undefined;
   // The key in use stays the same across models; it changes only when Google refuses the key itself.
   let keyIndex = 0;
 
@@ -115,6 +116,7 @@ export async function askGrounded(request: GroundedRequest): Promise<GroundedAns
 
     if (!response.ok) {
       const status = response.status;
+      lastStatus = status;
       // A refused key: the same model with the next key, if there is one. Never on a quota.
       if (status === 401 || status === 403) {
         if (keyIndex + 1 < keys.length) {
@@ -170,7 +172,7 @@ export async function askGrounded(request: GroundedRequest): Promise<GroundedAns
     };
   }
 
-  if (refused) throw new GroundedError("search_unavailable");
+  if (refused) throw new GroundedError("search_unavailable", lastStatus);
   if (timedOut && !failed) throw new GroundedError("timeout");
-  throw new GroundedError("provider_error");
+  throw new GroundedError("provider_error", lastStatus);
 }

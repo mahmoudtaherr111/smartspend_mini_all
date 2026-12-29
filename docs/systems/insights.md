@@ -108,7 +108,9 @@ the code writes itself (the basic report, its alerts, the comparison and the yea
 `monthly-report-generation` runs `api/jobs/monthly-report-job.ts#runMonthlyReportJob` every hour on replicas with
 `ENABLE_CRONS=true`; it does nothing outside the Cairo hours from `whatsapp_report_hour` (10 by default) to 21:00 or
 when `whatsapp_reports_enabled` is `false`.
-1. It takes the people whose `whatsapp_contacts` row holds their reports consent and who did not opt out, whose plan has
+1. It takes the people whose `whatsapp_contacts` row holds their reports consent and who did not opt out (paged in
+   bounded batches of `CANDIDATE_BATCH_SIZE` contacts and chunked account lookups, stopping as soon as the run cap is
+   filled), whose plan has
    `feature_whatsapp_report_<plan>` on (Pro and Ultra by default, `contracts/plan-features.ts`), and queues a report
    only to a linked WhatsApp number (`wa_number`) or a phone account whose number was proved (`phone_verified_at`),
    never to an unproved sign-up number.
@@ -162,8 +164,9 @@ records, spending and largest category, and returns per-user `failed` counts alo
   knows how to address the user. The profile screen
   (`src/components/profile/ProfileScreen.tsx`) shows and edits the same fields with the same control.
 - **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for accounts
-  active since the prior month (paged from `users`/`local_users` by `last_streak_at` or `expense_daily_rollups`, so
-  automatic capture and chat entries are included without scanning `expenses`, with a resumable cursor in shared state
+  active since the prior month (paged from an indexed union of `users`/`local_users` by `last_streak_at` and
+  `expense_daily_rollups` by `day`, so automatic capture and chat entries are included without scanning `expenses` or
+  dormant accounts, with a resumable cursor in shared state
   and an `interrupted` status on clean shutdown so `job-catch-up` finishes remaining accounts after restart), over
   their own last closed month: the calendar month that ended, or the last whole one from payday to payday. It reads confirmed personal rows of that month and the one before it, skips month-over-month
   comparison when recording began inside the previous month, groups days and weekdays by the Cairo date

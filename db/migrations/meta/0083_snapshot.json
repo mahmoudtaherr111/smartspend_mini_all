@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "ca34a395-005a-4d39-9268-b22e4155ba80",
-  "prevId": "bf4c9606-8138-4685-a592-8b79f3b8bbcc",
+  "id": "3ba681e4-b2b2-4a39-b7e6-858ab4e86798",
+  "prevId": "f241b8dd-6628-478f-b31a-12392ec159a3",
   "tables": {
     "ad_clicks": {
       "name": "ad_clicks",
@@ -938,6 +938,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "channel": {
+          "name": "channel",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
         "provider_slug": {
           "name": "provider_slug",
           "type": "varchar(50)",
@@ -1016,10 +1024,18 @@
             "user_id",
             "user_type",
             "billing_period",
+            "channel",
             "provider_slug",
             "model_id"
           ],
           "isUnique": true
+        },
+        "ai_cost_monthly_period_idx": {
+          "name": "ai_cost_monthly_period_idx",
+          "columns": [
+            "billing_period"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -2092,6 +2108,14 @@
           "notNull": false,
           "autoincrement": false,
           "default": "'stop'"
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'ok'"
         },
         "conversation_id": {
           "name": "conversation_id",
@@ -3408,6 +3432,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "corrected_at": {
+          "name": "corrected_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "datetime",
@@ -3459,6 +3490,15 @@
             "user_id",
             "user_type",
             "reference_hmac"
+          ],
+          "isUnique": false
+        },
+        "capture_events_user_linked_idx": {
+          "name": "capture_events_user_linked_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "linked_event_id"
           ],
           "isUnique": false
         },
@@ -8085,6 +8125,15 @@
           "name": "clarifications_status_idx",
           "columns": [
             "status"
+          ],
+          "isUnique": false
+        },
+        "clarifications_status_created_idx": {
+          "name": "clarifications_status_created_idx",
+          "columns": [
+            "status",
+            "created_at",
+            "id"
           ],
           "isUnique": false
         },

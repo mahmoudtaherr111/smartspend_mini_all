@@ -240,12 +240,14 @@ cache costs less than its storage (`promptCacheBreakEvenPerHour` in `contracts/a
 what each call saves, which does not depend on the prompt's length).
 
 ## How a call is recorded
-- **What it cost.** `api/lib/ai-ledger.ts#recordAiLedger` is the one writer of `ai_token_ledgers`: a row per paid
-  call with its provider, model, input, output, cached and thinking tokens, the Cairo billing month, and the cost in
+- **What it cost.** `api/lib/ai-ledger.ts#recordAiLedger` is the one writer of `ai_token_ledgers`: a row per sent
+  call (including failed, refused and timed-out attempts with zero tokens, recorded with their `outcome` column so
+  console failure counts and the hourly `ai-failures` alert see outages) with its provider, model, input, output, cached and thinking tokens, the Cairo billing month, and the cost in
   USD and in EGP at `usd_to_egp_rate` (a setting the admin updates). The price comes from
-  `api/lib/ai-pricing.ts`: the price the admin entered for that model in the console, else the provider's published
+  `api/lib/ai-pricing.ts`: the price the admin entered for that model in the console (active models require a non-zero input or output price in `aiSetup.saveModel`), else the provider's published
   price (`PUBLISHED_RATES` in `contracts/ai-models.ts`, Google's page as checked on the date it names); a model
-  neither knows is written at zero with `metadata.priced` false and logged (`ai_ledger.unpriced_model`), never
+  neither knows is written at zero with `metadata.priced` false, logged (`ai_ledger.unpriced_model`), and surfaced on
+  the console's home and calls pages, never
   guessed, and a model saved with both prices at zero counts as unpriced. A model saved with an input price and a
   cached price of zero has no cached price entered, so its cached input is billed at the input price, not as free.
   Thinking tokens are billed as output,
@@ -253,15 +255,14 @@ what each call saves, which does not depend on the prompt's length).
   `cache_write_tokens`, carried as `cacheWriteTokens` on the attempt and kept in `metadata.cacheWriteTokens`) at 1.25x
   input (`costAtRates`).
 - **Who records.** Parsing, receipts (one multimodal call per receipt through Receipt Engine v2), goal analysis, business
-  category suggestions and the monthly report write one row per attempt of their chain, failovers included,
+  category suggestions and the monthly report write one row per sent attempt of their chain, failovers and failures included (skipping only routes never started due to the deadline),
   each under the provider that served it and at its price (`recordModelCalls`). The router's output count includes
   thinking (`completionTokens`, which budgets read) and reports the thinking part apart (`reasoningTokens`: Gemini's
   `thoughtsTokenCount`, Claude's thinking tokens, `completion_tokens_details.reasoning_tokens` on the OpenAI shape), so
   `recordModelCalls` writes the answer and the thinking in their own columns and the price counts the thinking once.
-  Bank messages read by the model write a row per attempt in their own loop (channel `capture`,
+  Bank messages read by the model write a row per sent attempt in their own loop (channel `capture`,
   `api/lib/capture/model-reader.ts`). Speech-to-text, the monthly analysis (with the provider's input and
-  output split), the chat (the kernel returns the answer's usage,
-  `AIResponse.llmUsage`), `executeAiGateway` and the voice call (the live session
+  output split), the chat (`api/services/agent/turn.ts`, recording both answered steps and failed route attempts), `executeAiGateway` and the voice call (the live session
   at its end, priced per audio and text modality; `think`, a price lookup and the post-call summary on their own
   rows) all write through it too.
 - **The plan budget.** The monthly budget reads the ledger above. `trackTokens` in `api/ai-router.ts` still adds the

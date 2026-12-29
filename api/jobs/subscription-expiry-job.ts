@@ -1,6 +1,7 @@
 import { db } from "../queries/connection";
-import { proSubscriptions, storePurchases } from "../../db/schema";
-import { and, asc, eq, lte, or, inArray, gt, sql } from "drizzle-orm";
+import { notificationLogs, notificationTemplates, proSubscriptions, storePurchases } from "../../db/schema";
+import { and, asc, eq, gte, inArray, lt, lte, or, gt, sql } from "drizzle-orm";
+import { businessDayRange } from "../lib/app-time";
 import { endStorePurchase, expireWebSubscriptionsForOwner, PAYING_STATES, refreshStorePurchase } from "../lib/store-billing";
 import { createLogger } from "../lib/log";
 import { schedulerIsStopping } from "../services/scheduler-lock";
@@ -25,6 +26,12 @@ export function renewalReminderDue(endDate: Date, now: Date): 3 | 1 | null {
 export async function runRenewalReminders(now = new Date()): Promise<{ sent: number; failed: number; remaining: number }> {
   const { triggerEventNotification } = await import("../notification-engine");
   const deadline = Date.now() + TIME_BUDGET_MS;
+  const { start: dayStart, endExclusive: dayEnd } = businessDayRange(now);
+  const templateRows = await db
+    .select({ id: notificationTemplates.id })
+    .from(notificationTemplates)
+    .where(eq(notificationTemplates.eventType, "subscription_ending"));
+  const templateIds = templateRows.map((row) => row.id);
   const dueFilter = and(
     or(eq(proSubscriptions.status, "active"), eq(proSubscriptions.status, "cancelled")),
     gt(proSubscriptions.endDate, now),
@@ -34,6 +41,7 @@ export async function runRenewalReminders(now = new Date()): Promise<{ sent: num
   let failed = 0;
   let after = 0;
   let stoppedEarly = false;
+  const sentOwners = new Set<string>();
 
   for (;;) {
     if (schedulerIsStopping() || Date.now() >= deadline) {
@@ -55,9 +63,55 @@ export async function runRenewalReminders(now = new Date()): Promise<{ sent: num
     if (ending.length === 0) break;
     after = ending[ending.length - 1].id;
 
+    // Skip anyone who already received a subscription_ending notice on this Cairo business day (safe catch-up retry).
+    const alreadySentToday = new Set<string>();
+    if (templateIds.length > 0) {
+      const localIds = [...new Set(ending.filter((s) => s.userType === "local").map((s) => s.userId))];
+      const oauthIds = [...new Set(ending.filter((s) => s.userType === "oauth").map((s) => s.userId))];
+      const logQueries = [];
+      if (localIds.length > 0) {
+        logQueries.push(
+          db
+            .select({ userId: notificationLogs.userId, userType: notificationLogs.userType })
+            .from(notificationLogs)
+            .where(
+              and(
+                inArray(notificationLogs.templateId, templateIds),
+                eq(notificationLogs.userType, "local"),
+                inArray(notificationLogs.userId, localIds),
+                gte(notificationLogs.sentAt, dayStart),
+                lt(notificationLogs.sentAt, dayEnd),
+              ),
+            ),
+        );
+      }
+      if (oauthIds.length > 0) {
+        logQueries.push(
+          db
+            .select({ userId: notificationLogs.userId, userType: notificationLogs.userType })
+            .from(notificationLogs)
+            .where(
+              and(
+                inArray(notificationLogs.templateId, templateIds),
+                eq(notificationLogs.userType, "oauth"),
+                inArray(notificationLogs.userId, oauthIds),
+                gte(notificationLogs.sentAt, dayStart),
+                lt(notificationLogs.sentAt, dayEnd),
+              ),
+            ),
+        );
+      }
+      const existingLogs = (await Promise.all(logQueries)).flat();
+      for (const row of existingLogs) {
+        if (row.userId !== null && row.userType) alreadySentToday.add(`${row.userType}:${row.userId}`);
+      }
+    }
+
     for (const sub of ending) {
       const days = renewalReminderDue(sub.endDate, now);
       if (!days) continue;
+      const ownerKey = `${sub.userType}:${sub.userId}`;
+      if (alreadySentToday.has(ownerKey) || sentOwners.has(ownerKey)) continue;
       // A renewal already paid for runs past this one: nothing is ending.
       const [later] = await db
         .select({ id: proSubscriptions.id })
@@ -80,7 +134,9 @@ export async function runRenewalReminders(now = new Date()): Promise<{ sent: num
             planName: sub.plan.startsWith("ultra") ? "Ultra" : "Pro",
             daysLeft: days === 1 ? "بكرة" : "بعد 3 أيام",
           },
+          { sentAt: now },
         );
+        sentOwners.add(ownerKey);
         sent += 1;
       } catch (err) {
         failed += 1;

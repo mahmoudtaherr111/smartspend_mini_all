@@ -346,7 +346,7 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 21 procedures.'
+      description 'api/admin-console-router.ts — 22 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
@@ -431,6 +431,16 @@ model {
         }
       }
       money = procedure 'adminConsole.money' {
+        #query #admin
+        technology 'adminProcedure'
+        description 'query · adminProcedure'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      monthlyEconomics = procedure 'adminConsole.monthlyEconomics' {
         #query #admin
         technology 'adminProcedure'
         description 'query · adminProcedure'
@@ -1388,7 +1398,7 @@ model {
       }
     }
     captureAdmin = router 'captureAdmin' {
-      description 'api/capture-admin-router.ts — 15 procedures.'
+      description 'api/capture-admin-router.ts — 16 procedures.'
       metadata {
         file 'api/capture-admin-router.ts'
       }
@@ -1483,6 +1493,16 @@ model {
         }
       }
       saveSubscription = procedure 'captureAdmin.saveSubscription' {
+        #mutation #admin
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      setSourcePaused = procedure 'captureAdmin.setSourcePaused' {
         #mutation #admin
         technology 'adminProcedure'
         description 'mutation · adminProcedure'
@@ -3650,6 +3670,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '7 * * * *'
+        file 'api/boot.ts'
+      }
+    }
+    job-catch-up = job 'job-catch-up' {
+      technology 'once at boot'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule 'once at boot'
         file 'api/boot.ts'
       }
     }

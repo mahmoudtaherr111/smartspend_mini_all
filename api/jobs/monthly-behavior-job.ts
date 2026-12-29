@@ -1,4 +1,4 @@
-import { and, asc, gt, gte, or, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { expenseDailyRollups, localUsers, users } from "../../db/schema";
 import { db } from "../queries/connection";
 import { createLogger } from "../lib/log";
@@ -87,27 +87,22 @@ export async function runMonthlyBehaviorJob(options: {
         break;
       }
 
-      const batch = await db
-        .select({ id: table.id })
-        .from(table)
-        .where(
-          and(
-            gt(table.id, lastId),
-            or(
-              gte(table.lastStreakAt, from),
-              sql`EXISTS (
-                SELECT 1 FROM ${expenseDailyRollups} r
-                WHERE r.user_id = ${table.id}
-                  AND r.user_type = ${userType}
-                  AND r.business_id = 0
-                  AND r.day >= ${fromDay}
-                  AND r.txn_count > 0
-              )`,
-            ),
-          ),
-        )
-        .orderBy(asc(table.id))
-        .limit(PAGE);
+      const [rows] = (await db.execute(sql`
+        SELECT id FROM (
+          SELECT id FROM ${table}
+          WHERE last_streak_at >= ${from} AND id > ${lastId}
+          UNION
+          SELECT user_id AS id FROM ${expenseDailyRollups}
+          WHERE day >= ${fromDay}
+            AND user_type = ${userType}
+            AND business_id = 0
+            AND txn_count > 0
+            AND user_id > ${lastId}
+        ) active_accounts
+        ORDER BY id ASC
+        LIMIT ${PAGE}
+      `)) as unknown as [Array<{ id: number }>];
+      const batch = (rows ?? []).map((row) => ({ id: Number(row.id) }));
       if (batch.length === 0) break;
 
       for (const account of batch) {

@@ -47,6 +47,11 @@ describe("a job run whose work failed", () => {
     // Rollup reconciliation: 10 failed out of 100 total (90 succeeded, 10 failed) is exact 10%.
     expect(excessiveJobFailure({ usersProcessed: 90, failed: 10 })).toEqual({ done: 90, failed: 10 });
     expect(excessiveJobFailure({ usersProcessed: 91, failed: 9 })).toBeNull();
+
+    // Memory embedding backfill: tracks inserted vs failed with the same 10% threshold.
+    expect(excessiveJobFailure({ scanned: 40, inserted: 39, failed: 1 })).toBeNull();
+    expect(excessiveJobFailure({ scanned: 10, inserted: 9, failed: 1 })).toEqual({ done: 9, failed: 1 });
+    expect(excessiveJobFailure({ scanned: 5, inserted: 0, failed: 1 })).toEqual({ done: 0, failed: 1 });
   });
 
   it("records interrupted status instead of ok when a job stops early for shutdown", async () => {

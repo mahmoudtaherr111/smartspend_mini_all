@@ -31,13 +31,13 @@ const {
 const { businessDateKey, parseBusinessInstant, previousBusinessMonth } = await import("../api/lib/app-time");
 const { db } = await import("../api/queries/connection");
 const { invalidateSettingsCache } = await import("../api/lib/settings-cache");
-const { stateDel } = await import("../api/lib/redis-client");
+const { stateDel, stateGet } = await import("../api/lib/redis-client");
 const { processOutbox, reapStuckSending, SENDING_TIMEOUT_MS } = await import("../api/lib/whatsapp/outbox");
 const { runMonthlyReportJob } = await import("../api/jobs/monthly-report-job");
 const { runRenewalReminders, runSubscriptionExpiryJob } = await import("../api/jobs/subscription-expiry-job");
 const { runMonthlyBehaviorJob } = await import("../api/jobs/monthly-behavior-job");
 const { RETENTION_POLICIES } = await import("../api/jobs/data-retention-job");
-const { checkAndTriggerSmartActivityNotifications, smartActivitySlotStateKey } = await import("../api/notification-engine");
+const { checkAndTriggerSmartActivityNotifications, seedDefaultTemplates, smartActivitySlotStateKey } = await import("../api/notification-engine");
 const { deliverDueReminders } = await import("../api/services/coach/plans");
 const { runSilentDevices } = await import("../api/lib/capture/care");
 const { candidateUsers, runMemoryConsolidation } = await import("../api/services/ai-memory/consolidation");
@@ -284,6 +284,42 @@ describe.runIf(ready)("atomic subscription expiry and full renewal paging", () =
     expect(res.failed).toBe(0);
     expect(res.remaining).toBe(0);
   }, 60_000);
+
+  it("does not duplicate renewal reminders when retried on the same Cairo business day", async () => {
+    await seedDefaultTemplates();
+    const u1 = BASE + 25;
+    await seedUsers([u1], { plan: "pro" });
+    const day1 = parseBusinessInstant("2026-12-20T06:00");
+    const endsOn23 = new Date(day1.getTime() + 2.5 * 86_400_000); // 3-day window on Dec 20, 1-day window on Dec 22
+    await db.insert(proSubscriptions).values({
+      userId: u1,
+      userType: "local",
+      plan: "pro_monthly",
+      status: "active",
+      startDate: new Date(day1.getTime() - 28 * 86_400_000),
+      endDate: endsOn23,
+    });
+
+    const first = await runRenewalReminders(day1);
+    expect(first.sent).toBe(1);
+    expect(first.failed).toBe(0);
+
+    // Same Cairo day catch-up retry 2 hours later: skipped via notification_logs check.
+    const retry = await runRenewalReminders(new Date(day1.getTime() + 2 * 3_600_000));
+    expect(retry.sent).toBe(0);
+    expect(retry.failed).toBe(0);
+
+    const [notifsAfterRetry] = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(inAppNotifications)
+      .where(eq(inAppNotifications.userId, u1));
+    expect(Number(notifsAfterRetry.count)).toBe(1);
+
+    // Two Cairo days later (1-day window): reminder sends normally.
+    const day3 = new Date(day1.getTime() + 2 * 86_400_000);
+    const secondWindow = await runRenewalReminders(day3);
+    expect(secondWindow.sent).toBe(1);
+  });
 });
 
 describe.runIf(ready)("paged daily jobs report zero remaining", () => {
@@ -351,21 +387,33 @@ describe.runIf(ready)("paged daily jobs report zero remaining", () => {
       expect(page3).toHaveLength(1);
       expect([...page1, ...page2, ...page3].map((o) => o.userId)).toEqual(ids);
 
-      // Early stop after 2 of 5 users (even though candidates.length < batchCap) reports exact remaining = 3.
-      let checks = 0;
-      const stopped = await runMemoryConsolidation({
+      // Early stop after finishing a full batchCap page (before fetching page 2) reports remaining >= 1.
+      let fullPageChecks = 0;
+      const stoppedAtPageBoundary = await runMemoryConsolidation({
         force: true,
         now,
-        isStopping: () => ++checks > 3, // 1 outer check + 2 users allowed, 3rd user triggers stop
+        batchCap: 2,
+        isStopping: () => ++fullPageChecks > 3, // outer check (1) + 2 items in page 1 (2, 3), stop at outer check before page 2 (4)
       });
-      expect(stopped).not.toBeNull();
-      expect(stopped!.users).toBe(2);
-      expect(stopped!.remaining).toBe(3);
+      expect(stoppedAtPageBoundary).not.toBeNull();
+      expect(stoppedAtPageBoundary!.users).toBe(2);
+      expect(stoppedAtPageBoundary!.remaining).toBeGreaterThanOrEqual(1);
 
-      // Resuming finishes the remaining 3 users with remaining = 0.
+      // Early stop mid-page (1 of 3 remaining) reports exact remaining = 2.
+      let midPageChecks = 0;
+      const stoppedMidPage = await runMemoryConsolidation({
+        force: true,
+        now,
+        isStopping: () => ++midPageChecks > 2, // outer check (1) + 1st user (2), stop before 2nd user (3)
+      });
+      expect(stoppedMidPage).not.toBeNull();
+      expect(stoppedMidPage!.users).toBe(1);
+      expect(stoppedMidPage!.remaining).toBe(2);
+
+      // Resuming finishes the remaining 2 users with remaining = 0.
       const res = await runMemoryConsolidation({ force: true, now });
       expect(res).not.toBeNull();
-      expect(res!.users).toBe(3);
+      expect(res!.users).toBe(2);
       expect(res!.remaining).toBe(0);
     } finally {
       await db.delete(systemSettings).where(inArray(systemSettings.key, ["memory_consolidation_max_users"]));
@@ -416,6 +464,11 @@ describe.runIf(ready)("evening activity notices spread across two hours", () => 
     const at16 = await checkAndTriggerSmartActivityNotifications(parseBusinessInstant(`${today}T20:16`), { spread: true });
     expect(at16.ok).toBe(3);
     expect(at16.templatesFailed).toBe(0);
+
+    // Backward clock skew to 20:15 (slot 15 < lastCompleted 16): must not re-run or regress the Redis marker.
+    const skewed = await checkAndTriggerSmartActivityNotifications(parseBusinessInstant(`${today}T20:15`), { spread: true });
+    expect(skewed.ok).toBe(0);
+    expect(await stateGet(smartActivitySlotStateKey(today))).toBe("16");
 
     const [totalRow] = await db.select({ count: sql<number>`COUNT(*)` }).from(inAppNotifications)
       .where(inArray(inAppNotifications.userId, ids));

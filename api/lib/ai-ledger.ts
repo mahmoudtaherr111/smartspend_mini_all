@@ -4,7 +4,7 @@
  * admin's cost views add up the same way whichever provider served the call. A row never carries what was said.
  */
 import { randomUUID } from "crypto";
-import { and, eq, gte, or, sql } from "drizzle-orm";
+import { and, count, eq, gte, or, sql } from "drizzle-orm";
 import { aiTokenLedgers, localUsers, users } from "../../db/schema";
 import { db } from "../queries/connection";
 import { aiCallCost, type CallUsage } from "./ai-pricing";
@@ -26,6 +26,8 @@ export interface AiLedgerEntry extends CallUsage {
   latencyMs?: number;
   httpStatus?: number;
   finishReason?: string;
+  /** "ok" when a model answered, else the failure kind ("rate_limited", "timeout", "auth", "server", ...). */
+  outcome?: string;
   traceId?: string;
   conversationId?: number | null;
   classificationLogId?: number | null;
@@ -33,15 +35,35 @@ export interface AiLedgerEntry extends CallUsage {
   anatomy?: Partial<Record<"systemPromptTokens" | "memoryRagTokens" | "historyTokens" | "userInputTokens" | "toolSchemaTokens", number>>;
   /** A cost the caller priced itself (the live call prices each audio and text modality); else priced here. */
   costUsd?: number;
+  /** False when the caller already checked pricing and found no rate for this model. */
+  priced?: boolean;
   metadata?: Record<string, unknown>;
   at?: Date;
 }
 
+function resolvedOutcome(entry: Pick<AiLedgerEntry, "outcome" | "httpStatus" | "finishReason">): string {
+  if (entry.outcome) return entry.outcome.slice(0, 32);
+  if (entry.httpStatus !== undefined && (entry.httpStatus === 0 || entry.httpStatus >= 400)) {
+    if (entry.finishReason && entry.finishReason !== "stop" && entry.finishReason !== "STOP") {
+      return entry.finishReason.slice(0, 32);
+    }
+    return "failed";
+  }
+  return "ok";
+}
+
 export async function recordAiLedger(entry: AiLedgerEntry): Promise<void> {
   try {
-    const cost = entry.costUsd !== undefined
+    const outcome = resolvedOutcome(entry);
+    const totalTokens = entry.promptTokens + entry.completionTokens + (entry.reasoningTokens ?? 0);
+    const unbilledFailure = outcome !== "ok" && totalTokens === 0 && entry.costUsd === undefined;
+    const cost = entry.costUsd !== undefined && entry.priced !== false
       ? { usd: entry.costUsd, egp: await egpFor(entry.costUsd), priced: true, rateSource: "caller" as const }
-      : await aiCallCost(entry.providerSlug, entry.modelId, entry);
+      : unbilledFailure
+        ? { usd: 0, egp: 0, priced: true, rateSource: null }
+        : entry.priced === false
+          ? { usd: 0, egp: 0, priced: false, rateSource: null }
+          : await aiCallCost(entry.providerSlug, entry.modelId, entry);
     if (!cost.priced) {
       log.warn({ event: "ai_ledger.unpriced_model", provider: entry.providerSlug, model: entry.modelId, channel: entry.channel }, "No price for this model; set one in the admin console");
     }
@@ -58,7 +80,7 @@ export async function recordAiLedger(entry: AiLedgerEntry): Promise<void> {
       completionTokens: entry.completionTokens,
       cachedTokens: entry.cachedTokens ?? 0,
       reasoningTokens: entry.reasoningTokens ?? 0,
-      totalTokens: entry.promptTokens + entry.completionTokens + (entry.reasoningTokens ?? 0),
+      totalTokens,
       systemPromptTokens: entry.anatomy?.systemPromptTokens ?? 0,
       memoryRagTokens: entry.anatomy?.memoryRagTokens ?? 0,
       historyTokens: entry.anatomy?.historyTokens ?? 0,
@@ -68,7 +90,8 @@ export async function recordAiLedger(entry: AiLedgerEntry): Promise<void> {
       costEgp: sql`${cost.egp.toFixed(6)}`,
       latencyMs: entry.latencyMs ?? 0,
       httpStatus: entry.httpStatus ?? 200,
-      finishReason: entry.finishReason ?? "stop",
+      finishReason: entry.finishReason ?? (outcome === "ok" ? "stop" : outcome.slice(0, 30)),
+      outcome,
       conversationId: entry.conversationId ?? null,
       classificationLogId: entry.classificationLogId ?? null,
       metadata: { ...entry.metadata, priced: cost.priced, rateSource: cost.rateSource, ...(entry.cacheWriteTokens ? { cacheWriteTokens: entry.cacheWriteTokens } : {}) },
@@ -77,6 +100,18 @@ export async function recordAiLedger(entry: AiLedgerEntry): Promise<void> {
     // Accounting must never fail the user's request.
     log.warn({ event: "ai_ledger.write_failed", channel: entry.channel, err: error }, "Ledger row not written");
   }
+}
+
+/** Total and failed AI calls in the ledger since `since`, counted by outcome (and legacy status 0 or >= 400). */
+export async function aiFailureStatsSince(since: Date): Promise<{ total: number; failed: number }> {
+  const [row] = await db
+    .select({
+      total: count(),
+      failed: sql<number>`COALESCE(SUM(CASE WHEN ${aiTokenLedgers.outcome} <> 'ok' OR ${aiTokenLedgers.httpStatus} = 0 OR ${aiTokenLedgers.httpStatus} >= 400 THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(aiTokenLedgers)
+    .where(gte(aiTokenLedgers.createdAt, since));
+  return { total: Number(row?.total ?? 0), failed: Number(row?.failed ?? 0) };
 }
 
 /** USD the ledger holds for one channel since an instant, across every user: what a global daily cap is checked against. */
@@ -221,8 +256,9 @@ export function recordGeminiCall(
 }
 
 /**
- * One ledger row per model call a request paid for, failovers included, each at its own provider's price. Without
- * the chain's attempts (a path that called one model), one row for the whole count, marked as not split.
+ * One ledger row per model attempt a request actually sent, failovers and refused/timed-out calls included, each at its
+ * own provider's price and outcome. Routes never started due to the deadline (`skipped:`) are left out. Without the
+ * chain's attempts (a path that called one model), one row for the whole count, marked as not split.
  */
 export function recordModelCalls(
   user: { id: number; type: string },
@@ -230,12 +266,13 @@ export function recordModelCalls(
   attempts: LlmAttempt[] | undefined,
   fallback: { model?: string | null; tokens: number; providerSlug?: string },
 ): void {
-  const paid = (attempts ?? []).filter((attempt) => (attempt.promptTokens ?? 0) + (attempt.completionTokens ?? 0) > 0);
-  if (paid.length) {
-    for (const attempt of paid) {
+  const sent = (attempts ?? []).filter((attempt) => !attempt.message?.startsWith("skipped:"));
+  if (sent.length) {
+    for (const attempt of sent) {
       // The router's output includes thinking; the ledger keeps the two apart, and the price adds them back up.
       const output = attempt.completionTokens ?? 0;
       const reasoningTokens = Math.min(output, attempt.reasoningTokens ?? 0);
+      const outcome = attempt.ok ? "ok" : attempt.failure ?? "failed";
       void recordAiLedger({
         userId: user.id,
         userType: user.type,
@@ -249,7 +286,8 @@ export function recordModelCalls(
         ...(attempt.cacheWriteTokens ? { cacheWriteTokens: attempt.cacheWriteTokens } : {}),
         latencyMs: attempt.latencyMs,
         httpStatus: attempt.ok ? 200 : attempt.status ?? 0,
-        finishReason: attempt.ok ? attempt.finishReason ?? "stop" : attempt.failure ?? "failed",
+        finishReason: attempt.ok ? attempt.finishReason ?? "stop" : outcome,
+        outcome,
       });
     }
     return;
@@ -263,6 +301,7 @@ export function recordModelCalls(
       modelId: fallback.model,
       promptTokens: fallback.tokens,
       completionTokens: 0,
+      outcome: "ok",
       metadata: { split: false },
     });
   }

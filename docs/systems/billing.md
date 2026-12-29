@@ -91,7 +91,8 @@ The journey is drawn as `flow_paymob_upgrade` in `docs/architecture/flows/paymob
   from everything the person still pays for (`endStorePurchase`), with the auth version bumped.
 - `renewal-reminders` runs at 06:00, paging through all matching `pro_subscriptions` rows within a five-minute time budget, and reminds holders whose plan ends in three days, and
   again on its last day (`runRenewalReminders`, event `subscription_ending`, opening the plans screen), unless a paid
-  renewal already runs past it.
+  renewal already runs past it or a `subscription_ending` entry already exists in `notification_logs` for that Cairo
+  business day (keeping catch-up retries idempotent).
 - `pro.myPlan` also expires past-due `pro_subscriptions` rows among the user's recent ones, shows a store subscription that
   no longer grants anything as expired without writing it, reconciles the user's stored plan with what they pay for, and
   returns the plan, role, effective subscription, `features`, `limits` and `included` catalog rows.

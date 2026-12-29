@@ -86,8 +86,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    in Arabic letters (a contact's name an iPhone passes) or from an e-mail address (an iMessage) is ignored; a sender is
    kept with the reading only when the catalog knows it or it is shaped like a sender id (`looksLikeSenderId`); the server
    checks the keyword again (`holdsCaptureKeyword`). Which bank sent it is looked up (`sourceForPackage`,
-   `sourceForSender`, which matches registered sender ids and else the source's own names: "CIB", "VF-Cash",
-   "BanqueMisr") for display and the admin's pause; it is never required. The sender is read without the invisible
+   `sourceForSender`, which matches active banks first and still attributes disabled banks by registered sender ids or names ("CIB", "VF-Cash",
+   "BanqueMisr") so turning a bank off keeps its slug for pausing, the breaker and bulk undo and never lets it record on its own) for display and the admin's pause; it is never required. The sender is read without the invisible
    direction marks an Arabic phone's messaging app wraps it in, and with ASCII digits (`cleanSender`).
 3. **Privacy** (`prepareCaptureText`). Phones, cards, accounts, references, codes, e-mails, IBANs and any leftover
    run of ten digits become numbered markers (`[PHONE_1]`); the values stay on the server, sealed to the signal
@@ -166,8 +166,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    A day without a clock time is kept as noon UTC, the ledger's sign for an entry whose day alone is known. The stated day
    dates the entry, and a fee whose own message came first and is joined to it: matching, a fee and its payment (`api/lib/capture/fees.ts`), the two legs of an own move, and which balance came last
    go by when the phone received the messages. A new payment counts against
-   the month's limit; over it, it is held, every one of them for 60 days. A complete reading is recorded on its own (`mayRecordAlone`); a possible
-   duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
+   the month's limit; over it, it is held, every one of them for 60 days. A complete reading from an active, unpaused source is recorded on its own (`mayRecordAlone`); a possible
+   duplicate, a disabled bank, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user: a tap on its row (`openPendingCapture` in
    `mobile/app/lib/src/features/capture/pending_capture_sheet.dart`) records it, with the pounds of a foreign charge and
    the direction of a transfer that gave none (`capture.answer` refuses to record without them), dismisses it, or ignores
@@ -318,11 +318,11 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   the app and by a push (`bank_capture_stopped`), until it reads again (`api/lib/capture/care.ts`; the daily job pages through all due phones within a five-minute time budget and reports told, failed and remaining counts). The card says it is not
   on, and shows the battery step and the maker's list until they are done. `purpose_questions` and `message_samples` are the user's own switches.
 - `capture_questions_enabled` (on unless set to `false`) lets users turn questions on.
-- `capture_paused_sources`: those banks' payments are read and wait for the user instead of being recorded; the
-  breaker (`runCaptureBreaker`) adds a bank when, in a day, more than 5% of at least twenty recordings were taken back by
-  at least three people. A person counts for five recordings at most, in the share they took back, and a recording whose
+- `capture_paused_sources` (normalized across ASCII/Arabic commas and whitespace and validated against known `capture_sources` slugs, and toggled per bank via `captureAdmin.setSourcePaused`): those banks' payments are read and wait for the user instead of being recorded; the
+  breaker (`runCaptureBreaker`) adds a bank when, in a day, more than 5% of at least twenty recordings were taken back or corrected by hand (`capture_events.corrected_at`, set when a user edits a captured entry's amount, type, date, description, non-pending wallet or filing, or changes its linked fee amount, syncing an adopted fee event with its parent in both directions; expected follow-up flows such as purpose questions, own-pair confirmations, same-payment merges, ATM cash links, and commitment links do not set it) by
+  at least three people. A person counts for five recordings at most, in the share they took back, and a deleted recording whose
   same amount still stands in their ledger within a day was a repeat and does not count. «رجّعه يسجّل لوحده» in the console's
-  numbers (`resumeSource`) lets the bank go; it is then judged on what it records from there (`capture_breaker_since`).
+  numbers (`resumeSource`) lets the bank go; it is then judged on what it records from there (`capture_breaker_since`). Bulk undo (`previewBulkUndo`, `applyBulkUndo`) leaves hand-corrected entries and any adopted fee/parent pair where either side was corrected untouched (reporting their count in the preview), drains batches of up to 500 rows, and writes one in-app notification per affected user in their app language with the count and Cairo dates.
 - `capture_financial_version` must be `cashflow-v1` before anything is recorded. The `cashflow-cutover` job
   (`api/jobs/cashflow-cutover-job.ts`) runs at boot and every ten minutes until it is: it migrates the ledger in
   batches and turns the flag on when no legacy row is left; with rows it cannot resolve it tells the admins and waits

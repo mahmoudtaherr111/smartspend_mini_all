@@ -36,7 +36,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week (counted from
   `expense_daily_rollups`, decision 0094), sign-ups, the share of
   last week's recorders who came back, today's AI cost against the daily cap, active store subscriptions, open tickets
-  and the oldest one's age, AI calls and failures in the last hour, unresolved key errors, and a real check of the
+  and the oldest one's age, AI calls and failures in the last hour (counted by `outcome` as well as HTTP status, with a link to «النداءات»), unpriced AI calls in the last day (with a link to «إعداد الذكاء»), unresolved key errors, and a real check of the
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action.
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
@@ -51,11 +51,11 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   user agent) with a sign-out per device, store subscriptions, manual `pro_subscriptions` grants and tickets; plan (with a selectable grant duration in days for `pro`/`ultra` through `admin.updateUserPlanV2`), role, monthly AI limit, resetting AI
   usage (this month's general budget counts again from the reset; [AI providers](ai-platform.md#budgets-and-limits)) and deleting go through the existing admin procedures after a confirmation that says what will happen, and
   making someone an admin or deleting asks for a typed word.
-- «النداءات» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger with
+- «النداءات» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger (including failed and timed-out attempts by `outcome`, and unpriced calls marked `priced: false`) with
   who, what for, provider and model, tokens each way and the cost, filters by period, purpose, model (a click on the
   model's line), person (`?person=local:31`, from a person's page) and failures, totals by purpose and by model with
-  average latency, and opens one call's token anatomy (system prompt, memory, history, user input, tools, cached and
-  thinking tokens). Every channel the ledger writes has a label (`CHANNEL` in `admin/src/ui/words.ts`).
+  average latency, opens one call's token anatomy (system prompt, memory, history, user input, tools, cached and
+  thinking tokens), and links to «الفلوس» for monthly cost history beyond 90 days. Every channel the ledger writes has a label (`CHANNEL` in `admin/src/ui/words.ts`).
 - «الجمل» (`admin/src/pages/Classifications.tsx`, `adminConsole.classifications`) has four tabs (`?tab=`). The
   first lists every typed or spoken sentence (from `classification_logs`, 30 a page, filters by period up to 90 days,
   outcome, text or voice, part of the model id and person): the items with their category, the decision, whether the
@@ -81,7 +81,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   (`aiSetup.reorder`, one order shared by every purpose) and calls a model once for real (`aiSetup.test`: the reply, the
   time and the cost, or the failure in words). «الموديلات» lists each connector's models, adds one from the list the
   connector's saved key reaches (`aiSetup.discover`) with the published price filled in, edits its purposes, plans,
-  price and switch (`aiSetup.saveModel`) and removes it (`aiSetup.removeModel`). «تحويل الصوت لكلام» sets the voice-note
+  price and switch (`aiSetup.saveModel`, which refuses activating a model with both input and output prices set to zero) and removes it (`aiSetup.removeModel`). «تحويل الصوت لكلام» sets the voice-note
   model per plan and its fallback, and «مفاتيح السيرفر» the server's own keys, both through `admin.updateSettings`. The
   previous screen's RAG fields and processing mode were dropped: nothing reads them.
 - «النمو» (`admin/src/pages/Growth.tsx`, `adminConsole.growth`): per Cairo day, who recorded and who signed up; the
@@ -112,7 +112,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «الفلوس» (`admin/src/pages/Money.tsx`, `adminConsole.money`): a monthly revenue estimate from the list
   prices in `contracts/plans.ts` (yearly divided by 12) over the store subscriptions a person is paying in now (active or
   in grace within 48 hours of their end date, or cancelled and not yet ended: the states and margin of `grantsAccess`, the
-  same count «النهارده» shows), before the store's share; active subscriptions by store plus active manual grants; subscriptions started this month and those
+  same count «النهارده» shows), before the store's share; a monthly economics table (`adminConsole.monthlyEconomics`, up to 24 Cairo months) putting estimated revenue beside total and per-channel AI cost (from `ai_cost_monthly` rollups plus unrolled `ai_token_ledgers` rows without double-counting), billable WhatsApp messages, active recorders, and AI cost per active person; active subscriptions by store plus active manual grants; subscriptions started this month and those
   that expired or were refunded this month; switches for the Google Play (`store_google_play_enabled`) and App Store (`store_app_store_enabled`) mobile billing gateways alongside their server credential readiness (`gateways`) and `usd_to_egp_rate`; the latest 40 store subscriptions, the latest 20 manual/web `pro_subscriptions` rows, and the latest 20 store webhook events (`store_events`).
 - «الباقات والحدود» (`admin/src/pages/plans/`): one table per kind of setting, a row per setting and a column per plan
   (`PlanMatrix`), saved with the save bar through `admin.updateSettings`. «المميزات»: AI parsing and the monthly analysis
@@ -136,16 +136,16 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   accounts; the capacity caps; and `voice.adminStats` for the last day, 7 or 30 days, with no word said in a call.
 - «رسايل البنوك» (`admin/src/pages/bank/`): «جرّب رسالة» sends a typed or example message through capture into the
   admin's own ledger and shows what the user meets (the phone's notice, then the row in the app's list, with the details
-  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo rate, the banks the breaker stopped with a button that lets one
-  go, the model's queue with a button that reads again what was given up, and the bulk undo of one bank's recordings, counted first and confirmed with a typed word; the banks and
-  wallets and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits
+  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo and user-correction rate, the banks the breaker stopped with a button that lets one
+  go, the model's queue with a button that reads again what was given up, and the bulk undo of one bank's recordings (`captureAdmin.bulkUndo`), counted first (reporting how many user-corrected rows stay untouched), confirmed with a typed word, drained in 500-row batches with progress, and sending one in-app notification per affected user; the banks and
+  wallets (each bank with a per-bank pause switch through `captureAdmin.setSourcePaused`) and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits (with a validated bank picker for `capture_paused_sources`)
   (`captureAdmin.*`, `admin.updateSettings`, [bank messages](bank-messages.md)). Admins also get in-app alerts when the
   breaker stops a bank, the model's queue waits more than five minutes, or 70% of the day's reading money is used.
 - «القاموس والأسئلة» (`admin/src/pages/rules/Rules.tsx`): what the app learned from people (`admin.getLearnedRules`:
   the active rules their corrections left in `user_correction_rules`, then the words in `user_dictionaries`, 50 at a
   time), with the owner and a delete that makes the app read such a sentence afresh (`admin.deleteLearnedRule`; the
   words themselves stay out of the audit log); the same list for one person is on their page. And the
-  questions the app asked about an unfinished sentence (`admin.getPendingClarifications`), closed as solved or left
+  questions the app asked about an unfinished sentence (`admin.getPendingClarifications`, paged newest-first with SQL counts and without `contextData`; unanswered questions older than 30 days are removed by data retention), closed as solved or left
   (`admin.resolveClarification`).
 - «التواصل والإعلانات» (`admin/src/pages/comms/`): push notifications — send one now to everyone, a plan, one person
   or the admin's own devices («أنا (تجربة)»), with the phone's preview and a confirmation

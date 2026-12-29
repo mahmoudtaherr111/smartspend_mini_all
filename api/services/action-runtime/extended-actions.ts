@@ -905,7 +905,7 @@ async function undoAction(
     const previousKind = MOVEMENT_KINDS.find((kind) => kind === previous.movementKind)
       ?? normalizeFinancialMovement({ ...current, movementKind: null, category, subCategory,
         direction: movementOf(current) === "in" ? "incoming" : "outgoing" })?.financial.kind;
-    await updateLedgerEntry(owner, expenseId, { category, subCategory, movementKind: previousKind });
+    await updateLedgerEntry(owner, expenseId, { category, subCategory, movementKind: previousKind }, { internal: true });
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseId };
   }
 

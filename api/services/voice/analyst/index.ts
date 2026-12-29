@@ -157,16 +157,20 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   let costUsd = 0;
   let promptTokens = 0;
   let cachedTokens = 0;
+  let cacheWriteTokens = 0;
   let outputTokens = 0;
+  let priced = true;
   let model: string | null = null;
   let provider = "gemini";
   let steps = 0;
+  let stepStartedAt = startedAt;
   let finalText = "";
   try {
     for (; steps < budget.steps; steps++) {
       // The last step must answer: the step count is spent, or only the answer's reserve of time is left.
       const last = steps === budget.steps - 1 || (steps > 0 && budget.ms - (Date.now() - startedAt) <= ANSWER_RESERVE_MS);
       const stepLevel: AnalystLevel = last ? (input.level === "high" ? "medium" : "low") : input.level;
+      stepStartedAt = Date.now();
       const answer = await analystProviderStep({
         system: ANALYST_SYSTEM,
         turns,
@@ -183,8 +187,10 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       provider = answer.provider;
       promptTokens += answer.promptTokens;
       cachedTokens += answer.cachedTokens ?? 0;
+      cacheWriteTokens += answer.cacheWriteTokens ?? 0;
       outputTokens += answer.outputTokens;
       costUsd += answer.costUsd;
+      if (answer.priced === false) priced = false;
       turns.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
       if (!answer.calls.length || last) {
         finalText = answer.text;
@@ -211,8 +217,25 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
     }
   } catch (error) {
     const code = error instanceof AnalystModelError ? error.code : deadline.aborted ? "timeout" : "failed";
+    const statusMatch = error instanceof AnalystModelError ? /^http_(\d{3})$/.exec(error.message) : null;
+    const httpStatus = statusMatch ? Number(statusMatch[1]) : 0;
     log.warn({ event: "voice.analyst_failed", callId: ctx.identity.callId, code, steps, level: input.level }, "Analysis did not finish");
-    await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps, cachedTokens);
+    await recordCost(ctx, provider, model, promptTokens, outputTokens, input.level, steps, cachedTokens, cacheWriteTokens, priced);
+    const channelPrefix = ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice";
+    await recordAiLedger({
+      userId: ctx.identity.userId,
+      userType: ctx.identity.userType,
+      channel: `${channelPrefix}_analyst`,
+      providerSlug: provider,
+      modelId: model ?? "unknown",
+      promptTokens: 0,
+      completionTokens: 0,
+      latencyMs: Date.now() - stepStartedAt,
+      httpStatus,
+      finishReason: code,
+      outcome: code,
+      metadata: { callId: ctx.identity.callId, level: input.level, steps },
+    }).catch(() => undefined);
     // What the analysis read before it stopped is still true: the call answers from it instead of only apologising.
     const read = ctx.ledger
       .all()
@@ -236,7 +259,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       },
     };
   }
-  await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps, cachedTokens);
+  await recordCost(ctx, provider, model, promptTokens, outputTokens, input.level, steps, cachedTokens, cacheWriteTokens, priced);
   const parsed = parseAnswer(finalText);
   if (!parsed?.say) {
     return { steps, model, outcome: { costUsd, response: { ok: false, error: "no_answer", say: "قول إنك محتاج توضيح بسيط، واسأل سؤال واحد يحدد المطلوب." } } };
@@ -298,10 +321,11 @@ async function recordCost(
   model: string | null,
   promptTokens: number,
   completionTokens: number,
-  costUsd: number,
   level: AnalystLevel,
   steps: number,
   cachedTokens = 0,
+  cacheWriteTokens = 0,
+  priced = true,
 ): Promise<void> {
   if (!model || (!promptTokens && !completionTokens)) return;
   const channelPrefix = ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice";
@@ -314,7 +338,8 @@ async function recordCost(
     promptTokens,
     completionTokens,
     ...(cachedTokens > 0 ? { cachedTokens } : {}),
-    costUsd,
+    ...(cacheWriteTokens > 0 ? { cacheWriteTokens } : {}),
+    ...(priced ? {} : { priced: false }),
     metadata: { callId: ctx.identity.callId, level, steps },
   }).catch(() => undefined);
 }

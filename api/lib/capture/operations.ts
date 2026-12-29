@@ -12,15 +12,20 @@ import {
   captureDevices,
   captureEvents,
   captureMarkers,
+  captureSources,
   captureUsage,
   expenses,
+  inAppNotifications,
   systemSettings,
 } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { notifyAdmins } from "../../services/admin-alerts";
 import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner } from "../../services/ledger-writer";
+import { savedAppLanguages } from "../app-language-choice";
+import { businessDateKey } from "../app-time";
 import { createLogger } from "../log";
 import { getSystemSettings, invalidateSettingsCache } from "../settings-cache";
+import { getCaptureCatalog } from "./catalog";
 import { autoPolicyOf, releaseQuota } from "./intake";
 import { captureDropsSince } from "./drops";
 
@@ -86,7 +91,7 @@ async function autoStatsSince(since: Date): Promise<SourceAutoStats[]> {
     .select({
       sourceSlug: captureEvents.sourceSlug,
       auto: count().as("auto"),
-      undone: sql<number>`SUM(CASE WHEN ${captureEvents.status} = 'recorded' THEN 0 WHEN ${repeated} THEN 0 ELSE 1 END)`.as("undone"),
+      undone: sql<number>`SUM(CASE WHEN ${captureEvents.status} = 'recorded' AND ${captureEvents.correctedAt} IS NULL THEN 0 WHEN ${captureEvents.status} <> 'recorded' AND ${repeated} THEN 0 ELSE 1 END)`.as("undone"),
     })
     .from(captureEvents)
     .where(and(eq(captureEvents.autoRecorded, true), gte(captureEvents.createdAt, since), isNotNull(captureEvents.sourceSlug),
@@ -124,12 +129,26 @@ export async function runCaptureBreaker(now = new Date()): Promise<string[]> {
   return trips;
 }
 
+/** Stops one known bank from recording on its own until resumed. False when already stopped. */
+export async function pauseSource(slug: string, now = new Date()): Promise<boolean> {
+  const normalized = slug.trim().toLowerCase();
+  const [known] = await getDb().select({ slug: captureSources.slug }).from(captureSources).where(eq(captureSources.slug, normalized)).limit(1);
+  if (!known) return false;
+  const paused = autoPolicyOf(await getSystemSettings()).paused;
+  if (paused.has(normalized)) return false;
+  paused.add(normalized);
+  await savePaused([...paused], [normalized], now);
+  log.warn({ event: "capture.source.paused", source: normalized }, "A bank was paused from recording on its own");
+  return true;
+}
+
 /** Lets a stopped bank record on its own again. False when it was not stopped. */
 export async function resumeSource(slug: string, now = new Date()): Promise<boolean> {
+  const normalized = slug.trim().toLowerCase();
   const paused = autoPolicyOf(await getSystemSettings()).paused;
-  if (!paused.delete(slug)) return false;
-  await savePaused([...paused], [slug], now);
-  log.info({ event: "capture.breaker.resumed", source: slug }, "A bank records on its own again");
+  if (!paused.delete(normalized)) return false;
+  await savePaused([...paused], [normalized], now);
+  log.info({ event: "capture.breaker.resumed", source: normalized }, "A bank records on its own again");
   return true;
 }
 
@@ -233,7 +252,7 @@ export interface BulkUndoInput {
 /** Most rows one bulk undo removes; a larger mistake is undone in several runs. */
 export const BULK_UNDO_MAX = 500;
 
-function bulkUndoWhere(input: BulkUndoInput) {
+function bulkUndoBaseWhere(input: BulkUndoInput) {
   return and(
     eq(captureEvents.sourceSlug, input.sourceSlug),
     eq(captureEvents.status, "recorded"),
@@ -245,28 +264,47 @@ function bulkUndoWhere(input: BulkUndoInput) {
   );
 }
 
-/** How many ledger rows a bulk undo would remove, and how many users they belong to. */
-export async function previewBulkUndo(input: BulkUndoInput): Promise<{ rows: number; users: number }> {
-  const [row] = await getDb()
-    .select({ rows: count(), users: sql<number>`COUNT(DISTINCT ${captureEvents.userType}, ${captureEvents.userId})` })
-    .from(captureEvents)
-    .where(bulkUndoWhere(input));
-  return { rows: Number(row?.rows ?? 0), users: Number(row?.users ?? 0) };
+function bulkUndoWhere(input: BulkUndoInput) {
+  return and(bulkUndoBaseWhere(input), isNull(captureEvents.correctedAt));
+}
+
+/** How many ledger rows a bulk undo would remove, how many users they belong to, and how many user-corrected rows stay untouched. */
+export async function previewBulkUndo(input: BulkUndoInput): Promise<{ rows: number; users: number; corrected: number }> {
+  const [[row], [correctedRow]] = await Promise.all([
+    getDb()
+      .select({ rows: count(), users: sql<number>`COUNT(DISTINCT ${captureEvents.userType}, ${captureEvents.userId})` })
+      .from(captureEvents)
+      .where(bulkUndoWhere(input)),
+    getDb()
+      .select({ corrected: count() })
+      .from(captureEvents)
+      .where(and(bulkUndoBaseWhere(input), isNotNull(captureEvents.correctedAt))),
+  ]);
+  return { rows: Number(row?.rows ?? 0), users: Number(row?.users ?? 0), corrected: Number(correctedRow?.corrected ?? 0) };
 }
 
 /**
- * Removes the ledger rows the matching payments wrote, each through the ledger writer (its rollups, settlements and
- * caches), leaves each payment as a tombstone so a late signal does not bring it back, and gives the month's count
- * back. Returns how many rows were removed.
+ * Removes up to `BULK_UNDO_MAX` ledger rows matching `input` (excluding entries the user already corrected by hand),
+ * each through the ledger writer (its rollups, settlements and caches), leaves each payment as a tombstone so a late
+ * signal does not bring it back, gives the month's count back, and writes one in-app notification per affected user.
+ * Returns how many rows were removed in this run.
  */
 export async function applyBulkUndo(input: BulkUndoInput): Promise<number> {
   const events = await getDb()
-    .select({ id: captureEvents.id, userId: captureEvents.userId, userType: captureEvents.userType, expenseId: captureEvents.expenseId, quotaPeriod: captureEvents.quotaPeriod })
+    .select({
+      id: captureEvents.id,
+      userId: captureEvents.userId,
+      userType: captureEvents.userType,
+      expenseId: captureEvents.expenseId,
+      quotaPeriod: captureEvents.quotaPeriod,
+      occurredAt: captureEvents.occurredAt,
+    })
     .from(captureEvents)
     .where(bulkUndoWhere(input))
-    .orderBy(desc(captureEvents.id))
+    .orderBy(asc(captureEvents.userType), asc(captureEvents.userId), desc(captureEvents.id))
     .limit(BULK_UNDO_MAX);
   let removed = 0;
+  const affected = new Map<string, { userId: number; userType: string; count: number; earliest: Date; latest: Date }>();
   for (const event of events) {
     const owner = { userId: event.userId, userType: event.userType };
     try {
@@ -275,14 +313,50 @@ export async function applyBulkUndo(input: BulkUndoInput): Promise<number> {
         await lockLedgerOwner(tx, owner, "NOT_FOUND");
         const scope = and(eq(captureEvents.id, event.id), eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType));
         const [current] = await tx.select().from(captureEvents).where(scope).for("update");
-        if (!current || current.status !== "recorded" || (input.onlyAuto && !current.autoRecorded) || !current.expenseId) return false;
+        if (!current || current.status !== "recorded" || current.correctedAt !== null || (input.onlyAuto && !current.autoRecorded) || !current.expenseId) return false;
+        const relatedIds: number[] = [];
+        if (current.kind === "fee" && current.linkedEventId !== null) relatedIds.push(current.linkedEventId);
+        const childFees = await tx
+          .select({ parsedMetadata: expenses.parsedMetadata })
+          .from(expenses, { forceIndex: "expenses_owner_parent_idx" })
+          .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.parentExpenseId, current.expenseId)));
+        for (const fee of childFees) {
+          const feeEventId = (fee.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;
+          if (typeof feeEventId === "number") relatedIds.push(feeEventId);
+        }
+        if (relatedIds.length > 0) {
+          const [relatedCorrected] = await tx
+            .select({ id: captureEvents.id })
+            .from(captureEvents)
+            .where(and(
+              eq(captureEvents.userId, owner.userId),
+              eq(captureEvents.userType, owner.userType),
+              inArray(captureEvents.id, relatedIds),
+              isNotNull(captureEvents.correctedAt),
+            ))
+            .limit(1);
+          if (relatedCorrected) return false;
+        }
         await deleteLedgerEntryInTx(tx, owner, current.expenseId);
         if (current.quotaPeriod) await releaseQuota(tx, owner, current.quotaPeriod);
-        await tx.update(captureEvents).set({ quotaPeriod: null }).where(scope);
+        await tx
+          .update(captureEvents)
+          .set({ status: "deleted", expenseId: null, resolvedAt: new Date(), quotaPeriod: null })
+          .where(scope);
         return true;
       });
       if (!deleted) continue;
       await afterLedgerWrite(owner);
+      const key = `${owner.userType}:${owner.userId}`;
+      const at = event.occurredAt ? new Date(event.occurredAt) : new Date();
+      const prev = affected.get(key);
+      if (prev) {
+        prev.count += 1;
+        if (at < prev.earliest) prev.earliest = at;
+        if (at > prev.latest) prev.latest = at;
+      } else {
+        affected.set(key, { userId: owner.userId, userType: owner.userType, count: 1, earliest: at, latest: at });
+      }
     } catch (err) {
       // The user deleted the row meanwhile: nothing left to undo.
       if ((err as { code?: string }).code !== "NOT_FOUND") throw err;
@@ -290,7 +364,49 @@ export async function applyBulkUndo(input: BulkUndoInput): Promise<number> {
     }
     removed++;
   }
-  log.warn({ event: "capture.bulk_undo", sourceSlug: input.sourceSlug, readerVersion: input.readerVersion ?? null, removed }, "Captured rows undone in bulk");
+  if (affected.size > 0) {
+    const items = [...affected.values()];
+    const [catalog, languages] = await Promise.all([
+      getCaptureCatalog().catch(() => null),
+      savedAppLanguages(items).catch(() => new Map<string, "ar" | "en">()),
+    ]);
+    const source = catalog?.sources.find((s) => s.slug === input.sourceSlug);
+    const bankAr = source?.nameAr ?? input.sourceSlug;
+    const bankEn = source?.nameEn ?? input.sourceSlug;
+    const notices = items.map((item) => {
+      const fromDay = businessDateKey(item.earliest);
+      const toDay = businessDateKey(item.latest);
+      const lang = languages.get(`${item.userType}:${item.userId}`) ?? "ar";
+      if (lang === "en") {
+        const countText = item.count === 1 ? "1 misread entry" : `${item.count} misread entries`;
+        const dateText = fromDay === toDay ? `on ${fromDay}` : `between ${fromDay} and ${toDay}`;
+        return {
+          userId: item.userId,
+          userType: item.userType,
+          title: "Misread bank entries removed",
+          body: `Removed ${countText} from ${bankEn} messages ${dateText}, and restored your monthly capture allowance.`,
+          actionUrl: "/expenses",
+        };
+      }
+      const countText =
+        item.count === 1 ? "عملية واحدة"
+        : item.count === 2 ? "عمليتين"
+        : item.count <= 10 ? `${item.count} عمليات`
+        : `${item.count} عملية`;
+      const dateText = fromDay === toDay ? `يوم ${fromDay}` : `بين ${fromDay} و${toDay}`;
+      return {
+        userId: item.userId,
+        userType: item.userType,
+        title: "اتلغت عمليات متسجلة غلط",
+        body: `شلنا ${countText} اتسجلت بالغلط من رسايل ${bankAr} ${dateText}، ورجّعنا رصيدك في الشهر.`,
+        actionUrl: "/expenses",
+      };
+    });
+    for (let i = 0; i < notices.length; i += 100) {
+      await getDb().insert(inAppNotifications).values(notices.slice(i, i + 100));
+    }
+  }
+  log.warn({ event: "capture.bulk_undo", sourceSlug: input.sourceSlug, readerVersion: input.readerVersion ?? null, removed, notifiedUsers: affected.size }, "Captured rows undone in bulk");
   return removed;
 }
 
@@ -303,9 +419,10 @@ export interface FunnelRow {
   recorded: number;
   dismissed: number;
   deleted: number;
-  /** Recorded without a question, and of those, taken back. */
+  /** Recorded without a question, and of those, taken back or corrected by hand. */
   auto: number;
   autoUndone: number;
+  autoCorrected: number;
 }
 
 /** What became of the payments captured in the last `days` days, per bank and kind, and what the model's queue did. */
@@ -322,7 +439,8 @@ export async function captureFunnel(days: number, now = new Date()) {
       dismissed: statusCount("dismissed"),
       deleted: statusCount("deleted"),
       auto: sql<number>`SUM(CASE WHEN ${captureEvents.autoRecorded} THEN 1 ELSE 0 END)`,
-      autoUndone: sql<number>`SUM(CASE WHEN ${captureEvents.autoRecorded} AND ${captureEvents.status} <> 'recorded' THEN 1 ELSE 0 END)`,
+      autoUndone: sql<number>`SUM(CASE WHEN ${captureEvents.autoRecorded} AND (${captureEvents.status} <> 'recorded' OR ${captureEvents.correctedAt} IS NOT NULL) THEN 1 ELSE 0 END)`,
+      autoCorrected: sql<number>`SUM(CASE WHEN ${captureEvents.autoRecorded} AND ${captureEvents.status} = 'recorded' AND ${captureEvents.correctedAt} IS NOT NULL THEN 1 ELSE 0 END)`,
     })
     .from(captureEvents)
     .where(gte(captureEvents.createdAt, since))
@@ -351,6 +469,7 @@ export async function captureFunnel(days: number, now = new Date()) {
           deleted: number(row.deleted),
           auto: number(row.auto),
           autoUndone: number(row.autoUndone),
+          autoCorrected: number(row.autoCorrected),
         }),
       )
       .sort((a, b) => (a.sourceSlug ?? "").localeCompare(b.sourceSlug ?? "") || a.kind.localeCompare(b.kind)),

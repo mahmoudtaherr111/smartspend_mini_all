@@ -5,7 +5,7 @@ import { Switch } from "@admin/kit/switch";
 import { trpc } from "@admin/lib/trpc";
 import { SettingsEditor } from "../ui/SettingsEditor";
 import { LoadError, Loading, PageHeader } from "../ui/states";
-import { STORE, SUBSCRIPTION, count, day, dayTime, word } from "../ui/words";
+import { STORE, SUBSCRIPTION, count, day, dayTime, usd, word } from "../ui/words";
 
 const PRODUCT: Record<string, string> = {
   pro_monthly: "Pro شهري",
@@ -36,6 +36,7 @@ function Figure({
 /** Who pays, from which store, what that is worth a month, and store gateway switches. */
 export function Money() {
   const money = trpc.adminConsole.money.useQuery();
+  const economics = trpc.adminConsole.monthlyEconomics.useQuery({ limit: 12 });
 
   return (
     <div>
@@ -76,6 +77,65 @@ export function Money() {
               note={`وخلص أو اترد اشتراك ${count(money.data.endedThisMonth)}`}
             />
           </div>
+
+          <section className="mt-4 overflow-x-auto rounded-xl border bg-background">
+            <div className="p-4 pb-2">
+              <h2 className="font-bold">التكلفة والإيراد بالشهر</h2>
+              <p className="text-xs text-muted-foreground">
+                كل شهر بتوقيت القاهرة: الإيراد التقديري (قبل نصيب المتجر)، وتكلفة الذكاء الاصطناعي من التجميع الشهري والدفتر الحالي، وواتساب بفلوس، والتكلفة لكل مستخدم نشط.
+              </p>
+            </div>
+            {economics.isLoading ? (
+              <div className="p-4"><Loading /></div>
+            ) : economics.isError ? (
+              <div className="p-4"><LoadError message="ماقدرناش نجيب جدول التكلفة والإيراد الشهري." onRetry={() => economics.refetch()} /></div>
+            ) : !economics.data || economics.data.months.length === 0 ? (
+              <p className="px-4 pb-4 text-sm text-muted-foreground">لسه مفيش بيانات شهرية.</p>
+            ) : (
+              <table className="w-full min-w-[820px] text-sm">
+                <thead className="bg-muted/50 text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 text-start font-medium">الشهر</th>
+                    <th className="px-3 py-2 text-start font-medium">إيراد تقديري</th>
+                    <th className="px-3 py-2 text-start font-medium">إجمالي الذكاء</th>
+                    <th className="px-3 py-2 text-start font-medium">تسجيل</th>
+                    <th className="px-3 py-2 text-start font-medium">رسايل بنك</th>
+                    <th className="px-3 py-2 text-start font-medium">مكالمات</th>
+                    <th className="px-3 py-2 text-start font-medium">مساعد وباقي</th>
+                    <th className="px-3 py-2 text-start font-medium">واتساب بفلوس</th>
+                    <th className="px-3 py-2 text-start font-medium">نشطين</th>
+                    <th className="px-3 py-2 text-start font-medium">تكلفة/نشط</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {economics.data.months.map((m) => (
+                    <tr key={m.period} className="border-t">
+                      <td className="px-3 py-2 font-semibold" dir="ltr">{m.period}</td>
+                      <td className="num px-3 py-2">{count(m.revenueEgp)} ج.م</td>
+                      <td className="num px-3 py-2 font-bold">
+                        {usd(m.aiTotalUsd)}
+                        <div className="text-xs font-normal text-muted-foreground">{count(Math.round(m.aiTotalEgp))} ج.م · {count(m.aiCalls)} نداء</div>
+                      </td>
+                      <td className="num px-3 py-2">{usd(m.aiByKind.recordingUsd)}</td>
+                      <td className="num px-3 py-2">{usd(m.aiByKind.captureUsd)}</td>
+                      <td className="num px-3 py-2">{usd(m.aiByKind.voiceUsd)}</td>
+                      <td className="num px-3 py-2">{usd(m.aiByKind.otherUsd)}</td>
+                      <td className="num px-3 py-2">{count(m.whatsappBilled)}</td>
+                      <td className="num px-3 py-2">{count(m.activePeople)}</td>
+                      <td className="num px-3 py-2">
+                        {m.aiCostPerActiveUsd === null ? "—" : (
+                          <>
+                            {usd(m.aiCostPerActiveUsd)}
+                            <div className="text-xs text-muted-foreground">{count(m.aiCostPerActiveEgp ?? 0)} ج.م</div>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
 
           <section className="mt-4 rounded-xl border bg-background p-4">
             <h2 className="font-bold">بوابات الدفع في الموبايل (Google Play & App Store)</h2>

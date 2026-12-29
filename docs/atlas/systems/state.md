@@ -4,24 +4,24 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 88 today; security items are skipped while the repository is public). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 today; security items are skipped while the repository is public). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-27 e34932cf | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-27 3fb3aa1d | 2026-12-27 3fb3aa1d | 11 | — | — | 9 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-27 8d9a5389 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 01c0ae35 | 2026-12-27 01c0ae35 | 14 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-27 01c0ae35 | 2026-12-27 01c0ae35 | 12 | — | — | 2 | 3 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-27 a068ec9b | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-27 3fb3aa1d | 2026-12-29 c286fffd | 11 | — | — | 9 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-27 6a829724 | 2026-12-25 b78c12e0 | 13 | — | — | 8 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 14 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-27 01c0ae35 | 2026-12-27 01c0ae35 | 17 | — | — | 8 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 a068ec9b | 2026-12-27 58abec9d | 17 | **1** | — | 6 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-27 3fb3aa1d | 2026-12-27 3fb3aa1d | 7 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-27 01c0ae35 | 2026-12-27 01c0ae35 | 10 | — | — | 8 | — |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 58abec9d | 2026-12-27 58abec9d | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-27 863b6eaf | 2026-12-27 58abec9d | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-27 01c0ae35 | 2026-12-27 01c0ae35 | 11 | — | — | — | 6 |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 7 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 10 | — | — | 8 | — |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 6a829724 | 2026-12-27 6a829724 | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-27 21a5ff53 | 2026-12-27 6a829724 | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 11 | — | — | — | 5 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 88 t
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (88 issue(s))
+## What is waiting (87 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -133,7 +133,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Android Capacitor shell (`android/`) still serves the build from `https://localhost` without a native Keystore session bridge and calls the API on another site, where a `SameSite=Lax` cookie is not sent, so it cannot keep a session since the website stopped holding the token (Capacitor iOS keeps its session in Swift Keychain via `SmartSpendNative`). The Flutter app replaces Capacitor (decision 0022); until Android Capacitor is retired or bridged it only reaches the sign-in screen.
 - The only usage event the app sends is `session_duration`, and only when a visit lasted more than ten seconds, so the founder metrics see almost nothing of what people do ([admin](admin.md)).
 
-### Debt (22)
+### Debt (21)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
 - The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`handsOverCode`); a code the rule misses would reach the model.
@@ -164,7 +164,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 
 **Server platform and data** — [docs/systems/platform.md](../../systems/platform.md)
 - Configuration read straight from `process.env` instead of `api/lib/env.ts` (golden rule 8): `api/services/storage/index.ts` and the S3 driver read the storage driver, bucket, endpoint, keys and public URL; `GROQ_API_KEY` in `api/ai-router.ts`, `GEMINI_API_KEY` in `api/lib/ai-gateway.ts`, and `NODE_ENV` in `api/chat-router.ts`, `api/local-auth-router.ts` and `api/middleware.ts` are read directly too.
-- `ai_cost_monthly` is written by the retention rollup and read by nothing but account deletion, so the history the admin screens show ends where the ninety-day pruning starts.
 - `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
 - `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library update can silently turn into zeroes.
 - The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the entry and `NODE_ENV=production`; `api/server.ts` runs the API alone, without the console. Both start through `startHttpServer` in `api/lib/http-server.ts`.

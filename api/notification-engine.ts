@@ -659,7 +659,12 @@ export async function sendPush(sub: PushDevice, item: PushContent): Promise<bool
   return report.sent > 0;
 }
 
-export async function triggerEventNotification(eventType: string, user: { id: number, type: string }, variables: Record<string, string>) {
+export async function triggerEventNotification(
+  eventType: string,
+  user: { id: number; type: string },
+  variables: Record<string, string>,
+  options?: { sentAt?: Date },
+) {
   const templates = await db.select().from(notificationTemplates)
     .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)));
   if (templates.length === 0) return;
@@ -704,6 +709,7 @@ export async function triggerEventNotification(eventType: string, user: { id: nu
       errorMessage: subs.length > 0 && !reached
         ? Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null
         : null,
+      ...(options?.sentAt ? { sentAt: options.sentAt } : {}),
     });
   }
 }
@@ -989,13 +995,11 @@ export async function checkAndTriggerSmartActivityNotifications(
       const rawLast = await stateGet(stateKey);
       const lastCompleted = rawLast !== null ? Number.parseInt(rawLast, 10) : NaN;
       if (Number.isInteger(lastCompleted) && lastCompleted >= 0 && lastCompleted < ACTIVITY_SPREAD_MINUTES) {
-        if (lastCompleted === currentSlot) {
+        if (lastCompleted >= currentSlot) {
           return { ok: 0, failed: 0, templatesOk: 0, templatesFailed: 0 };
         }
-        if (lastCompleted < currentSlot) {
-          fromSlot = lastCompleted + 1;
-          toSlot = Math.min(currentSlot, fromSlot + ACTIVITY_MAX_SLOTS_PER_RUN - 1);
-        }
+        fromSlot = lastCompleted + 1;
+        toSlot = Math.min(currentSlot, fromSlot + ACTIVITY_MAX_SLOTS_PER_RUN - 1);
       } else if (currentSlot > 0) {
         fromSlot = 0;
         toSlot = Math.min(currentSlot, ACTIVITY_MAX_SLOTS_PER_RUN - 1);

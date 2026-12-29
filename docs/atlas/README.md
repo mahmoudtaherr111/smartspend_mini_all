@@ -27,13 +27,13 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Tables with relations | 84 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 36 |
-| tRPC procedures | 316 |
-| — queries | 127 |
-| — mutations | 189 |
+| tRPC procedures | 318 |
+| — queries | 128 |
+| — mutations | 190 |
 | Procedure builders | 17 |
 | HTTP routes (outside tRPC) | 16 |
 | WebSocket upgrade prefixes | 2 |
-| Scheduled jobs | 32 |
+| Scheduled jobs | 33 |
 | Flutter app screens | 44 |
 | Admin console pages | 48 |
 | Runtime source files | 660 |

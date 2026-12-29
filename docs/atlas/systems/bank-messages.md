@@ -25,7 +25,7 @@ flowchart LR
     job_cashflow_cutover["Job · cashflow-cutover"]
     job_cashflow_cutover_at_boot["Job · cashflow-cutover-at-boot"]
     job_seed_capture_catalog["Job · seed-capture-catalog"]
-    router_captureAdmin["captureAdmin API · 15 procedures"]
+    router_captureAdmin["captureAdmin API · 16 procedures"]
     router_capture["capture API · 24 procedures"]
   end
   subgraph g_modules["Code modules"]
@@ -104,6 +104,7 @@ flowchart LR
   mod_capture_intake --> sys_money
   mod_capture_intake --> sys_notifications
   mod_capture_intake --> sys_platform
+  mod_capture_intake -.-> tbl_capture_sources
   mod_capture_intake -.-> tbl_expenses
   mod_capture_intake -.-> tbl_local_users
   mod_capture_intake -.-> tbl_user_contacts
@@ -178,8 +179,8 @@ flowchart LR
 | `capture.unignore` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
 | `capture.walletKind` | query | `authedProcedure` | — | — | — |
 | `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
-| `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | `admin: Sources`, `admin: Subscriptions` |
-| `captureAdmin.funnel` | query | `adminProcedure` | — | — | `admin: Numbers` |
+| `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | `admin: CaptureSettings`, `admin: Numbers`, `admin: Sources`, `admin: Subscriptions` |
+| `captureAdmin.funnel` | query | `adminProcedure` | — | — | `admin: Numbers`, `admin: Sources` |
 | `captureAdmin.readAgain` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
 | `captureAdmin.refreshMissingSubscriptionLogos` | mutation | `adminProcedure` | — | — | `admin: Subscriptions` |
 | `captureAdmin.refreshSubscriptionLogo` | mutation | `adminProcedure` | `subscription_catalog` | — | `admin: Subscriptions` |
@@ -187,6 +188,7 @@ flowchart LR
 | `captureAdmin.resumeSource` | mutation | `adminProcedure` | — | — | `admin: Numbers` |
 | `captureAdmin.saveSource` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | `admin: Sources` |
 | `captureAdmin.saveSubscription` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `admin: Subscriptions` |
+| `captureAdmin.setSourcePaused` | mutation | `adminProcedure` | `capture_sources` | — | `admin: Sources` |
 | `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | `admin: Sources` |
 | `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `admin: Subscriptions` |
 | `captureAdmin.simulate` | mutation | `adminProcedure` | — | — | `admin: MessageTest` |
@@ -225,7 +227,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_questions` | E | `capture-intake` | `capture-intake` |
 | `capture_samples` | E | `capture-ai-reader`, `capture-intake` | `capture-ai-reader` |
 | `capture_signals` | E | `capture-intake` | `capture-intake`, `captureAdmin.unknownSenders` |
-| `capture_sources` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` | `capture-catalog`, `captureAdmin.catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` |
+| `capture_sources` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` | `capture-catalog`, `capture-intake`, `captureAdmin.catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourcePaused`, `captureAdmin.setSourceStatus` |
 | `capture_usage` | C | `capture-intake` | `capture-ai-reader`, `capture-intake` |
 | `capture_user_pairs` | A | `capture-intake` | — |
 | `cashflow_settlements` | C | `capture-intake` | — |

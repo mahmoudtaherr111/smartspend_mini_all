@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   salaryDay: 1 as number | undefined,
   enqueue: vi.fn(async () => ({ enqueued: true })),
   inserted: [] as unknown[],
+  onSelect: null as ((table: unknown) => unknown[] | undefined) | null,
 }));
 
 vi.mock("../lib/settings-cache", () => ({ getSystemSettings: async () => mocks.settings }));
@@ -26,11 +27,16 @@ vi.mock("../services/finance-semantic-layer", async (importOriginal) => {
 
 /** A fake drizzle chain: selects read the scripted rows in order; inserts and updates are recorded. */
 vi.mock("../queries/connection", () => {
-  const chain = (rows: () => unknown[]) => {
+  const chain = (rows: (table: unknown) => unknown[]) => {
+    let fromTable: unknown;
     const query: Record<string, unknown> = {};
-    for (const step of ["from", "where", "orderBy"]) query[step] = () => query;
-    query.limit = async () => rows();
-    query.then = (resolve: (value: unknown) => unknown) => resolve(rows());
+    query.from = (table: unknown) => {
+      fromTable = table;
+      return query;
+    };
+    for (const step of ["where", "orderBy"]) query[step] = () => query;
+    query.limit = async () => rows(fromTable);
+    query.then = (resolve: (value: unknown) => unknown) => resolve(rows(fromTable));
     return query;
   };
   let select = 0;
@@ -40,7 +46,9 @@ vi.mock("../queries/connection", () => {
         select += 1;
         // 1: consents, 2: local users, then per person: already reported?, existing row?
         const which = select;
-        return chain(() => {
+        return chain((table) => {
+          const custom = mocks.onSelect?.(table);
+          if (custom !== undefined) return custom;
           if (which === 1) return mocks.candidates;
           if (which === 2) return mocks.locals;
           return which % 2 === 1 ? (mocks.reported ? [{ id: 1 }] : []) : [];
@@ -55,6 +63,7 @@ vi.mock("../queries/connection", () => {
   };
 });
 
+import { localUsers, whatsappContacts } from "../../db/schema";
 import * as connection from "../queries/connection";
 import { cairoHour, closedCycle, cycleLabel, runMonthlyReportJob } from "./monthly-report-job";
 
@@ -70,6 +79,7 @@ beforeEach(() => {
   mocks.salaryDay = 1;
   mocks.enqueue.mockClear();
   mocks.inserted.length = 0;
+  mocks.onSelect = null;
 });
 
 describe("which month closed", () => {
@@ -132,5 +142,45 @@ describe("the hourly run", () => {
     const run = await runMonthlyReportJob(firstAtTen);
     expect(run).toEqual({ due: 1, queued: 0, skipped: 1, failed: 0 });
     expect(mocks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("loads candidates in bounded batches and stops querying once the run cap is filled", async () => {
+    mocks.settings.whatsapp_report_max_per_run = "3";
+    const pages = [
+      [
+        { id: 1, userId: 101, userType: "local", waNumber: "201000000101" },
+        { id: 2, userId: 102, userType: "local", waNumber: "201000000102" },
+      ],
+      [
+        { id: 3, userId: 103, userType: "local", waNumber: "201000000103" },
+        { id: 4, userId: 104, userType: "local", waNumber: "201000000104" },
+      ],
+      [
+        { id: 5, userId: 105, userType: "local", waNumber: "201000000105" },
+        { id: 6, userId: 106, userType: "local", waNumber: "201000000106" },
+      ],
+    ];
+    let contactPagesFetched = 0;
+    let localBatchesFetched = 0;
+    mocks.onSelect = (table) => {
+      if (table === whatsappContacts) {
+        const page = pages[contactPagesFetched] ?? [];
+        contactPagesFetched += 1;
+        return page;
+      }
+      if (table === localUsers) {
+        const page = pages[localBatchesFetched] ?? [];
+        localBatchesFetched += 1;
+        return page.map((c) => ({ id: c.userId, plan: "pro", phone: null, phoneVerifiedAt: null }));
+      }
+      return [];
+    };
+
+    const run = await runMonthlyReportJob(firstAtTen, { candidateBatchSize: 2 });
+    expect(run).toEqual({ due: 3, queued: 3, skipped: 0, failed: 0 });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(3);
+    // Stopped after page 2 filled cap=3; never fetched page 3.
+    expect(contactPagesFetched).toBe(2);
+    expect(localBatchesFetched).toBe(2);
   });
 });

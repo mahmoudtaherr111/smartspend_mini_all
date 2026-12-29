@@ -356,8 +356,9 @@ export const SETTINGS: SettingDef[] = [
   { key: "memory_brief_chars", default: "1600" },
   // The nightly pass (api/services/ai-memory/consolidation.ts): expire, close, merge, fold, enforce, purge.
   { key: "memory_consolidation_enabled", default: "true" },
-  // The Cairo hour (0-23) the pass runs in, and the most users and model calls one run may take.
+  // The Cairo hour (0-23) the pass runs in, and the most model calls one run may take.
   { key: "memory_consolidation_hour", default: "3" },
+  // Deprecated: ignored by consolidation (the pass walks all due accounts in bounded cursor-ordered batches within a time budget).
   { key: "memory_consolidation_max_users", default: "300" },
   { key: "memory_digest_max_calls", default: "40" },
   // Days a replaced, closed, expired or folded memory is kept before it is deleted for good.
@@ -449,7 +450,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_global_daily_cap", default: "0" },
   { key: "whatsapp_monthly_billed_ceiling", default: "0" },
   // The monthly report (decision 0079): sent when each person's own month closes, from this Cairo hour until 21:00,
-  // at most this many a run (an unverified business reaches 250 people a day).
+  // at most this many per hourly run (pair with whatsapp_report_daily_limit to bound total sends per Cairo day).
   { key: "whatsapp_report_hour", default: "10" },
   { key: "whatsapp_report_max_per_run", default: "200" },
   // Optional Cairo-day cap across all hourly monthly-report runs; empty leaves only the per-run batch cap.

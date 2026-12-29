@@ -33,6 +33,7 @@ export interface AnalystAnswer {
   cacheWriteTokens?: number;
   outputTokens: number;
   costUsd: number;
+  priced?: boolean;
 }
 
 export interface StepInput {
@@ -241,7 +242,7 @@ async function routeStep(route: AdminRoute, input: StepInput): Promise<AnalystAn
     cachedTokens: answer.cachedTokens,
     cacheWriteTokens: answer.cacheWriteTokens,
   }).catch(() => null);
-  return { ...answer, costUsd: cost?.usd ?? 0 };
+  return { ...answer, costUsd: cost?.usd ?? 0, priced: cost?.priced ?? false };
 }
 
 function geminiInput(input: StepInput) {
@@ -296,5 +297,5 @@ export async function analystProviderStep(input: StepInput): Promise<AnalystAnsw
     completionTokens: answer.outputTokens,
     cachedTokens: answer.cachedTokens,
   }).catch(() => null);
-  return { ...answer, costUsd: cost?.usd ?? 0 };
+  return { ...answer, costUsd: cost?.usd ?? 0, priced: cost?.priced ?? false };
 }

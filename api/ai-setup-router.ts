@@ -140,6 +140,9 @@ export const aiSetupRouter = router({
   }),
 
   saveModel: adminProcedure.input(modelInput).mutation(async ({ ctx, input }) => {
+    if (input.isActive && input.inputPricePer1M === 0 && input.outputPricePer1M === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "ماينفعش تشغّل موديل من غير سعر. اكتب سعر الدخول أو الخروج الأول." });
+    }
     const [provider] = await db.select({ id: aiProviders.id }).from(aiProviders).where(eq(aiProviders.id, input.providerId)).limit(1);
     if (!provider) throw new TRPCError({ code: "NOT_FOUND", message: "الموصل ده مش موجود." });
     const values = {

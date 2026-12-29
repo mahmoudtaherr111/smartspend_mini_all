@@ -232,7 +232,7 @@ scheduleProtectedJob("* * * * *", "whatsapp-inbound", async () => {
 
 scheduleProtectedJob("*/20 * * * *", "memory-embedding-backfill", async () => {
   const { backfillMemoryEmbeddings } = await import("./services/ai-memory");
-  await backfillMemoryEmbeddings({ limit: 40 });
+  return backfillMemoryEmbeddings({ limit: 40 });
 });
 
 scheduleProtectedJob("*/10 * * * *", "voice-call-memory", async () => {
@@ -310,7 +310,9 @@ scheduleProtectedJob("7 * * * *", "job-catch-up", async () => {
   return catchUpMissedJobs(new Date(), jobRunners, withScheduledJobLock);
 });
 if (cronsEnabled) {
-  void catchUpMissedJobs(new Date(), jobRunners, withScheduledJobLock).catch((err) => {
+  void withScheduledJobLock("job-catch-up", () =>
+    catchUpMissedJobs(new Date(), jobRunners, withScheduledJobLock),
+  ).catch((err) => {
     jobLog.error({ err, event: "job.catch_up_failed" }, "Startup job catch-up failed");
   });
 }

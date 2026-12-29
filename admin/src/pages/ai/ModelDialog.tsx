@@ -88,7 +88,8 @@ export function ModelDialog({ form, connectors, rates, onClose, onSaved }: {
   };
   const number = (value: string) => (value.trim() === "" ? NaN : Number(value));
   const prices = [number(draft.inputPricePer1M), number(draft.outputPricePer1M), number(draft.cachedPricePer1M || draft.inputPricePer1M)];
-  const pricesOk = prices.every((value) => Number.isFinite(value) && value >= 0);
+  const needsPrice = draft.isActive && prices[0] === 0 && prices[1] === 0;
+  const pricesOk = prices.every((value) => Number.isFinite(value) && value >= 0) && !needsPrice;
   const ready = draft.modelId.trim() && draft.displayName.trim() && draft.allowedTiers.length > 0 && pricesOk;
 
   return (
@@ -133,6 +134,9 @@ export function ModelDialog({ form, connectors, rates, onClose, onSaved }: {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">لو الموديل معروف، السعر بيتملي من الأسعار المنشورة. التكلفة في «مكالمات الذكاء» بتتحسب منه.</p>
+            {needsPrice && (
+              <p className="text-xs text-destructive">ماينفعش تشغّل موديل وسعره صفر. اكتب سعر الدخول أو الخروج الأول، أو اقفله.</p>
+            )}
           </div>
           {connector?.protocol === "openai" && (
             <div className="flex items-center justify-between gap-4">

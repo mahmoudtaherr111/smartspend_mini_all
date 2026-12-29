@@ -110,7 +110,7 @@ export async function answerOwnPair(owner: CaptureOwner, expenseId: number, own:
         purpose: OWN_PURPOSE,
         ...(counter.walletId && counter.walletId !== item.walletId ? { counterWalletId: counter.walletId } : {}),
         captureCategoryResolved: true,
-      });
+      }, { internal: true });
       const [fresh] = await tx.select().from(expenses).where(mine(item.id)).limit(1);
       await setDetails(tx, fresh, { ownPairPending: false });
       const key = personKey(detailsOf(item));

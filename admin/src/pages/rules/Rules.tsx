@@ -84,21 +84,25 @@ const STATUS: Record<string, string> = { pending: "مستني", resolved: "ات�
 function Questions() {
   const utils = trpc.useUtils();
   const [showAll, setShowAll] = useState(false);
-  const list = trpc.admin.getPendingClarifications.useQuery();
+  const list = trpc.admin.getPendingClarifications.useInfiniteQuery(
+    { status: showAll ? "all" : "pending", limit: 50 },
+    { getNextPageParam: (last) => last.nextCursor },
+  );
   const resolve = trpc.admin.resolveClarification.useMutation({
     onSuccess: () => void utils.admin.getPendingClarifications.invalidate(),
     onError: (error) => toast.error(error.message),
   });
   if (list.isLoading) return <Loading />;
   if (!list.data) return <LoadError message="ماقدرناش نجيب الأسئلة." onRetry={() => list.refetch()} />;
-  const rows = list.data.filter((row) => showAll || row.status === "pending");
+  const counts = list.data.pages[0]?.counts ?? { pending: 0, total: 0 };
+  const rows = list.data.pages.flatMap((page) => page.items);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant={showAll ? "outline" : "default"} onClick={() => setShowAll(false)}>المستنية ({list.data.filter((row) => row.status === "pending").length})</Button>
-        <Button size="sm" variant={showAll ? "default" : "outline"} onClick={() => setShowAll(true)}>الكل</Button>
-        <span className="text-sm text-muted-foreground">المستخدم بيجاوب من التطبيق. من هنا تقفل سؤال قديم محدش هيجاوبه.</span>
+        <Button size="sm" variant={showAll ? "outline" : "default"} onClick={() => setShowAll(false)}>المستنية ({counts.pending})</Button>
+        <Button size="sm" variant={showAll ? "default" : "outline"} onClick={() => setShowAll(true)}>الكل ({counts.total})</Button>
+        <span className="text-sm text-muted-foreground">المستخدم بيجاوب من التطبيق. من هنا تقفل سؤال قديم محدش هيجاوبه، والأسئلة المستنية أكتر من 30 يوم بتتشال لوحدها.</span>
       </div>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">مفيش أسئلة مستنية.</p>
@@ -122,6 +126,9 @@ function Questions() {
             </li>
           ))}
         </ul>
+      )}
+      {list.hasNextPage && (
+        <Button size="sm" variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>هات كمان</Button>
       )}
     </div>
   );

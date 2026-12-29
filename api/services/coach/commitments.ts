@@ -1054,7 +1054,7 @@ async function afterLink(user: CoachUser, cashflowId: number, expenseId: number)
   const filing = filingOf(row);
   // An entry of the business keeps the business's own category.
   if (filing.type === "expense" && payment.type === "expense" && payment.businessId === null && (payment.category !== filing.category || payment.subCategory !== filing.subCategory)) {
-    await updateLedgerEntry({ userId: user.userId, userType: user.userType }, expenseId, { category: filing.category, subCategory: filing.subCategory });
+    await updateLedgerEntry({ userId: user.userId, userType: user.userType }, expenseId, { category: filing.category, subCategory: filing.subCategory }, { internal: true });
   }
   const phrase = learnedPhrase(`${payment.description ?? ""} ${payment.rawText ?? ""}`);
   if (phrase) await adjustHint(user, cashflowId, "phrase", phrase, 1);

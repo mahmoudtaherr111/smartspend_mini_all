@@ -105,6 +105,25 @@ export function Today() {
         key="ai-failing"
         icon={<Sparkles className="size-5 text-amber-600" aria-hidden />}
         text={`${Math.round(failShare * 100)}% من نداءات الذكاء فشلت في آخر ساعة (${n(d.failedCallsHour)} من ${n(d.callsHour)})`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/ai-calls">شوف النداءات</Link>
+          </Button>
+        }
+      />,
+    );
+  }
+  if (d.unpricedCallsDay) {
+    tasks.push(
+      <Task
+        key="ai-unpriced"
+        icon={<CircleAlert className="size-5 text-amber-600" aria-hidden />}
+        text={`${n(d.unpricedCallsDay)} نداء ذكاء في آخر يوم لموديل من غير سعر — تكلفتهم بتتحسب $0 ومش بتدخل في السقف`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/ai">حدّد السعر</Link>
+          </Button>
+        }
       />,
     );
   }

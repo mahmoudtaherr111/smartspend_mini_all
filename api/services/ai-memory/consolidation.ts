@@ -418,8 +418,8 @@ export interface ConsolidationOptions {
 
 /**
  * The job. Returns null when it did not run (switched off, or not the admin's hour); otherwise the counts. Loads
- * candidates in bounded, cursor-ordered batches within a time budget and reports exact remaining users on early stop
- * without re-scanning during shutdown.
+ * candidates in bounded, cursor-ordered batches within a time budget and reports remaining users (or a non-zero lower
+ * bound when stopped after a full page) on early stop without re-scanning during shutdown.
  */
 export async function runMemoryConsolidation(options: ConsolidationOptions = {}): Promise<ConsolidationTotals | null> {
   const now = options.now ?? new Date();
@@ -461,6 +461,10 @@ export async function runMemoryConsolidation(options: ConsolidationOptions = {})
   for (;;) {
     if (isStopping() || Date.now() >= deadline) {
       stoppedEarly = true;
+      if (cursor !== undefined) {
+        // Finished a full batchCap page and stopped before checking for more pages: report a non-zero lower bound.
+        totals.remaining = Math.max(totals.remaining, 1);
+      }
       break;
     }
     const candidates = await candidateUsers(now, limits, batchCap, cursor);
@@ -468,7 +472,7 @@ export async function runMemoryConsolidation(options: ConsolidationOptions = {})
 
     for (let i = 0; i < candidates.length; i += 1) {
       if (isStopping() || Date.now() >= deadline) {
-        totals.remaining = candidates.length - i;
+        totals.remaining = Math.max(1, candidates.length - i);
         stoppedEarly = true;
         break;
       }

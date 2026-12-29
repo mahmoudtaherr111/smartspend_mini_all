@@ -180,6 +180,7 @@ flowchart LR
   mod_api_routers --> sys_notifications
   mod_api_routers --> sys_voice_calls
   mod_api_routers -.-> tbl_admin_audit_logs
+  mod_api_routers -.-> tbl_ai_cost_monthly
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
   mod_api_routers -.-> tbl_capture_devices
@@ -257,6 +258,7 @@ flowchart LR
   mod_jobs --> sys_notifications
   mod_jobs -.-> tbl_expenses
   mod_jobs -.-> tbl_local_users
+  mod_jobs -.-> tbl_notification_templates
   mod_jobs -.-> tbl_pro_subscriptions
   mod_jobs -.-> tbl_store_purchases
   mod_jobs -.-> tbl_users
@@ -362,6 +364,7 @@ flowchart LR
 | `GET /sw.js` | http | `api/boot.ts` |
 | `data-retention-lifecycle` | job, `0 5 * * *` | `api/boot.ts` |
 | `job-catch-up` | job, `7 * * * *` | `api/boot.ts` |
+| `job-catch-up` | job, once at boot | `api/boot.ts` |
 | `ops-watch` | job, `*/15 * * * *` | `api/boot.ts` |
 
 ## Data
@@ -377,7 +380,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ads` | A | `api-routers` | `api-routers` |
 | `ai_action_audit_logs` | E | `jobs` | — |
 | `ai_conversation_summaries` | F | `api-routers` | — |
-| `ai_cost_monthly` | C | `jobs` | — |
+| `ai_cost_monthly` | C | `jobs` | `api-routers` |
 | `ai_memory_embeddings` | F | `api-routers` | — |
 | `ai_memory_items` | F | `api-routers` | `api-routers` |
 | `ai_models` | A | `api-routers` | `api-routers` |
@@ -416,9 +419,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `monthly_behavior_snapshots` | C | `api-routers` | — |
 | `monthly_reports` | C | `jobs` | `jobs` |
-| `notification_logs` | E | `jobs` | `api-routers` |
+| `notification_logs` | E | `jobs` | `api-routers`, `jobs` |
 | `notification_sends` | E | `jobs` | — |
-| `notification_templates` | A | `api-routers` | `api-routers` |
+| `notification_templates` | A | `api-routers` | `api-routers`, `jobs` |
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |
 | `pro_subscriptions` | A | `api-routers` | `api-routers`, `jobs` |
 | `profile_learning_events` | E | `jobs` | — |

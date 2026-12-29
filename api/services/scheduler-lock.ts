@@ -74,6 +74,7 @@ export function excessiveJobFailure(outcome: unknown): { done: number; failed: n
     typeof record.queued === "number" ? record.queued :
     typeof record.expiredCount === "number" ? record.expiredCount :
     typeof record.told === "number" ? record.told :
+    typeof record.inserted === "number" ? record.inserted :
     0;
   const done = Number.isFinite(doneRaw) && doneRaw > 0 ? doneRaw : 0;
   if (done === 0 || failedRaw / (done + failedRaw) >= 0.1) return { done, failed: failedRaw };

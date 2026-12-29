@@ -197,7 +197,7 @@ export function Person() {
                   <div className="min-w-0 flex-1">
                     <div>
                       {word(CHANNEL, call.channel)}
-                      {call.httpStatus && call.httpStatus >= 400 && (
+                      {((call.outcome !== undefined && call.outcome !== "ok") || (call.httpStatus !== null && call.httpStatus !== undefined && (call.httpStatus === 0 || call.httpStatus >= 400))) && (
                         <Badge variant="destructive" className="ms-2">
                           فشل
                         </Badge>
