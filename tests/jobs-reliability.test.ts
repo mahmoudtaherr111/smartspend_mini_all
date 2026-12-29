@@ -416,7 +416,7 @@ describe.runIf(ready)("paged daily jobs report zero remaining", () => {
       expect(res!.users).toBe(2);
       expect(res!.remaining).toBe(0);
     } finally {
-      await db.delete(systemSettings).where(inArray(systemSettings.key, ["memory_consolidation_max_users"]));
+      await db.delete(systemSettings).where(inArray(systemSettings.key, ["memory_consolidation_max_users", "memory_digest_max_calls"]));
       await invalidateSettingsCache();
     }
   });
