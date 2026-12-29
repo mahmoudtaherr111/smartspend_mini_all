@@ -4,6 +4,7 @@ import 'package:smartspend_app/src/features/ai/ai_models.dart';
 import 'package:smartspend_app/src/features/budgets/budget_api.dart';
 import 'package:smartspend_app/src/features/budgets/budget_models.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_models.dart';
+import 'package:smartspend_app/src/features/capture/capture_activity_api.dart';
 import 'package:smartspend_app/src/features/capture/capture_api.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_api.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_models.dart';
@@ -17,6 +18,7 @@ import 'package:smartspend_app/src/features/ledger/receipts/receipt_models.dart'
 import 'package:smartspend_app/src/features/seasons/season_models.dart';
 import 'package:smartspend_app/src/features/stats/stats_models.dart';
 import 'package:smartspend_app/src/features/wallets/wallet_models.dart';
+import 'package:smartspend_app/src/features/wallets/wallet_providers.dart';
 
 import '../support/sample_commitments.dart';
 import '../support/test_app.dart';
@@ -440,6 +442,62 @@ void main() {
           );
         },
       );
+
+      test('strict list callers throw ApiContractException on non-List or non-Map elements', () async {
+        for (final badPayload in <Object?>[
+          const <String, Object?>{'unexpected': true},
+          const <Object?>['not-a-map'],
+        ]) {
+          final api = FakeApi()
+            ..answer('wallet.getWallets', (_) => badPayload)
+            ..answer('commitments.month', (_) => badPayload)
+            ..answer('commitments.subscriptions', (_) => badPayload)
+            ..answer('commitments.paymentsFor', (_) => badPayload)
+            ..answer('commitments.linksFor', (_) => badPayload)
+            ..answer('capture.activity', (_) => badPayload)
+            ..answer('capture.pending', (_) => badPayload)
+            ..answer('expense.byClientRequestIds', (_) => badPayload)
+            ..answer('goals.contributions', (_) => badPayload);
+          final client = clientFor(api);
+
+          await expectLater(
+            WalletsRepository(client).list(),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            CommitmentApi(client).month('2026-12'),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            CommitmentApi(client).subscriptions(),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            CommitmentApi(client).paymentsFor(1, '2026-12-01'),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            CommitmentApi(client).linksFor(const [1]),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            CaptureActivityApi(client).activity(),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            CaptureApi(client).pending(),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            LedgerApi(client).byClientRequestIds(const ['req-1']),
+            throwsA(isA<ApiContractException>()),
+          );
+          await expectLater(
+            GoalsApi(client).contributions(1),
+            throwsA(isA<ApiContractException>()),
+          );
+        }
+      });
     },
   );
 }

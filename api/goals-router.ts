@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { goalsListOutputSchema } from "../contracts/mobile-outputs";
+import { goalContributionOutputSchema, goalsListOutputSchema } from "../contracts/mobile-outputs";
 import { router, authedProcedure, goalAnalysisProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
@@ -205,6 +205,7 @@ export const goalsRouter = router({
 
   contributions: authedProcedure
     .input(z.object({ goalId: z.number().int().positive() }))
+    .output(z.array(goalContributionOutputSchema))
     .query(async ({ ctx, input }) =>
       db
         .select({ id: goalContributions.id, amount: goalContributions.amount, createdAt: goalContributions.createdAt })

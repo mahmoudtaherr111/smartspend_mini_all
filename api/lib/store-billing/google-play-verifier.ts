@@ -98,6 +98,7 @@ export interface GoogleSubscription {
   acknowledged: boolean;
   linkedPurchaseToken: string | null;
   accountToken: string | null;
+  isTest: boolean;
   /** When Google was asked: this answer is newer than anything written before it. */
   readAt: Date;
 }
@@ -173,6 +174,7 @@ export async function fetchGoogleSubscription(
     latestOrderId?: string;
     linkedPurchaseToken?: string;
     externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+    testPurchase?: Record<string, unknown>;
     lineItems?: { productId?: string; expiryTime?: string }[];
   };
   const item = body.lineItems?.[0];
@@ -185,6 +187,7 @@ export async function fetchGoogleSubscription(
     acknowledged: body.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
     linkedPurchaseToken: body.linkedPurchaseToken ?? null,
     accountToken: body.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+    isTest: Boolean(body.testPurchase),
     readAt,
   };
 }

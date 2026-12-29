@@ -51,7 +51,7 @@ export async function answerSamePayment(owner: CaptureOwner, expenseId: number, 
       ...(purpose ? { purpose } : { category: typed.category, subCategory: typed.subCategory ?? undefined }),
       ...(typed.contactId && !bank.contactId ? { contactId: typed.contactId } : {}),
       captureCategoryResolved: true,
-    });
+    }, { internal: true });
     const [fresh] = await tx.select().from(expenses).where(own(bank.id)).limit(1);
     await mark(tx, fresh, { samePending: false });
     await deleteLedgerEntryInTx(tx, owner, typed.id);

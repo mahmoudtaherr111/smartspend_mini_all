@@ -21,8 +21,13 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   the API alone, without the console, so `/admin/` answers 404 there.
 - The website keeps a redirect: an admin who opens `/admin` inside it is sent to `/admin/`, the console (`src/App.tsx`),
   and its service worker leaves `/admin/` to the server. It holds no admin screen.
-- `admin/src/App.tsx` asks `adminConsole.session` (moderators and admins); anyone else sees the sign-in page, Google
-  (`/api/auth/google/start?next=/admin/`) or a phone account, and a signed-in user without the role is told so.
+- `admin/src/App.tsx` asks `staffAccess.status` (`staffDoorProcedure`); signed-out visitors and non-staff see the
+  sign-in page (Google `/api/auth/google/start?next=/admin/` or phone+password), and signed-in staff complete an
+  authenticator-app second step (`api/staff-access-router.ts`, [decision 0100](../decisions/0100-staff-second-step.md))
+  before the console opens for `STAFF_SESSION_HOURS` (8 hours by default). Enrollment keeps one-time recovery codes
+  visible until the staff member explicitly acknowledges saving them, an expired console window returns immediately to
+  the second-step prompt, and when `ADMIN_ALLOWED_IPS` is configured, `/admin` and all staff procedures answer only from
+  those addresses or ranges (showing a dedicated network message otherwise).
 - The side list (`GROUPS` in `admin/src/shell/Shell.tsx`) puts the pages in seven groups, each page a short label with
   its hint on hover: «النهارده»; الناس («الحسابات», «الدعم»); التسجيلات («الجمل», «رسايل البنوك», «القاموس
   والأسئلة»); الذكاء والتكلفة («النداءات», «الموديلات», «الموصلات والمفاتيح»); الفلوس والباقات; النمو والتواصل; and
@@ -31,7 +36,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week (counted from
   `expense_daily_rollups`, decision 0094), sign-ups, the share of
   last week's recorders who came back, today's AI cost against the daily cap, active store subscriptions, open tickets
-  and the oldest one's age, AI calls and failures in the last hour, unresolved key errors, and a real check of the
+  and the oldest one's age, AI calls and failures in the last hour (counted by `outcome` as well as HTTP status, with a link to «النداءات»), unpriced AI calls in the last day (with a link to «إعداد الذكاء»), unresolved key errors, and a real check of the
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action.
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
@@ -46,11 +51,11 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   user agent) with a sign-out per device, store subscriptions, manual `pro_subscriptions` grants and tickets; plan (with a selectable grant duration in days for `pro`/`ultra` through `admin.updateUserPlanV2`), role, monthly AI limit, resetting AI
   usage (this month's general budget counts again from the reset; [AI providers](ai-platform.md#budgets-and-limits)) and deleting go through the existing admin procedures after a confirmation that says what will happen, and
   making someone an admin or deleting asks for a typed word.
-- «النداءات» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger with
+- «النداءات» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger (including failed and timed-out attempts by `outcome`, and unpriced calls marked `priced: false`) with
   who, what for, provider and model, tokens each way and the cost, filters by period, purpose, model (a click on the
   model's line), person (`?person=local:31`, from a person's page) and failures, totals by purpose and by model with
-  average latency, and opens one call's token anatomy (system prompt, memory, history, user input, tools, cached and
-  thinking tokens). Every channel the ledger writes has a label (`CHANNEL` in `admin/src/ui/words.ts`).
+  average latency, opens one call's token anatomy (system prompt, memory, history, user input, tools, cached and
+  thinking tokens), and links to «الفلوس» for monthly cost history beyond 90 days. Every channel the ledger writes has a label (`CHANNEL` in `admin/src/ui/words.ts`).
 - «الجمل» (`admin/src/pages/Classifications.tsx`, `adminConsole.classifications`) has four tabs (`?tab=`). The
   first lists every typed or spoken sentence (from `classification_logs`, 30 a page, filters by period up to 90 days,
   outcome, text or voice, part of the model id and person): the items with their category, the decision, whether the
@@ -76,7 +81,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   (`aiSetup.reorder`, one order shared by every purpose) and calls a model once for real (`aiSetup.test`: the reply, the
   time and the cost, or the failure in words). «الموديلات» lists each connector's models, adds one from the list the
   connector's saved key reaches (`aiSetup.discover`) with the published price filled in, edits its purposes, plans,
-  price and switch (`aiSetup.saveModel`) and removes it (`aiSetup.removeModel`). «تحويل الصوت لكلام» sets the voice-note
+  price and switch (`aiSetup.saveModel`, which refuses activating a model with both input and output prices set to zero) and removes it (`aiSetup.removeModel`). «تحويل الصوت لكلام» sets the voice-note
   model per plan and its fallback, and «مفاتيح السيرفر» the server's own keys, both through `admin.updateSettings`. The
   previous screen's RAG fields and processing mode were dropped: nothing reads them.
 - «النمو» (`admin/src/pages/Growth.tsx`, `adminConsole.growth`): per Cairo day, who recorded and who signed up; the
@@ -107,7 +112,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «الفلوس» (`admin/src/pages/Money.tsx`, `adminConsole.money`): a monthly revenue estimate from the list
   prices in `contracts/plans.ts` (yearly divided by 12) over the store subscriptions a person is paying in now (active or
   in grace within 48 hours of their end date, or cancelled and not yet ended: the states and margin of `grantsAccess`, the
-  same count «النهارده» shows), before the store's share; active subscriptions by store plus active manual grants; subscriptions started this month and those
+  same count «النهارده» shows), before the store's share; a monthly economics table (`adminConsole.monthlyEconomics`, up to 24 Cairo months) putting estimated revenue beside total and per-channel AI cost (from `ai_cost_monthly` rollups plus unrolled `ai_token_ledgers` rows without double-counting), billable WhatsApp messages, active recorders, and AI cost per active person; active subscriptions by store plus active manual grants; subscriptions started this month and those
   that expired or were refunded this month; switches for the Google Play (`store_google_play_enabled`) and App Store (`store_app_store_enabled`) mobile billing gateways alongside their server credential readiness (`gateways`) and `usd_to_egp_rate`; the latest 40 store subscriptions, the latest 20 manual/web `pro_subscriptions` rows, and the latest 20 store webhook events (`store_events`).
 - «الباقات والحدود» (`admin/src/pages/plans/`): one table per kind of setting, a row per setting and a column per plan
   (`PlanMatrix`), saved with the save bar through `admin.updateSettings`. «المميزات»: AI parsing and the monthly analysis
@@ -131,16 +136,16 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   accounts; the capacity caps; and `voice.adminStats` for the last day, 7 or 30 days, with no word said in a call.
 - «رسايل البنوك» (`admin/src/pages/bank/`): «جرّب رسالة» sends a typed or example message through capture into the
   admin's own ledger and shows what the user meets (the phone's notice, then the row in the app's list, with the details
-  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo rate, the banks the breaker stopped with a button that lets one
-  go, the model's queue with a button that reads again what was given up, and the bulk undo of one bank's recordings, counted first and confirmed with a typed word; the banks and
-  wallets and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits
+  behind it); «الأرقام» per bank and kind over 1, 7 or 30 days with the undo and user-correction rate, the banks the breaker stopped with a button that lets one
+  go, the model's queue with a button that reads again what was given up, and the bulk undo of one bank's recordings (`captureAdmin.bulkUndo`), counted first (reporting how many user-corrected rows stay untouched), confirmed with a typed word, drained in 500-row batches with progress, and sending one in-app notification per affected user; the banks and
+  wallets (each bank with a per-bank pause switch through `captureAdmin.setSourcePaused`) and the subscriptions of the catalog, editable without a deploy; and capture's switches and limits (with a validated bank picker for `capture_paused_sources`)
   (`captureAdmin.*`, `admin.updateSettings`, [bank messages](bank-messages.md)). Admins also get in-app alerts when the
   breaker stops a bank, the model's queue waits more than five minutes, or 70% of the day's reading money is used.
 - «القاموس والأسئلة» (`admin/src/pages/rules/Rules.tsx`): what the app learned from people (`admin.getLearnedRules`:
   the active rules their corrections left in `user_correction_rules`, then the words in `user_dictionaries`, 50 at a
   time), with the owner and a delete that makes the app read such a sentence afresh (`admin.deleteLearnedRule`; the
   words themselves stay out of the audit log); the same list for one person is on their page. And the
-  questions the app asked about an unfinished sentence (`admin.getPendingClarifications`), closed as solved or left
+  questions the app asked about an unfinished sentence (`admin.getPendingClarifications`, paged newest-first with SQL counts and without `contextData`; unanswered questions older than 30 days are removed by data retention), closed as solved or left
   (`admin.resolveClarification`).
 - «التواصل والإعلانات» (`admin/src/pages/comms/`): push notifications — send one now to everyone, a plan, one person
   or the admin's own devices («أنا (تجربة)»), with the phone's preview and a confirmation
@@ -198,17 +203,17 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - `scripts/dev/seed-admin.ts` makes a phone admin on a throwaway database on port 3399.
 
 ## Who gets in
-- The console opens only on `adminConsole.session`, which the server answers from the verified session
-  (`moderatorProcedure`): a signed-out visitor sees the sign-in page and a signed-in user without the role is told so.
-  Nothing read from the browser decides it.
-- Every procedure of the console uses `adminProcedure` from `api/middleware.ts`. `api/admin-access.test.ts`
-  refuses users and moderators even on an Ultra plan, `api/admin-router.security.test.ts` walks the whole
-  router and checks that answers carry no password hashes or session tokens, and
-  `api/admin-authentication.security.test.ts` checks the session behind the role: a demoted admin, a revoked
-  session, an expired token and a forged signature are all refused.
+- The console opens only after the signed-in staff member passes their authenticator-app second step
+  (`staffAccess.status`, `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.verify`,
+  [decision 0100](../decisions/0100-staff-second-step.md)), which stamps `sessions.staff_until` for
+  `STAFF_SESSION_HOURS` (8 hours by default). Without an active second-step window — or from an IP outside
+  `ADMIN_ALLOWED_IPS` when set — every `adminProcedure` and `moderatorProcedure` answers `FORBIDDEN`.
+- `api/admin-access.test.ts`, `api/admin-router.security.test.ts`, `api/admin-authentication.security.test.ts`, and
+  `tests/staff-second-step.test.ts` verify role checks, second-step gating, one-time recovery codes, last-admin
+  protection (`assertOtherAdminRemains`, refusing demotion or deletion of the last admin and self-deletion), and read
+  auditing (`VIEW_PERSON`, `VIEW_PERSON_USAGE`, `VIEW_CLASSIFICATIONS`, `SEARCH_PEOPLE` without storing query text).
 - The `moderator` role answers support and nothing else: `support.listAll` and `support.respond` use
-  `moderatorProcedure` (decision 0041), and every other staff procedure stays `adminProcedure`; the security test
-  checks both sides.
+  `moderatorProcedure` (decision 0041), and every other staff procedure stays `adminProcedure`.
 
 ## The pieces
 | Piece | Where | What it does |
@@ -237,7 +242,9 @@ The legacy web-app admin page and tab components were deleted once every workflo
 - **Messaging one user.** The dialog in the users tab sends through WhatsApp (`adminWhatsapp.sendDirectMessage`,
   server side) or, for email, opens the admin's own mail application with a `mailto:` link: nothing is sent or
   recorded by the server.
-- **AI providers.** Keys are stored encrypted and listed masked; adding, editing or deleting a provider, or
+- **AI providers.** Keys are stored encrypted and listed masked; connector addresses are validated as public HTTPS URLs
+  (`assertSafePublicHttpsUrl`) on save and on call, and changing a connector's address or protocol in
+  `admin.updateAiProvider` requires supplying the API key again. Adding, editing or deleting a provider, or
   saving its models, refreshes the gateway cache that routes model calls ([AI providers and usage
   limits](ai-platform.md)). Each provider's card says which secret its key is sealed with — a warning while it is
   `JWT_SECRET`, in red when no configured secret opens it — and "تغيير المفتاح" saves a new key through
@@ -255,9 +262,10 @@ The legacy web-app admin page and tab components were deleted once every workflo
   closable only by its owner or an admin.
 
 ## Ads, SEO and usage events
-- `ads.list` is public: returns `[]` for admins or when the admin turned `feature_ads_<plan>` off, and otherwise returns active campaigns inside their dates for a placement, targeted at `all` or at the caller's own
-  plan — `free` for a visitor or a Free account, `pro` for Pro and Ultra (the `userPlan` the request names is ignored). `ads.update` edits title, text, links, placement, target plan, platform, daily cap, dates and active state (`admin/src/pages/comms/Ads.tsx`). `mobile/app/lib/src/features/ads/sponsored_card.dart` and `src/components/ads/AdBanner.tsx`
-  show one and count clicks through `ads.click`, which also stores a row in `ad_clicks`.
+- `ads.list` is public: returns `[]` for admins or when the admin turned `feature_ads_<plan>` off, and otherwise returns only the card fields (`id`, `title`, `content`, `imageUrl`, `linkUrl`) of active campaigns inside their dates for a placement, targeted at `all` or at the caller's own
+  plan — `free` for a visitor or a Free account, `pro` for Pro and Ultra (the `userPlan` the request names is ignored). `ads.recordImpression` requires a signed-in user, accepts `{ adId }`, checks that the campaign is active, and deduplicates once per user, campaign and clock hour on the server. `ads.click` also verifies the campaign is active before recording. `ads.update` edits title, text, links, placement, target plan, platform, daily cap, dates and active state (`admin/src/pages/comms/Ads.tsx`). `mobile/app/lib/src/features/ads/sponsored_card.dart` and `src/components/ads/AdBanner.tsx`
+  show one and report views and clicks.
+- Store test/sandbox purchases (`store_purchases.is_test = true`) are excluded from `adminConsole.money`, `adminConsole.today` active store counts, and `adminConsole.growth` subscription counts.
 - `seo.getPage` returns the saved metadata of a path, or a default Arabic title, description, keywords and
   canonical address; `SEOMeta` writes them into the document head of the public pages. `seo.sitemap` builds an
   XML sitemap of fixed routes and saved pages.

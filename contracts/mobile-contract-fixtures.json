@@ -2,19 +2,19 @@
   "expense.list": {
     "items": [
       {
-        "id": 49975,
+        "id": 25149,
         "userId": 88994,
         "userType": "local",
         "amount": "240.00",
         "type": "expense",
         "category": "اشتراكات",
         "subCategory": "منصات مشاهدة",
-        "description": "دفع اشتراك Netflix",
-        "rawText": "دفعت Netflix 240 جنيه",
+        "description": "Netflix",
+        "rawText": null,
         "placeHint": null,
         "paymentMethod": null,
         "source": "manual",
-        "walletId": 973054,
+        "walletId": 33,
         "contactId": null,
         "businessId": null,
         "parentExpenseId": null,
@@ -23,10 +23,10 @@
         "movementKind": null,
         "movement": "out",
         "status": "confirmed",
-        "clientRequestId": "req-mobile-contract-netflix-1",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "clientRequestId": "pay-contract-netflix-first",
+        "date": "2026-12-29T15:22:19.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": "subscriptions",
         "purposeSubId": "streaming",
         "purposeVersion": "2.1",
@@ -47,7 +47,52 @@
         "bundle": null
       },
       {
-        "id": 49974,
+        "id": 25147,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "دفع اشتراك Netflix",
+        "rawText": "دفعت Netflix 240 جنيه",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-netflix-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "subscriptions",
+        "purposeSubId": "streaming",
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": "subscriptions",
+        "reportPurposeSubId": "streaming",
+        "purposeLabels": {
+          "categoryAr": "اشتراكات رقمية",
+          "subAr": "مشاهدة",
+          "categoryEn": "Digital subscriptions",
+          "subEn": "Streaming"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25146,
         "userId": 88994,
         "userType": "local",
         "amount": "500.00",
@@ -60,7 +105,7 @@
         "paymentMethod": null,
         "source": "manual",
         "walletId": null,
-        "contactId": 89,
+        "contactId": 37,
         "businessId": null,
         "parentExpenseId": null,
         "counterWalletId": null,
@@ -69,9 +114,9 @@
         "movement": "out",
         "status": "confirmed",
         "clientRequestId": "req-mobile-contract-loan-1",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": null,
         "purposeSubId": null,
         "purposeVersion": "2.1",
@@ -86,7 +131,7 @@
         "bundle": null
       },
       {
-        "id": 49972,
+        "id": 25144,
         "userId": 88994,
         "userType": "local",
         "amount": "185.00",
@@ -98,7 +143,7 @@
         "placeHint": "كشري التحرير",
         "paymentMethod": "card",
         "source": "manual",
-        "walletId": 973054,
+        "walletId": 33,
         "contactId": null,
         "businessId": null,
         "parentExpenseId": null,
@@ -108,15 +153,15 @@
         "movement": "out",
         "status": "confirmed",
         "clientRequestId": "req-mobile-contract-1",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": "dining",
         "purposeSubId": "fast_food",
         "purposeVersion": "2.1",
         "parsedMetadata": {
           "capture": {
-            "eventId": 433
+            "eventId": 35
           }
         },
         "reportPurposeCategoryId": "dining",
@@ -134,58 +179,13 @@
         "needsAtmChoice": false,
         "bundle": {
           "principalAmount": "185.00",
-          "feeId": 49973,
+          "feeId": 25145,
           "feeAmount": "15.00",
           "totalAmount": "200.00"
         }
       },
       {
-        "id": 49977,
-        "userId": 88994,
-        "userType": "local",
-        "amount": "240.00",
-        "type": "expense",
-        "category": "اشتراكات",
-        "subCategory": "منصات مشاهدة",
-        "description": "Netflix",
-        "rawText": null,
-        "placeHint": null,
-        "paymentMethod": null,
-        "source": "manual",
-        "walletId": 973054,
-        "contactId": null,
-        "businessId": null,
-        "parentExpenseId": null,
-        "counterWalletId": null,
-        "classificationLogId": null,
-        "movementKind": null,
-        "movement": "out",
-        "status": "confirmed",
-        "clientRequestId": "pay-contract-netflix-first",
-        "date": "2026-12-27T22:58:04.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
-        "purposeCategoryId": "subscriptions",
-        "purposeSubId": "streaming",
-        "purposeVersion": "2.1",
-        "parsedMetadata": null,
-        "reportPurposeCategoryId": "subscriptions",
-        "reportPurposeSubId": "streaming",
-        "purposeLabels": {
-          "categoryAr": "اشتراكات رقمية",
-          "subAr": "مشاهدة",
-          "categoryEn": "Digital subscriptions",
-          "subEn": "Streaming"
-        },
-        "needsPurpose": false,
-        "needsWallet": false,
-        "needsOwnPair": false,
-        "needsSameCheck": false,
-        "needsAtmChoice": false,
-        "bundle": null
-      },
-      {
-        "id": 49976,
+        "id": 25148,
         "userId": 88994,
         "userType": "local",
         "amount": "420.00",
@@ -208,8 +208,8 @@
         "status": "confirmed",
         "clientRequestId": "req-mobile-contract-ramadan-1",
         "date": "2026-02-18T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": null,
         "purposeSubId": null,
         "purposeVersion": "2.1",
@@ -228,7 +228,7 @@
     "total": 5
   },
   "expense.getById": {
-    "id": 49972,
+    "id": 25144,
     "userId": 88994,
     "userType": "local",
     "amount": "185.00",
@@ -240,7 +240,7 @@
     "placeHint": "كشري التحرير",
     "paymentMethod": "card",
     "source": "manual",
-    "walletId": 973054,
+    "walletId": 33,
     "contactId": null,
     "businessId": null,
     "parentExpenseId": null,
@@ -250,15 +250,15 @@
     "movement": "out",
     "status": "confirmed",
     "clientRequestId": "req-mobile-contract-1",
-    "date": "2026-12-28T12:00:00.000Z",
-    "createdAt": "2026-12-27T22:58:04.000Z",
-    "updatedAt": "2026-12-27T22:58:03.000Z",
+    "date": "2026-12-29T12:00:00.000Z",
+    "createdAt": "2026-12-29T15:22:19.000Z",
+    "updatedAt": "2026-12-29T15:22:18.000Z",
     "purposeCategoryId": "dining",
     "purposeSubId": "fast_food",
     "purposeVersion": "2.1",
     "parsedMetadata": {
       "capture": {
-        "eventId": 433
+        "eventId": 35
       }
     },
     "reportPurposeCategoryId": "dining",
@@ -276,7 +276,7 @@
     "needsAtmChoice": false,
     "bundle": {
       "principalAmount": "185.00",
-      "feeId": 49973,
+      "feeId": 25145,
       "feeAmount": "15.00",
       "totalAmount": "200.00"
     }
@@ -284,7 +284,7 @@
   "expense.searchTransactions": {
     "items": [
       {
-        "id": 49972,
+        "id": 25144,
         "userId": 88994,
         "userType": "local",
         "amount": "185.00",
@@ -296,7 +296,7 @@
         "placeHint": "كشري التحرير",
         "paymentMethod": "card",
         "source": "manual",
-        "walletId": 973054,
+        "walletId": 33,
         "contactId": null,
         "businessId": null,
         "parentExpenseId": null,
@@ -306,15 +306,15 @@
         "movement": "out",
         "status": "confirmed",
         "clientRequestId": "req-mobile-contract-1",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": "dining",
         "purposeSubId": "fast_food",
         "purposeVersion": "2.1",
         "parsedMetadata": {
           "capture": {
-            "eventId": 433
+            "eventId": 35
           }
         },
         "reportPurposeCategoryId": "dining",
@@ -332,18 +332,18 @@
         "needsAtmChoice": false,
         "bundle": {
           "principalAmount": "185.00",
-          "feeId": 49973,
+          "feeId": 25145,
           "feeAmount": "15.00",
           "totalAmount": "200.00"
         }
       }
     ],
-    "nextCursor": "2026-02-18T12:00:00.000Z|49977",
-    "searchedFrom": "2026-06-30T22:58:03.980Z"
+    "nextCursor": "2026-02-18T12:00:00.000Z|25149",
+    "searchedFrom": "2026-07-02T15:22:18.890Z"
   },
   "expense.byClientRequestIds": [
     {
-      "id": 49972,
+      "id": 25144,
       "userId": 88994,
       "userType": "local",
       "amount": "185.00",
@@ -355,7 +355,7 @@
       "placeHint": "كشري التحرير",
       "paymentMethod": "card",
       "source": "manual",
-      "walletId": 973054,
+      "walletId": 33,
       "contactId": null,
       "businessId": null,
       "parentExpenseId": null,
@@ -365,15 +365,15 @@
       "movement": "out",
       "status": "confirmed",
       "clientRequestId": "req-mobile-contract-1",
-      "date": "2026-12-28T12:00:00.000Z",
-      "createdAt": "2026-12-27T22:58:04.000Z",
-      "updatedAt": "2026-12-27T22:58:03.000Z",
+      "date": "2026-12-29T12:00:00.000Z",
+      "createdAt": "2026-12-29T15:22:19.000Z",
+      "updatedAt": "2026-12-29T15:22:18.000Z",
       "purposeCategoryId": "dining",
       "purposeSubId": "fast_food",
       "purposeVersion": "2.1",
       "parsedMetadata": {
         "capture": {
-          "eventId": 433
+          "eventId": 35
         }
       },
       "reportPurposeCategoryId": "dining",
@@ -398,12 +398,12 @@
     "totalInvestments": 0,
     "netFlow": -665,
     "count": 4,
-    "ledgerVersion": 84
+    "ledgerVersion": 148
   },
   "expense.getMonthlyStats": {
     "totalExpense": 665,
     "totalIncome": 0,
-    "dailyAverage": 23.75,
+    "dailyAverage": 22.93103448275862,
     "totalTxnCount": 4,
     "count": 5,
     "automatedExpense": 0,
@@ -487,14 +487,14 @@
     ],
     "dayTrend": [
       {
-        "date": "12-28",
+        "date": "12-29",
         "amount": 665,
         "income": 0
       }
     ],
     "dayOfWeekTrend": [
       {
-        "name": "الإثنين",
+        "name": "الثلاثاء",
         "amount": 665
       }
     ],
@@ -503,13 +503,13 @@
       "incomeChangePercent": null,
       "spendingIncreased": null,
       "comparison": {
-        "days": 28,
+        "days": 29,
         "current": 665,
         "previous": 0,
         "changePercent": null
       },
       "topSpendingDay": {
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "amount": 665
       },
       "mostRecurringExpense": {
@@ -625,23 +625,23 @@
       }
     ],
     "highestDay": {
-      "date": "2026-12-28",
+      "date": "2026-12-29",
       "amount": 665
     },
     "weekBreakdown": [
       {
-        "name": "الأسبوع 4",
+        "name": "الأسبوع 5",
         "amount": 665
       }
     ],
     "hourTrend": [
       {
-        "hour": 0,
-        "amount": 240
-      },
-      {
         "hour": 14,
         "amount": 940
+      },
+      {
+        "hour": 17,
+        "amount": 240
       }
     ],
     "hierarchicalBreakdown": [
@@ -692,59 +692,7 @@
     "recurringBreakdown": [],
     "items": [
       {
-        "id": 49975,
-        "amount": "240.00",
-        "type": "expense",
-        "category": "اشتراكات",
-        "subCategory": "منصات مشاهدة",
-        "description": "دفع اشتراك Netflix",
-        "rawText": "دفعت Netflix 240 جنيه",
-        "source": "manual",
-        "date": "2026-12-28T12:00:00.000Z",
-        "movementKind": null,
-        "movement": "out"
-      },
-      {
-        "id": 49974,
-        "amount": "500.00",
-        "type": "transfer",
-        "category": "تحويل",
-        "subCategory": "دين/سلفة",
-        "description": "سلفة لأحمد",
-        "rawText": "سلفت أحمد 500 جنيه",
-        "source": "manual",
-        "date": "2026-12-28T12:00:00.000Z",
-        "movementKind": null,
-        "movement": "out"
-      },
-      {
-        "id": 49973,
-        "amount": "15.00",
-        "type": "expense",
-        "category": "مصاريف بنكية",
-        "subCategory": "رسوم",
-        "description": "رسوم كارت CIB",
-        "rawText": "رسوم 15 جنيه",
-        "source": "sms",
-        "date": "2026-12-28T12:00:00.000Z",
-        "movementKind": "spending",
-        "movement": "out"
-      },
-      {
-        "id": 49972,
-        "amount": "185.00",
-        "type": "expense",
-        "category": "أكل وشرب",
-        "subCategory": "وجبات سريعة",
-        "description": "غدا سريع",
-        "rawText": "دفعت 185 جنيه غدا",
-        "source": "manual",
-        "date": "2026-12-28T12:00:00.000Z",
-        "movementKind": null,
-        "movement": "out"
-      },
-      {
-        "id": 49977,
+        "id": 25149,
         "amount": "240.00",
         "type": "expense",
         "category": "اشتراكات",
@@ -752,7 +700,59 @@
         "description": "Netflix",
         "rawText": null,
         "source": "manual",
-        "date": "2026-12-27T22:58:04.000Z",
+        "date": "2026-12-29T15:22:19.000Z",
+        "movementKind": null,
+        "movement": "out"
+      },
+      {
+        "id": 25145,
+        "amount": "15.00",
+        "type": "expense",
+        "category": "مصاريف بنكية",
+        "subCategory": "رسوم",
+        "description": "رسوم كارت CIB",
+        "rawText": "رسوم 15 جنيه",
+        "source": "sms",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": "spending",
+        "movement": "out"
+      },
+      {
+        "id": 25144,
+        "amount": "185.00",
+        "type": "expense",
+        "category": "أكل وشرب",
+        "subCategory": "وجبات سريعة",
+        "description": "غدا سريع",
+        "rawText": "دفعت 185 جنيه غدا",
+        "source": "manual",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": null,
+        "movement": "out"
+      },
+      {
+        "id": 25146,
+        "amount": "500.00",
+        "type": "transfer",
+        "category": "تحويل",
+        "subCategory": "دين/سلفة",
+        "description": "سلفة لأحمد",
+        "rawText": "سلفت أحمد 500 جنيه",
+        "source": "manual",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": null,
+        "movement": "out"
+      },
+      {
+        "id": 25147,
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "دفع اشتراك Netflix",
+        "rawText": "دفعت Netflix 240 جنيه",
+        "source": "manual",
+        "date": "2026-12-29T12:00:00.000Z",
         "movementKind": null,
         "movement": "out"
       }
@@ -841,13 +841,13 @@
   "expense.getDebtBalances": {
     "balances": [
       {
-        "contactId": 89,
+        "contactId": 37,
         "name": "أحمد علي",
         "balance": 500,
         "lent": 500,
         "received": 0,
         "count": 1,
-        "lastDate": "2026-12-28T12:00:00.000Z"
+        "lastDate": "2026-12-29T12:00:00.000Z"
       }
     ],
     "gam3eya": {
@@ -881,10 +881,10 @@
     }
   },
   "commitments.overview": {
-    "today": "2026-12-28",
+    "today": "2026-12-29",
     "items": [
       {
-        "id": 132,
+        "id": 100,
         "kind": "subscription",
         "shape": "recurring",
         "direction": "out",
@@ -894,7 +894,7 @@
         "estimatedAmount": null,
         "recurrence": "monthly",
         "intervalCount": 1,
-        "startDay": "2026-11-28",
+        "startDay": "2026-11-29",
         "endDay": null,
         "occurrenceCount": null,
         "paidBeforeCount": 0,
@@ -924,9 +924,9 @@
           "remainingAmount": null,
           "paidAmount": 240,
           "next": {
-            "cashflowId": 132,
-            "dueDay": "2026-12-28",
-            "effectiveDay": "2026-12-28",
+            "cashflowId": 100,
+            "dueDay": "2026-12-29",
+            "effectiveDay": "2026-12-29",
             "title": "Netflix",
             "kind": "subscription",
             "direction": "out",
@@ -954,9 +954,9 @@
     ],
     "due": [
       {
-        "cashflowId": 132,
-        "dueDay": "2026-11-28",
-        "effectiveDay": "2026-11-28",
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "effectiveDay": "2026-11-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -975,9 +975,9 @@
         "shape": "recurring"
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2026-12-28",
-        "effectiveDay": "2026-12-28",
+        "cashflowId": 100,
+        "dueDay": "2026-12-29",
+        "effectiveDay": "2026-12-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -996,9 +996,9 @@
         "shape": "recurring"
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-01-28",
-        "effectiveDay": "2027-01-28",
+        "cashflowId": 100,
+        "dueDay": "2027-01-29",
+        "effectiveDay": "2027-01-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1026,9 +1026,9 @@
     }
   },
   "commitments.detail": {
-    "today": "2026-12-28",
+    "today": "2026-12-29",
     "commitment": {
-      "id": 132,
+      "id": 100,
       "kind": "subscription",
       "shape": "recurring",
       "direction": "out",
@@ -1038,7 +1038,7 @@
       "estimatedAmount": null,
       "recurrence": "monthly",
       "intervalCount": 1,
-      "startDay": "2026-11-28",
+      "startDay": "2026-11-29",
       "endDay": null,
       "occurrenceCount": null,
       "paidBeforeCount": 0,
@@ -1068,9 +1068,9 @@
         "remainingAmount": null,
         "paidAmount": 240,
         "next": {
-          "cashflowId": 132,
-          "dueDay": "2026-12-28",
-          "effectiveDay": "2026-12-28",
+          "cashflowId": 100,
+          "dueDay": "2026-12-29",
+          "effectiveDay": "2026-12-29",
           "title": "Netflix",
           "kind": "subscription",
           "direction": "out",
@@ -1100,9 +1100,9 @@
     },
     "dates": [
       {
-        "cashflowId": 132,
-        "dueDay": "2026-11-28",
-        "effectiveDay": "2026-11-28",
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "effectiveDay": "2026-11-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1121,15 +1121,15 @@
         "shape": "recurring",
         "settlements": [
           {
-            "id": 144,
+            "id": 71,
             "amount": 240,
             "source": "linked",
             "matchedBy": "user",
-            "linkedAt": "2026-12-27T22:58:03.000Z",
+            "linkedAt": "2026-12-29T15:22:18.000Z",
             "expense": {
-              "id": 49977,
+              "id": 25149,
               "amount": 240,
-              "date": "2026-12-27T22:58:04.000Z",
+              "date": "2026-12-29T15:22:19.000Z",
               "description": "Netflix",
               "source": "manual"
             }
@@ -1137,9 +1137,9 @@
         ]
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2026-12-28",
-        "effectiveDay": "2026-12-28",
+        "cashflowId": 100,
+        "dueDay": "2026-12-29",
+        "effectiveDay": "2026-12-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1159,9 +1159,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-01-28",
-        "effectiveDay": "2027-01-28",
+        "cashflowId": 100,
+        "dueDay": "2027-01-29",
+        "effectiveDay": "2027-01-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1181,7 +1181,7 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
+        "cashflowId": 100,
         "dueDay": "2027-02-28",
         "effectiveDay": "2027-02-28",
         "title": "Netflix",
@@ -1203,9 +1203,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-03-28",
-        "effectiveDay": "2027-03-28",
+        "cashflowId": 100,
+        "dueDay": "2027-03-29",
+        "effectiveDay": "2027-03-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1225,9 +1225,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-04-28",
-        "effectiveDay": "2027-04-28",
+        "cashflowId": 100,
+        "dueDay": "2027-04-29",
+        "effectiveDay": "2027-04-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1247,9 +1247,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-05-28",
-        "effectiveDay": "2027-05-28",
+        "cashflowId": 100,
+        "dueDay": "2027-05-29",
+        "effectiveDay": "2027-05-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1269,9 +1269,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-06-28",
-        "effectiveDay": "2027-06-28",
+        "cashflowId": 100,
+        "dueDay": "2027-06-29",
+        "effectiveDay": "2027-06-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1291,9 +1291,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-07-28",
-        "effectiveDay": "2027-07-28",
+        "cashflowId": 100,
+        "dueDay": "2027-07-29",
+        "effectiveDay": "2027-07-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1313,9 +1313,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-08-28",
-        "effectiveDay": "2027-08-28",
+        "cashflowId": 100,
+        "dueDay": "2027-08-29",
+        "effectiveDay": "2027-08-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1335,9 +1335,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-09-28",
-        "effectiveDay": "2027-09-28",
+        "cashflowId": 100,
+        "dueDay": "2027-09-29",
+        "effectiveDay": "2027-09-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1357,9 +1357,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-10-28",
-        "effectiveDay": "2027-10-28",
+        "cashflowId": 100,
+        "dueDay": "2027-10-29",
+        "effectiveDay": "2027-10-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1379,9 +1379,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-11-28",
-        "effectiveDay": "2027-11-28",
+        "cashflowId": 100,
+        "dueDay": "2027-11-29",
+        "effectiveDay": "2027-11-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1401,9 +1401,9 @@
         "settlements": []
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-12-28",
-        "effectiveDay": "2027-12-28",
+        "cashflowId": 100,
+        "dueDay": "2027-12-29",
+        "effectiveDay": "2027-12-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -1426,10 +1426,10 @@
   },
   "commitments.month": [
     {
-      "cashflowId": 132,
-      "dueDay": "2026-12-28",
-      "day": "2026-12-28",
-      "effectiveDay": "2026-12-28",
+      "cashflowId": 100,
+      "dueDay": "2026-12-29",
+      "day": "2026-12-29",
+      "effectiveDay": "2026-12-29",
       "title": "Netflix",
       "kind": "subscription",
       "direction": "out",
@@ -1462,6 +1462,21 @@
       "group": "streaming",
       "kind": "service",
       "aliases": []
+    },
+    {
+      "slug": "claude",
+      "name": "Claude",
+      "nameAr": "كلود",
+      "brandColor": "#D97757",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": [
+        "Claude Code",
+        "كلود كود",
+        "Anthropic"
+      ]
     },
     {
       "slug": "shahid",
@@ -1681,21 +1696,6 @@
         "جي بي تي",
         "OpenAI",
         "اوبن ايه اي"
-      ]
-    },
-    {
-      "slug": "claude",
-      "name": "Claude",
-      "nameAr": "كلود",
-      "brandColor": "#D97757",
-      "logoUrl": null,
-      "cycle": "monthly",
-      "group": "ai_tools",
-      "kind": "service",
-      "aliases": [
-        "Claude Code",
-        "كلود كود",
-        "Anthropic"
       ]
     },
     {
@@ -2022,11 +2022,11 @@
   },
   "commitments.paymentsFor": [
     {
-      "id": 49975,
+      "id": 25147,
       "amount": 240,
       "category": "اشتراكات",
       "description": "دفع اشتراك Netflix",
-      "date": "2026-12-28T12:00:00.000Z",
+      "date": "2026-12-29T12:00:00.000Z",
       "type": "expense",
       "available": 240,
       "sameAmount": true,
@@ -2034,22 +2034,22 @@
     }
   ],
   "commitments.questions": {
-    "today": "2026-12-28",
+    "today": "2026-12-29",
     "dueChecks": [],
     "links": [
       {
-        "key": "link:49975",
+        "key": "link:25147",
         "expense": {
-          "id": 49975,
+          "id": 25147,
           "amount": 240,
           "description": "دفع اشتراك Netflix",
-          "date": "2026-12-28T12:00:00.000Z"
+          "date": "2026-12-29T12:00:00.000Z"
         },
         "candidates": [
           {
-            "cashflowId": 132,
+            "cashflowId": 100,
             "title": "Netflix",
-            "dueDay": "2026-12-28",
+            "dueDay": "2026-12-29",
             "amount": 240
           }
         ]
@@ -2058,41 +2058,41 @@
   },
   "commitments.linksFor": [
     {
-      "expenseId": 49972,
+      "expenseId": 25144,
       "status": "none"
     },
     {
-      "expenseId": 49975,
+      "expenseId": 25147,
       "status": "ask",
-      "questionKey": "link:49975",
+      "questionKey": "link:25147",
       "candidates": [
         {
-          "cashflowId": 132,
+          "cashflowId": 100,
           "title": "Netflix",
-          "dueDay": "2026-12-28",
+          "dueDay": "2026-12-29",
           "amount": 240
         }
       ]
     }
   ],
   "commitments.forSentence": {
-    "cashflowId": 132,
+    "cashflowId": 100,
     "title": "Netflix",
-    "dueDay": "2026-12-28",
+    "dueDay": "2026-12-29",
     "amount": 240,
     "number": null,
     "total": null
   },
   "wallet.getWallets": [
     {
-      "id": 973054,
+      "id": 33,
       "name": "كارت CIB",
       "provider": "CIB",
       "balance": "5000.00",
-      "currentBalance": 5000,
-      "balanceMoved": 0,
+      "currentBalance": 4335,
+      "balanceMoved": -665,
       "lastFourDigits": "4321",
-      "balanceObservedAt": "2026-12-27T22:58:04.000Z",
+      "balanceObservedAt": "2026-12-29T15:22:18.000Z",
       "balanceSource": "user",
       "balanceKind": "unknown",
       "cashBalanceIncluded": true,
@@ -2116,19 +2116,19 @@
   "wallet.getWalletTransactions": {
     "items": [
       {
-        "id": 49975,
+        "id": 25149,
         "userId": 88994,
         "userType": "local",
         "amount": "240.00",
         "type": "expense",
         "category": "اشتراكات",
         "subCategory": "منصات مشاهدة",
-        "description": "دفع اشتراك Netflix",
-        "rawText": "دفعت Netflix 240 جنيه",
+        "description": "Netflix",
+        "rawText": null,
         "placeHint": null,
         "paymentMethod": null,
         "source": "manual",
-        "walletId": 973054,
+        "walletId": 33,
         "contactId": null,
         "businessId": null,
         "parentExpenseId": null,
@@ -2137,10 +2137,10 @@
         "movementKind": null,
         "movement": "out",
         "status": "confirmed",
-        "clientRequestId": "req-mobile-contract-netflix-1",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "clientRequestId": "pay-contract-netflix-first",
+        "date": "2026-12-29T15:22:19.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": "subscriptions",
         "purposeSubId": "streaming",
         "purposeVersion": "2.1",
@@ -2161,7 +2161,52 @@
         "bundle": null
       },
       {
-        "id": 49973,
+        "id": 25147,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "دفع اشتراك Netflix",
+        "rawText": "دفعت Netflix 240 جنيه",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-netflix-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "subscriptions",
+        "purposeSubId": "streaming",
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": "subscriptions",
+        "reportPurposeSubId": "streaming",
+        "purposeLabels": {
+          "categoryAr": "اشتراكات رقمية",
+          "subAr": "مشاهدة",
+          "categoryEn": "Digital subscriptions",
+          "subEn": "Streaming"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25145,
         "userId": 88994,
         "userType": "local",
         "amount": "15.00",
@@ -2173,19 +2218,19 @@
         "placeHint": null,
         "paymentMethod": null,
         "source": "sms",
-        "walletId": 973054,
+        "walletId": 33,
         "contactId": null,
         "businessId": null,
-        "parentExpenseId": 49972,
+        "parentExpenseId": 25144,
         "counterWalletId": null,
         "classificationLogId": null,
         "movementKind": "spending",
         "movement": "out",
         "status": "confirmed",
-        "clientRequestId": "cap:e49972:fee",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:03.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "clientRequestId": "cap:e25144:fee",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:18.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": null,
         "purposeSubId": null,
         "purposeVersion": null,
@@ -2200,7 +2245,7 @@
         "bundle": null
       },
       {
-        "id": 49972,
+        "id": 25144,
         "userId": 88994,
         "userType": "local",
         "amount": "185.00",
@@ -2212,7 +2257,7 @@
         "placeHint": "كشري التحرير",
         "paymentMethod": "card",
         "source": "manual",
-        "walletId": 973054,
+        "walletId": 33,
         "contactId": null,
         "businessId": null,
         "parentExpenseId": null,
@@ -2222,15 +2267,15 @@
         "movement": "out",
         "status": "confirmed",
         "clientRequestId": "req-mobile-contract-1",
-        "date": "2026-12-28T12:00:00.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
         "purposeCategoryId": "dining",
         "purposeSubId": "fast_food",
         "purposeVersion": "2.1",
         "parsedMetadata": {
           "capture": {
-            "eventId": 433
+            "eventId": 35
           }
         },
         "reportPurposeCategoryId": "dining",
@@ -2247,72 +2292,27 @@
         "needsSameCheck": false,
         "needsAtmChoice": false,
         "bundle": null
-      },
-      {
-        "id": 49977,
-        "userId": 88994,
-        "userType": "local",
-        "amount": "240.00",
-        "type": "expense",
-        "category": "اشتراكات",
-        "subCategory": "منصات مشاهدة",
-        "description": "Netflix",
-        "rawText": null,
-        "placeHint": null,
-        "paymentMethod": null,
-        "source": "manual",
-        "walletId": 973054,
-        "contactId": null,
-        "businessId": null,
-        "parentExpenseId": null,
-        "counterWalletId": null,
-        "classificationLogId": null,
-        "movementKind": null,
-        "movement": "out",
-        "status": "confirmed",
-        "clientRequestId": "pay-contract-netflix-first",
-        "date": "2026-12-27T22:58:04.000Z",
-        "createdAt": "2026-12-27T22:58:04.000Z",
-        "updatedAt": "2026-12-27T22:58:03.000Z",
-        "purposeCategoryId": "subscriptions",
-        "purposeSubId": "streaming",
-        "purposeVersion": "2.1",
-        "parsedMetadata": null,
-        "reportPurposeCategoryId": "subscriptions",
-        "reportPurposeSubId": "streaming",
-        "purposeLabels": {
-          "categoryAr": "اشتراكات رقمية",
-          "subAr": "مشاهدة",
-          "categoryEn": "Digital subscriptions",
-          "subEn": "Streaming"
-        },
-        "needsPurpose": false,
-        "needsWallet": false,
-        "needsOwnPair": false,
-        "needsSameCheck": false,
-        "needsAtmChoice": false,
-        "bundle": null
       }
     ],
     "nextCursor": null
   },
   "coach.overview": {
-    "today": "2026-12-28",
+    "today": "2026-12-29",
     "position": {
-      "today": "2026-12-28",
+      "today": "2026-12-29",
       "untilIsPayday": true,
       "until": "2027-01-01",
-      "days": 4,
+      "days": 3,
       "wallets": {
-        "total": 5000,
+        "total": 4335,
         "count": 1,
         "known": 1,
-        "oldestObservedDay": "2026-12-27",
+        "oldestObservedDay": "2026-12-29",
         "unknownAge": 0
       },
       "duesKnown": 240,
-      "freeBeforeIncome": 4760,
-      "freeWithConfirmedIncome": 4760,
+      "freeBeforeIncome": 4095,
+      "freeWithConfirmedIncome": 4095,
       "unmarked": [],
       "duesUnconfirmed": [],
       "duesUnknownAmount": [],
@@ -2322,9 +2322,9 @@
     },
     "due": [
       {
-        "cashflowId": 132,
-        "dueDay": "2026-11-28",
-        "effectiveDay": "2026-11-28",
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "effectiveDay": "2026-11-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -2343,9 +2343,9 @@
         "shape": "recurring"
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2026-12-28",
-        "effectiveDay": "2026-12-28",
+        "cashflowId": 100,
+        "dueDay": "2026-12-29",
+        "effectiveDay": "2026-12-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -2364,9 +2364,9 @@
         "shape": "recurring"
       },
       {
-        "cashflowId": 132,
-        "dueDay": "2027-01-28",
-        "effectiveDay": "2027-01-28",
+        "cashflowId": 100,
+        "dueDay": "2027-01-29",
+        "effectiveDay": "2027-01-29",
         "title": "Netflix",
         "kind": "subscription",
         "direction": "out",
@@ -2387,18 +2387,18 @@
     ],
     "schedules": [
       {
-        "id": 132,
+        "id": 100,
         "kind": "subscription",
         "direction": "out",
         "title": "Netflix",
         "amount": "240.00",
         "recurrence": "monthly",
-        "startDay": "2026-11-28",
+        "startDay": "2026-11-29",
         "endDay": null,
         "certainty": "confirmed",
         "status": "active",
         "stoppedOn": null,
-        "trackedFrom": "2026-12-28",
+        "trackedFrom": "2026-12-29",
         "contactId": null,
         "contactName": null,
         "shape": "recurring",
@@ -2415,29 +2415,30 @@
     ],
     "settlements": [
       {
-        "id": 144,
+        "id": 71,
         "source": "linked",
-        "cashflowId": 132,
-        "dueDay": "2026-11-28",
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
         "amount": "240.00",
-        "expenseId": 49977,
+        "expenseId": 25149,
         "closesDue": false
       }
     ],
     "plan": {
-      "id": 6,
+      "id": 5,
       "title": "خطة توفير اللابتوب",
       "goal": "توفير 5000 جنيه شهرياً",
       "status": "active",
       "revision": 1,
-      "reviewDay": "2027-01-11",
-      "acceptedAt": "2026-12-27T22:58:04.000Z",
+      "reviewDay": "2027-01-12",
+      "acceptedAt": "2026-12-29T15:22:19.000Z",
       "evidence": [],
       "steps": [
         {
-          "id": 8,
+          "id": 6,
           "title": "تثبيت ميزانية الأكل برّه",
           "kind": "spending_limit",
+          "target": null,
           "status": "pending",
           "dueDay": null,
           "doneAt": null,
@@ -2446,9 +2447,10 @@
           "remindAt": null
         },
         {
-          "id": 9,
+          "id": 7,
           "title": "مراجعة الاشتراكات الشهرية",
           "kind": "review",
+          "target": null,
           "status": "pending",
           "dueDay": null,
           "doneAt": null,
@@ -2462,7 +2464,7 @@
   "budget.list": {
     "budgets": [
       {
-        "id": 12,
+        "id": 5,
         "title": "أكل وشرب",
         "category": "أكل وشرب",
         "purposeCategoryId": null,
@@ -2484,7 +2486,7 @@
   "goals.list": {
     "goals": [
       {
-        "id": 15,
+        "id": 21,
         "title": "لابتوب شغل",
         "description": "توفير للابتوب",
         "targetAmount": "30000.00",
@@ -2495,23 +2497,30 @@
         "monthlyNeeded": null,
         "aiPlan": null,
         "lastAnalyzedAt": null,
-        "createdAt": "2026-12-27T22:58:03.000Z"
+        "createdAt": "2026-12-29T15:22:18.000Z"
       }
     ],
     "isPro": true,
     "upsell": null
   },
+  "goals.contributions": [
+    {
+      "id": 4,
+      "amount": "5000.00",
+      "createdAt": "2026-12-29T15:22:18.000Z"
+    }
+  ],
   "profile.listContacts": {
     "contacts": [
       {
-        "id": 89,
+        "id": 37,
         "name": "أحمد علي",
         "relation": "صاحبي",
         "contactType": "personal",
         "businessId": null,
         "isSilenced": false,
         "transactionCount": 1,
-        "createdAt": "2026-12-27T22:58:03.000Z"
+        "createdAt": "2026-12-29T15:22:18.000Z"
       }
     ]
   },
@@ -2602,27 +2611,100 @@
   },
   "capture.activity": [
     {
-      "key": "event:433",
+      "key": "event:36",
+      "state": "review",
+      "eventId": 36,
+      "expenseId": null,
+      "amountEgp": 320,
+      "canUndo": false,
+      "reason": null,
+      "title": null,
+      "walletId": null,
+      "source": "cib",
+      "sourceName": null,
+      "kind": "card_purchase",
+      "at": "2026-12-29T15:22:18.000Z",
+      "needsPurpose": false,
+      "needsWallet": false,
+      "needsOwnPair": false,
+      "needsSameCheck": false
+    },
+    {
+      "key": "event:35",
       "state": "recorded",
-      "eventId": 433,
-      "expenseId": 49972,
+      "eventId": 35,
+      "expenseId": 25144,
       "amountEgp": 200,
       "canUndo": true,
       "reason": null,
       "title": "غدا سريع",
-      "walletId": 973054,
+      "walletId": 33,
       "source": "cib",
       "sourceName": null,
       "kind": "purchase",
-      "at": "2026-12-27T22:58:03.000Z",
+      "at": "2026-12-29T15:22:18.000Z",
       "needsPurpose": false,
       "needsWallet": false,
       "needsOwnPair": false,
       "needsSameCheck": false
     }
   ],
+  "capture.pending": [
+    {
+      "eventId": 36,
+      "createdAt": "2026-12-29T15:22:18.000Z",
+      "reading": {
+        "readerVersion": "v1",
+        "kind": "card_purchase",
+        "direction": "out",
+        "confidence": "certain",
+        "amount": {
+          "value": 320,
+          "currency": "EGP"
+        },
+        "currencyInferred": false,
+        "amountEgp": {
+          "value": 320,
+          "currency": "EGP"
+        },
+        "fee": null,
+        "balanceAfter": null,
+        "cardSuffix": "4321",
+        "accountSuffix": null,
+        "counterparty": {
+          "type": "merchant",
+          "name": "CARREFOUR",
+          "merchantKey": "carrefour",
+          "phoneTail": null,
+          "ipa": null
+        },
+        "occurredAt": "2026-12-29T12:00:00.000Z",
+        "timeFromMessage": true,
+        "missing": [],
+        "sourceSlug": "cib",
+        "sourceName": {
+          "ar": "CIB",
+          "en": "CIB"
+        },
+        "sender": "CIB",
+        "referenceHmac": null,
+        "readBy": "reader"
+      },
+      "possibleDuplicate": false,
+      "suggestion": {
+        "type": "expense",
+        "direction": null,
+        "categoryId": "miscellaneous",
+        "subCategoryId": "general",
+        "amountEgp": 320,
+        "from": "default",
+        "category": "متنوعات",
+        "subCategory": "عام"
+      }
+    }
+  ],
   "capture.ignoreTarget": {
-    "walletId": 973054,
+    "walletId": 33,
     "walletName": "كارت CIB",
     "sourceSlug": "cib",
     "sender": null,
@@ -2654,7 +2736,7 @@
       "embeddingCalls": 0,
       "inputTokens": 39,
       "totalTokens": 163,
-      "latencyMs": 15,
+      "latencyMs": 22,
       "numericAccuracy": {
         "accuracy": 1,
         "numbers": [
@@ -2689,7 +2771,7 @@
           "startDate": "2026-11-30T22:00:00.000Z",
           "endDate": "2026-12-31T21:59:59.999Z",
           "salaryDay": 1,
-          "daysElapsed": 28,
+          "daysElapsed": 29,
           "daysTotal": 31,
           "isSalaryCycle": false
         },
@@ -2701,7 +2783,7 @@
         "transactionCount": 5,
         "expenseCount": 4,
         "incomeCount": 0,
-        "dailyAverageExpense": 24.29
+        "dailyAverageExpense": 23.45
       },
       "month2": {
         "period": {
@@ -2730,5 +2812,10 @@
       "incomeDifference": 0,
       "netFlowDifference": -680
     }
+  },
+  "ai.getCachedMonthlyInsights": {
+    "exists": false,
+    "insights": null,
+    "isPreCloseDraft": false
   }
 }

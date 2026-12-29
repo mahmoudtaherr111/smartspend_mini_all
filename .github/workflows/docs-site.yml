@@ -1,8 +1,8 @@
 name: Documentation site
 
 # The same pages as `docs/`, as a site a person can search: the Arabic system pages, the project state, and
-# the interactive architecture map. Built into an artifact on every push to main, never published: the content
-# names every known weakness of the product, so where it goes is a decision, not a default.
+# the interactive architecture map. Built into a workflow artifact on every push to main (not deployed to
+# GitHub Pages; artifact access follows the repository's visibility).
 #
 # Download it from the run's Artifacts, unzip, and open "افتح-الشرح.cmd" (Windows) or run ./open-docs.sh.
 on:
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build the site as a private artifact
+    name: Build the documentation site artifact
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

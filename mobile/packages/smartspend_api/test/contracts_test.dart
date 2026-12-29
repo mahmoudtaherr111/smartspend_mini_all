@@ -397,5 +397,45 @@ void main() {
         ),
       );
     });
+
+    test(
+      'requirePayloadList and requireDynamic reject wrong shapes loudly',
+      () {
+        expect(
+          requirePayloadList(const [
+            {'id': 1},
+          ], type: 'ItemDto'),
+          [
+            {'id': 1},
+          ],
+        );
+        expect(
+          () =>
+              requirePayloadList(const {'items': <Object?>[]}, type: 'ItemDto'),
+          throwsA(
+            isA<ApiContractException>()
+                .having((e) => e.typeName, 'typeName', 'ItemDto')
+                .having((e) => e.field, 'field', '<root>')
+                .having((e) => e.expected, 'expected', 'List'),
+          ),
+        );
+        expect(
+          () => requirePayloadList(null, type: 'ItemDto'),
+          throwsA(isA<ApiContractException>()),
+        );
+
+        expect(requireDynamic(const {'x': null}, 'x', type: 'T'), isNull);
+        expect(requireDynamic(const {'x': 42}, 'x', type: 'T'), 42);
+        expect(
+          () => requireDynamic(const <String, Object?>{}, 'x', type: 'T'),
+          throwsA(
+            isA<ApiContractException>()
+                .having((e) => e.typeName, 'typeName', 'T')
+                .having((e) => e.field, 'field', 'x')
+                .having((e) => e.actual, 'actual', 'missing'),
+          ),
+        );
+      },
+    );
   });
 }

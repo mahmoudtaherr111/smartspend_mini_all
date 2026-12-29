@@ -279,23 +279,27 @@ export function sourceForPackage(catalog: CaptureCatalog, packageName: string): 
   return catalog.sources.find((source) => source.status === "active" && source.androidPackages.includes(packageName)) ?? null;
 }
 
-/** The active source a confirmed SMS sender id belongs to (compared without case or surrounding spaces). */
 /**
  * The source an SMS sender id names: an id the admin registered, else the source's own names ("CIB", "VF-Cash",
- * "BanqueMisr" match the aliases "cib", "vf-cash", "banque misr"), compared without case, spaces or signs. A sender
- * that names no source is still read; this only tells which bank it was.
+ * "BanqueMisr" match the aliases "cib", "vf-cash", "banque misr"), compared without case, spaces or signs. Disabled
+ * sources are still matched (behind active ones) so turning a bank off keeps its slug for the pause, the breaker and
+ * bulk undo, and never lets it record on its own. A sender that names no source is still read; this only tells which
+ * bank it was.
  */
 export function sourceForSender(catalog: CaptureCatalog, sender: string): CaptureSource | null {
   const wanted = sender.trim().toLowerCase();
   if (!wanted) return null;
-  const active = catalog.sources.filter((source) => source.status === "active" && source.kind !== "sms_app");
-  const registered = active.find((source) => source.senderIds.some((id) => id.toLowerCase() === wanted));
-  if (registered) return registered;
-  const squash = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  const key = squash(wanted);
-  if (key.length < 2) return null;
-  const named = active.filter((source) => [source.slug, source.nameEn, ...source.aliases].some((name) => squash(name) === key));
-  return named.length === 1 ? named[0] : null;
+  const candidates = catalog.sources.filter((source) => source.kind !== "sms_app");
+  const match = (pool: CaptureSource[]): CaptureSource | null => {
+    const registered = pool.find((source) => source.senderIds.some((id) => id.toLowerCase() === wanted));
+    if (registered) return registered;
+    const squash = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const key = squash(wanted);
+    if (key.length < 2) return null;
+    const named = pool.filter((source) => [source.slug, source.nameEn, ...source.aliases].some((name) => squash(name) === key));
+    return named.length === 1 ? named[0] : null;
+  };
+  return match(candidates.filter((source) => source.status === "active")) ?? match(candidates.filter((source) => source.status !== "active"));
 }
 
 /**

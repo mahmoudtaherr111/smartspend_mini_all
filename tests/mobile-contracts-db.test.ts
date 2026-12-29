@@ -102,7 +102,7 @@ async function clean() {
 
 const wireJson = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
 
-/** Recursively verifies that every key present in `recorded` (objects and array elements) exists on `live`. */
+/** Recursively verifies that every key present in `recorded` (objects and across all array elements) exists on `live`. */
 function assertShapeCovers(live: unknown, recorded: unknown, pathLabel: string): void {
   if (recorded === null || recorded === undefined) return;
   if (Array.isArray(recorded)) {
@@ -110,7 +110,36 @@ function assertShapeCovers(live: unknown, recorded: unknown, pathLabel: string):
     const liveArr = live as unknown[];
     if (recorded.length > 0) {
       expect(liveArr.length, `${pathLabel} should not regress to empty`).toBeGreaterThan(0);
-      assertShapeCovers(liveArr[0], recorded[0], `${pathLabel}[0]`);
+      const recordedObjects = recorded.filter(
+        (item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item),
+      );
+      if (recordedObjects.length > 0) {
+        const liveObjects = liveArr.filter(
+          (item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item),
+        );
+        expect(liveObjects.length, `${pathLabel} should contain object elements`).toBeGreaterThan(0);
+        const unionKeys = new Set<string>();
+        for (const obj of recordedObjects) {
+          for (const key of Object.keys(obj)) unionKeys.add(key);
+        }
+        for (const key of unionKeys) {
+          const recSample = recordedObjects.find((obj) => obj[key] !== undefined && obj[key] !== null)?.[key];
+          const liveMatch = liveObjects.find((obj) => Object.prototype.hasOwnProperty.call(obj, key));
+          expect(liveMatch, `Recorded key ${pathLabel}[].${key} disappeared from all live array elements`).toBeDefined();
+          if (recSample !== undefined) {
+            const liveSample = liveObjects.find((obj) => obj[key] !== undefined && obj[key] !== null)?.[key];
+            if (liveSample !== undefined) {
+              assertShapeCovers(liveSample, recSample, `${pathLabel}[].${key}`);
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < recorded.length; i++) {
+          if (recorded[i] !== null && recorded[i] !== undefined) {
+            assertShapeCovers(liveArr[i] ?? liveArr[0], recorded[i], `${pathLabel}[${i}]`);
+          }
+        }
+      }
     }
     return;
   }
@@ -398,6 +427,50 @@ describe("mobile output contracts against live MySQL", () => {
         .set({ parsedMetadata: { capture: { eventId: captureEventId } } })
         .where(and(eq(expenses.userId, USER_ID), eq(expenses.userType, USER_TYPE), eq(expenses.id, expenseId)));
 
+      // Seed a review bank capture event so `capture.pending` is non-empty and validates `PendingCaptureEventDto`.
+      await db.insert(captureEvents).values({
+        userId: USER_ID,
+        userType: USER_TYPE,
+        status: "review",
+        kind: "card_purchase",
+        direction: "out",
+        amount: "320.00",
+        currency: "EGP",
+        amountEgp: "320.00",
+        occurredAt: new Date(entryIso),
+        firstReceivedAt: new Date(entryIso),
+        cardSuffix: "4321",
+        autoRecorded: false,
+        sourceSlug: "cib",
+        readerVersion: "v1",
+        channels: ["1:sms:CIB"],
+        primarySignalId: 2,
+        walletId,
+        deviceId: 1,
+        reading: {
+          readerVersion: "v1",
+          kind: "card_purchase",
+          direction: "out",
+          confidence: "certain",
+          amount: { value: 320, currency: "EGP" },
+          currencyInferred: false,
+          amountEgp: { value: 320, currency: "EGP" },
+          fee: null,
+          balanceAfter: null,
+          cardSuffix: "4321",
+          accountSuffix: null,
+          counterparty: { type: "merchant", name: "CARREFOUR", merchantKey: "carrefour", phoneTail: null, ipa: null },
+          occurredAt: entryIso,
+          timeFromMessage: true,
+          missing: [],
+          sourceSlug: "cib",
+          sourceName: { ar: "CIB", en: "CIB" },
+          sender: "CIB",
+          referenceHmac: null,
+          readBy: "reader",
+        },
+      });
+
       // Execute every contracted procedure in MOBILE_OUTPUT_PROCEDURES.
       const responses: Record<string, unknown> = {
         "expense.list": wireJson(await caller.expense.list({ limit: 20, count: true, groupLinkedFees: true })),
@@ -429,11 +502,14 @@ describe("mobile output contracts against live MySQL", () => {
         "coach.overview": wireJson(await caller.coach.overview()),
         "budget.list": wireJson(await caller.budget.list()),
         "goals.list": wireJson(await caller.goals.list()),
+        "goals.contributions": wireJson(await caller.goals.contributions({ goalId })),
         "profile.listContacts": wireJson(await caller.profile.listContacts({ filter: "all" })),
         "profile.getSmartProfile": wireJson(await caller.profile.getSmartProfile()),
         "capture.activity": wireJson(await caller.capture.activity({ limit: 10 })),
+        "capture.pending": wireJson(await caller.capture.pending()),
         "capture.ignoreTarget": wireJson(await caller.capture.ignoreTarget({ walletId })),
         "ai.compareMonths": wireJson(await caller.ai.compareMonths({ month1: month, month2: prevMonth })),
+        "ai.getCachedMonthlyInsights": wireJson(await caller.ai.getCachedMonthlyInsights({ month })),
       };
 
       expect(Object.keys(responses).sort()).toEqual(Object.keys(MOBILE_OUTPUT_PROCEDURES).sort());
@@ -452,6 +528,12 @@ describe("mobile output contracts against live MySQL", () => {
 
       const captureAct = responses["capture.activity"] as unknown[];
       expect(captureAct.length).toBeGreaterThan(0);
+
+      const capturePending = responses["capture.pending"] as unknown[];
+      expect(capturePending.length).toBeGreaterThan(0);
+
+      const goalContribs = responses["goals.contributions"] as unknown[];
+      expect(goalContribs.length).toBeGreaterThan(0);
 
       const paymentsForRes = responses["commitments.paymentsFor"] as unknown[];
       expect(paymentsForRes.length).toBeGreaterThan(0);

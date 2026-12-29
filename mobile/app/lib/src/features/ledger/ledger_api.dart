@@ -188,8 +188,13 @@ class LedgerApi {
       input: {'clientRequestIds': ids, 'partialLogId': ?partialLogId},
     );
     return [
-      for (final item in data as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
+      for (final item in requirePayloadList(data, type: 'LedgerEntryDto'))
+        requireDto(
+          item,
+          LedgerEntry.fromJson,
+          type: 'LedgerEntryDto',
+          field: '<item>',
+        ),
     ];
   }
 

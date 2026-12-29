@@ -160,14 +160,16 @@ final class GoalContribution {
     required this.date,
   });
 
-  factory GoalContribution.fromJson(Map<String, dynamic> json) {
-    final map = Map<String, Object?>.from(json);
-    return GoalContribution(
-      id: requireInt(map, 'id', type: 'GoalContribution'),
-      amount: requireAmount(map, 'amount', type: 'GoalContribution').toDouble(),
-      date: DateTime.tryParse('${map['createdAt']}'),
-    );
-  }
+  factory GoalContribution.fromDto(GoalContributionDto dto) => GoalContribution(
+    id: dto.id,
+    amount: dto.amount.toDouble(),
+    date: dto.createdAt != null ? DateTime.tryParse(dto.createdAt!) : null,
+  );
+
+  factory GoalContribution.fromJson(Map<String, dynamic> json) =>
+      GoalContribution.fromDto(
+        GoalContributionDto.fromJson(Map<String, Object?>.from(json)),
+      );
 
   final int id;
   final double amount;

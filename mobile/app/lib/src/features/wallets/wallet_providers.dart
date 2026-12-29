@@ -18,8 +18,8 @@ final class WalletsRepository {
   Future<List<Wallet>> list() async {
     final data = await _client.query(Procedures.wallet.getWallets);
     return [
-      for (final raw in (data as List<Object?>? ?? const []))
-        if (raw is Map<String, Object?>) Wallet.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'WalletDto'))
+        requireDto(raw, Wallet.fromJson, type: 'WalletDto', field: '<item>'),
     ];
   }
 

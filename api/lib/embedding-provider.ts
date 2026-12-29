@@ -11,6 +11,7 @@
 import { env } from "./env";
 import { resolveAdminRoutes } from "./ai-gateway";
 import { getSystemSettings } from "./settings-cache";
+import { assertSafePublicHttpsUrl } from "./ssrf-guard";
 import { createLogger } from "./log";
 
 const log = createLogger("embedding-provider");
@@ -100,9 +101,12 @@ function normalize(vector: number[]): number[] {
 async function callGemini(route: EmbeddingRoute, texts: string[], dimensions: number, task: EmbeddingTask): Promise<number[][]> {
   const model = route.model.replace(/^models\//, "");
   const taskType = task === "document" ? "RETRIEVAL_DOCUMENT" : task === "classification" ? "CLASSIFICATION" : "RETRIEVAL_QUERY";
-  const response = await fetch(`${route.baseUrl.replace(/\/+$/, "")}/v1beta/models/${model}:batchEmbedContents`, {
+  const url = `${route.baseUrl.replace(/\/+$/, "")}/v1beta/models/${model}:batchEmbedContents`;
+  await assertSafePublicHttpsUrl(url);
+  const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": route.apiKey },
+    redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
     body: JSON.stringify({
       requests: texts.map((text) => ({
@@ -123,9 +127,12 @@ async function callGemini(route: EmbeddingRoute, texts: string[], dimensions: nu
 }
 
 async function callOpenAiShape(route: EmbeddingRoute, texts: string[], dimensions: number, task: EmbeddingTask): Promise<number[][]> {
-  const response = await fetch(`${route.baseUrl.replace(/\/+$/, "")}/embeddings`, {
+  const url = `${route.baseUrl.replace(/\/+$/, "")}/embeddings`;
+  await assertSafePublicHttpsUrl(url);
+  const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${route.apiKey}` },
+    redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
     body: JSON.stringify({ model: route.model, input: texts.map((text) => taskText(route.model, task, text)), dimensions }),
   });

@@ -120,9 +120,12 @@ void main() {
           (_) => made
               ? {
                   'exists': true,
-                  'insights': {'response_text': 'صرفت الشهر ده 1,170 ج.م.'},
+                  'isPreCloseDraft': false,
+                  'insights': jsonEncode({
+                    'response_text': 'صرفت الشهر ده 1,170 ج.م.',
+                  }),
                 }
-              : {'exists': false, 'insights': null},
+              : {'exists': false, 'isPreCloseDraft': false, 'insights': null},
         );
         fakeApi.answer('ai.generateMonthlyInsights', (_) {
           made = true;
@@ -261,7 +264,9 @@ void main() {
           (_) => {
             'exists': true,
             'isPreCloseDraft': false,
-            'insights': {'response_text': 'التقرير القديم المحفوظ.'},
+            'insights': jsonEncode({
+              'response_text': 'التقرير القديم المحفوظ.',
+            }),
           },
         );
         fakeApi.answer(
@@ -313,7 +318,7 @@ void main() {
           (_) => {
             'exists': true,
             'isPreCloseDraft': true,
-            'insights': {'response_text': 'مسودة نص الشهر.'},
+            'insights': jsonEncode({'response_text': 'مسودة نص الشهر.'}),
           },
         );
 
@@ -465,7 +470,7 @@ void main() {
         final fakeApi = FakeApi();
         fakeApi.answer(
           'ai.getCachedMonthlyInsights',
-          (_) => {'exists': false, 'insights': null},
+          (_) => {'exists': false, 'isPreCloseDraft': false, 'insights': null},
         );
         fakeApi.answer(
           'ai.compareMonths',
@@ -634,7 +639,8 @@ void main() {
           'ai.getCachedMonthlyInsights',
           (_) => {
             'exists': true,
-            'insights': {
+            'isPreCloseDraft': false,
+            'insights': jsonEncode({
               'response_text': 'صرفت 2,200 جنيه في الشهر.',
               'figures': {
                 'totalExpense': spent,
@@ -643,7 +649,7 @@ void main() {
                 'transactionCount': 2,
               },
               'written': {'day': '2026-10-12', 'changed': spent != 2200},
-            },
+            }),
           },
         );
         await tester.pumpWidget(

@@ -248,6 +248,13 @@ void main() {
     expect(goal.targetAmount, 30000);
     expect(goal.savedAmount, 5000);
 
+    final goalContribs = [
+      for (final raw in _asList(fixtures['goals.contributions']))
+        GoalContribution.fromJson(raw),
+    ];
+    expect(goalContribs, isNotEmpty);
+    expect(goalContribs.first.amount, 5000);
+
     final contactList = ContactListDto.fromJson(
       _asMap(fixtures['profile.listContacts']),
     );
@@ -267,6 +274,13 @@ void main() {
     ];
     expect(activity, isNotEmpty);
 
+    final pendingCaptures = [
+      for (final raw in _asList(fixtures['capture.pending']))
+        ?PendingCapture.fromJson(raw),
+    ];
+    expect(pendingCaptures, isNotEmpty);
+    expect(pendingCaptures.first.amount, 320);
+
     final notMine = NotMinePreview.fromJson(
       _asMap(fixtures['capture.ignoreTarget']),
     );
@@ -280,5 +294,11 @@ void main() {
     );
     expect(comparison.hasFigures, isTrue);
     expect(comparison.first!.expense, greaterThan(0));
+
+    final cachedInsights = CachedMonthlyInsightsDto.fromJson(
+      _asMap(fixtures['ai.getCachedMonthlyInsights']),
+    );
+    expect(cachedInsights.exists, isA<bool>());
+    expect(cachedInsights.isPreCloseDraft, isA<bool>());
   });
 }

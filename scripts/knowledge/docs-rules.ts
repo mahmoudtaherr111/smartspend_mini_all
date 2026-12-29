@@ -22,7 +22,7 @@ const FIXED_DOCS = [
 ];
 
 /** Paths that exist only locally or after a build, so a fresh checkout cannot resolve them. */
-const LOCAL_ONLY = /^(?:\.atlas|dist|node_modules|coverage)(?:\/|$)/;
+const LOCAL_ONLY = /^(?:(?:\.atlas|dist|node_modules|coverage)(?:\/|$)|\.agents\/(?!rules(?:\/|$)))/;
 
 /** Git refs such as `origin/main` look like paths but name branches. */
 const GIT_REF = /^(?:origin|upstream|refs)\//;
@@ -88,6 +88,63 @@ function resolves(root: string, doc: string, reference: string): boolean {
   return [path.join(root, path.dirname(doc), reference), path.join(root, reference)].some((candidate) =>
     fs.existsSync(candidate),
   );
+}
+
+function checkDecisionsIndex(root: string): string[] {
+  const indexFile = "docs/decisions/README.md";
+  const indexPath = path.join(root, indexFile);
+  if (!fs.existsSync(indexPath)) return [`${indexFile}: missing`];
+
+  const decisionFiles = markdownIn(root, "docs/decisions")
+    .map((file) => path.basename(file))
+    .filter((name) => /^\d{4}-.+\.md$/.test(name));
+
+  const lines = read(root, indexFile).split("\n");
+  const headerIndex = lines.findIndex((line) => /^\|\s*Record\s*\|\s*Decision\s*\|/.test(line.trim()));
+  if (headerIndex < 0) return [`${indexFile}: missing "| Record | Decision |" table header`];
+
+  const violations: string[] = [];
+  const indexed = new Set<string>();
+  let sawBlankAfterTable = false;
+
+  for (let i = headerIndex + 2; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed === "") {
+      sawBlankAfterTable = true;
+      continue;
+    }
+    if (trimmed.startsWith("##")) break;
+    const match = /^\|\s*\[(\d{4})\]\(([^)]+)\)\s*\|/.exec(trimmed);
+    if (match) {
+      if (sawBlankAfterTable) {
+        violations.push(`${indexFile}:${i + 1}: blank line breaks the table before decision ${match[1]}`);
+      }
+      indexed.add(match[2]);
+    }
+  }
+
+  for (const file of decisionFiles) {
+    if (!indexed.has(file)) {
+      violations.push(`${indexFile}: missing row for ${file}`);
+    }
+  }
+  return violations;
+}
+
+function checkMobileWorkspaceDocumented(root: string): string[] {
+  const pubspecPath = path.join(root, "mobile", "pubspec.yaml");
+  const readmePath = path.join(root, "mobile", "README.md");
+  if (!fs.existsSync(pubspecPath) || !fs.existsSync(readmePath)) return [];
+
+  const pubspec = read(root, "mobile/pubspec.yaml");
+  const workspaceMatch = /^workspace:\n((?:[ \t]+-[ \t]+.+\n?)+)/m.exec(pubspec);
+  if (!workspaceMatch) return [];
+
+  const members = [...workspaceMatch[1].matchAll(/^[ \t]+-[ \t]+(\S+)/gm)].map((m) => m[1]);
+  const readme = read(root, "mobile/README.md");
+  return members
+    .filter((member) => !readme.includes(`\`${member}/\``))
+    .map((member) => `mobile/README.md: layout table is missing workspace member \`${member}/\``);
 }
 
 export function checkDocs(root = REPO_ROOT): RuleResult[] {
@@ -162,6 +219,18 @@ export function checkDocs(root = REPO_ROOT): RuleResult[] {
       title: "OpenCode loads only instruction files that exist",
       fix: "Fix the instructions list in .opencode/opencode.json.",
       violations: instructions.filter((file) => !fs.existsSync(path.join(root, file))),
+    },
+    {
+      id: "decisions-index-complete",
+      title: "docs/decisions/README.md lists every decision record in one unbroken Markdown table",
+      fix: "Add a table row for every docs/decisions/NNNN-*.md file and remove blank lines inside the table.",
+      violations: checkDecisionsIndex(root),
+    },
+    {
+      id: "mobile-workspace-documented",
+      title: "mobile/README.md documents every workspace package listed in mobile/pubspec.yaml",
+      fix: "Add the missing workspace member to the Layout table in mobile/README.md.",
+      violations: checkMobileWorkspaceDocumented(root),
     },
   ];
 }

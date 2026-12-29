@@ -44,6 +44,13 @@ export type ActiveSession = {
   token: string;
   tokenHash: string;
   expiresAt: Date;
+  /** Until when it may use the admin console (the second step, decision 0100). */
+  staffUntil: Date | null;
+  /**
+   * The person's auth version read before the row was. What is cached about this session is cached under it, so a
+   * session ended or a role changed since then is never remembered as it was.
+   */
+  authVersion: number;
 };
 
 export type CachedSessionPayload = {
@@ -200,6 +207,7 @@ export async function validateActiveSessionToken(
   if (!isSessionUserType(userType)) return null;
 
   const { hex: tokenHashHex } = hashSessionToken(token);
+  const authVersion = await getAuthVersion(userType, userId);
 
   // Strictly lookup by tokenHash; plaintext fallback eliminated
   const session = await db.query.sessions.findFirst({
@@ -224,5 +232,7 @@ export async function validateActiveSessionToken(
     token,
     tokenHash: session.tokenHash || tokenHashHex,
     expiresAt,
+    staffUntil: session.staffUntil ?? null,
+    authVersion,
   };
 }

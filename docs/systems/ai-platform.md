@@ -12,12 +12,12 @@ the per-plan token budget every paid call is measured against, and the two place
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Admin routes | `api/lib/ai-gateway.ts` | Reads `ai_providers` and `ai_models` into a per-process cache that reloads when the shared generation `aiconfiggen` moves, opens the keys (moving any on an older secret to the current one), and answers "which models did the admin give this purpose and plan, in what order" (`orderRouteModels`) |
-| Claude | `api/lib/anthropic-client.ts` | Calls Claude through Anthropic's SDK for every caller (router, gateway, chat, model discovery), including inline image content blocks for multimodal requests |
+| Claude | `api/lib/anthropic-client.ts` | Calls Claude through Anthropic's SDK for every caller (router, gateway, chat, model discovery) with call-time `assertSafePublicHttpsUrl` checks and redirects disabled, including inline image content blocks for multimodal requests |
 | AI setup | `api/ai-setup-router.ts` (`aiSetup.*`), the console page «إعداد الذكاء» | The order of the models of each purpose and plan, the models of each connector, and one real call to check a model ([admin](admin.md)) |
 | Provider keys | `sealProviderKey` and `openProviderKey` in `api/lib/provider-key-crypto.ts` | AES-256-GCM over the keys stored in `ai_providers`, sealed with `AI_GATEWAY_SECRET` (or `JWT_SECRET` while it is unset) and opened with any secret the server still holds |
-| Model discovery | `discoverRemoteModels` in `api/lib/ai-gateway.ts` | Asks a provider for the models a key can reach ([admin](admin.md)) |
+| Model discovery | `discoverRemoteModels` in `api/lib/ai-gateway.ts` | Validates the provider URL via `assertSafePublicHttpsUrl` with redirects disabled, then asks the provider for the models a key can reach ([admin](admin.md)) |
 | Provider chain | `api/lib/llm-provider-chain.ts` | Builds the ordered list of routes: the admin's rows first, then every built-in provider whose key is present |
-| Router | `api/lib/llm-router.ts` | Sends text or multimodal (`images`) requests across Gemini, OpenAI-compatible, and Anthropic routes, classifies failures, moves to the next route, opens the breaker, and reports what every attempt cost |
+| Router | `api/lib/llm-router.ts` | Sends text or multimodal (`images`) requests across Gemini, OpenAI-compatible (validated via `assertSafePublicHttpsUrl` with redirects disabled), and Anthropic routes, classifies failures, moves to the next route, opens the breaker, and reports what every attempt cost |
 | Prompt cache | `promptCache` in `api/lib/llm-router.ts`, `api/lib/prompt-cache.ts` | Has each provider bill a long system prompt that repeats (the recording reader's instructions) at its cached rate, in its own way (see Prompt caching) |
 | Provider health | `api/lib/provider-health.ts` | Writes what the breaker learns into `ai_providers.healthStatus`, at most once a minute per provider |
 | Model names | `api/lib/model-mapper.ts` | Maps shorthand and retired names, tells a provider's models apart, and gives each provider a default per plan |
@@ -85,7 +85,8 @@ budget is left. The voice call's post-call summary and price lookup use the same
 `api/services/voice/text-model.ts`.
 
 Embeddings go through `api/lib/embedding-provider.ts#embedTexts`: the models the admin assigned to "embedding" in the
-console, over Google's native API or the OpenAI-compatible `/embeddings` shape (OpenAI, OpenRouter, Fireworks), in
+console, over Google's native API or the OpenAI-compatible `/embeddings` shape (OpenAI, OpenRouter, Fireworks),
+validating each target URL via `assertSafePublicHttpsUrl` with redirects disabled, in
 their priority order, then Google's `gemini-embedding-2` with each Gemini key (up to 100 texts a request). Each model
 gets the task the way it expects it (`taskText`: a prefix for gemini-embedding-2, a field for the older Google model,
 Qwen's instruction). A provider that is out of quota, failing or slow rests for a minute, or a quarter of an hour for a
@@ -239,12 +240,14 @@ cache costs less than its storage (`promptCacheBreakEvenPerHour` in `contracts/a
 what each call saves, which does not depend on the prompt's length).
 
 ## How a call is recorded
-- **What it cost.** `api/lib/ai-ledger.ts#recordAiLedger` is the one writer of `ai_token_ledgers`: a row per paid
-  call with its provider, model, input, output, cached and thinking tokens, the Cairo billing month, and the cost in
+- **What it cost.** `api/lib/ai-ledger.ts#recordAiLedger` is the one writer of `ai_token_ledgers`: a row per sent
+  call (including failed, refused and timed-out attempts with zero tokens, recorded with their `outcome` column so
+  console failure counts and the hourly `ai-failures` alert see outages) with its provider, model, input, output, cached and thinking tokens, the Cairo billing month, and the cost in
   USD and in EGP at `usd_to_egp_rate` (a setting the admin updates). The price comes from
-  `api/lib/ai-pricing.ts`: the price the admin entered for that model in the console, else the provider's published
+  `api/lib/ai-pricing.ts`: the price the admin entered for that model in the console (active models require a non-zero input or output price in `aiSetup.saveModel`), else the provider's published
   price (`PUBLISHED_RATES` in `contracts/ai-models.ts`, Google's page as checked on the date it names); a model
-  neither knows is written at zero with `metadata.priced` false and logged (`ai_ledger.unpriced_model`), never
+  neither knows is written at zero with `metadata.priced` false, logged (`ai_ledger.unpriced_model`), and surfaced on
+  the console's home and calls pages, never
   guessed, and a model saved with both prices at zero counts as unpriced. A model saved with an input price and a
   cached price of zero has no cached price entered, so its cached input is billed at the input price, not as free.
   Thinking tokens are billed as output,
@@ -252,15 +255,14 @@ what each call saves, which does not depend on the prompt's length).
   `cache_write_tokens`, carried as `cacheWriteTokens` on the attempt and kept in `metadata.cacheWriteTokens`) at 1.25x
   input (`costAtRates`).
 - **Who records.** Parsing, receipts (one multimodal call per receipt through Receipt Engine v2), goal analysis, business
-  category suggestions and the monthly report write one row per attempt of their chain, failovers included,
+  category suggestions and the monthly report write one row per sent attempt of their chain, failovers and failures included (skipping only routes never started due to the deadline),
   each under the provider that served it and at its price (`recordModelCalls`). The router's output count includes
   thinking (`completionTokens`, which budgets read) and reports the thinking part apart (`reasoningTokens`: Gemini's
   `thoughtsTokenCount`, Claude's thinking tokens, `completion_tokens_details.reasoning_tokens` on the OpenAI shape), so
   `recordModelCalls` writes the answer and the thinking in their own columns and the price counts the thinking once.
-  Bank messages read by the model write a row per attempt in their own loop (channel `capture`,
+  Bank messages read by the model write a row per sent attempt in their own loop (channel `capture`,
   `api/lib/capture/model-reader.ts`). Speech-to-text, the monthly analysis (with the provider's input and
-  output split), the chat (the kernel returns the answer's usage,
-  `AIResponse.llmUsage`), `executeAiGateway` and the voice call (the live session
+  output split), the chat (`api/services/agent/turn.ts`, recording both answered steps and failed route attempts), `executeAiGateway` and the voice call (the live session
   at its end, priced per audio and text modality; `think`, a price lookup and the post-call summary on their own
   rows) all write through it too.
 - **The plan budget.** The monthly budget reads the ledger above. `trackTokens` in `api/ai-router.ts` still adds the

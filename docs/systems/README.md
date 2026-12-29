@@ -66,7 +66,7 @@ is in line. It is generated, so it can never disagree with the pages themselves.
   `**Bug.**` when the user sees a wrong result or loses work, `**Gap.**` for code with no screen or a promise
   with no code, `**Debt.**` for dead code, duplication, estimates and missing tests. The Arabic page uses
   `**أمن.**`, `**عطل.**`, `**ناقص.**` and `**دين تقني.**`. The state page sorts by these words, and
-  `npm run issues:sync` opens issues for the serious ones.
+  `npm run issues:sync` opens issues for bugs when run manually (skipping security items while the repository is public).
 - Keep the sections: the pieces, the journey step by step, where to change what, rules for changes, tests, known
   issues (each one verified and located), related systems.
 - The Arabic page tells the same story for someone who does not program: what the system does for the user, a small

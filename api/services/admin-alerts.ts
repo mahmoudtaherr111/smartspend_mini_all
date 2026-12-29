@@ -12,6 +12,7 @@ import { env } from "../lib/env";
 import { createLogger } from "../lib/log";
 import { stateClaim, stateDel, stateGet, stateSet } from "../lib/redis-client";
 import { getDb } from "../queries/connection";
+import { aiFailureStatsSince } from "../lib/ai-ledger";
 import { loadJobOverview } from "./job-runs";
 import { billedThisMonth, monthlyCeiling } from "../lib/whatsapp/ceiling";
 import { businessDateKey } from "../lib/app-time";
@@ -114,6 +115,12 @@ export async function watchOperations(now = new Date(), notify: typeof notifyAdm
     await stateSet(seenKey, 40 * 60, "1");
     if (!failingBefore && !check.facts.urgent) continue;
     if (await notify(title, "افتح «حالة السيرفر» في لوحة الإدارة، وهتلاقي إيه اللي ناقص ويتعمل إيه.", alert, 6 * 3600)) sent.push(alert);
+  }
+  const aiHour = await aiFailureStatsSince(new Date(now.getTime() - 3600_000)).catch(() => ({ total: 0, failed: 0 }));
+  const failShare = aiHour.total > 0 ? aiHour.failed / aiHour.total : 0;
+  if ((aiHour.total >= 5 && failShare >= 0.2) || (aiHour.failed >= 10 && failShare >= 0.05)) {
+    const body = `فشل ${aiHour.failed} من ${aiHour.total} نداء للذكاء الاصطناعي في آخر ساعة (${Math.round(failShare * 100)}%). افتح «نداءات الذكاء» في لوحة الإدارة.`;
+    if (await notify("فشل متكرر في نداءات الذكاء الاصطناعي", body, "ai-failures", 3600)) sent.push("ai-failures");
   }
   const ceiling = monthlyCeiling(await getSystemSettings());
   if (ceiling > 0) {

@@ -6,6 +6,7 @@
  */
 import { aiCallCost } from "../../../lib/ai-pricing";
 import { resolveAdminRoutes, type AdminRoute } from "../../../lib/ai-gateway";
+import { assertSafePublicHttpsUrl } from "../../../lib/ssrf-guard";
 import type { ToolDeclaration } from "../engine/types";
 import { analystStep as geminiStep, AnalystModelError, type AnalystLevel, type GeminiContent, type GeminiPart } from "./gemini";
 
@@ -32,6 +33,7 @@ export interface AnalystAnswer {
   cacheWriteTokens?: number;
   outputTokens: number;
   costUsd: number;
+  priced?: boolean;
 }
 
 export interface StepInput {
@@ -112,10 +114,15 @@ function failure(status: number, body: string): AnalystModelError {
 }
 
 async function post(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal): Promise<Record<string, unknown>> {
+  try {
+    await assertSafePublicHttpsUrl(url);
+  } catch (error) {
+    throw new AnalystModelError("refused", error instanceof Error ? error.message : "unsafe_url");
+  }
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)]);
   let res: Response;
   try {
-    res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: attempt });
+    res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: attempt, redirect: "error" });
   } catch (error) {
     if (signal.aborted) throw new AnalystModelError("timeout", "analyst_timeout");
     if (attempt.aborted) throw new AnalystModelError("overloaded", "attempt_timeout");
@@ -235,7 +242,7 @@ async function routeStep(route: AdminRoute, input: StepInput): Promise<AnalystAn
     cachedTokens: answer.cachedTokens,
     cacheWriteTokens: answer.cacheWriteTokens,
   }).catch(() => null);
-  return { ...answer, costUsd: cost?.usd ?? 0 };
+  return { ...answer, costUsd: cost?.usd ?? 0, priced: cost?.priced ?? false };
 }
 
 function geminiInput(input: StepInput) {
@@ -290,5 +297,5 @@ export async function analystProviderStep(input: StepInput): Promise<AnalystAnsw
     completionTokens: answer.outputTokens,
     cachedTokens: answer.cachedTokens,
   }).catch(() => null);
-  return { ...answer, costUsd: cost?.usd ?? 0 };
+  return { ...answer, costUsd: cost?.usd ?? 0, priced: cost?.priced ?? false };
 }

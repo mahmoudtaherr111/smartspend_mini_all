@@ -540,6 +540,26 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
 
   const cacheKey = `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}${language === "en" ? "-en" : ""}`;
 
+  const recordFailedAgentAttempts = (failed: Array<{ provider: string; providerId: number | null; model: string; outcome: string; httpStatus: number; latencyMs: number }>) => {
+    for (const attempt of failed) {
+      void recordAiLedger({
+        userId: input.user.id,
+        userType: input.user.type,
+        channel: input.channel,
+        providerSlug: attempt.provider,
+        providerId: attempt.providerId,
+        modelId: attempt.model,
+        promptTokens: 0,
+        completionTokens: 0,
+        latencyMs: attempt.latencyMs,
+        httpStatus: attempt.httpStatus,
+        finishReason: attempt.outcome,
+        outcome: attempt.outcome,
+        conversationId: input.conversationId,
+      }).catch((error: unknown) => log.warn({ err: error, event: "agent.ledger_failed" }, "A failed agent attempt was not recorded"));
+    }
+  };
+
   const step = async (withTools: boolean): Promise<AgentStepAnswer> => {
     const answer = await agentModelStep({
       system,
@@ -553,6 +573,9 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       pinned,
       onText: (delta) => guard.push(delta),
     }).catch(async (error: unknown) => {
+      if (error instanceof AgentModelError && error.attempts?.length) {
+        recordFailedAgentAttempts(error.attempts);
+      }
       // The pinned route is gone (its model was removed), or it is busy on a turn's first step: the step may take any
       // route. A new turn carries only plain text from earlier turns, so it may move to another model; within a turn the
       // model's own parts (thought signatures) keep it on the route it started on. A 503 from the pinned Gemini model
@@ -560,20 +583,33 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       const busy = error instanceof AgentModelError && !error.streamed && ["overloaded", "quota", "network"].includes(error.code);
       if (pinned && error instanceof AgentModelError && (error.code === "no_route" || (busy && usage.steps === 0))) {
         pinned = undefined;
-        return agentModelStep({
-          system,
-          context,
-          items,
-          tools: withTools ? declarations : [],
-          maxOutputTokens: input.maxOutputTokens,
-          signal: input.signal,
-          tier,
-          cacheKey,
-          onText: (delta) => guard.push(delta),
-        });
+        try {
+          return await agentModelStep({
+            system,
+            context,
+            items,
+            tools: withTools ? declarations : [],
+            maxOutputTokens: input.maxOutputTokens,
+            signal: input.signal,
+            tier,
+            cacheKey,
+            onText: (delta) => guard.push(delta),
+          });
+        } catch (retryError) {
+          if (retryError instanceof AgentModelError && retryError.attempts?.length) {
+            recordFailedAgentAttempts(retryError.attempts);
+          } else if (retryError instanceof AgentModelError && retryError.code === "no_route") {
+            recordFailedAgentAttempts([{ provider: "none", providerId: null, model: "none", outcome: "no_route", httpStatus: 0, latencyMs: 0 }]);
+          }
+          throw retryError;
+        }
+      }
+      if (error instanceof AgentModelError && !error.attempts?.length && error.code === "no_route") {
+        recordFailedAgentAttempts([{ provider: "none", providerId: null, model: "none", outcome: "no_route", httpStatus: 0, latencyMs: 0 }]);
       }
       throw error;
     });
+    if (answer.failedAttempts?.length) recordFailedAgentAttempts(answer.failedAttempts);
     pinned = { provider: answer.provider, model: answer.model };
     usage.steps += 1;
     usage.promptTokens += answer.promptTokens;
@@ -593,9 +629,10 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       completionTokens: answer.outputTokens,
       cachedTokens: answer.cachedTokens,
       cacheWriteTokens: answer.cacheWriteTokens,
-      costUsd: answer.costUsd,
+      ...(answer.priced === false ? { priced: false } : { costUsd: answer.costUsd }),
       latencyMs: answer.latencyMs,
       finishReason: answer.finishReason,
+      outcome: "ok",
       conversationId: input.conversationId,
     }).catch((error: unknown) => log.warn({ err: error, event: "agent.ledger_failed" }, "An agent step was not recorded"));
     return answer;

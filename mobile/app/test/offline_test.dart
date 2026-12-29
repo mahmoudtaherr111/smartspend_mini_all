@@ -105,6 +105,29 @@ void main() {
         isEmpty,
       );
     });
+
+    test('stale cached read-models are dropped without wiping pending outbox or removals', () async {
+      await File('${folder.path}${Platform.pathSeparator}ledger.json')
+          .writeAsString(
+            '{"version":1,"accountKey":"phone:42",'
+            '"outbox":[{"id":"keep-1","text":"قهوة 50","createdAt":"2026-10-19T09:00:00.000Z","state":"queued"}],'
+            '"removals":[{"kind":"entry","id":99}],'
+            '"recent":{"items":[{"id":1,"category":"أكل"}],"nextCursor":null},'
+            '"summaryMonth":"2026-10",'
+            '"summary":{"totalIncome":100},'
+            '"statsByMonth":{"2026-10":{"totalIncome":100}},'
+            '"wallets":[{"id":1,"name":"كارت"}]}',
+          );
+
+      final read = await FileLedgerStore(() async => folder).read();
+      expect(read.accountKey, 'phone:42');
+      expect(read.outbox.map((item) => item.id), ['keep-1']);
+      expect(read.removals, [(kind: RemovalKind.entry, id: 99)]);
+      expect(read.recent, isNull);
+      expect(read.summary, isNull);
+      expect(read.statsByMonth, isEmpty);
+      expect(read.wallets, isNull);
+    });
   });
 
   group('recording without internet', () {

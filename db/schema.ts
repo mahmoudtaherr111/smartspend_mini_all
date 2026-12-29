@@ -335,6 +335,7 @@ export const pendingClarifications = mysqlTable(
   (t) => [
     index("clarifications_user_idx").on(t.userId, t.userType),
     index("clarifications_status_idx").on(t.status),
+    index("clarifications_status_created_idx").on(t.status, t.createdAt, t.id),
     index("clarifications_expense_idx").on(t.expenseId),
   ]
 );
@@ -430,6 +431,8 @@ export const sessions = mysqlTable(
     userAgent: text("user_agent"),
     expiresAt: datetime("expires_at").notNull(),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** Until when this session may use the admin console: set by the second step (decision 0100), empty without it. */
+    staffUntil: datetime("staff_until"),
   },
   (t) => [
     index("sessions_user_idx").on(t.userId, t.userType),
@@ -437,6 +440,27 @@ export const sessions = mysqlTable(
     index("sessions_expires_idx").on(t.expiresAt),
     index("sessions_installation_idx").on(t.userId, t.userType, t.installationId),
   ],
+);
+
+// ─── The second step of staff accounts (decision 0100) ───
+// One authenticator app per staff account. The secrets are sealed (api/lib/provider-key-crypto.ts), the recovery codes
+// are kept only as hashes, and `last_step` is the newest code's half minute: that code, or an older one, opens nothing.
+export const staffSecondSteps = mysqlTable(
+  "staff_second_steps",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    /** Empty until the first code from the app proved it. */
+    secret: varchar("secret", { length: 255 }),
+    /** Shown to be scanned, and not proved yet. */
+    pendingSecret: varchar("pending_secret", { length: 255 }),
+    lastStep: int("last_step").notNull().default(0),
+    recoveryCodes: json("recovery_codes").$type<string[]>(),
+    confirmedAt: datetime("confirmed_at"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("staff_second_steps_user_idx").on(t.userId, t.userType)],
 );
 
 // ─── User Analytics ───
@@ -657,6 +681,8 @@ export const storePurchases = mysqlTable(
     originalTransactionId: varchar("original_transaction_id", { length: 255 }).notNull(),
     purchaseToken: text("purchase_token").notNull(),
     status: varchar("status", { length: 50 }).notNull().default("active"),
+    /** Bought in the store's test environment, where nobody pays (api/lib/store-billing/testers.ts). */
+    isTest: boolean("is_test").notNull().default(false),
     expiresAt: datetime("expires_at"),
     lastEventAt: datetime("last_event_at", { fsp: 3 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -1542,6 +1568,8 @@ export const captureEvents = mysqlTable(
     walletId: int("wallet_id"),
     expenseId: int("expense_id"),
     deviceId: int("device_id").notNull(),
+    /** Set when the user edited the recorded ledger entry by hand: excluded from bulk undo and counted against the bank. */
+    correctedAt: datetime("corrected_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     resolvedAt: datetime("resolved_at"),
   },
@@ -1550,6 +1578,7 @@ export const captureEvents = mysqlTable(
     index("capture_events_user_status_idx").on(t.userId, t.userType, t.status, t.createdAt),
     index("capture_events_user_received_idx").on(t.userId, t.userType, t.firstReceivedAt),
     index("capture_events_user_reference_idx").on(t.userId, t.userType, t.referenceHmac),
+    index("capture_events_user_linked_idx").on(t.userId, t.userType, t.linkedEventId),
     index("capture_events_created_idx").on(t.createdAt),
     index("capture_events_source_created_idx").on(t.sourceSlug, t.createdAt),
   ],
@@ -2410,6 +2439,8 @@ export const aiTokenLedgers = mysqlTable(
     latencyMs: int("latency_ms").notNull().default(0),
     httpStatus: int("http_status").notNull().default(200),
     finishReason: varchar("finish_reason", { length: 30 }).default("stop"),
+    /** "ok" when a model answered, or the failure kind ("rate_limited", "timeout", "auth", "server", ...). */
+    outcome: varchar("outcome", { length: 32 }).notNull().default("ok"),
     conversationId: int("conversation_id"),
     classificationLogId: int("classification_log_id"),
     metadata: json("metadata"),
@@ -2518,6 +2549,7 @@ export const aiCostMonthly = mysqlTable(
     userId: int("user_id").notNull(),
     userType: varchar("user_type", { length: 50 }).notNull(),
     billingPeriod: varchar("billing_period", { length: 7 }).notNull(), // "YYYY-MM"
+    channel: varchar("channel", { length: 30 }).notNull().default(""),
     providerSlug: varchar("provider_slug", { length: 50 }).notNull(),
     modelId: varchar("model_id", { length: 200 }).notNull(),
     totalTokens: int("total_tokens").notNull().default(0),
@@ -2533,9 +2565,11 @@ export const aiCostMonthly = mysqlTable(
       t.userId,
       t.userType,
       t.billingPeriod,
+      t.channel,
       t.providerSlug,
       t.modelId,
     ),
+    index("ai_cost_monthly_period_idx").on(t.billingPeriod),
   ],
 );
 

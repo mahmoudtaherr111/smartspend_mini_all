@@ -51,16 +51,21 @@ final class CommitmentApi {
       input: {'month': month},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) DueDate.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'DueDateDto'))
+        requireDto(raw, DueDate.fromJson, type: 'DueDateDto', field: '<item>'),
     ];
   }
 
   Future<List<CatalogBrand>> subscriptions() async {
     final data = await _client.query(Procedures.commitments.subscriptions);
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) CatalogBrand.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'CatalogBrandDto'))
+        requireDto(
+          raw,
+          CatalogBrand.fromJson,
+          type: 'CatalogBrandDto',
+          field: '<item>',
+        ),
     ];
   }
 
@@ -72,8 +77,13 @@ final class CommitmentApi {
       input: {'kinds': kinds},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) CatalogBrand.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'CatalogBrandDto'))
+        requireDto(
+          raw,
+          CatalogBrand.fromJson,
+          type: 'CatalogBrandDto',
+          field: '<item>',
+        ),
     ];
   }
 
@@ -178,8 +188,13 @@ final class CommitmentApi {
       input: {'cashflowId': cashflowId, 'dueDay': dueDay},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) PossiblePayment.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'PossiblePaymentDto'))
+        requireDto(
+          raw,
+          PossiblePayment.fromJson,
+          type: 'PossiblePaymentDto',
+          field: '<item>',
+        ),
     ];
   }
 
@@ -257,8 +272,13 @@ final class CommitmentApi {
       input: {'expenseIds': expenseIds},
     );
     return [
-      for (final raw in data is List ? data : const [])
-        if (raw is Map<String, Object?>) CommitmentLink.fromJson(raw),
+      for (final raw in requirePayloadList(data, type: 'CommitmentLinkDto'))
+        requireDto(
+          raw,
+          CommitmentLink.fromJson,
+          type: 'CommitmentLinkDto',
+          field: '<item>',
+        ),
     ];
   }
 

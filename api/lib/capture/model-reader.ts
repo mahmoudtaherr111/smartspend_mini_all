@@ -156,14 +156,20 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
     } finally {
       let costUsd = 0, tokens = 0;
       for (const attempt of attempts) {
+        if (attempt.message?.startsWith("skipped:")) continue;
         const promptTokens = attempt.promptTokens ?? 0, completionTokens = attempt.completionTokens ?? 0;
-        if (promptTokens + completionTokens === 0) continue;
-        const cost = costAtRates(rates, { promptTokens, completionTokens, cachedTokens: attempt.cachedTokens });
-        costUsd += cost;
-        tokens += attempt.totalTokens ?? promptTokens + completionTokens;
+        const hasTokens = promptTokens + completionTokens > 0;
+        const cost = hasTokens ? costAtRates(rates, { promptTokens, completionTokens, cachedTokens: attempt.cachedTokens }) : 0;
+        if (hasTokens) {
+          costUsd += cost;
+          tokens += attempt.totalTokens ?? promptTokens + completionTokens;
+        }
+        const attemptOutcome = attempt.ok ? "ok" : attempt.failure ?? "failed";
         await recordAiLedger({ userId: user.userId, userType: user.userType, channel: "capture", providerSlug: route.slug, modelId: route.model,
           promptTokens, completionTokens, cachedTokens: attempt.cachedTokens, costUsd: cost,
-          latencyMs: attempt.latencyMs, httpStatus: attempt.ok ? 200 : attempt.status ?? 0, metadata: { promptVersion: CAPTURE_PROMPT_VERSION } });
+          latencyMs: attempt.latencyMs, httpStatus: attempt.ok ? 200 : attempt.status ?? 0,
+          finishReason: attempt.ok ? attempt.finishReason ?? "stop" : attemptOutcome, outcome: attemptOutcome,
+          metadata: { promptVersion: CAPTURE_PROMPT_VERSION } });
       }
       await settleCaptureCall(reservation.reservation, tokens > 0 ? { tokens, costUsd } : sent && !refused(attempts) ? null : { tokens: 0, costUsd: 0 });
     }

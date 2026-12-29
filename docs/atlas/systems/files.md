@@ -198,12 +198,14 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/sms-ai-contract.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/speech-routes.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/ssrf-guard.ts` | [accounts](accounts.md) |
+| `api/lib/staff-totp.ts` | [accounts](accounts.md) |
 | `api/lib/store-billing/apple-app-store-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/entitlement.ts` | [billing](billing.md) |
 | `api/lib/store-billing/google-play-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/index.ts` | [billing](billing.md) |
 | `api/lib/store-billing/ledger.ts` | [billing](billing.md) |
 | `api/lib/store-billing/store-sync.ts` | [billing](billing.md) |
+| `api/lib/store-billing/testers.ts` | [billing](billing.md) |
 | `api/lib/stt-corrections.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/subscription-service.ts` | [billing](billing.md) |
 | `api/lib/system-settings-registry.ts` | [platform](platform.md) |
@@ -454,6 +456,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/wallet-balance-now.ts` | [money](money.md) |
 | `api/services/wallet-balance-policy.ts` | [money](money.md) |
 | `api/session-router.ts` | [accounts](accounts.md) |
+| `api/staff-access-router.ts` | [admin](admin.md) |
 | `api/support-router.ts` | [admin](admin.md) |
 | `api/taxonomy-router.ts` | [expense-capture](expense-capture.md) |
 | `api/voice-router.ts` | [voice-calls](voice-calls.md) |

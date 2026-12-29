@@ -55,6 +55,7 @@ async function rollupAiTokensBeforePrune(cutoffDateStr: string): Promise<void> {
         user_id,
         user_type,
         billing_period,
+        channel,
         provider_slug,
         model_id,
         total_tokens,
@@ -68,6 +69,7 @@ async function rollupAiTokensBeforePrune(cutoffDateStr: string): Promise<void> {
         user_id,
         user_type,
         billing_period,
+        channel,
         provider_slug,
         model_id,
         COALESCE(SUM(total_tokens), 0) AS total_tokens,
@@ -79,7 +81,7 @@ async function rollupAiTokensBeforePrune(cutoffDateStr: string): Promise<void> {
       FROM ai_token_ledgers
       WHERE created_at < ${cutoffDateStr}
         AND (metadata IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.rolled_up')) IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.rolled_up')) != 'true')
-      GROUP BY user_id, user_type, billing_period, provider_slug, model_id
+      GROUP BY user_id, user_type, billing_period, channel, provider_slug, model_id
       ON DUPLICATE KEY UPDATE
         total_tokens = total_tokens + VALUES(total_tokens),
         prompt_tokens = prompt_tokens + VALUES(prompt_tokens),
@@ -395,6 +397,14 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     dateColumn: "created_at",
     whereClause: "status != 'pending'",
     description: "Resolved or dismissed clarification prompts.",
+  },
+  {
+    tableName: "pending_clarifications",
+    class: "D",
+    retainDays: 30,
+    dateColumn: "created_at",
+    whereClause: "status = 'pending'",
+    description: "Unanswered clarification prompts older than 30 days are expired and removed.",
   },
   {
     tableName: "ai_pending_actions",

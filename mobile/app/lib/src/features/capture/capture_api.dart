@@ -121,44 +121,36 @@ final class PendingCapture {
   /// The bank or wallet's `capture.sources` slug, when the catalog knows it.
   final String? sourceSlug;
 
+  static PendingCapture? fromDto(PendingCaptureEventDto dto) {
+    final money = dto.reading.amount;
+    if (money == null) return null;
+    final party = dto.reading.counterparty;
+    final source = dto.reading.sourceName;
+    return PendingCapture(
+      eventId: dto.eventId,
+      kind: dto.reading.kind,
+      amount: money.value.toDouble(),
+      currency: money.currency,
+      amountEgp: dto.suggestion.amountEgp?.toDouble(),
+      party: party != null
+          ? (party.name ??
+                (party.phoneTail != null ? '••${party.phoneTail}' : null))
+          : null,
+      source: source?.ar,
+      category: dto.suggestion.category,
+      subCategory: dto.suggestion.subCategory,
+      certain: dto.reading.confidence == 'certain',
+      possibleDuplicate: dto.possibleDuplicate,
+      needsDirection: dto.reading.direction == null,
+      sourceEn: source?.en,
+      card: dto.reading.cardSuffix ?? dto.reading.accountSuffix,
+      sourceSlug: dto.reading.sourceSlug,
+    );
+  }
+
   static PendingCapture? fromJson(Object? data) {
     if (data is! Map<String, Object?>) return null;
-    final reading = data['reading'];
-    final suggestion = data['suggestion'];
-    final id = data['eventId'];
-    if (reading is! Map<String, Object?> ||
-        suggestion is! Map<String, Object?> ||
-        id is! int) {
-      return null;
-    }
-    final money = reading['amount'];
-    if (money is! Map<String, Object?> || money['value'] is! num) return null;
-    final party = reading['counterparty'];
-    final source = reading['sourceName'];
-    return PendingCapture(
-      eventId: id,
-      kind: reading['kind'] as String? ?? 'other',
-      amount: (money['value'] as num).toDouble(),
-      currency: money['currency'] as String? ?? 'EGP',
-      amountEgp: (suggestion['amountEgp'] as num?)?.toDouble(),
-      party: party is Map<String, Object?>
-          ? (party['name'] as String? ??
-                (party['phoneTail'] is String
-                    ? '••${party['phoneTail']}'
-                    : null))
-          : null,
-      source: source is Map<String, Object?> ? source['ar'] as String? : null,
-      category: suggestion['category'] as String? ?? '',
-      subCategory: suggestion['subCategory'] as String? ?? '',
-      certain: reading['confidence'] == 'certain',
-      possibleDuplicate: data['possibleDuplicate'] == true,
-      needsDirection: reading['direction'] == null,
-      sourceEn: source is Map<String, Object?> ? source['en'] as String? : null,
-      card:
-          reading['cardSuffix'] as String? ??
-          reading['accountSuffix'] as String?,
-      sourceSlug: reading['sourceSlug'] as String?,
-    );
+    return fromDto(PendingCaptureEventDto.fromJson(data));
   }
 }
 
@@ -487,8 +479,18 @@ class CaptureApi {
   Future<List<PendingCapture>> pending() async {
     final data = await _client.query(Procedures.capture.pending);
     return [
-      for (final item in data is List<Object?> ? data : const <Object?>[])
-        ?PendingCapture.fromJson(item),
+      for (final item in requirePayloadList(
+        data,
+        type: 'PendingCaptureEventDto',
+      ))
+        ?PendingCapture.fromDto(
+          requireDto(
+            item,
+            PendingCaptureEventDto.fromJson,
+            type: 'PendingCaptureEventDto',
+            field: '<item>',
+          ),
+        ),
     ];
   }
 

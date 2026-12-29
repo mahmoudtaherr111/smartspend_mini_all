@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]),
+}));
+
 const routes: Array<Record<string, unknown>> = [];
 vi.mock("../../lib/ai-gateway", () => ({ resolveAdminRoutes: vi.fn(async () => ({ preferred: null, routes })) }));
 vi.mock("../../lib/settings-cache", () => ({ getSystemSettings: vi.fn(async () => ({})) }));
@@ -139,5 +143,20 @@ describe("agentModelStep", () => {
 
   it("says so when no route exists", async () => {
     await expect(agentModelStep(input())).rejects.toBeInstanceOf(AgentModelError);
+  });
+
+  it("propagates priced: false when aiCallCost finds no price for the model", async () => {
+    const { aiCallCost } = await import("../../lib/ai-pricing");
+    vi.mocked(aiCallCost).mockResolvedValueOnce({ usd: 0, egp: 0, priced: false, rateSource: null });
+    routes.push({ slug: "custom", protocol: "openai", baseUrl: "https://custom.example/v1", apiKey: "k", model: "unpriced-m", priority: 1, providerId: 9, suppressReasoning: false });
+    fetchMock.mockResolvedValueOnce(
+      sse([
+        'data: {"choices":[{"delta":{"content":"تمام"}}]}',
+        'data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20}}',
+        "data: [DONE]",
+      ]),
+    );
+    const answer = await agentModelStep(input());
+    expect(answer).toMatchObject({ costUsd: 0, priced: false, provider: "custom", model: "unpriced-m" });
   });
 });

@@ -90,6 +90,7 @@ flowchart LR
   job_nightly_rollup_reconciliation --> sys_platform
   job_taxonomy_migration --> sys_platform
   mod_coaching --> mod_ledger
+  mod_coaching --> sys_accounts
   mod_coaching --> sys_ai_center
   mod_coaching --> sys_bank_messages
   mod_coaching --> sys_expense_capture
@@ -274,7 +275,7 @@ flowchart LR
 | `commitments.setOverride` | mutation | `commitmentsProcedure` | — | — | `app: CommitmentDetailScreen` |
 | `commitments.setStatus` | mutation | `commitmentsProcedure` | — | — | `app: CommitmentForm` |
 | `commitments.settlePast` | mutation | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CalendarScreen`, `app: CommitmentDetailScreen`, `app: CommitmentForm`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DayTransactionsSheet`, `app: DuePrompt`, `app: ReceiptReviewSheet`, `app: RecordScreen` |
-| `commitments.subscriptions` | query | `commitmentsProcedure` | — | — | `app: AddCommitmentScreen`, `app: CommitmentDetailScreen`, `app: CommitmentForm`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: DuePrompt` |
+| `commitments.subscriptions` | query | `commitmentsProcedure` | — | — | `app: AccountCard`, `app: AddCommitmentScreen`, `app: AddContactSheet`, `app: AgentBlocksView`, `app: AiActionCard`, `app: AiCenterScreen`, `app: AiChatView`, `app: AiCompareView`, `app: AiConversationsSheet`, `app: AiMemoriesSheet`, `app: AiReportView`, `app: AiYearlyInsightsView`, `app: AppShell`, `app: AppUpdateScreen`, `app: BudgetFormSheet`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: CaptureOverviewCard`, `app: CategoryTransactionsScreen`, `app: ChangePasswordSheet`, `app: CommitmentDetailScreen`, `app: CommitmentForm`, `app: CommitmentsQuickCard`, `app: CommitmentsScreen`, `app: ContactsScreen`, `app: DataStoredScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: DeleteContactDialog`, `app: DuePrompt`, `app: EditTransactionSheet`, `app: GoalDetailSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: LockScreen`, `app: ManualRecordSheet`, `app: MergeContactsSheet`, `app: MoneyPreferencesScreen`, `app: MoreScreen`, `app: NetworkRetryBanner`, `app: NotMineSheet`, `app: NotificationSettingsScreen`, `app: OnboardingQuestionsScreen`, `app: PastCallsView`, `app: PendingCaptureSheet`, `app: PersonTransactionsSheet`, `app: PhoneChangeSheet`, `app: PlanScreen`, `app: ProfileScreen`, `app: QuickBalanceSheet`, `app: ReceiptReviewSheet`, `app: RecordScreen`, `app: SessionsScreen`, `app: SettingsScreen`, `app: SponsoredCard`, `app: StatsScreen`, `app: TransactionDetailScreen`, `app: TransactionSearchScreen`, `app: TransactionsScreen`, `app: VoiceCallScreen`, `app: WalletDetailScreen`, `app: WalletForm`, `app: WalletsScreen`, `app: WhatsappScreen` |
 | `commitments.unlink` | mutation | `commitmentsProcedure` | — | — | `app: CalendarScreen`, `app: CommitmentDetailScreen` |
 | `commitments.update` | mutation | `commitmentsProcedure` | — | — | `app: CommitmentDetailScreen`, `app: CommitmentForm` |
 | `expense.createInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | — |

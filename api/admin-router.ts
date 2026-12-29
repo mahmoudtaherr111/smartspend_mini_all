@@ -6,7 +6,7 @@ import { getSystemSettings, invalidateSettingsCache } from "./lib/settings-cache
 import { businessDateKey } from "./lib/app-time";
 import { APP_VERSION, MIN_VERSION_SETTINGS, compareVersions } from "../contracts/app-version";
 import { minVersionImpact } from "./lib/client-platform";
-import { invalidatePrincipal, revokeSession, setPlan, setRole } from "./lib/access-control";
+import { assertOtherAdminRemains, invalidatePrincipal, revokeSession, setPlan, setRole } from "./lib/access-control";
 import {
   users,
   localUsers,
@@ -16,6 +16,7 @@ import {
   userCorrectionRules,
   userDictionaries,
   pendingClarifications,
+  captureSources,
   notificationTemplates,
   notificationLogs,
   aiProviders,
@@ -24,11 +25,13 @@ import {
   adminAuditLogs,
 } from "../db/schema";
 import { logAdminAction } from "./lib/admin-audit";
+import { parsePausedSources } from "./lib/capture/intake";
 import {
   discoverRemoteModels,
   invalidateAiConfig,
 } from "./lib/ai-gateway";
 import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
+import { assertSafePublicHttpsUrl } from "./lib/ssrf-guard";
 import {
   eq,
   sql,
@@ -111,7 +114,18 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await setRole(input.userType, input.userId, input.role);
+      let afterCommit: (() => Promise<void>) | undefined;
+      await db.transaction(async (tx) => {
+        if (input.role !== "admin") {
+          await assertOtherAdminRemains({ userType: input.userType, userId: input.userId }, tx);
+        }
+        const invalidate = await setRole(input.userType, input.userId, input.role, {
+          tx,
+          deferInvalidation: true,
+        });
+        if (invalidate) afterCommit = invalidate;
+      });
+      await afterCommit?.();
       await logAdminAction(ctx, {
         action: "UPDATE_USER_ROLE",
         targetType: "user",
@@ -131,8 +145,12 @@ export const adminRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { userId, userType } = input;
+      if (ctx.user.id === userId && ctx.user.type === userType) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "ماينفعش تمسح حسابك بنفسك من هنا." });
+      }
 
       await db.transaction(async (tx) => {
+        await assertOtherAdminRemains({ userType, userId }, tx);
         await purgeUserData(tx, userId, userType);
       });
       // The rows are gone, but a principal resolved a minute ago is still cached: without this the deleted
@@ -286,12 +304,30 @@ export const adminRouter = router({
         }
       }
 
+      // Validate and normalize paused capture sources against known catalog slugs.
+      const normalizedInput: Record<string, string> = { ...input };
+      if (input.capture_paused_sources !== undefined && !isMaskedValue(input.capture_paused_sources)) {
+        const requested = parsePausedSources(input.capture_paused_sources);
+        if (requested.length > 0) {
+          const knownRows = await db.select({ slug: captureSources.slug }).from(captureSources);
+          const knownSlugs = new Set(knownRows.map((row) => row.slug.toLowerCase()));
+          const unknown = requested.filter((slug) => !knownSlugs.has(slug));
+          if (unknown.length > 0) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `البنك ده مش موجود في القايمة: ${unknown.join("، ")}`,
+            });
+          }
+        }
+        normalizedInput.capture_paused_sources = requested.join(",");
+      }
+
       // What the audit log keeps: from what to what. A secret is only named, never either of its values.
       const defaults = settingDefaults();
       const changes: Record<string, { from: string; to: string }> = {};
       const secretsChanged: string[] = [];
 
-      for (const [key, value] of Object.entries(input)) {
+      for (const [key, value] of Object.entries(normalizedInput)) {
         if (!allowedKeys.has(key)) {
           console.warn(`[Admin] Rejected unknown setting key: ${key}`);
           continue;
@@ -540,9 +576,51 @@ export const adminRouter = router({
 
 
 
-  getPendingClarifications: adminProcedure.query(async () => {
-    return await db.select().from(pendingClarifications).orderBy(desc(pendingClarifications.createdAt));
-  }),
+  getPendingClarifications: adminProcedure
+    .input(
+      z
+        .object({
+          status: z.enum(["pending", "all"]).default("pending"),
+          cursor: z.number().int().positive().nullish(),
+          limit: z.number().int().min(1).max(100).default(50),
+        })
+        .optional(),
+    )
+    .query(async ({ input }) => {
+      const { status = "pending", cursor, limit = 50 } = input ?? {};
+      const [rows, [counts]] = await Promise.all([
+        db
+          .select({
+            id: pendingClarifications.id,
+            userId: pendingClarifications.userId,
+            userType: pendingClarifications.userType,
+            expenseId: pendingClarifications.expenseId,
+            question: pendingClarifications.question,
+            originalText: pendingClarifications.originalText,
+            status: pendingClarifications.status,
+            createdAt: pendingClarifications.createdAt,
+          })
+          .from(pendingClarifications)
+          .where(and(
+            status === "pending" ? eq(pendingClarifications.status, "pending") : undefined,
+            cursor ? lt(pendingClarifications.id, cursor) : undefined,
+          ))
+          .orderBy(desc(pendingClarifications.id))
+          .limit(limit + 1),
+        db
+          .select({
+            pending: sql<number>`COALESCE(SUM(CASE WHEN ${pendingClarifications.status} = 'pending' THEN 1 ELSE 0 END), 0)`,
+            total: count(),
+          })
+          .from(pendingClarifications),
+      ]);
+      const items = rows.slice(0, limit);
+      return {
+        items,
+        nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null,
+        counts: { pending: Number(counts?.pending ?? 0), total: Number(counts?.total ?? 0) },
+      };
+    }),
 
   resolveClarification: adminProcedure
     .input(z.object({ id: z.number(), status: z.enum(["resolved", "ignored"]) }))
@@ -604,6 +682,20 @@ export const adminRouter = router({
           message: "مزود غير معروف: أضف عنوان الـ API (baseUrl) أولاً",
           models: [] as string[],
         };
+      }
+
+      if (protocol !== "gemini" && baseUrl) {
+        try {
+          await assertSafePublicHttpsUrl(baseUrl);
+        } catch {
+          return {
+            valid: false,
+            status: 0,
+            errorType: "config" as const,
+            message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح.",
+            models: [] as string[],
+          };
+        }
       }
 
       try {
@@ -1019,12 +1111,18 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const baseUrl = input.baseUrl.trim();
+      try {
+        await assertSafePublicHttpsUrl(baseUrl);
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح." });
+      }
       const encrypted = sealProviderKey(input.apiKey);
       const [newRow] = await db.insert(aiProviders).values({
         slug: input.slug.toLowerCase().trim(),
         displayName: input.displayName.trim(),
         protocol: input.protocol,
-        baseUrl: input.baseUrl.trim(),
+        baseUrl,
         apiKeyEncrypted: encrypted,
         priority: input.priority,
         isActive: true,
@@ -1052,10 +1150,32 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const [existing] = await db.select().from(aiProviders).where(eq(aiProviders.id, input.id)).limit(1);
+      if (!existing) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الموصل ده مش موجود." });
+      }
+      const nextBaseUrl = input.baseUrl !== undefined ? input.baseUrl.trim() : existing.baseUrl.trim();
+      const nextProtocol = input.protocol ?? existing.protocol;
+      const addressChanged = input.baseUrl !== undefined && nextBaseUrl !== existing.baseUrl.trim();
+      const protocolChanged = input.protocol !== undefined && nextProtocol !== existing.protocol;
+      if (input.baseUrl !== undefined) {
+        try {
+          await assertSafePublicHttpsUrl(nextBaseUrl);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح." });
+        }
+      }
+      if ((addressChanged || protocolChanged) && !input.apiKey) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "تغيير عنوان الموصل أو نوعه بيحتاج تدخّل المفتاح من جديد.",
+        });
+      }
+
       const updateData: Record<string, any> = {};
       if (input.displayName !== undefined) updateData.displayName = input.displayName.trim();
       if (input.protocol !== undefined) updateData.protocol = input.protocol;
-      if (input.baseUrl !== undefined) updateData.baseUrl = input.baseUrl.trim();
+      if (input.baseUrl !== undefined) updateData.baseUrl = nextBaseUrl;
       if (input.apiKey !== undefined) updateData.apiKeyEncrypted = sealProviderKey(input.apiKey);
       if (input.priority !== undefined) updateData.priority = input.priority;
       if (input.isActive !== undefined) updateData.isActive = input.isActive;

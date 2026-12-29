@@ -15,12 +15,12 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Server | `api/boot.ts` | The Hono app: middleware, Google OAuth start and callback, the OTP stream, the Paymob webhook, `/api/trpc/*`, `/health`, the known services' logos (`/api/brand-logos/:file`, [bank messages](bank-messages.md)), the admin console at `/admin` (`dist/admin`), the live-call WebSocket (`/api/voice/v2`) in production, the cron registrations, and the router hooks it installs (provider health, the shared prompt cache of [AI providers](ai-platform.md#prompt-caching)). The website is parked (decision 0050): only with `SERVE_WEB_APP=true` does it serve `dist/public`, the sitemap and an indexable `robots.txt`; otherwise `/` answers `{ service, console }`, crawlers are refused, and `/sw.js` is a worker that removes the website's old service worker from a browser that once opened the website on this host (that worker answered `/admin/` with the old console stored inside the website): it empties the stored copies, unregisters itself and reloads the open pages. `npm run dev` passes `/sw.js` to the server too (`admin/vite.config.ts`) |
 | API-only entry | `api/server.ts` | The same app without the admin console (`npm run backend:*`); the product runs `api/boot.ts` |
 | Request context | `api/context.ts` | Resolves `ctx.user` from the Bearer header (an invalid Bearer header does not fall back to a cookie), the `smartspend_token`/`local_session` cookie or the `google_session` cookie, and the client IP |
-| Builders | `api/middleware.ts` | The procedure builders, their rate limits and their role and plan checks; every mutation through `adminProcedure` or `moderatorProcedure` reaches the audit log (`auditStaffMutations`): a procedure that wrote its own entry marks `ctx.audit`, any other is recorded by its path and whether it succeeded, never by its input |
+| Builders | `api/middleware.ts` | The procedure builders, their rate limits and their role, network (`ADMIN_ALLOWED_IPS`), staff second-step (`staffDoorProcedure`, `sessions.staff_until`, decision 0100) and plan checks; every mutation through `adminProcedure` or `moderatorProcedure` reaches the audit log (`auditStaffMutations`): a procedure that wrote its own entry marks `ctx.audit`, any other is recorded by its path and whether it succeeded, never by its input |
 | Server status | `api/services/server-status.ts`, `adminConsole.status` | The database and its pending migrations (the build's journal against `__drizzle_migrations`), Redis, whether jobs ran in the last 10 minutes, push (Firebase, and the devices seen in 30 days or failing; [notifications](notifications.md#the-devices)), refused sends of the last hour for push and WhatsApp with the number's quality and the stopped templates among those we send, object storage, Sentry, Turnstile, the secrets production should have, the AI connectors and the number of admins, each `ok`, `warn` or `fail`; the console's «حالة السيرفر» words them |
 | Admin alerts | `api/services/admin-alerts.ts` | `notifyAdmins` (an in-app notification to every admin, once per quiet period), the 15-minute `ops-watch` job and the admin's alert list |
 | Root router | `api/router.ts` | Mounts every `*-router.ts` under its name |
-| Environment | `api/lib/env.ts` | One Zod schema parsed at import (`parseServerEnv`): the server refuses to start without the required values, or in production with `JWT_SECRET`, `AI_GATEWAY_SECRET` or `RATE_LIMIT_KEY_SECRET` under 32 characters |
-| Database | `api/queries/connection.ts`, `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts` | The MySQL pool with slow-query logging, the Drizzle schema (decision 0094 sets the primary key of `expenses` to `(user_id, user_type, date, id)` with unique `id`, adds `parent_expense_id`, drops unused indexes, indexes `classification_logs` by `(user_id, user_type, created_at)`, and adds `user_purpose_counts` and `recording_usage_monthly`), the relations that stand in for foreign keys, and every table's storage class |
+| Environment | `api/lib/env.ts` | One Zod schema parsed at import (`parseServerEnv`): the server refuses to start without the required values, or in production with `JWT_SECRET`, `AI_GATEWAY_SECRET` or `RATE_LIMIT_KEY_SECRET` under 32 characters; validates `TRUSTED_PROXY_IPS`, `ADMIN_ALLOWED_IPS`, `STAFF_SESSION_HOURS` and `STORE_TEST_ACCOUNTS` |
+| Database | `api/queries/connection.ts`, `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts` | The MySQL pool with slow-query logging, the Drizzle schema (decision 0094 sets the primary key of `expenses` to `(user_id, user_type, date, id)` with unique `id`, adds `parent_expense_id`, drops unused indexes, indexes `classification_logs` by `(user_id, user_type, created_at)`, and adds `user_purpose_counts` and `recording_usage_monthly`; decision 0100 adds `staff_second_steps`, `sessions.staff_until`, and `store_purchases.is_test`), the relations that stand in for foreign keys, and every table's storage class |
 | Cache | `api/lib/redis-client.ts`, `api/lib/cache-keys.ts` | Redis with an in-process fallback, the key shapes, counters and the sliding-window rate limiter |
 | Settings | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` (with the `understanding_*` recording policy of decisions 0052 and 0055, `ai_kernel_enabled`, the model trip times `llm_timeout_ms` and `llm_trip_deadline_ms`, the embedding keys, the `memory_*` caps and nightly-pass settings of the AI memory, the assistants' `persona_*` switches and voices (decision 0085), `usd_to_egp_rate`, the mobile store gateway switches `store_google_play_enabled` and `store_app_store_enabled`, the WhatsApp switches `whatsapp_otp_enabled`, `whatsapp_reports_enabled` and `whatsapp_marketing_paused`, the reader's prompt cache `understanding_prompt_cache` and `understanding_prompt_cache_min_per_hour`, the focused context `understanding_context_focus` and the weight of a cached token in the recording allowance `recording_cached_token_weight`, the bank-message model's `sms_ai_enabled` and `capture_ai_daily_cost_cap_usd`, and the ready-made iPhone shortcuts `capture_ios_shortcuts`) | `system_settings` behind one cached read, and the registry of keys, defaults and secrets |
 | App language | `contracts/app-language.ts`, `api/context.ts`, `api/middleware.ts`, `api/lib/messages/`, `api/lib/app-language-choice.ts` | The app names its language in `x-app-language` (decision 0088). Messages are written in Arabic where they happen; for an app in English the builders' base procedure translates an answer's top-level `message` and `errorFormatter` an error's, from `api/lib/messages/english.ts`, where `{}` stands for a value and only values of ours (a category, a month, a count, an amount) are translated. A text with no entry stays Arabic, whole. No header means Arabic. The last language is saved in `user_profiles.preferences.language` for what is sent without a request |
@@ -129,8 +129,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
   (`ad_impressions`, of which only today's are counted) and 400 for messages admins sent to many people (`notification_sends`), sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
   stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
-  days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
-  in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
+  days once the conversation has a summary; expired challenges and pending actions, answered clarifications after 30 days, and unanswered pending clarifications after 30 days. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` (grouped with `channel`) and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.
 
 ## Cache
@@ -178,7 +177,7 @@ the host), kept 14 days; a write that fails, as before migration 0048 is applied
 (`job_runs.write_failed`). Every process registers the schedules (`registerJobSchedule`), crons on or off, so
 `adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is
 older than twice its interval, at least an hour, counted from the first recorded run. `ops-watch` (every 15 minutes)
-tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour) and a server check that
+tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour), elevated AI call failure rates over the last hour (`ai-failures`, once an hour), and a server check that
 fails on two passes in a row (once per 6 hours; a refused credential, payment or template on the first), so a Redis or database a moment from connected after a restart wakes
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
@@ -230,15 +229,13 @@ Checked against the code; each one names where it lives.
    `api/services/storage/index.ts` and the S3 driver read the storage driver, bucket, endpoint, keys and
    public URL; `GROQ_API_KEY` in `api/ai-router.ts`, `GEMINI_API_KEY` in `api/lib/ai-gateway.ts`, and `NODE_ENV` in `api/chat-router.ts`, `api/local-auth-router.ts` and
    `api/middleware.ts` are read directly too.
-2. **Debt.** `ai_cost_monthly` is written by the retention rollup and read by nothing but account deletion, so the
-   history the admin screens show ends where the ninety-day pruning starts.
-3. **Debt.** `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
-4. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
+2. **Debt.** `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
+3. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
    update can silently turn into zeroes.
-5. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
+4. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
    entry and `NODE_ENV=production`; `api/server.ts` runs the API alone, without the console. Both start through
    `startHttpServer` in `api/lib/http-server.ts`.
-6. **Debt.** The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten:
+5. **Debt.** The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten:
    they write plain text without event names, and only an error handed to them whole is scrubbed. The ones that
    print `error.message` as text print provider, socket and storage errors today, or failed reads whose values
    are ids and dates (`api/ai-router.ts`,
@@ -317,7 +314,9 @@ Migration 0074 gives `expenses` the columns that say what an entry is and adds `
 `scheduled_cashflows.stopped_on`, the day a commitment was paused or ended. Migration 0079 adds the
 indexes the app's bounded reads use and `user_wallets.settled_from`, `settled_to` and `settled_moved`, the older part of a balance (decision 0098). Migration 0080
 adds `notification_sends`, a message to many people and how far it got, `scheduled_cashflows.next_reminder_at`, what became of each reminder and
-notification, and an index on the WhatsApp messages Meta bills.
+notification, and an index on the WhatsApp messages Meta bills. Migration 0082 adds `ai_token_ledgers.outcome`,
+`ai_cost_monthly.channel` (with its updated unique key and `billing_period` index), `capture_events.corrected_at`,
+`capture_events_user_linked_idx` on `capture_events`, and `clarifications_status_created_idx` on `pending_clarifications`.
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days
@@ -326,12 +325,14 @@ policy (`appProviderRetry`) that never retries server answers (`ApiException`) a
 with jitter.
 
 ## Mobile output contracts
-The 26 core money, ledger, wallet, commitment, calendar, budget, goal, contact and capture procedures declare their Zod
-output schemas in `contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts` and enforce them with `.output(...)` in
-their routers so `tsc -b` and runtime tRPC validation reject renamed, missing or mistyped fields. `npm run atlas`
+Every procedure in `MOBILE_OUTPUT_PROCEDURES` and `MOBILE_AI_OUTPUT_PROCEDURES` (ledger, money, wallet, commitment,
+calendar, budget, goal, contact, capture and monthly insights) declares its Zod output schema in
+`contracts/ledger-entry.ts` and `contracts/mobile-outputs.ts` and enforces it with `.output(...)` in its router so
+`tsc -b` and runtime tRPC validation reject renamed, missing or mistyped fields. `npm run atlas`
 (`scripts/atlas/emit/dart.ts`) emits matching Dart DTOs into
 `mobile/packages/smartspend_api/lib/src/generated/contracts.g.dart`, backed by strict decoders in
-`mobile/packages/smartspend_api/lib/src/json_parse.dart` (`ApiContractException`) so required money fields fail loudly
-rather than defaulting to zero. Live MySQL responses for every contracted procedure are verified by
-`tests/mobile-contracts-db.test.ts` against `contracts/mobile-contract-fixtures.json`, which Flutter's
+`mobile/packages/smartspend_api/lib/src/json_parse.dart` (`ApiContractException`, including `requirePayloadObject`,
+`requirePayloadList` and `requireDynamic`) so required fields fail loudly rather than defaulting to zero. Live MySQL
+responses for every contracted procedure are verified by `tests/mobile-contracts-db.test.ts` (checking key coverage
+across all array elements, not only index `0`) against `contracts/mobile-contract-fixtures.json`, which Flutter's
 `mobile/app/test/contract/recorded_contract_test.dart` decodes on every mobile CI run.

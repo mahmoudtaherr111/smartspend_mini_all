@@ -10,9 +10,11 @@ import '../json_parse.dart';
 /// Procedure paths whose server outputs are verified against these DTO schemas.
 const mobileContractProcedures = <String, String>{
   'ai.compareMonths': 'CompareMonthsDto',
+  'ai.getCachedMonthlyInsights': 'CachedMonthlyInsightsDto',
   'budget.list': 'BudgetListDto',
   'capture.activity': 'List<CaptureActivityItemDto>',
   'capture.ignoreTarget': 'NotMinePreviewDto',
+  'capture.pending': 'List<PendingCaptureEventDto>',
   'coach.overview': 'CoachOverviewDto',
   'commitments.defaults': 'CommitmentsDefaultsDto',
   'commitments.detail': 'CommitmentDetailDto',
@@ -33,6 +35,7 @@ const mobileContractProcedures = <String, String>{
   'expense.list': 'LedgerPageDto',
   'expense.previewCategory': 'CategoryPreviewDto',
   'expense.searchTransactions': 'SearchPageDto',
+  'goals.contributions': 'List<GoalContributionDto>',
   'goals.list': 'GoalsListDto',
   'profile.getSmartProfile': 'SmartProfileDto',
   'profile.listContacts': 'ContactListDto',
@@ -3138,5 +3141,244 @@ final class MonthlyInsightsDto {
     'cached': cached,
     'model': model,
     if (persisted != null) 'persisted': persisted,
+  };
+}
+
+/// Generated contract DTO for `CachedMonthlyInsightsDto`.
+final class CachedMonthlyInsightsDto {
+  const CachedMonthlyInsightsDto({
+    required this.exists,
+    this.insights,
+    this.model,
+    this.createdAt,
+    required this.isPreCloseDraft,
+  });
+
+  factory CachedMonthlyInsightsDto.fromJson(Map<String, Object?> json) => CachedMonthlyInsightsDto(
+    exists: requireBool(json, 'exists', type: 'CachedMonthlyInsightsDto'),
+    insights: requireNullableString(json, 'insights', type: 'CachedMonthlyInsightsDto'),
+    model: optionalString(json, 'model', type: 'CachedMonthlyInsightsDto'),
+    createdAt: optionalString(json, 'createdAt', type: 'CachedMonthlyInsightsDto'),
+    isPreCloseDraft: requireBool(json, 'isPreCloseDraft', type: 'CachedMonthlyInsightsDto'),
+  );
+
+  final bool exists;
+  final String? insights;
+  final String? model;
+  final String? createdAt;
+  final bool isPreCloseDraft;
+
+  Map<String, Object?> toJson() => {
+    'exists': exists,
+    'insights': insights,
+    if (model != null) 'model': model,
+    if (createdAt != null) 'createdAt': createdAt,
+    'isPreCloseDraft': isPreCloseDraft,
+  };
+}
+
+/// Generated contract DTO for `GoalContributionDto`.
+final class GoalContributionDto {
+  const GoalContributionDto({
+    required this.id,
+    required this.amount,
+    this.createdAt,
+  });
+
+  factory GoalContributionDto.fromJson(Map<String, Object?> json) => GoalContributionDto(
+    id: requireInt(json, 'id', type: 'GoalContributionDto'),
+    amount: requireAmount(json, 'amount', type: 'GoalContributionDto'),
+    createdAt: requireNullableString(json, 'createdAt', type: 'GoalContributionDto'),
+  );
+
+  final int id;
+  final num amount;
+  final String? createdAt;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'amount': amount,
+    'createdAt': createdAt,
+  };
+}
+
+/// Generated contract DTO for `KeptMoneyDto`.
+final class KeptMoneyDto {
+  const KeptMoneyDto({
+    required this.value,
+    required this.currency,
+  });
+
+  factory KeptMoneyDto.fromJson(Map<String, Object?> json) => KeptMoneyDto(
+    value: requireAmount(json, 'value', type: 'KeptMoneyDto'),
+    currency: requireString(json, 'currency', type: 'KeptMoneyDto'),
+  );
+
+  final num value;
+  final String currency;
+
+  Map<String, Object?> toJson() => {
+    'value': value,
+    'currency': currency,
+  };
+}
+
+/// Generated contract DTO for `CaptureCounterpartyDto`.
+final class CaptureCounterpartyDto {
+  const CaptureCounterpartyDto({
+    required this.type,
+    this.name,
+    this.merchantKey,
+    this.phoneTail,
+    this.ipa,
+  });
+
+  factory CaptureCounterpartyDto.fromJson(Map<String, Object?> json) => CaptureCounterpartyDto(
+    type: requireString(json, 'type', type: 'CaptureCounterpartyDto'),
+    name: requireNullableString(json, 'name', type: 'CaptureCounterpartyDto'),
+    merchantKey: optionalString(json, 'merchantKey', type: 'CaptureCounterpartyDto'),
+    phoneTail: requireNullableString(json, 'phoneTail', type: 'CaptureCounterpartyDto'),
+    ipa: optionalString(json, 'ipa', type: 'CaptureCounterpartyDto'),
+  );
+
+  final String type;
+  final String? name;
+  final String? merchantKey;
+  final String? phoneTail;
+  final String? ipa;
+
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'name': name,
+    if (merchantKey != null) 'merchantKey': merchantKey,
+    'phoneTail': phoneTail,
+    if (ipa != null) 'ipa': ipa,
+  };
+}
+
+/// Generated contract DTO for `PendingCaptureReadingDto`.
+final class PendingCaptureReadingDto {
+  const PendingCaptureReadingDto({
+    required this.kind,
+    this.direction,
+    required this.confidence,
+    this.amount,
+    this.cardSuffix,
+    this.accountSuffix,
+    this.counterparty,
+    this.sourceSlug,
+    this.sourceName,
+  });
+
+  factory PendingCaptureReadingDto.fromJson(Map<String, Object?> json) => PendingCaptureReadingDto(
+    kind: requireString(json, 'kind', type: 'PendingCaptureReadingDto'),
+    direction: requireNullableString(json, 'direction', type: 'PendingCaptureReadingDto'),
+    confidence: requireString(json, 'confidence', type: 'PendingCaptureReadingDto'),
+    amount: switch (requireNullableObject(json, 'amount', type: 'PendingCaptureReadingDto')) { final map? => KeptMoneyDto.fromJson(map), null => null },
+    cardSuffix: requireNullableString(json, 'cardSuffix', type: 'PendingCaptureReadingDto'),
+    accountSuffix: requireNullableString(json, 'accountSuffix', type: 'PendingCaptureReadingDto'),
+    counterparty: switch (requireNullableObject(json, 'counterparty', type: 'PendingCaptureReadingDto')) { final map? => CaptureCounterpartyDto.fromJson(map), null => null },
+    sourceSlug: requireNullableString(json, 'sourceSlug', type: 'PendingCaptureReadingDto'),
+    sourceName: switch (requireNullableObject(json, 'sourceName', type: 'PendingCaptureReadingDto')) { final map? => BilingualNameDto.fromJson(map), null => null },
+  );
+
+  final String kind;
+  final String? direction;
+  final String confidence;
+  final KeptMoneyDto? amount;
+  final String? cardSuffix;
+  final String? accountSuffix;
+  final CaptureCounterpartyDto? counterparty;
+  final String? sourceSlug;
+  final BilingualNameDto? sourceName;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'direction': direction,
+    'confidence': confidence,
+    'amount': amount?.toJson(),
+    'cardSuffix': cardSuffix,
+    'accountSuffix': accountSuffix,
+    'counterparty': counterparty?.toJson(),
+    'sourceSlug': sourceSlug,
+    'sourceName': sourceName?.toJson(),
+  };
+}
+
+/// Generated contract DTO for `PendingCaptureSuggestionDto`.
+final class PendingCaptureSuggestionDto {
+  const PendingCaptureSuggestionDto({
+    required this.type,
+    this.direction,
+    required this.categoryId,
+    required this.subCategoryId,
+    this.amountEgp,
+    required this.from,
+    required this.category,
+    required this.subCategory,
+  });
+
+  factory PendingCaptureSuggestionDto.fromJson(Map<String, Object?> json) => PendingCaptureSuggestionDto(
+    type: requireString(json, 'type', type: 'PendingCaptureSuggestionDto'),
+    direction: requireNullableString(json, 'direction', type: 'PendingCaptureSuggestionDto'),
+    categoryId: requireString(json, 'categoryId', type: 'PendingCaptureSuggestionDto'),
+    subCategoryId: requireString(json, 'subCategoryId', type: 'PendingCaptureSuggestionDto'),
+    amountEgp: requireNullableAmount(json, 'amountEgp', type: 'PendingCaptureSuggestionDto'),
+    from: requireString(json, 'from', type: 'PendingCaptureSuggestionDto'),
+    category: requireString(json, 'category', type: 'PendingCaptureSuggestionDto'),
+    subCategory: requireString(json, 'subCategory', type: 'PendingCaptureSuggestionDto'),
+  );
+
+  final String type;
+  final String? direction;
+  final String categoryId;
+  final String subCategoryId;
+  final num? amountEgp;
+  final String from;
+  final String category;
+  final String subCategory;
+
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'direction': direction,
+    'categoryId': categoryId,
+    'subCategoryId': subCategoryId,
+    'amountEgp': amountEgp,
+    'from': from,
+    'category': category,
+    'subCategory': subCategory,
+  };
+}
+
+/// Generated contract DTO for `PendingCaptureEventDto`.
+final class PendingCaptureEventDto {
+  const PendingCaptureEventDto({
+    required this.eventId,
+    required this.createdAt,
+    required this.reading,
+    required this.possibleDuplicate,
+    required this.suggestion,
+  });
+
+  factory PendingCaptureEventDto.fromJson(Map<String, Object?> json) => PendingCaptureEventDto(
+    eventId: requireInt(json, 'eventId', type: 'PendingCaptureEventDto'),
+    createdAt: requireString(json, 'createdAt', type: 'PendingCaptureEventDto'),
+    reading: PendingCaptureReadingDto.fromJson(requireObject(json, 'reading', type: 'PendingCaptureEventDto')),
+    possibleDuplicate: requireBool(json, 'possibleDuplicate', type: 'PendingCaptureEventDto'),
+    suggestion: PendingCaptureSuggestionDto.fromJson(requireObject(json, 'suggestion', type: 'PendingCaptureEventDto')),
+  );
+
+  final int eventId;
+  final String createdAt;
+  final PendingCaptureReadingDto reading;
+  final bool possibleDuplicate;
+  final PendingCaptureSuggestionDto suggestion;
+
+  Map<String, Object?> toJson() => {
+    'eventId': eventId,
+    'createdAt': createdAt,
+    'reading': reading.toJson(),
+    'possibleDuplicate': possibleDuplicate,
+    'suggestion': suggestion.toJson(),
   };
 }

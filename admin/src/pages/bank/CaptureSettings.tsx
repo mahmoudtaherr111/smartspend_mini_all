@@ -1,5 +1,7 @@
+import { Badge } from "@admin/kit/badge";
 import { Input } from "@admin/kit/input";
 import { Switch } from "@admin/kit/switch";
+import { trpc } from "@admin/lib/trpc";
 import { DEFAULT_IOS_SHORTCUTS, ICLOUD_SHORTCUT_LINK, type IosShortcut } from "@contracts/capture";
 import { SettingsEditor } from "../../ui/SettingsEditor";
 
@@ -85,6 +87,71 @@ function IosShortcuts({ formData, updateField }: Props) {
   );
 }
 
+function PausedSourcesPicker({ formData, updateField }: Props) {
+  const catalog = trpc.captureAdmin.catalog.useQuery();
+  const sources = (catalog.data?.sources ?? []).filter((s) => s.kind !== "sms_app");
+  const bySlug = new Map(sources.map((s) => [s.slug.toLowerCase(), s]));
+  const current = [
+    ...new Set(
+      (formData.capture_paused_sources ?? "")
+        .split(/[,،\s]+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  const setList = (next: string[]) => updateField("capture_paused_sources", next.join(","));
+  const available = sources.filter((s) => !current.includes(s.slug.toLowerCase()));
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-semibold">بنوك موقفة عن التسجيل لوحدها</div>
+      <div className="flex flex-wrap items-center gap-2">
+        {current.length === 0 ? (
+          <span className="text-xs text-muted-foreground">مفيش بنوك موقفة دلوقتي.</span>
+        ) : (
+          current.map((slug) => {
+            const found = bySlug.get(slug);
+            return (
+              <Badge key={slug} variant={found ? "secondary" : "destructive"} className="gap-1.5 py-1">
+                <span>{found ? `${found.nameAr} (${slug})` : slug}</span>
+                <button
+                  type="button"
+                  aria-label={`شيل ${slug}`}
+                  className="text-xs opacity-70 hover:opacity-100"
+                  onClick={() => setList(current.filter((item) => item !== slug))}
+                >
+                  ×
+                </button>
+              </Badge>
+            );
+          })
+        )}
+      </div>
+      {available.length > 0 && (
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="وقّف بنك عن التسجيل لوحده"
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            defaultValue=""
+            onChange={(e) => {
+              const slug = e.target.value;
+              if (slug) setList([...current, slug]);
+              e.target.value = "";
+            }}
+          >
+            <option value="" disabled>اختار بنك توقفه عن التسجيل لوحده…</option>
+            {available.map((s) => (
+              <option key={s.slug} value={s.slug}>{s.nameAr} ({s.slug})</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        رسايلها بتتقري وبتستنى المستخدم يأكدها. تقدر كمان توقف أو ترجّع أي بنك مباشرة من تبويب «البنوك والمحافظ» أو «الأرقام».
+      </p>
+    </div>
+  );
+}
+
 /** Capture's switches and limits, in one place, saved with the save bar like every other setting. */
 export function CaptureSettings() {
   return (
@@ -136,11 +203,7 @@ export function CaptureSettings() {
               <Input id="capture_beta_users" dir="ltr" placeholder="local:12, oauth:7" value={props.formData.capture_beta_users ?? ""} onChange={(e) => props.updateField("capture_beta_users", e.target.value)} />
               <p className="text-xs text-muted-foreground">فاضي = لكل الناس.</p>
             </div>
-            <div className="space-y-1">
-              <label className="text-sm font-semibold" htmlFor="capture_paused_sources">بنوك موقفة عن التسجيل لوحدها</label>
-              <Input id="capture_paused_sources" dir="ltr" placeholder="cib, nbe" value={props.formData.capture_paused_sources ?? ""} onChange={(e) => props.updateField("capture_paused_sources", e.target.value)} />
-              <p className="text-xs text-muted-foreground">رسايلها بتتقري وبتستنى المستخدم يأكدها. النظام بيوقف بنك لوحده لو كذا شخص لغوا عمليات كتير منه، وبترجّعه من «الأرقام».</p>
-            </div>
+            <PausedSourcesPicker {...props} />
           </section>
         </div>
       )}

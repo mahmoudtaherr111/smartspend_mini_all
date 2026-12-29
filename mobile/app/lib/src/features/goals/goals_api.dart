@@ -88,12 +88,18 @@ class GoalsApi {
       Procedures.goals.contributions,
       input: {'goalId': goalId},
     );
-    return response is List
-        ? response
-              .whereType<Map<String, dynamic>>()
-              .map(GoalContribution.fromJson)
-              .toList()
-        : const [];
+    return [
+      for (final raw in requirePayloadList(
+        response,
+        type: 'GoalContributionDto',
+      ))
+        requireDto(
+          raw,
+          GoalContribution.fromJson,
+          type: 'GoalContributionDto',
+          field: '<item>',
+        ),
+    ];
   }
 
   Future<void> addContribution({

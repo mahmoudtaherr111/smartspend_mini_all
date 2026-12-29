@@ -266,27 +266,18 @@ final class AiApi {
       Procedures.ai.getCachedMonthlyInsights,
       input: {'month': month},
     );
-    if (res is Map<String, Object?> && res['insights'] != null) {
-      final isPreCloseDraft = res['isPreCloseDraft'] == true;
-      final content = res['insights'];
-      if (content is String) {
-        final parsed = tryParseJson(content);
-        if (parsed != null) {
-          return MonthlyInsights.fromJson(
-            parsed,
-            month: month,
-            isPreCloseDraft: isPreCloseDraft,
-          );
-        }
-      } else if (content is Map<String, Object?>) {
-        return MonthlyInsights.fromJson(
-          content,
-          month: month,
-          isPreCloseDraft: isPreCloseDraft,
-        );
-      }
-    }
-    return null;
+    final dto = CachedMonthlyInsightsDto.fromJson(
+      requirePayloadObject(res, type: 'CachedMonthlyInsightsDto'),
+    );
+    final content = dto.insights;
+    if (!dto.exists || content == null) return null;
+    final parsed = tryParseJson(content);
+    if (parsed == null) return null;
+    return MonthlyInsights.fromJson(
+      parsed,
+      month: month,
+      isPreCloseDraft: dto.isPreCloseDraft,
+    );
   }
 
   /// Generates or refreshes monthly insights (AI-06).

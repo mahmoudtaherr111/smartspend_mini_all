@@ -15,7 +15,7 @@ import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { CAPTURE_ACTIONS, CAPTURE_CONSENT_SCOPES } from "../contracts/capture-intake";
 import { CAPTURE_WALLET_KINDS } from "../contracts/capture";
-import { captureActivityItemOutputSchema, notMinePreviewOutputSchema } from "../contracts/mobile-outputs";
+import { captureActivityItemOutputSchema, notMinePreviewOutputSchema, pendingCaptureEventOutputSchema } from "../contracts/mobile-outputs";
 import { getCaptureCatalog, sourcesForPhones } from "./lib/capture/catalog";
 import { CAPTURE_CONSENT_TEXT_VERSION, captureConsentsOf, setCaptureConsent } from "./lib/capture/consent";
 import { listCaptureDevices, registerCaptureDevice, revokeCaptureDevice } from "./lib/capture/devices";
@@ -183,7 +183,9 @@ export const captureRouter = router({
     }),
 
   /** The captured transactions waiting for the user, newest first, with where each would be filed. */
-  pending: authedProcedure.query(async ({ ctx }) => {
+  pending: authedProcedure
+    .output(z.array(pendingCaptureEventOutputSchema))
+    .query(async ({ ctx }) => {
     // After an upgrade, what was held comes back here first.
     if ((await captureLimitOf(ctx.user!.plan)) === 0) await releaseHeldEvents(ownerOf(ctx));
     return pendingEvents(ownerOf(ctx));

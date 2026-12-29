@@ -5,6 +5,7 @@ import { BILLING_PLANS } from "../contracts/plans";
 import { APP_VERSION } from "../contracts/app-version";
 import { PAYING_STATES, RENEWAL_MARGIN_MS } from "./lib/store-billing/entitlement";
 import {
+  aiCostMonthly,
   aiTokenLedgers,
   apiKeyErrors,
   captureDevices,
@@ -20,6 +21,7 @@ import {
   supportTickets,
   userAnalytics,
   users,
+  whatsappMessages,
 } from "../db/schema";
 import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
 import { arabicToEnglishNumbers } from "./lib/text-normalizer";
@@ -31,13 +33,14 @@ import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { minVersionImpact, readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
-import { businessDateKey, businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
+import { businessDateKey, businessDayRange, businessMonthRange, shiftMonthKey, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
 import { getRecordingUsage, recordingLimits } from "./services/recording/admission";
 import { averageRecordingTokens } from "./services/usual-costs";
 import { isAppStoreConfigured, isGooglePlayConfigured } from "./lib/store-billing";
 import { SETTINGS } from "./lib/system-settings-registry";
+import { logAdminAction } from "./lib/admin-audit";
 import { adminProcedure, moderatorProcedure, router } from "./middleware";
 import { listAdminAlerts, markAdminAlertsRead } from "./services/admin-alerts";
 import { loadAiCeilingNeeds } from "./services/ai-ceiling";
@@ -47,10 +50,29 @@ import { db } from "./queries/connection";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A ledger row whose provider call failed: recorded via `outcome`, plus any older row with HTTP status 0 or >= 400. */
+const aiCallFailed = or(ne(aiTokenLedgers.outcome, "ok"), eq(aiTokenLedgers.httpStatus, 0), gte(aiTokenLedgers.httpStatus, 400));
+const aiCallFailedCase = sql<number>`COALESCE(SUM(CASE WHEN ${aiTokenLedgers.outcome} <> 'ok' OR ${aiTokenLedgers.httpStatus} = 0 OR ${aiTokenLedgers.httpStatus} >= 400 THEN 1 ELSE 0 END), 0)`;
+const aiCallUnpriced = sql`JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.priced')) = 'false'`;
+
+function aiChannelBucket(channel: string): "recording" | "capture" | "voice" | "other" {
+  if (channel === "parse" || channel === "speech") return "recording";
+  if (channel === "capture" || channel === "sms") return "capture";
+  if (channel === "voice" || channel.startsWith("voice_")) return "voice";
+  return "other";
+}
+
+function monthlyPoundsOf(product: string): number {
+  const plan = BILLING_PLANS[product as keyof typeof BILLING_PLANS];
+  if (!plan) return 0;
+  return plan.duration === "year" ? plan.amountCents / 100 / 12 : plan.amountCents / 100;
+}
+
 /** The store subscriptions a person is paying in at `now`: `grantsAccess` (api/lib/store-billing/entitlement.ts) as SQL. */
 function payingStorePurchases(now: Date) {
   const margin = new Date(now.getTime() - RENEWAL_MARGIN_MS);
   return and(
+    eq(storePurchases.isTest, false),
     inArray(storePurchases.status, [...PAYING_STATES]),
     gt(storePurchases.expiresAt, margin),
     or(ne(storePurchases.status, "cancelled"), gt(storePurchases.expiresAt, now)),
@@ -196,7 +218,7 @@ export const adminConsoleRouter = router({
       aiCostToday = null;
     }
 
-    const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, keyErrors] = await Promise.all([
+    const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
       countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
       countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
       db
@@ -211,9 +233,15 @@ export const adminConsoleRouter = router({
         db
           .select({ count: count() })
           .from(aiTokenLedgers)
-          .where(and(gte(aiTokenLedgers.createdAt, hourAgo), gte(aiTokenLedgers.httpStatus, 400))),
+          .where(and(gte(aiTokenLedgers.createdAt, hourAgo), aiCallFailed)),
       ),
       countOrNull(() => db.select({ count: count() }).from(aiTokenLedgers).where(gte(aiTokenLedgers.createdAt, hourAgo))),
+      countOrNull(() =>
+        db
+          .select({ count: count() })
+          .from(aiTokenLedgers)
+          .where(and(gte(aiTokenLedgers.createdAt, new Date(now.getTime() - DAY_MS)), aiCallUnpriced)),
+      ),
       countOrNull(() => db.select({ count: count() }).from(apiKeyErrors).where(isNull(apiKeyErrors.resolvedAt))),
     ]);
 
@@ -249,6 +277,7 @@ export const adminConsoleRouter = router({
       oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
       failedCallsHour,
       callsHour,
+      unpricedCallsDay,
       unresolvedKeyErrors: keyErrors,
       latestAiCallAt: latestCall ? new Date(latestCall).toISOString() : null,
       health: {
@@ -271,9 +300,15 @@ export const adminConsoleRouter = router({
         limit: z.number().int().min(1).max(100).default(30),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       // Direction marks arrive with a paste and are no part of a name or an email.
       const text = input.query.replace(/\p{Bidi_Control}/gu, "").trim();
+      await logAdminAction(ctx, {
+        action: "SEARCH_PEOPLE",
+        targetType: "users",
+        targetId: "search",
+        details: { hasQuery: Boolean(text), role: input.role ?? null, plan: input.plan ?? null, limit: input.limit },
+      });
       // %, _ and \ are searched for as themselves.
       const contains = (value: string) => `%${value.replace(/[%_\\]/g, "\\$&")}%`;
       const term = contains(text);
@@ -325,7 +360,13 @@ export const adminConsoleRouter = router({
 
   // Everything about one person on one page: who they are, what they recorded, what the AI cost for them, their
   // devices, subscriptions and tickets.
-  person: adminProcedure.input(personRef).query(async ({ input }) => {
+  person: adminProcedure.input(personRef).query(async ({ ctx, input }) => {
+    await logAdminAction(ctx, {
+      action: "VIEW_PERSON",
+      targetType: "user",
+      targetId: `${input.type}:${input.id}`,
+      details: { userType: input.type, userId: input.id },
+    });
     const table = input.type === "oauth" ? users : localUsers;
     const [profile] = await db.select().from(table).where(eq(table.id, input.id)).limit(1);
     if (!profile) return null;
@@ -374,6 +415,7 @@ export const adminConsoleRouter = router({
           output: aiTokenLedgers.completionTokens,
           usd: aiTokenLedgers.costUsd,
           httpStatus: aiTokenLedgers.httpStatus,
+          outcome: aiTokenLedgers.outcome,
         })
         .from(aiTokenLedgers)
         .where(mine(aiTokenLedgers))
@@ -390,7 +432,7 @@ export const adminConsoleRouter = router({
         .from(captureDevices)
         .where(and(mine(captureDevices), isNull(captureDevices.revokedAt))),
       db
-        .select({ store: storePurchases.store, product: storePurchases.storeProductId, status: storePurchases.status, expiresAt: storePurchases.expiresAt })
+        .select({ store: storePurchases.store, product: storePurchases.storeProductId, status: storePurchases.status, isTest: storePurchases.isTest, expiresAt: storePurchases.expiresAt })
         .from(storePurchases)
         .where(mine(storePurchases))
         .orderBy(desc(storePurchases.createdAt)),
@@ -481,7 +523,7 @@ export const adminConsoleRouter = router({
         input.provider ? eq(aiTokenLedgers.providerSlug, input.provider) : undefined,
         input.model ? eq(aiTokenLedgers.modelId, input.model) : undefined,
         input.person ? and(eq(aiTokenLedgers.userId, input.person.id), eq(aiTokenLedgers.userType, input.person.type)) : undefined,
-        input.failedOnly ? gte(aiTokenLedgers.httpStatus, 400) : undefined,
+        input.failedOnly ? aiCallFailed : undefined,
       );
       const pageSize = 50;
       const [rows, byChannel, byModel] = await Promise.all([
@@ -508,6 +550,8 @@ export const adminConsoleRouter = router({
             latencyMs: aiTokenLedgers.latencyMs,
             httpStatus: aiTokenLedgers.httpStatus,
             finishReason: aiTokenLedgers.finishReason,
+            outcome: aiTokenLedgers.outcome,
+            priced: sql<number>`CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.priced')) = 'false' THEN 0 ELSE 1 END`,
             classificationLogId: aiTokenLedgers.classificationLogId,
           })
           .from(aiTokenLedgers)
@@ -522,7 +566,7 @@ export const adminConsoleRouter = router({
             usd: sql<number>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)`,
             input: sql<number>`COALESCE(SUM(${aiTokenLedgers.promptTokens}), 0)`,
             output: sql<number>`COALESCE(SUM(${aiTokenLedgers.completionTokens}), 0)`,
-            failed: sql<number>`COALESCE(SUM(CASE WHEN ${aiTokenLedgers.httpStatus} >= 400 THEN 1 ELSE 0 END), 0)`,
+            failed: aiCallFailedCase,
           })
           .from(aiTokenLedgers)
           .where(where)
@@ -534,7 +578,7 @@ export const adminConsoleRouter = router({
             calls: count(),
             usd: sql<number>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)`,
             avgLatencyMs: sql<number>`COALESCE(AVG(${aiTokenLedgers.latencyMs}), 0)`,
-            failed: sql<number>`COALESCE(SUM(CASE WHEN ${aiTokenLedgers.httpStatus} >= 400 THEN 1 ELSE 0 END), 0)`,
+            failed: aiCallFailedCase,
           })
           .from(aiTokenLedgers)
           .where(where)
@@ -547,6 +591,7 @@ export const adminConsoleRouter = router({
           ...row,
           usd: number(row.usd),
           egp: number(row.egp),
+          priced: Number(row.priced) !== 0,
           who: names.get(`${row.userType}:${row.userId}`) ?? null,
         })),
         hasMore: rows.length > pageSize,
@@ -639,7 +684,18 @@ export const adminConsoleRouter = router({
         model: z.string().trim().min(2).max(120).optional(),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await logAdminAction(ctx, {
+        action: "VIEW_CLASSIFICATIONS",
+        targetType: "classifications",
+        targetId: input.person ? `${input.person.type}:${input.person.id}` : "all",
+        details: {
+          days: input.days,
+          by: input.by,
+          page: input.page,
+          ...(input.person ? { person: input.person } : {}),
+        },
+      });
       const filter =
         input.by === "rules"
           ? eq(classificationLogs.parsedBy, "rule_engine")
@@ -700,14 +756,20 @@ export const adminConsoleRouter = router({
    * What one person's AI work took this Cairo month, by what it was for and the model that did it: calls, input,
    * output, cached and thinking tokens, and the cost the ledger recorded.
    */
-  personUsage: adminProcedure.input(personRef).query(async ({ input }) => {
+  personUsage: adminProcedure.input(personRef).query(async ({ ctx, input }) => {
+    await logAdminAction(ctx, {
+      action: "VIEW_PERSON_USAGE",
+      targetType: "user",
+      targetId: `${input.type}:${input.id}`,
+      details: { userType: input.type, userId: input.id },
+    });
     const period = businessDateKey().slice(0, 7);
     const rows = await db
       .select({
         channel: aiTokenLedgers.channel,
         model: aiTokenLedgers.modelId,
         calls: sql<number>`COUNT(*)`,
-        failed: sql<number>`SUM(CASE WHEN ${aiTokenLedgers.httpStatus} >= 400 THEN 1 ELSE 0 END)`,
+        failed: aiCallFailedCase,
         input: sql<number>`COALESCE(SUM(${aiTokenLedgers.promptTokens}), 0)`,
         output: sql<number>`COALESCE(SUM(${aiTokenLedgers.completionTokens}), 0)`,
         cached: sql<number>`COALESCE(SUM(${aiTokenLedgers.cachedTokens}), 0)`,
@@ -854,6 +916,7 @@ export const adminConsoleRouter = router({
         db
           .select({ store: storePurchases.store, status: storePurchases.status, count: count() })
           .from(storePurchases)
+          .where(eq(storePurchases.isTest, false))
           .groupBy(storePurchases.store, storePurchases.status),
       ]);
 
@@ -971,10 +1034,13 @@ export const adminConsoleRouter = router({
           })
           .from(storePurchases)
           .where(
-            or(
-              eq(storePurchases.status, "in_grace_period"),
-              gt(storePurchases.expiresAt, now),
-              inArray(storePurchases.status, ["expired", "revoked", "refunded", "on_hold", "paused", "pending"]),
+            and(
+              eq(storePurchases.isTest, false),
+              or(
+                eq(storePurchases.status, "in_grace_period"),
+                gt(storePurchases.expiresAt, now),
+                inArray(storePurchases.status, ["expired", "revoked", "refunded", "on_hold", "paused", "pending"]),
+              ),
             ),
           )
           .groupBy(storePurchases.store, storePurchases.storeProductId, storePurchases.status),
@@ -983,12 +1049,12 @@ export const adminConsoleRouter = router({
           .from(storePurchases)
           .where(payingStorePurchases(now))
           .groupBy(storePurchases.store, storePurchases.storeProductId),
-        countOrNull(() => db.select({ count: count() }).from(storePurchases).where(gte(storePurchases.createdAt, monthStart))),
+        countOrNull(() => db.select({ count: count() }).from(storePurchases).where(and(eq(storePurchases.isTest, false), gte(storePurchases.createdAt, monthStart)))),
         countOrNull(() =>
           db
             .select({ count: count() })
             .from(storePurchases)
-            .where(and(inArray(storePurchases.status, ["expired", "revoked", "refunded"]), gte(storePurchases.updatedAt, monthStart))),
+            .where(and(eq(storePurchases.isTest, false), inArray(storePurchases.status, ["expired", "revoked", "refunded"]), gte(storePurchases.updatedAt, monthStart))),
         ),
         db
           .select({
@@ -1002,6 +1068,7 @@ export const adminConsoleRouter = router({
             createdAt: storePurchases.createdAt,
           })
           .from(storePurchases)
+          .where(eq(storePurchases.isTest, false))
           .orderBy(desc(storePurchases.createdAt))
           .limit(40),
         countOrNull(() =>
@@ -1038,11 +1105,6 @@ export const adminConsoleRouter = router({
       ]);
     // A month's worth of each active subscription at the published price, in pounds. The stores keep their cut, so
     // this is what people pay, not what reaches the bank.
-    const monthlyPounds = (product: string) => {
-      const plan = BILLING_PLANS[product as keyof typeof BILLING_PLANS];
-      if (!plan) return 0;
-      return plan.duration === "year" ? plan.amountCents / 100 / 12 : plan.amountCents / 100;
-    };
     const names = await namesOf([...latest, ...manualGrants]);
     return {
       gateways: {
@@ -1055,7 +1117,7 @@ export const adminConsoleRouter = router({
       })),
       activeManualGrants: activeManualGrants ?? 0,
       monthlyRevenueEstimate: Math.round(
-        active.reduce((sum, row) => sum + monthlyPounds(row.product) * Number(row.count), 0),
+        active.reduce((sum, row) => sum + monthlyPoundsOf(row.product) * Number(row.count), 0),
       ),
       byStatus: byStatus.map((row) => ({ ...row, count: Number(row.count) })),
       newThisMonth,
@@ -1065,6 +1127,179 @@ export const adminConsoleRouter = router({
       recentEvents,
     };
   }),
+
+  /**
+   * Monthly unit economics across all available Cairo months (up to 24): AI cost from `ai_cost_monthly` plus unrolled
+   * `ai_token_ledgers` rows (zero double-counting), split by kind, beside estimated store revenue, billable WhatsApp
+   * messages, active recorders and AI cost per active person.
+   */
+  monthlyEconomics: adminProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(24).default(12) }).optional())
+    .query(async ({ input }) => {
+      const limit = input?.limit ?? 12;
+      const now = new Date();
+      const currentPeriod = businessDateKey(now).slice(0, 7);
+      const oldestPeriod = shiftMonthKey(currentPeriod, -(limit - 1));
+      const startDay = `${oldestPeriod}-01`;
+      const startInstant = new Date(startOfBusinessDay(new Date(`${startDay}T12:00:00Z`)).getTime() - DAY_MS);
+
+      const [rolledAi, liveAi, activeByMonth] = await Promise.all([
+        db
+          .select({
+            period: aiCostMonthly.billingPeriod,
+            channel: aiCostMonthly.channel,
+            usd: sql<string>`COALESCE(SUM(${aiCostMonthly.costUsd}), 0)`,
+            egp: sql<string>`COALESCE(SUM(${aiCostMonthly.costEgp}), 0)`,
+            calls: sql<number>`COALESCE(SUM(${aiCostMonthly.callCount}), 0)`,
+          })
+          .from(aiCostMonthly)
+          .where(gte(aiCostMonthly.billingPeriod, oldestPeriod))
+          .groupBy(aiCostMonthly.billingPeriod, aiCostMonthly.channel),
+        db
+          .select({
+            period: aiTokenLedgers.billingPeriod,
+            channel: aiTokenLedgers.channel,
+            usd: sql<string>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)`,
+            egp: sql<string>`COALESCE(SUM(${aiTokenLedgers.costEgp}), 0)`,
+            calls: count(),
+          })
+          .from(aiTokenLedgers)
+          .where(and(
+            gte(aiTokenLedgers.createdAt, startInstant),
+            gte(aiTokenLedgers.billingPeriod, oldestPeriod),
+            sql`(${aiTokenLedgers.metadata} IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) IS NULL OR JSON_UNQUOTE(JSON_EXTRACT(${aiTokenLedgers.metadata}, '$.rolled_up')) <> 'true')`,
+          ))
+          .groupBy(aiTokenLedgers.billingPeriod, aiTokenLedgers.channel),
+        db
+          .select({
+            period: sql<string>`SUBSTRING(${expenseDailyRollups.day}, 1, 7)`,
+            people: distinctRollupRecorders,
+          })
+          .from(expenseDailyRollups)
+          .where(and(gte(expenseDailyRollups.day, startDay), gt(expenseDailyRollups.txnCount, 0)))
+          .groupBy(sql`SUBSTRING(${expenseDailyRollups.day}, 1, 7)`),
+      ]);
+
+      type MonthAcc = {
+        period: string;
+        aiTotalUsd: number;
+        aiTotalEgp: number;
+        aiCalls: number;
+        recordingUsd: number;
+        captureUsd: number;
+        voiceUsd: number;
+        otherUsd: number;
+        activePeople: number;
+      };
+      const map = new Map<string, MonthAcc>();
+      const ensure = (period: string): MonthAcc => {
+        let entry = map.get(period);
+        if (!entry) {
+          entry = { period, aiTotalUsd: 0, aiTotalEgp: 0, aiCalls: 0, recordingUsd: 0, captureUsd: 0, voiceUsd: 0, otherUsd: 0, activePeople: 0 };
+          map.set(period, entry);
+        }
+        return entry;
+      };
+      ensure(currentPeriod);
+
+      for (const row of [...rolledAi, ...liveAi]) {
+        if (!row.period) continue;
+        const acc = ensure(row.period);
+        const usd = Number(row.usd) || 0;
+        const egp = Number(row.egp) || 0;
+        const calls = Number(row.calls) || 0;
+        acc.aiTotalUsd += usd;
+        acc.aiTotalEgp += egp;
+        acc.aiCalls += calls;
+        const bucket = aiChannelBucket(row.channel ?? "");
+        if (bucket === "recording") acc.recordingUsd += usd;
+        else if (bucket === "capture") acc.captureUsd += usd;
+        else if (bucket === "voice") acc.voiceUsd += usd;
+        else acc.otherUsd += usd;
+      }
+      for (const row of activeByMonth) {
+        if (!row.period) continue;
+        ensure(row.period).activePeople = Number(row.people) || 0;
+      }
+
+      const periods = [...map.keys()].sort((a, b) => b.localeCompare(a)).slice(0, limit);
+      const ranges = periods.map((period) => {
+        const [year, month] = period.split("-").map(Number);
+        // Mid-month UTC instant unambiguously sits inside that Cairo month.
+        const range = businessMonthRange(new Date(Date.UTC(year, month - 1, 15, 12, 0, 0)));
+        return { period, start: range.start, endExclusive: range.endExclusive };
+      });
+
+      const oldestStart = ranges.at(-1)?.start ?? businessMonthRange(now).start;
+      const [waCounts, purchases, activeNow] = await Promise.all([
+        ranges.length
+          ? db
+              .select(
+                Object.fromEntries(
+                  ranges.map((r, i) => [
+                    `m${i}`,
+                    sql<number>`COALESCE(SUM(CASE WHEN ${whatsappMessages.sentAt} >= ${r.start} AND ${whatsappMessages.sentAt} < ${r.endExclusive} THEN 1 ELSE 0 END), 0)`,
+                  ]),
+                ) as Record<string, ReturnType<typeof sql<number>>>,
+              )
+              .from(whatsappMessages)
+              .where(and(eq(whatsappMessages.billable, true), gte(whatsappMessages.sentAt, oldestStart)))
+              .then((rows) => rows[0] ?? {})
+          : Promise.resolve({} as Record<string, unknown>),
+        db
+          .select({
+            product: storePurchases.storeProductId,
+            status: storePurchases.status,
+            createdAt: storePurchases.createdAt,
+            expiresAt: storePurchases.expiresAt,
+          })
+          .from(storePurchases)
+          .where(and(
+            gte(storePurchases.expiresAt, oldestStart),
+            sql`${storePurchases.status} NOT IN ('refunded', 'revoked', 'pending')`,
+          )),
+        db
+          .select({ product: storePurchases.storeProductId, count: count() })
+          .from(storePurchases)
+          .where(payingStorePurchases(now))
+          .groupBy(storePurchases.storeProductId),
+      ]);
+
+      const currentRevenue = Math.round(activeNow.reduce((sum, row) => sum + monthlyPoundsOf(row.product) * Number(row.count), 0));
+
+      return {
+        months: ranges.map((r, index) => {
+          const acc = map.get(r.period)!;
+          const revenueEgp =
+            r.period === currentPeriod
+              ? currentRevenue
+              : Math.round(
+                  purchases
+                    .filter((p) => p.createdAt < r.endExclusive && p.expiresAt !== null && p.expiresAt > r.start)
+                    .reduce((sum, p) => sum + monthlyPoundsOf(p.product), 0),
+                );
+          const aiTotalUsd = Number(acc.aiTotalUsd.toFixed(6));
+          const aiTotalEgp = Number(acc.aiTotalEgp.toFixed(2));
+          return {
+            period: r.period,
+            revenueEgp,
+            aiTotalUsd,
+            aiTotalEgp,
+            aiCalls: acc.aiCalls,
+            aiByKind: {
+              recordingUsd: Number(acc.recordingUsd.toFixed(6)),
+              captureUsd: Number(acc.captureUsd.toFixed(6)),
+              voiceUsd: Number(acc.voiceUsd.toFixed(6)),
+              otherUsd: Number(acc.otherUsd.toFixed(6)),
+            },
+            whatsappBilled: Number((waCounts as Record<string, unknown>)[`m${index}`] ?? 0),
+            activePeople: acc.activePeople,
+            aiCostPerActiveUsd: acc.activePeople > 0 ? Number((aiTotalUsd / acc.activePeople).toFixed(6)) : null,
+            aiCostPerActiveEgp: acc.activePeople > 0 ? Number((aiTotalEgp / acc.activePeople).toFixed(2)) : null,
+          };
+        }),
+      };
+    }),
 });
 
 /** Names of the people behind a page of rows, in two queries. */

@@ -20,7 +20,7 @@ import { observedMemoryTime, putMemory, withMemoryOwnerLock } from "../ai-memory
 import { contentHash } from "../ai-memory/text-utils";
 import type { TranscriptLine } from "../voice/gateway/store";
 import { databaseDeps, MEMORY_SYSTEM, memoryPrompt, readCallMemory, type CallMemory } from "../voice/post-call";
-import { askTextModel } from "../voice/text-model";
+import { askTextModel, textModelFailureMeta } from "../voice/text-model";
 import type { AgentChannel } from "./types";
 
 const log = createLogger("agent-memory");
@@ -126,15 +126,36 @@ export async function rememberFromChat(input: {
       ...input.turns.slice(-6).map((turn) => ({ role: turn.role, text: turn.content.slice(0, 600) }) as TranscriptLine),
       ...(input.forgotten ?? []).map((text) => ({ role: "forgotten", text }) as TranscriptLine),
     ];
-    const answer = await askTextModel({
-      modelSetting: "voice_memory_model",
-      defaultModel: "gemini-3.5-flash-lite",
-      system: chatMemorySystem(),
-      prompt: memoryPrompt(lines, existing),
-      json: true,
-      maxTokens: 2_048,
-      timeoutMs: 20_000,
-    });
+    const startedAt = Date.now();
+    let answer;
+    try {
+      answer = await askTextModel({
+        modelSetting: "voice_memory_model",
+        defaultModel: "gemini-3.5-flash-lite",
+        system: chatMemorySystem(),
+        prompt: memoryPrompt(lines, existing),
+        json: true,
+        maxTokens: 2_048,
+        timeoutMs: 20_000,
+      });
+    } catch (modelError) {
+      const { outcome, httpStatus } = textModelFailureMeta(modelError);
+      void recordAiLedger({
+        userId: owner.userId,
+        userType: owner.userType,
+        channel: `${input.channel}_memory`,
+        providerSlug: "gemini",
+        modelId: "gemini-3.5-flash-lite",
+        promptTokens: 0,
+        completionTokens: 0,
+        latencyMs: Date.now() - startedAt,
+        httpStatus,
+        finishReason: outcome,
+        outcome,
+        conversationId: input.conversationId,
+      }).catch(() => undefined);
+      throw modelError;
+    }
     void recordAiLedger({
       userId: owner.userId,
       userType: owner.userType,
@@ -143,6 +164,7 @@ export async function rememberFromChat(input: {
       modelId: answer.model,
       promptTokens: answer.inputTokens,
       completionTokens: answer.outputTokens,
+      latencyMs: Date.now() - startedAt,
       conversationId: input.conversationId,
     }).catch(() => undefined);
     const memory = readCallMemory(answer.text, existing, input.forgotten ?? []);

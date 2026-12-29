@@ -378,7 +378,7 @@ export async function answerPurposeQuestion(
         capturePurpose: purpose,
         captureCategoryResolved: true,
         contactId: answer.contactId,
-      });
+      }, { internal: true });
       const memoryKey = detailsOf(row).memoryKey;
       if (
         fits &&
@@ -393,7 +393,7 @@ export async function answerPurposeQuestion(
     } else {
       await updateLedgerEntryInTx(tx, owner, row.id, {
         captureCategoryResolved: true,
-      });
+      }, { internal: true });
       wrote = true;
     }
     const status =

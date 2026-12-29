@@ -43,6 +43,20 @@ export interface TextModelRequest {
  */
 const KEY_REFUSED = new Set([401, 403]);
 
+/** Classifies a thrown `askTextModel` error for the AI call ledger. */
+export function textModelFailureMeta(error: unknown): { outcome: string; httpStatus: number } {
+  const msg = error instanceof Error ? error.message : "failed";
+  const match = /^text_model_http_(\d{3})$/.exec(msg);
+  const httpStatus = match ? Number(match[1]) : 0;
+  if (msg === "text_model_timeout") return { outcome: "timeout", httpStatus: 0 };
+  if (msg === "no_api_key") return { outcome: "no_route", httpStatus: 0 };
+  if (httpStatus === 429) return { outcome: "rate_limited", httpStatus };
+  if (httpStatus === 401 || httpStatus === 403) return { outcome: "auth", httpStatus };
+  if (httpStatus >= 500) return { outcome: "server", httpStatus };
+  if (httpStatus >= 400) return { outcome: "bad_request", httpStatus };
+  return { outcome: "failed", httpStatus };
+}
+
 export async function askTextModel(request: TextModelRequest): Promise<TextModelAnswer> {
   const startedAt = Date.now();
   const settings = await getSystemSettings();

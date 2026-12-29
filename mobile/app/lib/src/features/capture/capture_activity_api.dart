@@ -118,8 +118,16 @@ final class CaptureActivityApi {
       input: {'limit': 30},
     );
     return [
-      for (final item in raw is List<Object?> ? raw : const [])
-        if (item is Map<String, Object?>) CaptureActivityItem.fromJson(item),
+      for (final item in requirePayloadList(
+        raw,
+        type: 'CaptureActivityItemDto',
+      ))
+        requireDto(
+          item,
+          CaptureActivityItem.fromJson,
+          type: 'CaptureActivityItemDto',
+          field: '<item>',
+        ),
     ];
   }
 

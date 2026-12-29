@@ -77,7 +77,7 @@ model {
     }
     ai_cost_monthly = table 'ai_cost_monthly' {
       #classC #dualOwner
-      description '12 columns, 1 indexes, storage class C.'
+      description '13 columns, 2 indexes, storage class C.'
       metadata {
         export 'aiCostMonthly'
         storageClass 'C'
@@ -133,7 +133,7 @@ model {
     }
     ai_token_ledgers = table 'ai_token_ledgers' {
       #classE #dualOwner
-      description '28 columns, 4 indexes, storage class E.'
+      description '29 columns, 4 indexes, storage class E.'
       metadata {
         export 'aiTokenLedgers'
         storageClass 'E'
@@ -221,7 +221,7 @@ model {
     }
     capture_events = table 'capture_events' {
       #classE #dualOwner
-      description '31 columns, 6 indexes, storage class E.'
+      description '32 columns, 7 indexes, storage class E.'
       metadata {
         export 'captureEvents'
         storageClass 'E'
@@ -517,7 +517,7 @@ model {
     }
     pending_clarifications = table 'pending_clarifications' {
       #classD #dualOwner
-      description '9 columns, 3 indexes, storage class D.'
+      description '9 columns, 4 indexes, storage class D.'
       metadata {
         export 'pendingClarifications'
         storageClass 'D'
@@ -605,10 +605,18 @@ model {
     }
     sessions = table 'sessions' {
       #classD #dualOwner
-      description '10 columns, 4 indexes, storage class D.'
+      description '11 columns, 4 indexes, storage class D.'
       metadata {
         export 'sessions'
         storageClass 'D'
+      }
+    }
+    staff_second_steps = table 'staff_second_steps' {
+      #classA #dualOwner
+      description '9 columns, 1 indexes, storage class A.'
+      metadata {
+        export 'staffSecondSteps'
+        storageClass 'A'
       }
     }
     store_accounts = table 'store_accounts' {
@@ -629,7 +637,7 @@ model {
     }
     store_purchases = table 'store_purchases' {
       #classA #dualOwner
-      description '12 columns, 3 indexes, storage class A.'
+      description '13 columns, 3 indexes, storage class A.'
       metadata {
         export 'storePurchases'
         storageClass 'A'

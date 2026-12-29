@@ -457,7 +457,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect((await log(logId)).wasCorrected).toBeTruthy();
     expect((await log(repeatId)).wasCorrected).toBeFalsy();
     await db.update(classificationLogs).set({ classificationVersion: "u2-p6-t2.0" }).where(eq(classificationLogs.id, logId));
-    const admin = adminConsoleRouter.createCaller({ user: { id: 1, type: "local", role: "admin" }, req: new Request("http://localhost/") } as never);
+    const admin = adminConsoleRouter.createCaller({ user: { id: 1, type: "local", role: "admin", staffUntil: Date.now() + 3_600_000 }, req: new Request("http://localhost/"), ip: "127.0.0.1" } as never);
     expect((await admin.understandingQuality({ days: 1 })).groups).toEqual(expect.arrayContaining([
       expect.objectContaining({ version: "u2-p6-t2.0", linked: 1, corrected: 1 }),
     ]));

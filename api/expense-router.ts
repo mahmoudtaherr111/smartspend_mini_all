@@ -18,6 +18,7 @@ import {
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { economicKindSql, spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
+import { entryStatsColumns } from "./services/ledger-columns";
 import { beforeCursor, encodeExpenseCursor, ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, parseExpenseCursor, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -199,6 +200,8 @@ type ClarifiedItem = {
   type: string;
   description?: string;
   date?: string;
+  placeHint?: string | null;
+  paymentMethod?: string | null;
   direction?: "incoming" | "outgoing";
   businessId?: number | null;
   person_mentioned?: string;
@@ -289,6 +292,8 @@ export async function saveClarifiedItems(
         subCategory: item.subCategory,
         description: item.description || options.rawText,
         rawText: options.rawText,
+        placeHint: item.placeHint,
+        paymentMethod: item.paymentMethod,
         source: options.source,
         date: clarifiedItemDate(item, options.askedAt),
         contactId: references.contactId,
@@ -2344,19 +2349,7 @@ export const expenseRouter = router({
         // the latest 200 used to be taken, which under-counted any busy month. The bound is
         // a safety net far above a real month.
         const items = await db
-          .select({
-            id: expenses.id,
-            amount: expenses.amount,
-            type: expenses.type,
-            category: expenses.category,
-            subCategory: expenses.subCategory,
-            description: expenses.description,
-            rawText: expenses.rawText,
-            source: expenses.source,
-            date: expenses.date,
-            movementKind: expenses.movementKind,
-            movement: expenses.movement,
-          })
+          .select(entryStatsColumns)
           .from(expenses)
           .where(
             and(

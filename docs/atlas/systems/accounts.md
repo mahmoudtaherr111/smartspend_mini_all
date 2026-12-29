@@ -103,6 +103,7 @@ flowchart LR
     tbl_referrals[("referrals")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_sessions[("sessions")]
+    tbl_staff_second_steps[("staff_second_steps")]
     tbl_store_accounts[("store_accounts")]
     tbl_store_purchases[("store_purchases")]
     tbl_support_assignments[("support_assignments")]
@@ -132,6 +133,7 @@ flowchart LR
   ext_turnstile{{"Cloudflare Turnstile"}}
   sys_ai_center[["AI Center (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
+  sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
@@ -203,6 +205,7 @@ flowchart LR
   mod_accounts ==> tbl_referrals
   mod_accounts ==> tbl_scheduled_cashflows
   mod_accounts ==> tbl_sessions
+  mod_accounts ==> tbl_staff_second_steps
   mod_accounts ==> tbl_store_accounts
   mod_accounts ==> tbl_store_purchases
   mod_accounts ==> tbl_support_assignments
@@ -234,6 +237,7 @@ flowchart LR
   mod_auth --> ext_google_oauth
   mod_auth --> mod_security
   mod_auth --> sys_bank_messages
+  mod_auth --> sys_expense_capture
   mod_auth --> sys_notifications
   mod_auth --> sys_platform
   mod_auth ==> tbl_in_app_notifications
@@ -309,7 +313,7 @@ flowchart LR
 | --- | --- | --- |
 | `accounts` — Account lifecycle | Account deletion: purgeUserData removes every row a user owns, inside the caller's transaction. | 1 |
 | `ai-consent` — Consent to AI reading and the public pages | The person's yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session. | 3 |
-| `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 9 |
+| `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 10 |
 | `security` — Request security | HTTPS redirection and security headers, rate limiting, allowed origins, client IP resolution, ownership checks, checks that a URL the server will call is public HTTPS (and that a web push endpoint is a browser push service), upload signature checks, bot protection and security logging. | 14 |
 | `web-account` — Account UI | Biometric lock and passkeys, the smart profile, business and people settings, and the push prompt. | 14 |
 
@@ -428,6 +432,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
 | `sessions` | D | `accounts`, `auth` | `auth`, `session.listMine` |
+| `staff_second_steps` | A | `accounts` | — |
 | `store_accounts` | A | `accounts` | — |
 | `store_purchases` | A | `accounts` | — |
 | `support_assignments` | A | `accounts` | — |
@@ -442,7 +447,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_profiles` | A | `accounts`, `profile.updateProfile` | — |
 | `user_purpose_counts` | C | `accounts` | — |
 | `user_wallets` | A | `accounts` | `security` |
-| `users` | A | `accounts`, `auth`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth.linkGoogle`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
+| `users` | A | `accounts`, `auth`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `ai-consent`, `auth`, `auth.linkGoogle`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |
 | `voice_calls` | E | `accounts` | — |
 | `voice_line_waiters` | D | `accounts` | — |
@@ -462,20 +467,22 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Depends on: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `AI_GATEWAY_SECRET` | yes | `api/lib/staff-totp.ts` |
+| `AI_GATEWAY_SECRET_PREVIOUS` | yes | `api/lib/staff-totp.ts` |
 | `ALLOWED_ORIGINS` | yes | `api/lib/origin-policy.ts` |
 | `APP_URL` | yes | `api/lib/origin-policy.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/lib/ai-consent.ts` |
 | `FRONTEND_URL` | yes | `api/lib/origin-policy.ts` |
 | `GROQ_API_KEY` | yes | `api/lib/ai-consent.ts` |
-| `JWT_SECRET` | yes | `api/lib/login-protection.ts`, `api/lib/session-validation.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
+| `JWT_SECRET` | yes | `api/lib/login-protection.ts`, `api/lib/session-validation.ts`, `api/lib/staff-totp.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
 | `LOGIN_ACCOUNT_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_IP_BURST_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
 | `LOGIN_IP_MAX_FAILURES` | yes | `api/lib/login-protection.ts` |
@@ -495,7 +502,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/accounts.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>58 files and declarations</summary>
+<details><summary>59 files and declarations</summary>
 
 - `api/auth-router.ts`
 - `api/boot.ts#GET /api/auth/google/callback`
@@ -521,6 +528,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/security-logger.ts`
 - `api/lib/session-validation.ts`
 - `api/lib/ssrf-guard.ts`
+- `api/lib/staff-totp.ts`
 - `api/local-auth-router.ts`
 - `api/local-auth-utils.ts`
 - `api/privacy-router.ts`

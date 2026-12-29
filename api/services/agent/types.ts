@@ -38,6 +38,15 @@ export interface AgentStepInput {
   onText?: (delta: string) => void;
 }
 
+export interface AgentFailedAttempt {
+  provider: string;
+  providerId: number | null;
+  model: string;
+  outcome: string;
+  httpStatus: number;
+  latencyMs: number;
+}
+
 export interface AgentStepAnswer {
   provider: string;
   providerId: number | null;
@@ -50,8 +59,12 @@ export interface AgentStepAnswer {
   cacheWriteTokens: number;
   outputTokens: number;
   costUsd: number;
+  /** False when no admin or published price was found for this model. */
+  priced?: boolean;
   latencyMs: number;
   finishReason?: string;
+  /** Routes that failed before this route answered. */
+  failedAttempts?: AgentFailedAttempt[];
 }
 
 /** What a turn tells the client while it works and when it is done. */

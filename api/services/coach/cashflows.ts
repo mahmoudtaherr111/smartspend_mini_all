@@ -10,6 +10,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, lte, sql, type SQL } from "dri
 import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
 import { balanceGiven } from "../../lib/capture/wallet-links";
+import { validateBusinessOwnership } from "../../lib/ownership-guard";
 import { contactKey } from "../../lib/names/contact-name";
 import { db } from "../../queries/connection";
 import { getSystemSettings } from "../../lib/settings-cache";
@@ -201,18 +202,32 @@ export function canPayCashflow(schedule: Payable, payment: Payment, byHand = fal
   return schedule.kind !== "debt" || (payment.businessId === null && (financial ? financial.kind === "loan" : payment.category === LOAN_CATEGORY && payment.subCategory === LOAN_SUBCATEGORY));
 }
 
-async function assertOwned(user: CoachUser, input: Pick<CashflowInput, "installmentPlanId" | "contactId">): Promise<void> {
+/** Every id a commitment keeps is the person's own: their installment plan, people, business and entry. */
+async function assertOwned(
+  user: CoachUser,
+  input: Pick<CashflowInput, "installmentPlanId" | "contactId" | "beneficiaryContactId" | "businessId" | "originExpenseId">,
+): Promise<void> {
   if (input.installmentPlanId) {
     const [plan] = await db.select({ id: installmentPlans.id }).from(installmentPlans).where(and(
       eq(installmentPlans.id, input.installmentPlanId), eq(installmentPlans.userId, user.userId), eq(installmentPlans.userType, user.userType),
     )).limit(1);
     if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "خطة القسط دي مش موجودة." });
   }
-  if (input.contactId) {
-    const [contact] = await db.select({ id: userContacts.id }).from(userContacts).where(and(
-      eq(userContacts.id, input.contactId), eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType),
+  const people = [...new Set([input.contactId, input.beneficiaryContactId].filter((id): id is number => id != null))];
+  if (people.length) {
+    const own = await db.select({ id: userContacts.id }).from(userContacts).where(and(
+      inArray(userContacts.id, people), eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType),
+    ));
+    if (own.length < people.length) throw new TRPCError({ code: "NOT_FOUND", message: "الشخص ده مش في جهات اتصالك." });
+  }
+  if (input.businessId && !(await validateBusinessOwnership(user.userId, input.businessId, user.userType))) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "المشروع ده مش موجود عندك." });
+  }
+  if (input.originExpenseId) {
+    const [entry] = await db.select({ id: expenses.id }).from(expenses).where(and(
+      eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), eq(expenses.id, input.originExpenseId),
     )).limit(1);
-    if (!contact) throw new TRPCError({ code: "NOT_FOUND", message: "الشخص ده مش في جهات اتصالك." });
+    if (!entry) throw new TRPCError({ code: "NOT_FOUND", message: "العملية دي مش موجودة." });
   }
 }
 
@@ -377,8 +392,7 @@ export async function updateCashflow(
   id: number,
   patch: Partial<Omit<CashflowInput, "source" | "installmentPlanId" | "parentId" | "originExpenseId" | "shape" | "paidSoFar">> & { status?: "active" | "paused" | "ended" },
 ): Promise<void> {
-  await assertOwned(user, { contactId: patch.contactId });
-  if (patch.beneficiaryContactId) await assertOwned(user, { contactId: patch.beneficiaryContactId });
+  await assertOwned(user, { contactId: patch.contactId, beneficiaryContactId: patch.beneficiaryContactId, businessId: patch.businessId });
   const set: Partial<typeof scheduledCashflows.$inferInsert> = {};
   if (patch.provider !== undefined) set.provider = patch.provider;
   if (patch.beneficiaryContactId !== undefined) set.beneficiaryContactId = patch.beneficiaryContactId;

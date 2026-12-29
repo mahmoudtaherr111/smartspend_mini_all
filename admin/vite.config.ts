@@ -36,9 +36,10 @@ export default defineConfig({
       db: path.join(root, "db"),
     },
   },
-  // The public hosts the API is reached through (APP_URL, FRONTEND_URL, the ngrok tunnel): without them Vite refuses
-  // every request that does not come in as localhost, so the phones could not reach this server.
-  server: { port: 3000, strictPort: true, allowedHosts: originPolicy.allowedHosts },
+  // Bind IPv4 loopback by default so the Android emulator (10.0.2.2) and 127.0.0.1 connect on Windows instead of
+  // IPv6-only [::1]; pass `-- --host` when testing on a real phone over LAN. Allowed hosts include APP_URL,
+  // FRONTEND_URL and any tunnel host so Vite does not reject non-localhost Host headers.
+  server: { host: "127.0.0.1", port: 3000, strictPort: true, allowedHosts: originPolicy.allowedHosts },
   build: {
     outDir: path.join(root, "dist/admin"),
     emptyOutDir: true,

@@ -1,8 +1,9 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { trpc } from "@admin/lib/trpc";
 import { Shell } from "./shell/Shell";
-import { SignIn } from "./pages/SignIn";
+import { SignIn, StaffSecondStep } from "./pages/SignIn";
 import { Support } from "./pages/Support";
 import { Today } from "./pages/Today";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -28,23 +29,81 @@ const People = lazy(() => import("./pages/People").then((page) => ({ default: pa
 const Person = lazy(() => import("./pages/Person").then((page) => ({ default: page.Person })));
 
 
-/** Only staff reach the console: anyone else sees the sign-in page, and a signed-in user without the role is told so. */
+/** Only staff reach the console: anyone else sees the sign-in page, and verified second-step sessions open the shell. */
 export default function App() {
-  const session = trpc.adminConsole.session.useQuery(undefined, {
+  const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
+  // Kept above the open-state branch so window-focus refetches after confirmSetup never discard recovery codes
+  // before the admin finishes saving them.
+  const [pendingRecoveryCodes, setPendingRecoveryCodes] = useState<string[] | null>(null);
+  const status = trpc.staffAccess.status.useQuery(undefined, {
     retry: false,
+    refetchOnWindowFocus: pendingRecoveryCodes === null,
   });
   // A new page gets a fresh boundary, so one broken page never blocks the others.
   const location = useLocation();
 
-  if (session.isLoading) return <Loading full />;
-  if (!session.data) {
-    const code = session.error?.data?.code;
-    return <SignIn forbidden={code === "FORBIDDEN"} />;
+  // When a staff session's console window expires or network access is revoked mid-use, any admin query/mutation
+  // answers FORBIDDEN with limitKind "staff_second_step" or "admin_network"; re-check status immediately.
+  useEffect(() => {
+    const bounceIfLocked = (error: unknown) => {
+      const data = (error as { data?: { code?: string; limitKind?: string } } | null)?.data;
+      if (data?.code === "FORBIDDEN" && (data?.limitKind === "staff_second_step" || data?.limitKind === "admin_network")) {
+        void utils.staffAccess.status.invalidate();
+      }
+    };
+    const unsubQuery = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "error") return;
+      const head = event.query.queryKey[0];
+      const isStaffStatus = Array.isArray(head) && head[0] === "staffAccess" && head[1] === "status";
+      if (!isStaffStatus) bounceIfLocked(event.action.error);
+    });
+    const unsubMutation = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type === "updated" && event.action.type === "error") {
+        bounceIfLocked(event.action.error);
+      }
+    });
+    return () => {
+      unsubQuery();
+      unsubMutation();
+    };
+  }, [queryClient, utils]);
+
+  if (status.isLoading) return <Loading full />;
+  const statusErrorData = status.error?.data as { code?: string; limitKind?: string } | undefined;
+  if (!status.data || statusErrorData?.code === "FORBIDDEN" || statusErrorData?.code === "UNAUTHORIZED") {
+    const forbidden = statusErrorData?.code === "FORBIDDEN";
+    const networkBlocked = forbidden && statusErrorData?.limitKind === "admin_network";
+    return (
+      <SignIn
+        forbidden={forbidden}
+        networkBlocked={networkBlocked}
+        forbiddenMessage={networkBlocked ? status.error?.message : undefined}
+        onRetry={() => {
+          void utils.staffAccess.status.invalidate();
+        }}
+      />
+    );
+  }
+  if (pendingRecoveryCodes || status.data.state !== "open") {
+    return (
+      <StaffSecondStep
+        state={status.data.state === "needs_setup" ? "needs_setup" : "needs_code"}
+        name={status.data.name}
+        recoveryCodes={pendingRecoveryCodes}
+        onEnrolled={(codes) => setPendingRecoveryCodes(codes)}
+        onUnlocked={() => {
+          setPendingRecoveryCodes(null);
+          void utils.staffAccess.status.invalidate();
+          void utils.adminConsole.session.invalidate();
+        }}
+      />
+    );
   }
 
-  const isAdmin = session.data.role === "admin";
+  const isAdmin = status.data.role === "admin";
   return (
-    <Shell name={session.data.name} isAdmin={isAdmin}>
+    <Shell name={status.data.name} isAdmin={isAdmin}>
       <ErrorBoundary key={location.pathname}>
         <Suspense fallback={<Loading />}>
           <Routes>

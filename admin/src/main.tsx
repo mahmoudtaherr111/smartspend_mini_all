@@ -11,7 +11,15 @@ import "./admin.css";
 const queryClient = new QueryClient({
   defaultOptions: {
     // An admin reads live numbers: no stale cache across tabs, one retry on a network blip.
-    queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: true },
+    queries: {
+      staleTime: 15_000,
+      retry: (failureCount, error) => {
+        const code = (error as { data?: { code?: string } } | null)?.data?.code;
+        if (code === "FORBIDDEN" || code === "UNAUTHORIZED") return false;
+        return failureCount < 1;
+      },
+      refetchOnWindowFocus: true,
+    },
   },
 });
 

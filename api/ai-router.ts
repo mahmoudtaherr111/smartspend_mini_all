@@ -2,6 +2,7 @@ import { z } from "zod";
 import { translateLabel, translateText } from "./lib/messages/translate";
 import { monthlySummaryPeriod } from "./services/report-language";
 import {
+  cachedMonthlyInsightsOutputSchema,
   compareMonthsOutputSchema,
   monthlyInsightsOutputSchema,
   parseExpenseOutputSchema,
@@ -816,6 +817,7 @@ export const aiRouter = router({
   // ─── Financial Copilot: Get Cached Monthly Insights (Premium UX) ───
   getCachedMonthlyInsights: authedProcedure
     .input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }))
+    .output(cachedMonthlyInsightsOutputSchema)
     .query(async ({ ctx, input }) => {
       const summary = await db
         .select()

@@ -431,6 +431,16 @@ List<Object?>? optionalList(
   );
 }
 
+/// Reads a required dynamic/unknown field whose key must be present (explicit `null` is allowed when nullable).
+Object? requireDynamic(
+  Map<String, Object?> json,
+  String key, {
+  required String type,
+}) {
+  _requireKey(json, key, type: type, expected: 'Object?');
+  return json[key];
+}
+
 /// Validates that a top-level procedure response is a JSON object map before passing it to a DTO decoder.
 Map<String, Object?> requirePayloadObject(
   Object? value, {
@@ -442,6 +452,18 @@ Map<String, Object?> requirePayloadObject(
     typeName: type,
     field: '<root>',
     expected: 'Map<String, Object?>',
+    actual: value == null ? 'null' : value.runtimeType.toString(),
+  );
+}
+
+/// Validates that a top-level procedure response is a JSON array before decoding its DTO items.
+List<Object?> requirePayloadList(Object? value, {required String type}) {
+  if (value is List<Object?>) return value;
+  if (value is List) return List<Object?>.from(value);
+  throw ApiContractException(
+    typeName: type,
+    field: '<root>',
+    expected: 'List',
     actual: value == null ? 'null' : value.runtimeType.toString(),
   );
 }

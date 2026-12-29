@@ -14,7 +14,7 @@ import { getSystemSettings } from "./lib/settings-cache";
 import { invalidateFinanceUserCache } from "./services/finance-semantic-layer/cache";
 import { recordModelCalls } from "./lib/ai-ledger";
 import { resolveFeatureRoutes } from "./lib/feature-routes";
-import { executeLlmChain } from "./lib/llm-router";
+import { executeLlmChain, LlmChainError } from "./lib/llm-router";
 import { assertAiBudget, clampOutputTokens, trackAiTokens } from "./lib/ai-usage-policy";
 
 const BUSINESS_TYPES = [
@@ -159,6 +159,7 @@ export const businessRouter = router({
           })),
         };
       } catch (err) {
+        if (err instanceof LlmChainError) recordModelCalls(ctx.user, "business", err.attempts, { tokens: 0 });
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           cause: err,

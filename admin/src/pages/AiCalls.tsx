@@ -12,6 +12,10 @@ import { CHANNEL, count, dayTime, usd, word } from "../ui/words";
 
 type Call = inferRouterOutputs<AppRouter>["adminConsole"]["aiCalls"]["rows"][number];
 
+const isFailedCall = (call: Pick<Call, "outcome" | "httpStatus">) =>
+  (call.outcome !== undefined && call.outcome !== "ok") ||
+  (call.httpStatus !== null && call.httpStatus !== undefined && (call.httpStatus === 0 || call.httpStatus >= 400));
+
 const PERIODS = [
   { days: 1, label: "النهارده" },
   { days: 7, label: "آخر 7 أيام" },
@@ -53,9 +57,14 @@ function Anatomy({ call }: { call: Call }) {
           </ul>
         </div>
       )}
-      {call.httpStatus && call.httpStatus >= 400 && (
+      {isFailedCall(call) && (
         <p className="rounded-lg bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
-          النداء فشل (كود {call.httpStatus}). التطبيق جرّب الموديل الاحتياطي لو موجود.
+          النداء فشل ({call.httpStatus && call.httpStatus >= 400 ? `كود ${call.httpStatus}` : call.outcome && call.outcome !== "ok" ? call.outcome : "انقطع الاتصال"}). التطبيق جرّب الموديل الاحتياطي لو موجود.
+        </p>
+      )}
+      {call.priced === false && (
+        <p className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+          الموديل ده مالوش سعر محفوظ، فالتكلفة اتحسبت $0. حدّد سعره من «إعداد الذكاء».
         </p>
       )}
       {call.finishReason && call.finishReason !== "stop" && call.finishReason !== "STOP" && (
@@ -93,6 +102,9 @@ export function AiCalls() {
         title="نداءات الذكاء"
         description="كل مرة التطبيق سأل موديل ذكاء: مين، ليه، أنهي موديل رد، بكام توكن، وكلّف كام. اضغط على أي نداء تشوف التفاصيل."
       />
+      <p className="mb-3 text-xs text-muted-foreground">
+        لتكلفة الشهور اللي فاتت (حتى أكتر من 90 يوم) جنب الإيراد الشهري، افتح صفحة <Link className="underline" to="/money">الفلوس</Link>.
+      </p>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {PERIODS.map((period) => (
           <Button key={period.days} size="sm" variant={days === period.days ? "default" : "outline"} onClick={() => { setDays(period.days); setPage(1); }}>
@@ -198,7 +210,8 @@ export function AiCalls() {
                       </td>
                       <td className="px-3 py-2">
                         {word(CHANNEL, call.channel)}
-                        {call.httpStatus && call.httpStatus >= 400 && <Badge variant="destructive" className="ms-2">فشل</Badge>}
+                        {isFailedCall(call) && <Badge variant="destructive" className="ms-2">فشل</Badge>}
+                        {call.priced === false && <Badge variant="outline" className="ms-2">من غير سعر</Badge>}
                       </td>
                       <td className="px-3 py-2" dir="ltr" style={{ textAlign: "right" }}>{call.model}</td>
                       <td className="num px-3 py-2">{count(call.input)} / {count(call.output)}</td>

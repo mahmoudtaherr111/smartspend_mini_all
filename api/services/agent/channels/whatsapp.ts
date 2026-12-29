@@ -19,17 +19,17 @@
  * (`whatsapp_ack_mode`); anything else is one reply, with up to three next questions as buttons. Our own words are in
  * the language of the person's app. Every message we send is recorded with what Meta billed for it.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
-import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
+import { localUsers, users, whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
 import { hasAiConsent } from "../../../lib/ai-consent";
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
 import { translateText } from "../../../lib/messages/translate";
-import { executeSlidingWindowRateLimit, stateClaim, stateLease } from "../../../lib/redis-client";
+import { executeSlidingWindowRateLimit, stateClaim, stateDel, stateLease, stateSet, stateTake } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import {
   downloadMedia,
@@ -406,15 +406,50 @@ async function messagesTodayGlobal(): Promise<number> {
 
 const LINK_ATTEMPT_LIMIT = 5;
 const LINK_ATTEMPT_WINDOW_MS = 15 * 60_000;
+const LINK_MOVE_TTL_SECONDS = 600;
+const LINK_NOT_ME = "link:notme";
+const LINK_MOVE_CONFIRM = "link:move:confirm:";
+const LINK_MOVE_CANCEL = "link:move:cancel:";
+
+interface PendingLinkMove {
+  targetOwner: Owner;
+  bsuid: string | null;
+  sender: string | null;
+}
 
 /** A code the app shows and the person sends from WhatsApp: whoever sends it links that WhatsApp to the account. */
 export async function createLinkCode(owner: Owner): Promise<{ code: string; expiresInSeconds: number }> {
   return issueLinkCode(owner);
 }
 
-async function linkWith(code: string, row: Row): Promise<Owner | null> {
-  const owner = await takeLinkCode(code);
-  if (!owner) return null;
+function maskEmail(email: string): string {
+  const [local, domain] = email.trim().split("@");
+  if (!local || !domain) return "";
+  return `${local[0]}•••@${domain}`;
+}
+
+/** A privacy-safe label for the account being linked: name plus masked phone tail or email. */
+async function accountLabel(owner: Owner): Promise<string> {
+  if (owner.userType === "oauth") {
+    const [row] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, owner.userId)).limit(1);
+    const name = row?.name?.trim() || "";
+    const contact = row?.email ? maskEmail(row.email) : "";
+    if (name && contact) return `${name} (${contact})`;
+    return name || contact || "SmartSpend";
+  }
+  const [row] = await db
+    .select({ name: localUsers.name, phone: localUsers.phone, email: localUsers.email })
+    .from(localUsers)
+    .where(eq(localUsers.id, owner.userId))
+    .limit(1);
+  const name = row?.name?.trim() || "";
+  const phoneTail = row?.phone && row.phone.length >= 4 ? `•••• ${row.phone.slice(-4)}` : "";
+  const contact = phoneTail || (row?.email ? maskEmail(row.email) : "");
+  if (name && contact) return `${name} (${contact})`;
+  return name || contact || "SmartSpend";
+}
+
+async function applyLink(owner: Owner, row: Row): Promise<void> {
   const now = new Date();
   // A WhatsApp belongs to one account: linking it here unlinks it from any other.
   if (row.bsuid) await db.update(whatsappContacts).set({ bsuid: null }).where(eq(whatsappContacts.bsuid, row.bsuid));
@@ -424,7 +459,34 @@ async function linkWith(code: string, row: Row): Promise<Owner | null> {
     .values({ userId: owner.userId, userType: owner.userType, bsuid: row.bsuid, waNumber: row.sender, linkedAt: now, lastInboundAt: row.receivedAt })
     .onDuplicateKeyUpdate({ set: { bsuid: row.bsuid, waNumber: row.sender, linkedAt: now, lastInboundAt: row.receivedAt, updatedAt: now } });
   await db.update(whatsappInbound).set({ userId: owner.userId, userType: owner.userType }).where(eq(whatsappInbound.id, row.id));
-  return owner;
+}
+
+async function linkWelcome(owner: Owner): Promise<{ text: string; buttons: ReplyButton[] }> {
+  const [language, label, opening] = await Promise.all([
+    savedAppLanguage(owner.userId, owner.userType),
+    accountLabel(owner),
+    loadStarterContext(owner),
+  ]);
+  const questions = pickStarters(opening, language, { usedToday: [] }).map((starter) => starter.prompt);
+  const text =
+    language === "en"
+      ? `Done — this WhatsApp is now linked to "${label}" on SmartSpend ✅\n` +
+        `Send what you spent ("coffee 50, Uber 120") or a voice note and I'll record it. You'll see ✅ on your message, ` +
+        `and the details with an undo button will arrive in the app. You can ask about your money any time. If this isn't your account, tap "Not me".`
+      : `تمام، الواتساب ده اتربط بحساب «${label}» في SmartSpend ✅\n` +
+        `ابعتلي اللي صرفته زي ما بتقوله («قهوة 50 وأوبر 120») أو فويس نوت، وأنا أسجله. لما يتسجل هحط ✅ على رسالتك، ` +
+        `والتفاصيل وزرار التراجع هيوصلوك إشعار من التطبيق. وتقدر تسألني عن فلوسك في أي وقت. لو ده مش حسابك دوس «مش أنا».`;
+  const buttons: ReplyButton[] = [
+    { id: LINK_NOT_ME, title: translateText("مش أنا", language) },
+    ...questionButtons(questions, opening, language).slice(0, 2),
+  ];
+  return { text, buttons };
+}
+
+function sameSender(pending: PendingLinkMove, row: Row): boolean {
+  if (pending.bsuid && row.bsuid && pending.bsuid === row.bsuid) return true;
+  if (pending.sender && row.sender && pending.sender === row.sender) return true;
+  return false;
 }
 
 /** Unlinks the account's WhatsApp (from the app or by «إلغاء الربط»); the conversation stays in the app. */
@@ -628,6 +690,44 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const first = rows[0];
   const owner: Owner | null = first.userId && first.userType ? { userId: first.userId, userType: first.userType as Owner["userType"] } : null;
 
+  // Link safety buttons run before plan/chat gates so anyone can always unlink ("مش أنا") or confirm/cancel a link move.
+  for (const row of rows) {
+    if (row.kind !== "button" || !row.payload) continue;
+    const to = row.sender ?? row.bsuid ?? "";
+    if (row.payload === LINK_NOT_ME) {
+      const currentOwner = owner ?? ((await ownerOfSender({ bsuid: row.bsuid ?? undefined, phone: row.sender ?? undefined })) as Owner | null);
+      if (currentOwner) {
+        const language = await savedAppLanguage(currentOwner.userId, currentOwner.userType);
+        await unlinkWhatsApp(currentOwner);
+        if (to) tell(to, translateText("تمام، فكّينا ربط الواتساب ده من الحساب فورًا ومفيش حاجة هتتبعتله.", language));
+      } else if (to) {
+        tell(to, "الواتساب ده مش مربوط بأي حساب دلوقتي.");
+      }
+      return { outcome: "done", owner: null, sends };
+    }
+    if (row.payload.startsWith(LINK_MOVE_CANCEL)) {
+      const token = row.payload.slice(LINK_MOVE_CANCEL.length);
+      if (token) await stateDel(`wa:link-move:${token}`);
+      const language = owner ? await savedAppLanguage(owner.userId, owner.userType) : "ar";
+      if (to) tell(to, translateText("تمام، الواتساب فضل مربوط بحسابك زي ما هو.", language));
+      return { outcome: "done", owner, sends };
+    }
+    if (row.payload.startsWith(LINK_MOVE_CONFIRM)) {
+      const token = row.payload.slice(LINK_MOVE_CONFIRM.length);
+      const raw = token ? await stateTake(`wa:link-move:${token}`) : null;
+      const pending = raw ? (JSON.parse(raw) as PendingLinkMove) : null;
+      if (!pending || !sameSender(pending, row)) {
+        const language = owner ? await savedAppLanguage(owner.userId, owner.userType) : "ar";
+        if (to) tell(to, translateText("الطلب ده خلص وقته. لو لسه عايز تنقل الربط، ابعت كود جديد من التطبيق.", language));
+        return { outcome: "done", owner, sends };
+      }
+      await applyLink(pending.targetOwner, row);
+      const welcome = await linkWelcome(pending.targetOwner);
+      if (to) tell(to, welcome.text, welcome.buttons);
+      return { outcome: "done", owner: pending.targetOwner, sends };
+    }
+  }
+
   // Read link codes before acting as any existing owner so linking to a new account always takes precedence.
   {
     const senderId = last.bsuid ?? last.sender ?? "unknown";
@@ -643,13 +743,36 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
         }
         return { outcome: "ignored", owner: null, sends };
       }
-      const linkedOwner = await linkWith(code, row);
-      if (linkedOwner) {
-        const language = await savedAppLanguage(linkedOwner.userId, linkedOwner.userType);
-        const opening = await loadStarterContext(linkedOwner);
-        const questions = pickStarters(opening, language, { usedToday: [] }).map((starter) => starter.prompt);
-        tell(row.sender ?? row.bsuid ?? "", translateText(WELCOME, language), questionButtons(questions, opening, language));
-        return { outcome: "done", owner: linkedOwner, sends };
+      const targetOwner = await takeLinkCode(code);
+      if (targetOwner) {
+        const currentOwner =
+          owner ?? ((await ownerOfSender({ bsuid: row.bsuid ?? undefined, phone: row.sender ?? undefined })) as Owner | null);
+        const to = row.sender ?? row.bsuid ?? "";
+        if (currentOwner && (currentOwner.userId !== targetOwner.userId || currentOwner.userType !== targetOwner.userType)) {
+          const token = randomBytes(9).toString("base64url");
+          await stateSet(
+            `wa:link-move:${token}`,
+            LINK_MOVE_TTL_SECONDS,
+            JSON.stringify({ targetOwner, bsuid: row.bsuid, sender: row.sender } satisfies PendingLinkMove),
+          );
+          const [currentLanguage, targetLabel] = await Promise.all([
+            savedAppLanguage(currentOwner.userId, currentOwner.userType),
+            accountLabel(targetOwner),
+          ]);
+          const prompt =
+            currentLanguage === "en"
+              ? `This WhatsApp is currently linked to another account. Do you want to switch it to "${targetLabel}"?`
+              : `الواتساب ده مربوط بحساب تاني دلوقتي. عايز تنقله لحساب «${targetLabel}»؟`;
+          tell(to, prompt, [
+            { id: `${LINK_MOVE_CONFIRM}${token}`, title: translateText("أيوه، انقله", currentLanguage) },
+            { id: `${LINK_MOVE_CANCEL}${token}`, title: translateText("لأ، خليه زي ما هو", currentLanguage) },
+          ]);
+          return { outcome: "done", owner: currentOwner, sends };
+        }
+        await applyLink(targetOwner, row);
+        const welcome = await linkWelcome(targetOwner);
+        tell(to, welcome.text, welcome.buttons);
+        return { outcome: "done", owner: targetOwner, sends };
       }
     }
     if (triedCode) {

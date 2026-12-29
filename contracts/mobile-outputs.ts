@@ -465,6 +465,7 @@ export const planStepOutputSchema = z.object({
   id: z.number().int(),
   title: z.string(),
   kind: z.string().optional().describe("smartspend:webOnly"),
+  target: z.record(z.string(), z.unknown()).nullable().optional().describe("smartspend:webOnly"),
   status: z.string(),
   dueDay: z.string().nullable().optional().describe("smartspend:webOnly"),
   doneAt: z.string().nullable().optional().describe("smartspend:webOnly"),
@@ -867,6 +868,84 @@ export const monthlyInsightsOutputSchema = z.object({
   persisted: z.boolean().optional(),
 });
 
+export const cachedMonthlyInsightsOutputSchema = z.object({
+  exists: z.boolean(),
+  insights: z.string().nullable(),
+  model: z.string().nullable().optional(),
+  createdAt: wireDateSchema.nullable().optional(),
+  isPreCloseDraft: z.boolean(),
+});
+
+export const goalContributionOutputSchema = z.object({
+  id: z.number().int(),
+  amount: moneyDecimalSchema,
+  createdAt: wireDateSchema.nullable(),
+});
+
+export const keptMoneyOutputSchema = z.object({
+  value: moneyNumberSchema,
+  currency: z.string(),
+});
+
+export const captureCounterpartyOutputSchema = z.object({
+  type: z.string(),
+  name: z.string().nullable(),
+  merchantKey: z.string().nullable().optional(),
+  phoneTail: z.string().nullable(),
+  ipa: z.string().nullable().optional(),
+  identityHmac: z.string().optional().describe("smartspend:webOnly"),
+  identityKind: z.enum(["phone", "name"]).optional().describe("smartspend:webOnly"),
+});
+
+export const pendingCaptureReadingOutputSchema = z.object({
+  readerVersion: z.string().describe("smartspend:webOnly"),
+  kind: z.string(),
+  direction: z.enum(["in", "out", "internal"]).nullable(),
+  confidence: z.enum(["certain", "likely", "unsure"]),
+  amount: keptMoneyOutputSchema.nullable(),
+  currencyInferred: z.boolean().optional().describe("smartspend:webOnly"),
+  amountEgp: keptMoneyOutputSchema.nullable().optional().describe("smartspend:webOnly"),
+  fee: keptMoneyOutputSchema.nullable().optional().describe("smartspend:webOnly"),
+  balanceAfter: keptMoneyOutputSchema.nullable().optional().describe("smartspend:webOnly"),
+  cardSuffix: z.string().nullable(),
+  accountSuffix: z.string().nullable(),
+  counterparty: captureCounterpartyOutputSchema.nullable(),
+  occurredAt: z.string().optional().describe("smartspend:webOnly"),
+  timeFromMessage: z.boolean().optional().describe("smartspend:webOnly"),
+  missing: z.array(z.string()).optional().describe("smartspend:webOnly"),
+  sourceSlug: z.string().nullable(),
+  sourceName: bilingualNameOutputSchema.nullable(),
+  sender: z.string().nullable().optional().describe("smartspend:webOnly"),
+  referenceHmac: z.string().nullable().optional().describe("smartspend:webOnly"),
+  readBy: z.enum(["reader", "model"]).optional().describe("smartspend:webOnly"),
+  imported: z.boolean().optional().describe("smartspend:webOnly"),
+  readAgain: z.boolean().optional().describe("smartspend:webOnly"),
+  walletPending: z.boolean().optional().describe("smartspend:webOnly"),
+  markedWalletId: z.number().int().nullable().optional().describe("smartspend:webOnly"),
+  statesTime: z.boolean().optional().describe("smartspend:webOnly"),
+  cardKind: z.string().nullable().optional().describe("smartspend:webOnly"),
+  modelRead: z.unknown().optional().describe("smartspend:webOnly"),
+});
+
+export const pendingCaptureSuggestionOutputSchema = z.object({
+  type: z.enum(["expense", "income", "transfer"]),
+  direction: z.enum(["incoming", "outgoing"]).nullable(),
+  categoryId: z.string(),
+  subCategoryId: z.string(),
+  amountEgp: moneyNumberSchema.nullable(),
+  from: z.enum(["memory", "catalog", "model", "default"]),
+  category: z.string(),
+  subCategory: z.string(),
+});
+
+export const pendingCaptureEventOutputSchema = z.object({
+  eventId: z.number().int(),
+  createdAt: wireDateSchema,
+  reading: pendingCaptureReadingOutputSchema,
+  possibleDuplicate: z.boolean(),
+  suggestion: pendingCaptureSuggestionOutputSchema,
+});
+
 /**
  * Named DTO schemas emitted by `scripts/atlas/emit/dart.ts` into
  * `mobile/packages/smartspend_api/lib/src/generated/contracts.g.dart`.
@@ -952,6 +1031,13 @@ export const MOBILE_DTO_SCHEMAS = {
   CompareMonthsDataDto: compareMonthsDataOutputSchema,
   CompareMonthsDto: compareMonthsOutputSchema,
   MonthlyInsightsDto: monthlyInsightsOutputSchema,
+  CachedMonthlyInsightsDto: cachedMonthlyInsightsOutputSchema,
+  GoalContributionDto: goalContributionOutputSchema,
+  KeptMoneyDto: keptMoneyOutputSchema,
+  CaptureCounterpartyDto: captureCounterpartyOutputSchema,
+  PendingCaptureReadingDto: pendingCaptureReadingOutputSchema,
+  PendingCaptureSuggestionDto: pendingCaptureSuggestionOutputSchema,
+  PendingCaptureEventDto: pendingCaptureEventOutputSchema,
 } as const;
 
 /** Procedure paths whose routers enforce these output schemas via `.output(...)` and have live DB contract fixtures. */
@@ -981,11 +1067,14 @@ export const MOBILE_OUTPUT_PROCEDURES = {
   "coach.overview": "CoachOverviewDto",
   "budget.list": "BudgetListDto",
   "goals.list": "GoalsListDto",
+  "goals.contributions": "List<GoalContributionDto>",
   "profile.listContacts": "ContactListDto",
   "profile.getSmartProfile": "SmartProfileDto",
   "capture.activity": "List<CaptureActivityItemDto>",
+  "capture.pending": "List<PendingCaptureEventDto>",
   "capture.ignoreTarget": "NotMinePreviewDto",
   "ai.compareMonths": "CompareMonthsDto",
+  "ai.getCachedMonthlyInsights": "CachedMonthlyInsightsDto",
 } as const;
 
 /** AI/media procedures that also enforce `.output(...)` schemas on the router (verified statically & in unit tests). */

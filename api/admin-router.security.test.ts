@@ -66,6 +66,7 @@ let nextUserId = 1000;
 function context(
   role: UnifiedUser["role"] | null,
   type: UnifiedUser["type"] = "local",
+  staffOpen = true,
 ): Context {
   return {
     user: role
@@ -75,6 +76,7 @@ function context(
           type,
           role,
           plan: role === "admin" ? "free" : "ultra",
+          ...(role !== "user" && staffOpen ? { staffUntil: Date.now() + 3_600_000 } : {}),
         }
       : null,
     req: new Request("http://localhost/api/trpc"),
@@ -149,7 +151,7 @@ beforeEach(() => {
   });
 });
 
-describe("all actual administrative procedures deny non-admin callers", () => {
+describe("all actual administrative procedures deny non-admin callers and unverified staff sessions", () => {
   const entries = Object.entries(administrativeRouter._def.procedures);
   it("mounts only live procedures (none undefined)", () => {
     expect(entries.length).toBeGreaterThan(0);
@@ -176,6 +178,18 @@ describe("all actual administrative procedures deny non-admin callers", () => {
             code: role ? "FORBIDDEN" : "UNAUTHORIZED",
           });
         }
+        // An admin session that has not verified its second step is refused every admin procedure.
+        await expect(
+          callTRPCProcedure({
+            router: administrativeRouter,
+            path,
+            type: procedure._def.type,
+            ctx: context("admin", type, false),
+            getRawInput: async () => ({}),
+            signal: undefined,
+            batchIndex: 0,
+          }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
       }
       expect(execute).not.toHaveBeenCalled();
     });

@@ -64,6 +64,24 @@ export const entryExportColumns = {
   date: entryColumns.date,
 } as const satisfies Record<EntryExportColumnKey, AnyColumn>;
 
+/**
+ * Compact projection derived from `entryColumns` for monthly statistics and the client's budget / electronic-payment
+ * tabs: loads the full month without unused columns while reusing the single shared `entryColumns` definition.
+ */
+export const entryStatsColumns = {
+  id: entryColumns.id,
+  amount: entryColumns.amount,
+  type: entryColumns.type,
+  category: entryColumns.category,
+  subCategory: entryColumns.subCategory,
+  description: entryColumns.description,
+  rawText: entryColumns.rawText,
+  source: entryColumns.source,
+  date: entryColumns.date,
+  movementKind: entryColumns.movementKind,
+  movement: entryColumns.movement,
+} as const;
+
 /** Bookkeeping and metadata columns selected alongside `entryColumns` by full ledger page readers. */
 export const entryBookkeepingColumns = {
   userId: expenses.userId,

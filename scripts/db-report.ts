@@ -161,9 +161,10 @@ async function runReport() {
     // Print to stdout
     console.log(md);
 
-    // Save to docs/reports/STORAGE_BASELINE.md if requested or if flag is passed
+    // Save to .agents/reports/STORAGE_BASELINE.md if requested or if flag is passed
     if (process.argv.includes("--save-baseline")) {
-      const baselinePath = path.resolve(process.cwd(), "docs", "reports", "STORAGE_BASELINE.md");
+      const baselinePath = path.resolve(process.cwd(), ".agents", "reports", "STORAGE_BASELINE.md");
+      fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
       fs.writeFileSync(baselinePath, md, "utf8");
       console.log(`\nBaseline successfully written to ${baselinePath}`);
     }

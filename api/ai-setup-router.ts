@@ -23,6 +23,7 @@ import { buildProviderChain } from "./lib/llm-provider-chain";
 import { defaultGeminiModelForPlan, mapModelName } from "./lib/model-mapper";
 import { builtinRouting } from "./lib/understanding/routes";
 import { openProviderKey } from "./lib/provider-key-crypto";
+import { assertSafePublicHttpsUrl } from "./lib/ssrf-guard";
 import { getSystemSettings } from "./lib/settings-cache";
 import { adminProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
@@ -139,6 +140,9 @@ export const aiSetupRouter = router({
   }),
 
   saveModel: adminProcedure.input(modelInput).mutation(async ({ ctx, input }) => {
+    if (input.isActive && input.inputPricePer1M === 0 && input.outputPricePer1M === 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "ماينفعش تشغّل موديل من غير سعر. اكتب سعر الدخول أو الخروج الأول." });
+    }
     const [provider] = await db.select({ id: aiProviders.id }).from(aiProviders).where(eq(aiProviders.id, input.providerId)).limit(1);
     if (!provider) throw new TRPCError({ code: "NOT_FOUND", message: "الموصل ده مش موجود." });
     const values = {
@@ -228,9 +232,18 @@ export const aiSetupRouter = router({
       }
     }
 
+    const protocol = asLlmProtocol(provider.protocol);
+    if (protocol !== "gemini") {
+      try {
+        await assertSafePublicHttpsUrl(provider.baseUrl);
+      } catch {
+        return { ok: false as const, message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح." };
+      }
+    }
+
     try {
       const result = await executeLlmChain(
-        [{ slug: provider.slug, protocol: asLlmProtocol(provider.protocol), baseUrl: provider.baseUrl, apiKey, model: model.modelId, priority: 0, providerId: provider.id, suppressReasoning: model.supportsReasoning }],
+        [{ slug: provider.slug, protocol, baseUrl: provider.baseUrl, apiKey, model: model.modelId, priority: 0, providerId: provider.id, suppressReasoning: model.supportsReasoning }],
         {
           systemPrompt: "You check that a model answers. Reply with JSON only.",
           userPrompt: 'Return {"ok": true, "reply": "<the Egyptian Arabic word for \\"ready\\">"}.',

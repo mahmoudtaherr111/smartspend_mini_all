@@ -12,7 +12,7 @@ import { MOBILE_DTO_SCHEMAS, MOBILE_OUTPUT_PROCEDURES } from "../../../contracts
 export const MOBILE_API_GENERATED_DIR = "mobile/packages/smartspend_api/lib/src/generated";
 
 /** Builders that only staff may call. The mobile app is for users, so their procedures stay out of its catalog. */
-const STAFF_BUILDERS = new Set(["adminProcedure", "moderatorProcedure"]);
+const STAFF_BUILDERS = new Set(["adminProcedure", "moderatorProcedure", "staffDoorProcedure"]);
 
 const KIND_CLASS: Record<string, string> = {
   query: "ApiQuery",
@@ -266,7 +266,9 @@ function decodeExpr(kind: FieldKind, presence: FieldPresence, dtoName: string, k
     case "map":
       return `${decoderFn("Object", presence)}(${args})`;
     case "unknown":
-      return `json['${key}']`;
+      return presence === "required" || presence === "requiredNullable"
+        ? `requireDynamic(${args})`
+        : `json['${key}']`;
     case "dto":
       return presence === "required"
         ? `${kind.name}.fromJson(requireObject(${args}))`

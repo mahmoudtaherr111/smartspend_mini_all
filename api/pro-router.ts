@@ -354,6 +354,9 @@ export const proRouter = router({
       if (result.outcome === "owned_by_another_account") {
         throw new TRPCError({ code: "FORBIDDEN", message: "عملية الشراء دي مسجلة على حساب تاني." });
       }
+      if (result.outcome === "test_purchase_not_allowed") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "مشتريات التجربة مش مسموح بيها للحساب ده." });
+      }
       if (result.outcome === "unknown_purchase") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "المتجر ما أكدش عملية الشراء دي." });
       }
