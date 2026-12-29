@@ -1,6 +1,7 @@
 // Focused checks for database credential parsing, db-doctor journal logic, storage status severity, and container/CI settings.
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { areMigrationsCurrent } from "../db/app-stop";
 import { databaseName, mysqlConnectionConfig } from "../db/sign-in";
 import { evaluateJournal, shouldFailDoctor, type MigrationFile } from "../scripts/db-doctor";
 
@@ -141,6 +142,32 @@ describe("db-doctor journal and strict evaluation", () => {
     const gapped = evaluateJournal(files, [{ hash: "h1", createdAt: 1000 }, { hash: "h3", createdAt: 3000 }], 10);
     expect(gapped.journalErrors[0]).toContain("0002_ledger");
     expect(shouldFailDoctor({ problems: [], journal: gapped, strict: false, allowPending: false, checkJournal: true })).toBe(true);
+  });
+
+  it("checks readiness migration state while ignoring app-stopped markers and accepting numeric strings", () => {
+    expect(
+      areMigrationsCurrent(
+        [1000, 2000],
+        [
+          { hash: "h1", created_at: "1000" },
+          { hash: "app-stopped:0002_ledger", created_at: null },
+          { hash: "h2", created_at: 2000 },
+        ],
+      ),
+    ).toBe(true);
+    expect(
+      areMigrationsCurrent(
+        [1000, 2000, 3000],
+        [
+          { hash: "h1", created_at: 1000 },
+          { hash: "app-stopped:0002_ledger", created_at: null },
+          { hash: "h2", created_at: 2000 },
+        ],
+      ),
+    ).toBe(false);
+    expect(areMigrationsCurrent([1000], [])).toBe(false);
+    expect(areMigrationsCurrent([1000], [{ hash: "app-stopped:0001_init", created_at: 1000 }])).toBe(false);
+    expect(areMigrationsCurrent([], [])).toBe(true);
   });
 });
 
