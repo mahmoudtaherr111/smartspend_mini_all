@@ -514,6 +514,7 @@ export const cashPositionOutputSchema = z.object({
   freeBeforeIncome: moneyNumberSchema.nullable(),
   freeWithConfirmedIncome: moneyNumberSchema.nullable().optional().describe("smartspend:webOnly"),
   unmarked: z.array(z.unknown()).optional(),
+  occurrences: z.array(z.unknown()).optional().describe("smartspend:webOnly"),
   duesUnconfirmed: z.array(z.unknown()).optional().describe("smartspend:webOnly"),
   duesUnknownAmount: z.array(titledItemOutputSchema).describe("smartspend:dartOptional"),
   undated: z.array(titledItemOutputSchema).describe("smartspend:dartOptional"),
