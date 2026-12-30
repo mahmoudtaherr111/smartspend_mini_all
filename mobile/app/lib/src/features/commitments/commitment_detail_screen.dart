@@ -118,9 +118,10 @@ class CommitmentDetailScreen extends ConsumerWidget {
                 ),
                 if (item.status == 'active')
                   PopupMenuItem(value: 'paused', child: Text(l10n.cmPause)),
-                if (item.status == 'paused')
+                if (item.status == 'paused' || item.status == 'ended')
                   PopupMenuItem(value: 'active', child: Text(l10n.cmResume)),
-                PopupMenuItem(value: 'ended', child: Text(l10n.cmEnd)),
+                if (item.status != 'ended')
+                  PopupMenuItem(value: 'ended', child: Text(l10n.cmEnd)),
               ],
             ),
         ],
@@ -250,10 +251,15 @@ class _DetailBody extends ConsumerWidget {
             ),
           ),
         ),
-        // A paused commitment says so where its dates are, with the way back.
-        if (item.status == 'paused') ...[
+        // A paused or ended commitment says so where its dates are, with the way back.
+        if (item.status == 'paused' || item.status == 'ended') ...[
           const SizedBox(height: SmartSpendSpacing.sm),
-          InlineMessage(l10n.cmPausedNote, tone: MessageTone.warning),
+          InlineMessage(
+            item.status == 'ended' ? l10n.cmEndedNote : l10n.cmPausedNote,
+            tone: item.status == 'ended'
+                ? MessageTone.info
+                : MessageTone.warning,
+          ),
           const SizedBox(height: SmartSpendSpacing.xs),
           SmartSpendButton(
             key: const ValueKey('commitment-resume'),

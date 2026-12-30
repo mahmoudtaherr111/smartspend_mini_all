@@ -175,14 +175,14 @@ final class BusinessApi {
     return res is Map<String, Object?> && res['success'] == true;
   }
 
-  /// Links a contact to the business as customer or supplier (BIZ-04).
+  /// Links a contact to the business as customer, supplier or employee.
   Future<bool> linkContact({
     required int contactId,
-    String role = 'business_supplier',
+    String contactType = 'business_supplier',
   }) async {
     final res = await _client.mutate(
       Procedures.business.linkContact,
-      input: {'contactId': contactId, 'role': role},
+      input: {'contactId': contactId, 'contactType': contactType},
     );
     return res is Map<String, Object?> && res['success'] == true;
   }

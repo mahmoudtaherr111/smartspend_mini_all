@@ -350,15 +350,20 @@ identify one before preparing a draft. An unknown person's name is retained in t
   `partial`, `due`, `overdue`, or `unconfirmed`. A debt, dated fees, a fixed plan, a gam3eya and its payout, and an amount due once owe every date
   from the first one, whenever they were added (`owedFromStart`). Rent, bills and income start on the day they were added:
   the last due date before it (within 45 days) is
-  asked about, never owed or overdue, and earlier ones are not tracked. Deleting a paying expense, or editing it below
-  what it paid, releases its settlements inside the same transaction. Edits that change the contact, kind, scope
+  asked about, never owed or overdue, and earlier ones are not tracked. Deleting a paying expense releases its
+  settlements inside the same transaction; editing a paying expense downwards trims its valid settlements to the new
+  amount (clearing `closesDue` so the date becomes partly paid, and returning `adjustedCommitments` from
+  `expense.update`) rather than dropping the link. Edits that change the contact, kind, scope
   or direction also release incompatible links (`releaseSettlementsOf`,
   `reconcileSettlementsOf`, called from `expense.delete`, `expense.update` and the action runtime's undo).
   A commitment's contact is evidence, not a requirement: a payment with no contact may pay it, and a payment naming
   another contact is never linked on its own, only when the person says it is the one («عم حسن» who is «الحاج حسن»), and
   never to a debt (`canPayCashflow`). A debt repayment must be a loan transfer (`تحويل/دين/سلفة`). An off-record declaration
   writes no ledger row; on a debt it brings the person's balance down like any repayment. Changing a schedule so an existing payment
-  no longer fits, reducing it below the paid amount, or moving a paid date is refused until its settlements are unlinked.
+  no longer fits, reducing a one-off or debt below the paid amount, or moving a paid date on a one-off commitment or fixed-date schedule
+  is refused until its settlements are unlinked. Moving the due day of a repeating commitment (`recurring`, `fixed`, `gam3eya`, or a debt in installments)
+  keeps paid historical dates on their original days (`historicalSettledDays`) and applies the new due day from the next unpaid date onward (`nextDueAfter`),
+  preserving total installment counts on counted plans.
   A repeating commitment's new price applies to every unpaid date (past, today and future): `updateCashflow` pins only
   dates that already have a settlement to the price they were billed at (an `amount` override via `planRepriceOverrides`),
   clears any stale unpaid `amount` override up to today, so a raise never reopens paid months, a lower price never
@@ -408,7 +413,10 @@ with every unknown named, the active plan with its steps (done, skipped, back), 
 clock, cancel), the due dates of 45 days either side with a payment to confirm from the suggestions or "paid off the
 records", and a form to add a commitment or expected income. A partial date shows the amount paid and remaining;
 paid dates can be opened to inspect and unlink each settlement (`coach.unsettle`), which never deletes or changes
-the ledger payment. `overview` includes settlement ids scoped to the same account and 90-day window. The [voice call](voice-calls.md)'s coach reads the same
+the ledger payment. `coach.overview` reads schedules and settlements once each (`loadCashflowsAndSettlements`, reusing
+settlements for varying-bill estimates), includes settlement ids scoped to the same account and 90-day window, and
+returns no schedules, dues or settlements when the plan's `commitments` feature is off (`coach.addCashflow`,
+`updateCashflow`, `settle`, `unsettle` and `paymentSuggestions` use `commitmentsProcedure`). The [voice call](voice-calls.md)'s coach reads the same
 figures and saves plans, steps, reminders and commitments through the same services after the user's consent.
 
 ## Commitments hub (التزاماتي)
@@ -449,12 +457,14 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   still owes its dates, so resuming returns the unpaid ones as `past` and the app asks which were paid
   (`PastDatesSheet`).
 - **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
-  one row per commitment, leaving out a commitment that is already waiting, then every commitment's card. A
+  one row per commitment, leaving out a commitment that is already waiting, then every active and paused commitment's
+  card; ended commitments are included in `commitmentsOverview` (excluded from active dues, monthly totals and remaining
+  installments) and can be opened from the hub's «منتهية» filter to review their payment history or reopen them. A
   commitment saved without a picked brand gets one when its title or company names a catalog entry of a fitting kind in any form («اشتراك تشات جي بي تي» is ChatGPT; a debt, rent or salary never gets one; a tie gets none; `api/services/coach/commitment-brand.ts`, decision 0074). A
   subscription can carry a `catalogSlug` from `subscription_catalog` (and is then filed under the catalog's own subcategory, «منصات مشاهدة» for Netflix, by `catalogFiling`, unless the person chose a category) (name, Arabic name, match tokens, brand colour
   and real logo, `commitments.subscriptions`, in the seed's order with its section as `group`). A debt can say what
   was repaid before it was added (`paidSoFar`, declared over its first dates by `declarePaidOnDates`), as a school's
-  fees can. The app's form for each type is `mobile/app/lib/src/features/commitments/commitment_form.dart`: a
+  fees can. The app's form for each type is `mobile/app/lib/src/features/commitments/commitment_form.dart` (normalizing Arabic-Indic digits on count and turn fields as well as amounts): a
   subscription's renewal (monthly, every 3 months, yearly), next charge, automatic or by hand (`paymentMethod`) and
   free trial; an installment's financing company or a loan's bank, what is left and how many in all; a flat paid
   every 1, 3, 6 or 12 months (`intervalCount`) with its one-off payments saved as a second `schedule` commitment;
@@ -485,7 +495,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   bank's message had recorded, `samePayments`: the app says it and asks nothing more; `commitments.linksFor` reads the
   result again for a save whose answer was lost, or came without them because an earlier request had saved some of its rows): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
   or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
-  matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
+  matching contact; or, for rent, the word «إيجار» accompanied only by home words, a month, or the commitment's own title/landlord — sentences naming another rent such as a car, shop or pitch ask instead of auto-linking), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
   amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; any part of a debt repaid by its contact, however early, over its installments from the nearest and never above what is left; any amount for a bill that varies; a subscription or bill price that moved by at
   most 15%, which that date takes, and `priceChange` is returned for the app to offer the new price),
@@ -509,10 +519,13 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   «اشتراك شاهد اتدفع», `isPaidCommitmentNarration`): «دفعت نتفليكس» returns the one
   commitment it names strongly and its open date, so the app offers one button that pays it; not when what it came to is
   unknown or a guess.
-- **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed with
+- **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed
+  (starting the day after the due date, never on the due day itself) with
   no payment (`commitments_due_prompt_enabled`), five at most, and open link questions, which offer only dates still open.
   A date an open link question names is not asked about apart. «دفعته» opens the pay sheet; «اتدفع بره التسجيل» declares
-  it (through the sheet when the amount is a guess); «لسه» says it is not paid and stops asking; the app's
+  it (through the sheet when the amount is a guess); «لسه» (`not_yet`) says it is not paid, snoozes for three days and
+  asks once more, then stops on the second «لسه» (`not_yet_final`, also written by `settlePast`) while remaining counted
+  as unpaid in `cashPosition`; the app's
   skip only stops asking (`skip`); a link answer is a candidate's `cashflowId:dueDay` or `none`.
 - **Hub and page** (`commitmentsOverview`, `commitmentDetail`, `commitmentsMonth`): each commitment with its progress
   (paid of total, what is left, the next date, how many are overdue), the open dates of 60 days ahead and those

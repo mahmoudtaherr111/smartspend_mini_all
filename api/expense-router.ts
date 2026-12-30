@@ -26,6 +26,8 @@ import { router, authedProcedure } from "./middleware";
 import { db, getDb } from "./queries/connection";
 import {
   expenses,
+  cashflowSettlements,
+  scheduledCashflows,
   installmentPlans,
   expenseCategories,
   classificationLogs,
@@ -1817,6 +1819,26 @@ export const expenseRouter = router({
           { category, subCategory, personName: input.personName, personRelationship: input.personRelationship }, userId, userType)).contactId
         : input.contactId;
 
+      const linkedBefore = input.amount !== undefined
+        ? await db.select({
+          id: cashflowSettlements.id,
+          cashflowId: cashflowSettlements.cashflowId,
+          dueDay: cashflowSettlements.dueDay,
+          amount: cashflowSettlements.amount,
+          title: scheduledCashflows.title,
+        }).from(cashflowSettlements)
+          .innerJoin(scheduledCashflows, and(
+            eq(scheduledCashflows.id, cashflowSettlements.cashflowId),
+            eq(scheduledCashflows.userId, userId),
+            eq(scheduledCashflows.userType, userType),
+          ))
+          .where(and(
+            eq(cashflowSettlements.userId, userId),
+            eq(cashflowSettlements.userType, userType),
+            eq(cashflowSettlements.expenseId, input.id),
+          ))
+        : [];
+
       // The row, its stored sign, what it paid toward and its rollup move in one transaction; then muscle
       // memory and the ledger caches forget it (api/services/ledger-writer.ts). A correction has to clear every
       // layer that could replay the old answer, not only the one that learns from it.
@@ -1840,6 +1862,28 @@ export const expenseRouter = router({
         businessId: input.businessId,
         contactId,
       });
+      let adjustedCommitments: Array<{ cashflowId: number; title: string; dueDay: string; previousAmount: number; amount: number }> = [];
+      if (linkedBefore.length) {
+        const linkedAfter = await db.select({
+          id: cashflowSettlements.id,
+          amount: cashflowSettlements.amount,
+        }).from(cashflowSettlements).where(and(
+          eq(cashflowSettlements.userId, userId),
+          eq(cashflowSettlements.userType, userType),
+          eq(cashflowSettlements.expenseId, input.id),
+        ));
+        const afterById = new Map(linkedAfter.map((row) => [row.id, Number(row.amount)]));
+        adjustedCommitments = linkedBefore
+          .map((row) => ({
+            cashflowId: row.cashflowId,
+            title: row.title,
+            dueDay: row.dueDay,
+            previousAmount: Number(row.amount),
+            amount: afterById.get(row.id) ?? 0,
+          }))
+          .filter((row) => row.amount < row.previousAmount);
+      }
+
       if (changesReading(originalExpense, { ...input, category, subCategory, date: input.date !== undefined ? new Date(input.date) : undefined })) {
         await noteAutoSavedChange({ userId, userType }, originalExpense.classificationLogId, "edited");
       }
@@ -1929,7 +1973,7 @@ export const expenseRouter = router({
             amount: Math.abs(Number(originalExpense.amount)), readingItemId: storedReadingItemId(originalExpense.parsedMetadata),
           })?.clause : undefined;
           const clause = change?.clause ?? (typeof sameFilingClause === "string" ? sameFilingClause : undefined);
-          if (multiItem && !clause) return { success: true, newlyAddedContact };
+          if (multiItem && !clause) return { success: true, newlyAddedContact, ...(adjustedCommitments.length ? { adjustedCommitments } : {}) };
           await recordCorrection({
             userId,
             userType,
@@ -1946,7 +1990,7 @@ export const expenseRouter = router({
         }
       }
 
-      return { success: true, newlyAddedContact };
+      return { success: true, newlyAddedContact, ...(adjustedCommitments.length ? { adjustedCommitments } : {}) };
     }),
 
   delete: authedProcedure

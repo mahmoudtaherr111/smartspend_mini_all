@@ -2677,8 +2677,11 @@
   "cmGroupDebts": "ديون وسلف",
   "cmGroupGam3eya": "جمعيات",
   "cmGroupIncome": "دخل",
+  "cmGroupEnded": "منتهية",
   "cmPaused": "متوقف مؤقتًا",
   "cmPausedNote": "الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.",
+  "cmEnded": "منتهي",
+  "cmEndedNote": "الالتزام ده منتهي، ومش بيتحسب في مواعيدك. تقدر ترجّعه في أي وقت.",
   "cmNothingOpen": "مفيش مواعيد مفتوحة",
   "cmNextOn": "الجاي {p0}",
   "@cmNextOn": {

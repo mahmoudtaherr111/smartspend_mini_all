@@ -279,9 +279,9 @@ export async function settlePast(user: CoachUser, id: number, paid: Array<{ cash
   await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
 
-/** The person said this date is not paid: it is owed, and nothing asks about it again. */
+/** The person said this date is not paid (from past-date setup): it is owed, and nothing asks about it again. */
 async function knownUnpaid(tx: CashflowTx, user: CoachUser, { cashflowId, dueDay }: { cashflowId: number; dueDay: string }): Promise<void> {
-  const answer = { status: "skipped", answer: "not_yet", answeredAt: new Date() };
+  const answer = { status: "skipped", answer: "not_yet_final", answeredAt: new Date() };
   await tx.insert(commitmentQuestions).values({
     userId: user.userId, userType: user.userType, kind: "due_check", dedupeKey: `due:${cashflowId}:${dueDay}`, cashflowId, dueDay, ...answer,
   }).onDuplicateKeyUpdate({ set: answer });
@@ -568,7 +568,7 @@ export async function replaceScheduleItems(
     // A moved date is now a date of its own: what the person said about it goes with it.
     const answered = await tx.select({ dueDay: commitmentQuestions.dueDay }).from(commitmentQuestions).where(and(
       eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.cashflowId, id),
-      eq(commitmentQuestions.kind, "due_check"), eq(commitmentQuestions.answer, "not_yet"),
+      eq(commitmentQuestions.kind, "due_check"), inArray(commitmentQuestions.answer, ["not_yet", "not_yet_final"]),
     ));
     for (const change of gone) {
       if (change.action !== "move" || !change.newDay || wanted.has(change.dueDay) || !wanted.has(change.newDay)) continue;
@@ -718,10 +718,10 @@ const OVERVIEW_DAYS = 60;
 export async function commitmentsOverview(user: CoachUser) {
   await migrateInstallmentPlans(user).catch((err) => log.warn({ err, event: "commitments.installment_migration_failed", userId: user.userId }, "Installment plans were not migrated"));
   const today = businessDateKey();
-  const rows = await loadCommitments(user);
+  const rows = await loadCommitments(user, { includeEnded: true });
   const settled = await settlementsOf(user, rows.map((row) => row.id));
   const dates = schedulesOf(rows, settled, today, OVERVIEW_DAYS);
-  // Paused commitments keep their progress; nothing of theirs is due.
+  // Paused and ended commitments keep their progress and history; nothing of theirs is due.
   const all = rows.filter((row) => row.status === "active").flatMap((row) => dates.get(row.id)!);
   const catalog = await catalogFor(rows.map((row) => row.catalogSlug));
   const items = rows.filter((row) => !row.parentId).map((row) => {
@@ -770,7 +770,7 @@ export async function commitmentsOverview(user: CoachUser) {
       paidThisMonth: sum(inMonth.map((item) => item.paid)),
       leftThisMonth: sum(inMonth.map((item) => item.remaining)),
       overdue: all.filter((item) => item.status === "overdue").length,
-      installmentsLeft: sum(items.filter((item) => ["installment", "loan", "property"].includes(item.kind)).map((item) => item.progress.remainingAmount)),
+      installmentsLeft: sum(items.filter((item) => item.status !== "ended" && ["installment", "loan", "property"].includes(item.kind)).map((item) => item.progress.remainingAmount)),
     },
   };
 }
@@ -862,7 +862,7 @@ export async function commitmentsMonth(user: CoachUser, month: string) {
   const rows = await loadCommitments(user);
   const from = `${month}-01`;
   const to = addDays(addDays(`${month}-28`, 4).slice(0, 7) + "-01", -1);
-  const settled = await settlementsBetween(user, rows, from, to);
+  const settled = await settlementsOf(user, rows.map((row) => row.id));
   const catalog = await catalogFor(rows.map((row) => row.catalogSlug));
   const list = occurrences(rows, settled, from, to, today).filter((item) => item.status !== "skipped");
   return list.map((item) => {
@@ -1211,8 +1211,8 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       if (!open.length) continue;
       const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
       candidates.push({
-        id: row.id, title: row.title, kind: row.kind, contactId: row.contactId ?? null, beneficiaryName: row.beneficiaryName,
-        provider: row.provider, open,
+        id: row.id, title: row.title, kind: row.kind, contactId: row.contactId ?? null, contactName: row.contactName ?? null,
+        beneficiaryName: row.beneficiaryName, provider: row.provider, open,
         aliases: brand ? [brand.name, brand.nameAr, ...brand.aliases, ...brand.matchTokens] : [],
         hints: hints.filter((hint) => hint.cashflowId === row.id).map((hint) => ({ kind: hint.kind, value: hint.value, weight: hint.weight })),
       });
@@ -1310,7 +1310,8 @@ export async function commitmentForSentence(user: CoachUser, text: string) {
   const named = rows.filter((row) => {
     const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
     const probe: MatchCommitment = {
-      id: row.id, title: row.title, kind: row.kind, contactId: null, beneficiaryName: row.beneficiaryName, provider: row.provider,
+      id: row.id, title: row.title, kind: row.kind, contactId: null, contactName: row.contactName ?? null,
+      beneficiaryName: row.beneficiaryName, provider: row.provider,
       aliases: brand ? [brand.name, brand.nameAr, ...brand.aliases, ...brand.matchTokens] : [], hints: [], open: [{ dueDay: today, effectiveDay: today, remaining: 1 }],
     };
     return decideMatch({ id: 0, amount: 1, text, contactId: null, day: today }, [probe]).status === "linked";
@@ -1327,17 +1328,33 @@ export async function commitmentForSentence(user: CoachUser, text: string) {
 
 // ─── Questions the app asks when it opens ───
 
+/** Days to wait before asking once more when the person answered «لسه» on a passed date. */
+const NOT_YET_REASK_DAYS = 3;
+
 /**
- * Due dates that came without a payment ("اتدفع؟"), and payments waiting for "which one is it?". A date an open question
- * already offers for a payment is not asked about apart: that payment may be the one. A question offers only dates
- * still open, and goes when none of its dates is.
+ * Due dates that passed without a payment ("اتدفع؟"), and payments waiting for "which one is it?". A date is asked
+ * starting the day after it was due (never on the due day itself), and an answer of «لسه» asks once more after a few
+ * days. A date an open question already offers for a payment is not asked about apart: that payment may be the one.
+ * A question offers only dates still open, and goes when none of its dates is.
  */
 export async function pendingQuestions(user: CoachUser) {
   const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
   const today = businessDateKey();
+  const reaskBefore = addDays(today, -NOT_YET_REASK_DAYS);
   const asked = await db.select().from(commitmentQuestions).where(and(eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType)))
     .orderBy(desc(commitmentQuestions.createdAt)).limit(500);
-  const answered = new Set(asked.filter((item) => item.status !== "open").map((item) => item.dedupeKey));
+  const answered = new Set(
+    asked
+      .filter((item) => {
+        if (item.status === "open") return false;
+        // First «لسه» snoozes for a few days and asks once more; the second («not_yet_final») or «skip» stops asking.
+        if (item.kind === "due_check" && item.answer === "not_yet" && item.answeredAt && businessDateKey(item.answeredAt) <= reaskBefore) {
+          return false;
+        }
+        return true;
+      })
+      .map((item) => item.dedupeKey),
+  );
   const rows = (await loadCommitments(user)).filter((row) => row.status === "active");
   const keyOf = (item: { cashflowId: number; dueDay: string }) => `${item.cashflowId}:${item.dueDay}`;
   const waiting = asked.filter((item) => item.kind === "link" && item.status === "open" && item.expenseId).slice(0, 50);
@@ -1366,7 +1383,8 @@ export async function pendingQuestions(user: CoachUser) {
   const dueChecks: Array<Occurrence & { key: string }> = [];
   if (settings.commitments_due_prompt_enabled !== "false") {
     const since = addDays(today, -60);
-    for (const item of occurrences(rows, await settlementsBetween(user, rows, since, today), since, today, today)) {
+    const yesterday = addDays(today, -1);
+    for (const item of occurrences(rows, await settlementsBetween(user, rows, since, yesterday), since, yesterday, today)) {
       if (item.undated || item.status === "paid" || item.status === "skipped" || item.status === "partial" || offered.has(keyOf(item))) continue;
       const key = `due:${keyOf(item)}`;
       if (!answered.has(key)) dueChecks.push({ ...item, key });
@@ -1376,18 +1394,19 @@ export async function pendingQuestions(user: CoachUser) {
 }
 
 /**
- * The answer to a question. Due check: `not_yet` ("لسه") says the date is not paid and stops asking; `skip` ("تخطي") only
- * stops asking, so nobody knows whether it was paid; `paid_off_records` says
- * someone else paid it. "I paid it" is not an answer here: the app shows the payments it could be (`paymentsFor`), and
- * either links one or records what was paid, with its amount, day and account (`payDue`). Link: a candidate's
- * `cashflowId:dueDay`, or `none`.
+ * The answer to a question. Due check: `not_yet` ("لسه") says the date is not paid, asks once more a few days later,
+ * and stops on the second `not_yet`; `skip` ("تخطي") only stops asking, so nobody knows whether it was paid;
+ * `paid_off_records` says someone else paid it. "I paid it" is not an answer here: the app shows the payments it could
+ * be (`paymentsFor`), and either links one or records what was paid, with its amount, day and account (`payDue`).
+ * Link: a candidate's `cashflowId:dueDay`, or `none`.
  */
 export async function answerQuestion(user: CoachUser, input: { key: string; answer: string }) {
-  const markAnswered = async (status: "answered" | "skipped", fields: Partial<typeof commitmentQuestions.$inferInsert> = {}) => {
+  const markAnswered = async (status: "answered" | "skipped", fields: Partial<typeof commitmentQuestions.$inferInsert> = {}, storedAnswer = input.answer) => {
+    const value = storedAnswer.slice(0, 40);
     await db.insert(commitmentQuestions).values({
       userId: user.userId, userType: user.userType, kind: input.key.startsWith("due:") ? "due_check" : "link", dedupeKey: input.key,
-      status, answer: input.answer.slice(0, 40), answeredAt: new Date(), ...fields,
-    }).onDuplicateKeyUpdate({ set: { status, answer: input.answer.slice(0, 40), answeredAt: new Date() } });
+      status, answer: value, answeredAt: new Date(), ...fields,
+    }).onDuplicateKeyUpdate({ set: { status, answer: value, answeredAt: new Date() } });
   };
   const due = /^due:(\d+):(\d{4}-\d{2}-\d{2})$/.exec(input.key);
   if (due) {
@@ -1395,7 +1414,16 @@ export async function answerQuestion(user: CoachUser, input: { key: string; answ
     const dueDay = due[2];
     await ownedRow(user, cashflowId);
     if (input.answer === "not_yet" || input.answer === "skip") {
-      await markAnswered("skipped", { cashflowId, dueDay });
+      let storedAnswer = input.answer;
+      if (input.answer === "not_yet") {
+        const [prior] = await db.select({ answer: commitmentQuestions.answer }).from(commitmentQuestions).where(and(
+          eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.dedupeKey, input.key),
+        )).limit(1);
+        if (prior?.answer === "not_yet" || prior?.answer === "not_yet_final") {
+          storedAnswer = "not_yet_final";
+        }
+      }
+      await markAnswered("skipped", { cashflowId, dueDay }, storedAnswer);
       return { status: input.answer === "skip" ? "skipped" as const : "not_paid" as const };
     }
     if (input.answer === "paid_off_records") {

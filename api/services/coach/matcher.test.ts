@@ -242,11 +242,34 @@ describe("decideMatch after the 2026-12 commitment fixes", () => {
 
   it("names rent by the word itself, without the landlord", () => {
     const rent: MatchCommitment = {
-      id: 70, title: "إيجار الشقة", kind: "rent", contactId: 9, hints: [],
+      id: 70, title: "إيجار الشقة", kind: "rent", contactId: 9, contactName: "عم سيد", hints: [],
       open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 5000 }],
     };
     expect(decideMatch(payment({ text: "دفعت الإيجار", amount: 5000, day: "2026-11-01" }), [rent]).status).toBe("linked");
+    expect(decideMatch(payment({ text: "دفعت ايجار البيت", amount: 5000, day: "2026-11-01" }), [rent]).status).toBe("linked");
+    expect(decideMatch(payment({ text: "دفعت ايجار عم سيد", amount: 5000, day: "2026-11-01" }), [rent]).status).toBe("linked");
     expect(decideMatch(payment({ text: "دفعت 5000", amount: 5000, day: "2026-11-01" }), [rent]).status).toBe("none");
+  });
+
+  it("asks instead of auto-linking when rent names another thing such as a car, shop or pitch", () => {
+    const homeRent: MatchCommitment = {
+      id: 71, title: "إيجار الشقة", kind: "rent", contactId: 9, contactName: "عم سيد", hints: [],
+      open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 4000 }],
+    };
+    for (const text of ["دفعت ايجار العربية في الساحل", "ايجار المحل", "ايجار ملعب الكورة"]) {
+      expect(decideMatch(payment({ text, amount: 4000, day: "2026-11-01" }), [homeRent])).toEqual({
+        status: "ask",
+        candidates: [{ cashflowId: 71, dueDay: "2026-11-01", amount: 4000 }],
+      });
+      // A different amount with another noun stays silent.
+      expect(decideMatch(payment({ text, amount: 250, day: "2026-11-01" }), [homeRent]).status).toBe("none");
+    }
+    // A shop rent commitment itself still links when the sentence names the shop.
+    const shopRent: MatchCommitment = {
+      id: 72, title: "إيجار المحل", kind: "rent", contactId: null, hints: [],
+      open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 4000 }],
+    };
+    expect(decideMatch(payment({ text: "دفعت إيجار المحل 4000", amount: 4000, day: "2026-11-01" }), [shopRent]).status).toBe("linked");
   });
 
   it("does not ask between two plans of one service when the amount tells them apart", () => {

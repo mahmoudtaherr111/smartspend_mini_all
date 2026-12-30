@@ -15,6 +15,7 @@ import '../commitments/commitment_ui.dart' hide dayKeyOf;
 import '../commitments/commitments_screen.dart';
 import '../infrastructure/remote_config.dart';
 import '../ledger/ledger_providers.dart';
+import '../plans/plan_providers.dart';
 import '../stats/stats_providers.dart';
 import '../wallets/quick_balance_sheet.dart';
 import '../wallets/wallet_providers.dart';
@@ -37,6 +38,8 @@ class CalendarScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final online = ref.watch(networkStatusProvider);
+    final commitmentsOn =
+        ref.watch(userPlanProvider).value?.commitmentsEnabled ?? true;
     final offset = ref.watch(calendarMonthOffsetProvider);
     final salaryDay = ref.watch(salaryDayProvider).value;
     final overviewAsync = ref.watch(coachOverviewProvider);
@@ -57,10 +60,12 @@ class CalendarScreen extends ConsumerWidget {
     );
     // Each day's commitment dates, for the logos on the grid and the day's sheet.
     final dues = <String, List<DueDate>>{};
-    for (final due
-        in ref.watch(commitmentsMonthProvider(monthKey)).value ??
-            const <DueDate>[]) {
-      dues.putIfAbsent(due.day, () => []).add(due);
+    if (commitmentsOn) {
+      for (final due
+          in ref.watch(commitmentsMonthProvider(monthKey)).value ??
+              const <DueDate>[]) {
+        dues.putIfAbsent(due.day, () => []).add(due);
+      }
     }
     final monthParts = monthKey.split('-');
     final targetDate = DateTime(
@@ -88,11 +93,12 @@ class CalendarScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.navCalendar),
         actions: [
-          IconButton(
-            tooltip: AppLocalizations.of(context).calAddACommitmentOrIncome,
-            icon: const Icon(Icons.add_rounded),
-            onPressed: () => context.push(AddCommitmentScreen.path),
-          ),
+          if (commitmentsOn)
+            IconButton(
+              tooltip: AppLocalizations.of(context).calAddACommitmentOrIncome,
+              icon: const Icon(Icons.add_rounded),
+              onPressed: () => context.push(AddCommitmentScreen.path),
+            ),
         ],
       ),
       body: Column(
@@ -208,13 +214,16 @@ class CalendarScreen extends ConsumerWidget {
                   const SizedBox(height: SmartSpendSpacing.xl),
 
                   // Commitments & Expected Income (CAL-03, CAL-04)
-                  overviewAsync.when(
-                    skipError: true,
-                    data: (overview) => _CommitmentsSection(due: overview.due),
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, _) => const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: SmartSpendSpacing.xl),
+                  if (commitmentsOn) ...[
+                    overviewAsync.when(
+                      skipError: true,
+                      data: (overview) =>
+                          _CommitmentsSection(due: overview.due),
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, _) => const SizedBox.shrink(),
+                    ),
+                    const SizedBox(height: SmartSpendSpacing.xl),
+                  ],
 
                   // Active Plan Steps & Reminders (CAL-05, CAL-06)
                   overviewAsync.when(

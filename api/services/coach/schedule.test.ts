@@ -355,4 +355,33 @@ describe("every date of a commitment", () => {
     const whole = paid("3500.00").map((item) => ({ ...item, closesDue: true }));
     expect(occurrenceOn(row({ startDay: "2026-12-01" }), whole, "2026-12-01", "2026-12-22")).toMatchObject({ amount: 3500, remaining: 0, status: "paid" });
   });
+
+  it("keeps paid historical dates before a moved start day and preserves installment counts", () => {
+    // Rent moved from the 22nd to the 5th starting January, while December 22 stays settled.
+    const movedRent = row({ startDay: "2027-01-05", trackedFrom: "2026-12-01" });
+    const paidDec = [{ cashflowId: 1, dueDay: "2026-12-22", amount: "4000.00", expenseId: 10 }];
+    const list = occurrences([movedRent], paidDec, "2026-12-01", "2027-02-28", "2026-12-25");
+    expect(list.map((o) => [o.dueDay, o.status, o.paid])).toEqual([
+      ["2026-12-22", "paid", 4000],
+      ["2027-01-05", "due", 0],
+      ["2027-02-05", "due", 0],
+    ]);
+    expect(occurrenceOn(movedRent, paidDec, "2026-12-22", "2026-12-25")).toMatchObject({ status: "paid", paid: 4000 });
+
+    // A 6-installment plan with 2 paid on the 22nd now runs its remaining 4 on the 5th.
+    const movedPlan = row({ shape: "fixed", startDay: "2027-01-05", amount: "1000.00", occurrenceCount: 6, paidBeforeCount: 0 });
+    const paidTwo = [
+      { cashflowId: 1, dueDay: "2026-11-22", amount: "1000.00", expenseId: 11 },
+      { cashflowId: 1, dueDay: "2026-12-22", amount: "1000.00", expenseId: 12 },
+    ];
+    const all = wholeSchedule(movedPlan, paidTwo, "2026-12-25");
+    expect(all.map((o) => [o.dueDay, o.number, o.total, o.status])).toEqual([
+      ["2026-11-22", 1, 6, "paid"],
+      ["2026-12-22", 2, 6, "paid"],
+      ["2027-01-05", 3, 6, "due"],
+      ["2027-02-05", 4, 6, "due"],
+      ["2027-03-05", 5, 6, "due"],
+      ["2027-04-05", 6, 6, "due"],
+    ]);
+  });
 });

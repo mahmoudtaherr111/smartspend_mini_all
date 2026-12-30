@@ -8240,6 +8240,12 @@ abstract class AppLocalizations {
   /// **'دخل'**
   String get cmGroupIncome;
 
+  /// No description provided for @cmGroupEnded.
+  ///
+  /// In ar, this message translates to:
+  /// **'منتهية'**
+  String get cmGroupEnded;
+
   /// No description provided for @cmPaused.
   ///
   /// In ar, this message translates to:
@@ -8251,6 +8257,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.'**
   String get cmPausedNote;
+
+  /// No description provided for @cmEnded.
+  ///
+  /// In ar, this message translates to:
+  /// **'منتهي'**
+  String get cmEnded;
+
+  /// No description provided for @cmEndedNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'الالتزام ده منتهي، ومش بيتحسب في مواعيدك. تقدر ترجّعه في أي وقت.'**
+  String get cmEndedNote;
 
   /// No description provided for @cmNothingOpen.
   ///

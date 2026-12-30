@@ -1533,4 +1533,104 @@ void main() {
       expect(find.textContaining('1,100'), findsNothing);
     },
   );
+
+  testWidgets(
+    'ended commitments are reachable from the ended filter and can be reopened from their page',
+    (tester) async {
+      final overview = sampleCommitmentsOverview();
+      final items = [
+        for (final raw in overview['items']! as List<Object?>)
+          if ((raw! as Map)['id'] == 1)
+            {...(raw as Map<String, Object?>), 'status': 'ended'}
+          else
+            raw,
+      ];
+      final detail = sampleFridgeDetail();
+      final api = await _open(
+        tester,
+        configure: (api) {
+          api
+            ..answer(
+              'commitments.overview',
+              (_) => {...overview, 'items': items},
+            )
+            ..answer(
+              'commitments.detail',
+              (_) => {
+                ...detail,
+                'commitment': {
+                  ...(detail['commitment']! as Map<String, Object?>),
+                  'status': 'ended',
+                },
+              },
+            );
+        },
+      );
+
+      // Ended commitment is hidden from the default active list and shown under «منتهية».
+      expect(find.byKey(const ValueKey('commitment-1')), findsNothing);
+      final endedChip = find.byKey(const ValueKey('filter-ended'));
+      expect(endedChip, findsOneWidget);
+      await tester.ensureVisible(endedChip);
+      await tester.tap(endedChip);
+      await tester.pumpAndSettle();
+
+      final endedCard = find.byKey(const ValueKey('commitment-1'));
+      expect(endedCard, findsOneWidget);
+      await tester.tap(endedCard);
+      await tester.pumpAndSettle();
+
+      // Payment history and reopen button are both available on its page.
+      expect(find.textContaining('اتحسب لوحده'), findsOneWidget);
+      final reopen = find.byKey(const ValueKey('commitment-resume'));
+      expect(reopen, findsOneWidget);
+      await tester.tap(reopen);
+      await tester.pumpAndSettle();
+      expect(api.lastInput('commitments.setStatus'), {
+        'id': 1,
+        'status': 'active',
+      });
+    },
+  );
+
+  testWidgets(
+    'month count and gam3eya turn fields accept Arabic-Indic digits',
+    (tester) async {
+      final api = await _open(tester, path: '/commitments/add');
+
+      final gam3eya = find.byKey(const ValueKey('type-gam3eya'));
+      await reveal(tester, gam3eya);
+      await tester.tap(gam3eya);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('field-amount')),
+        '١٠٠٠',
+      );
+      await tester.enterText(find.byKey(const ValueKey('field-count')), '١٠');
+      await tester.enterText(find.byKey(const ValueKey('field-turn')), '٣');
+      await tester.tap(find.byKey(const ValueKey('field-day')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('12'));
+      await tester.tap(
+        find.text(
+          MaterialLocalizations.of(
+            tester.element(find.byType(DatePickerDialog)),
+          ).okButtonLabel,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const ValueKey('commitment-save')));
+      await tester.tap(find.byKey(const ValueKey('commitment-save')));
+      await tester.pumpAndSettle();
+
+      final saved =
+          api.lastInput('commitments.create')! as Map<String, Object?>;
+      expect(saved['shape'], 'gam3eya');
+      expect(saved['amount'], 1000);
+      expect(saved['occurrenceCount'], 10);
+      expect(saved['gam3eyaTurn'], 3);
+    },
+  );
 }

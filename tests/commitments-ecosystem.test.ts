@@ -121,18 +121,21 @@ describe("the commitments ecosystem (docs/decisions/0051-commitments-ecosystem.m
     await expect(commitments.create({ shape: "balance", kind: "debt", contactName: "خالد", totalAmount: 500, paidSoFar: 500, repayment: "flexible" })).rejects.toThrow();
   });
 
-  itWithDatabase("asks «اتدفع؟» for a due date without a payment; «لسه» keeps it unpaid and stops asking; «دفعته» records it", async () => {
-    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: today });
-    const gym = await commitments.create({ shape: "recurring", kind: "subscription", title: "الجيم", amount: 500, startDay: today });
+  itWithDatabase("asks «اتدفع؟» only after a due date passes; «لسه» snoozes and asks once more; «دفعته» records it", async () => {
+    const yesterday = addDays(today, -1);
+    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: yesterday });
+    const gym = await commitments.create({ shape: "recurring", kind: "subscription", title: "الجيم", amount: 500, startDay: yesterday });
+    const dueToday = await commitments.create({ shape: "recurring", kind: "bill", title: "النت", amount: 350, startDay: today });
     const { dueChecks } = await commitments.questions();
     expect(dueChecks.map((item) => item.cashflowId).sort()).toEqual([rent.id, gym.id].sort());
-    await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "not_yet" });
-    const paid = await commitments.pay({ cashflowId: gym.id, dueDay: today });
+    expect(dueChecks.map((item) => item.cashflowId)).not.toContain(dueToday.id);
+    await commitments.answer({ key: `due:${rent.id}:${yesterday}`, answer: "not_yet" });
+    const paid = await commitments.pay({ cashflowId: gym.id, dueDay: yesterday });
     const [row] = await db.select().from(expenses).where(eq(expenses.id, paid.expenseId!));
     expect([row.category, row.subCategory, Math.abs(Number(row.amount))]).toEqual(["اشتراكات", "عام", 500]);
     expect((await commitments.questions()).dueChecks).toEqual([]);
     const overview = await commitments.overview();
-    expect(overview.due.find((item) => item.cashflowId === rent.id)?.status).toBe("due");
+    expect(overview.due.find((item) => item.cashflowId === rent.id)?.status).toBe("unconfirmed");
   });
 
   itWithDatabase("sets up a gam3eya with its payout on the user's turn", async () => {
