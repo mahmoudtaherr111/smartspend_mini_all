@@ -192,9 +192,9 @@ describe("admin user export streams past 5,000 rows", () => {
 
   itWithDatabase("streams CSV and JSON over HTTP with headers, phone numbers, and audit logging", async () => {
     const app = new Hono();
-    app.get("/api/admin/export/users", (c) => streamAdminUsersExport(c, adminContextOf(ADMIN_EXPORT) as never));
+    app.post("/api/admin/export/users", (c) => streamAdminUsersExport(c, adminContextOf(ADMIN_EXPORT) as never));
 
-    const csvRes = await app.request("http://localhost/api/admin/export/users?format=csv");
+    const csvRes = await app.request("http://localhost/api/admin/export/users?format=csv", { method: "POST" });
     expect(csvRes.status).toBe(200);
     expect(csvRes.headers.get("content-disposition")).toContain("users_export.csv");
     const csvBuf = Buffer.from(await csvRes.arrayBuffer());
@@ -206,7 +206,7 @@ describe("admin user export streams past 5,000 rows", () => {
     expect(matchingCsv[0]).toContain("01090000000");
     expect(matchingCsv[5_000]).toContain("01090005000");
 
-    const jsonRes = await app.request("http://localhost/api/admin/export/users?format=json");
+    const jsonRes = await app.request("http://localhost/api/admin/export/users?format=json", { method: "POST" });
     expect(jsonRes.status).toBe(200);
     expect(jsonRes.headers.get("content-disposition")).toContain("users_export.json");
     const parsed = (await jsonRes.json()) as Record<string, string>[];

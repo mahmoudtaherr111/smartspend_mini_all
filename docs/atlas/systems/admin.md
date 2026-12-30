@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    http__api_admin["GET /api/admin/export/users"]
+    http__api_admin["POST /api/admin/export/users"]
     router_adminConsole["adminConsole API · 22 procedures"]
     router_admin["admin API · 32 procedures"]
     router_ads["ads API · 7 procedures"]
@@ -214,7 +214,7 @@ _None._
 | `staffAccess.confirmSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
 | `staffAccess.lock` | mutation | `staffDoorProcedure` | — | — | — |
 | `staffAccess.resetForStaff` | mutation | `adminProcedure` | — | `staff_second_steps` | — |
-| `staffAccess.status` | query | `staffDoorProcedure` | `staff_second_steps` | — | `admin: App`, `admin: SignIn` |
+| `staffAccess.status` | query | `staffDoorProcedure` | `staff_second_steps` | — | `admin: App`, `admin: People`, `admin: SignIn` |
 | `staffAccess.verify` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
 | `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | `admin: Support` |
 | `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `admin: Support`, `app: HelpCenterScreen` |
@@ -228,7 +228,7 @@ _None._
 | Entry point | Kind | Declared in |
 | --- | --- | --- |
 | `GET /admin` | http | `api/boot.ts` |
-| `GET /api/admin/export/users` | http | `api/boot.ts` |
+| `POST /api/admin/export/users` | http | `api/boot.ts` |
 
 ## Data
 
@@ -296,7 +296,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/ai-setup-router.ts`
 - `api/analytics-router.ts`
 - `api/boot.ts#GET /admin`
-- `api/boot.ts#GET /api/admin/export/users`
+- `api/boot.ts#POST /api/admin/export/users`
 - `api/export-router.ts#export.allUsers`
 - `api/export-router.ts#rest-of-file`
 - `api/seo-router.ts`

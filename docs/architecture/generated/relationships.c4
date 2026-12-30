@@ -5,8 +5,6 @@ model {
   smartspend.api.http.all_trpc_all -[calls]-> smartspend.api.trpc
   smartspend.api.http.all_trpc_all -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.get -[uses]-> smartspend.api.modules.platform
-  smartspend.api.http.get_admin_export_users -[uses]-> smartspend.api.modules.api-core
-  smartspend.api.http.get_admin_export_users -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.auth
@@ -23,6 +21,8 @@ model {
   smartspend.api.http.get_sw_js -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.http.post_admin_export_users -[uses]-> smartspend.api.modules.api-core
+  smartspend.api.http.post_admin_export_users -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.platform
@@ -310,6 +310,7 @@ model {
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.coaching
+  smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.database
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.notifications

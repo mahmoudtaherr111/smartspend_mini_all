@@ -166,6 +166,7 @@ flowchart LR
   mod_api_routers --> ext_gemini
   mod_api_routers --> ext_google_oauth
   mod_api_routers --> mod_contracts
+  mod_api_routers --> mod_database
   mod_api_routers --> mod_platform
   mod_api_routers --> sys_accounts
   mod_api_routers --> sys_ai_center

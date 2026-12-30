@@ -79,8 +79,8 @@ const publicIpLimiter = createRateLimiter(3000, 60_000);
 export const strictPublicIpLimiter = createRateLimiter(300, 15 * 60_000);
 export const STRICT_PUBLIC_LIMIT_MESSAGE =
   "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.";
-/** Authed general user traffic */
-const userRateLimiter = createRateLimiter(300, 60_000);
+/** Authed general user traffic; also guards `POST /api/admin/export/users` (`api/export-router.ts`). */
+export const userRateLimiter = createRateLimiter(300, 60_000);
 /** AI Rate Limiter (expensive operations) */
 /** AI requests per user per minute; also guards the chat's streamed route (api/services/agent/channels/chat-stream.ts). */
 export const aiRateLimiter = createRateLimiter(100, 60_000);

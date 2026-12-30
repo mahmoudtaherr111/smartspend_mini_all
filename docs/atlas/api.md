@@ -492,7 +492,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `staffAccess.confirmSetup` | mutation | `staffDoorProcedure` | yes | `staff_second_steps` | `staff_second_steps` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts`, `api/lib/env.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/redis-client.ts`, `api/lib/staff-totp.ts` | `admin/src/pages/SignIn.tsx` |
 | `staffAccess.lock` | mutation | `staffDoorProcedure` | no | — | — | `api/lib/access-control.ts` | — |
 | `staffAccess.resetForStaff` | mutation | `adminProcedure` | yes | — | `staff_second_steps` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | — |
-| `staffAccess.status` | query | `staffDoorProcedure` | no | `staff_second_steps` | — | — | `admin/src/App.tsx`, `admin/src/pages/SignIn.tsx` |
+| `staffAccess.status` | query | `staffDoorProcedure` | no | `staff_second_steps` | — | — | `admin/src/App.tsx`, `admin/src/pages/People.tsx`, `admin/src/pages/SignIn.tsx` |
 | `staffAccess.verify` | mutation | `staffDoorProcedure` | yes | `staff_second_steps` | `staff_second_steps` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts`, `api/lib/env.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/redis-client.ts`, `api/lib/staff-totp.ts` | `admin/src/pages/SignIn.tsx` |
 
 ### `support` — `api/support-router.ts`

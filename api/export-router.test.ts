@@ -1,7 +1,18 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { Hono } from "hono";
-import { exportRow, generateExcelBuffer, streamAdminUsersExport } from "./export-router";
+import {
+  EXPORTS_AT_ONCE,
+  MAX_EXPORT_WAITERS,
+  ExportAbortedError,
+  ExportQueueFullError,
+  acquireExportSlot,
+  exportRow,
+  generateExcelBuffer,
+  streamAdminUsersExport,
+} from "./export-router";
 import type { Context } from "./context";
 import { TAXONOMY_VERSION, taxonomyCategory, taxonomySub } from "../contracts/taxonomy";
 
@@ -99,52 +110,183 @@ describe("an exported row", () => {
   });
 });
 
-describe("streamAdminUsersExport authorization", () => {
+describe("streamAdminUsersExport authorization and routing", () => {
   const makeApp = (ctx: Context) => {
     const app = new Hono();
-    app.get("/api/admin/export/users", (c) => streamAdminUsersExport(c, ctx));
+    app.post("/api/admin/export/users", (c) => streamAdminUsersExport(c, ctx));
     return app;
   };
 
-  it("rejects unauthenticated, non-admin, and unverified staff sessions", async () => {
-    const baseReq = new Request("http://localhost/api/admin/export/users?format=csv");
+  it("registers POST /api/admin/export/users in api/boot.ts and not GET", () => {
+    const bootSource = fs.readFileSync(path.resolve(__dirname, "boot.ts"), "utf8");
+    expect(bootSource).toContain('app.post("/api/admin/export/users"');
+    expect(bootSource).not.toContain('app.get("/api/admin/export/users"');
+  });
 
-    const anon = await makeApp({ user: null, req: baseReq, ip: "127.0.0.1" }).request(baseReq);
+  it("rejects unauthenticated, non-admin, and unverified staff sessions", async () => {
+    const postCsv = () => new Request("http://localhost/api/admin/export/users?format=csv", { method: "POST" });
+
+    const anon = await makeApp({ user: null, req: postCsv(), ip: "127.0.0.1" }).request(postCsv());
     expect(anon.status).toBe(401);
 
     const member = await makeApp({
       user: { id: 1, name: "User", type: "local", role: "user", plan: "ultra" },
-      req: baseReq,
+      req: postCsv(),
       ip: "127.0.0.1",
-    }).request(baseReq);
+    }).request(postCsv());
     expect(member.status).toBe(403);
 
     const moderator = await makeApp({
       user: { id: 2, name: "Mod", type: "local", role: "moderator", plan: "free", staffUntil: Date.now() + 60_000 },
-      req: baseReq,
+      req: postCsv(),
       ip: "127.0.0.1",
-    }).request(baseReq);
+    }).request(postCsv());
     expect(moderator.status).toBe(403);
 
     const unverifiedAdmin = await makeApp({
       user: { id: 3, name: "Admin", type: "local", role: "admin", plan: "free" },
-      req: baseReq,
+      req: postCsv(),
       ip: "127.0.0.1",
-    }).request(baseReq);
+    }).request(postCsv());
     expect(unverifiedAdmin.status).toBe(403);
 
     const expiredAdmin = await makeApp({
       user: { id: 3, name: "Admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() - 1_000 },
-      req: baseReq,
+      req: postCsv(),
       ip: "127.0.0.1",
-    }).request(baseReq);
+    }).request(postCsv());
     expect(expiredAdmin.status).toBe(403);
 
+    const badFormatReq = new Request("http://localhost/api/admin/export/users?format=xlsx", { method: "POST" });
     const badFormat = await makeApp({
       user: { id: 3, name: "Admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() + 60_000 },
-      req: new Request("http://localhost/api/admin/export/users?format=xlsx"),
+      req: badFormatReq,
       ip: "127.0.0.1",
-    }).request("http://localhost/api/admin/export/users?format=xlsx");
+    }).request(badFormatReq);
     expect(badFormat.status).toBe(400);
+  });
+
+  it("handles aborted request signals cleanly without leaking an export slot", async () => {
+    const adminCtx = (req: Request): Context => ({
+      user: { id: 31, name: "Admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() + 60_000 },
+      req,
+      ip: "127.0.0.1",
+    });
+
+    // Already-aborted request returns 499 without taking a slot.
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const preReq = new Request("http://localhost/api/admin/export/users?format=csv", {
+      method: "POST",
+      signal: preAborted.signal,
+    });
+    const preRes = await makeApp(adminCtx(preReq)).request(preReq);
+    expect(preRes.status).toBe(499);
+
+    // Queued request aborted while waiting for a slot returns 499 and leaks zero slots.
+    const active: (() => void)[] = [];
+    for (let i = 0; i < EXPORTS_AT_ONCE; i += 1) {
+      active.push(await acquireExportSlot());
+    }
+
+    const queuedController = new AbortController();
+    const queuedReq = new Request("http://localhost/api/admin/export/users?format=csv", {
+      method: "POST",
+      signal: queuedController.signal,
+    });
+    const queuedResponsePromise = makeApp(adminCtx(queuedReq)).request(queuedReq);
+    await Promise.resolve();
+    queuedController.abort();
+
+    const queuedRes = await queuedResponsePromise;
+    expect(queuedRes.status).toBe(499);
+
+    for (const release of active) release();
+
+    // Every slot must be immediately reusable after active exports release.
+    const reacquired: (() => void)[] = [];
+    for (let i = 0; i < EXPORTS_AT_ONCE; i += 1) {
+      reacquired.push(await acquireExportSlot());
+    }
+    for (const release of reacquired) release();
+  });
+
+  it("returns 429 JSON when the export wait queue is full", async () => {
+    const active: (() => void)[] = [];
+    const queuedControllers: AbortController[] = [];
+    const queuedPromises: Promise<() => void>[] = [];
+    try {
+      for (let i = 0; i < EXPORTS_AT_ONCE; i += 1) {
+        active.push(await acquireExportSlot());
+      }
+      for (let i = 0; i < MAX_EXPORT_WAITERS; i += 1) {
+        const controller = new AbortController();
+        queuedControllers.push(controller);
+        queuedPromises.push(acquireExportSlot(controller.signal));
+      }
+
+      const overflowReq = new Request("http://localhost/api/admin/export/users?format=csv", { method: "POST" });
+      const overflowRes = await makeApp({
+        user: { id: 32, name: "Admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() + 60_000 },
+        req: overflowReq,
+        ip: "127.0.0.1",
+      }).request(overflowReq);
+      expect(overflowRes.status).toBe(429);
+      const body = (await overflowRes.json()) as { error?: { code?: string; message?: string } };
+      expect(body.error?.code).toBe("TOO_MANY_REQUESTS");
+      expect(body.error?.message).toContain("المحاولة بعد لحظات");
+    } finally {
+      for (const controller of queuedControllers) controller.abort();
+      await Promise.allSettled(queuedPromises);
+      for (const release of active) release();
+    }
+  });
+});
+
+describe("acquireExportSlot", () => {
+  it("removes aborted queued waiters, makes release idempotent, and leaves all slots reusable", async () => {
+    const active: (() => void)[] = [];
+    for (let i = 0; i < EXPORTS_AT_ONCE; i += 1) {
+      active.push(await acquireExportSlot());
+    }
+
+    const fourthController = new AbortController();
+    const fourthPromise = acquireExportSlot(fourthController.signal);
+    fourthController.abort();
+    await expect(fourthPromise).rejects.toBeInstanceOf(ExportAbortedError);
+
+    // Calling release twice on an active slot must be idempotent.
+    active[0]();
+    active[0]();
+    for (let i = 1; i < active.length; i += 1) active[i]();
+
+    // All 3 slots should be free and immediately acquirable.
+    const reacquired: (() => void)[] = [];
+    for (let i = 0; i < EXPORTS_AT_ONCE; i += 1) {
+      reacquired.push(await acquireExportSlot());
+    }
+    for (const release of reacquired) release();
+  });
+
+  it("rejects immediately when the wait queue exceeds MAX_EXPORT_WAITERS", async () => {
+    const active: (() => void)[] = [];
+    const queuedControllers: AbortController[] = [];
+    const queuedPromises: Promise<() => void>[] = [];
+    try {
+      for (let i = 0; i < EXPORTS_AT_ONCE; i += 1) {
+        active.push(await acquireExportSlot());
+      }
+      for (let i = 0; i < MAX_EXPORT_WAITERS; i += 1) {
+        const controller = new AbortController();
+        queuedControllers.push(controller);
+        queuedPromises.push(acquireExportSlot(controller.signal));
+      }
+
+      await expect(acquireExportSlot()).rejects.toBeInstanceOf(ExportQueueFullError);
+    } finally {
+      for (const controller of queuedControllers) controller.abort();
+      await Promise.allSettled(queuedPromises);
+      for (const release of active) release();
+    }
   });
 });

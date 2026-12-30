@@ -3429,15 +3429,6 @@ model {
         path '/admin'
       }
     }
-    get_admin_export_users = endpoint 'GET /api/admin/export/users' {
-      #http
-      description 'Declared in api/boot.ts.'
-      metadata {
-        file 'api/boot.ts'
-        method 'GET'
-        path '/api/admin/export/users'
-      }
-    }
     get_auth_google_callback = endpoint 'GET /api/auth/google/callback' {
       #http
       description 'Declared in api/boot.ts.'
@@ -3517,6 +3508,15 @@ model {
         file 'api/boot.ts'
         method 'GET'
         path '/api/webhooks/whatsapp'
+      }
+    }
+    post_admin_export_users = endpoint 'POST /api/admin/export/users' {
+      #http
+      description 'Declared in api/boot.ts.'
+      metadata {
+        file 'api/boot.ts'
+        method 'POST'
+        path '/api/admin/export/users'
       }
     }
     post_chat_stream = endpoint 'POST /api/chat/stream' {

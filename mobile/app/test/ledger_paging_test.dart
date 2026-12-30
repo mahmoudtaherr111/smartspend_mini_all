@@ -675,4 +675,91 @@ void main() {
       expect(afterCaseB.loadingMore, isFalse);
     },
   );
+
+  testWidgets(
+    'failed refreshInPlace keeps loadingMore when a newer loadMore is still in flight, and clears stale ones',
+    (tester) async {
+      var failRefresh = false;
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', (input) {
+          final args = input! as Map;
+          if (failRefresh && args['cursor'] == null) {
+            throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'failed');
+          }
+          return _page(input);
+        });
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      // Load 60 entries so refreshInPlace runs in place instead of invalidating.
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(60),
+      );
+
+      // Start refreshInPlace (held), then start a newer loadMore (also held).
+      failRefresh = true;
+      final refreshGate = api.hold('expense.list');
+      final refreshFuture = app.container
+          .read(allEntriesProvider.notifier)
+          .refreshInPlace();
+      await tester.pump();
+
+      final newerLoadMoreGate = api.hold('expense.list');
+      final newerLoadMore = app.container
+          .read(allEntriesProvider.notifier)
+          .loadMore();
+      await tester.pump();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.loadingMore,
+        isTrue,
+      );
+
+      // When refreshInPlace fails, loadingMore must remain true for the newer in-flight loadMore.
+      refreshGate.complete();
+      await refreshFuture;
+      expect(
+        app.container.read(allEntriesProvider).requireValue.loadingMore,
+        isTrue,
+      );
+
+      // Finishing the newer loadMore commits page 3 and clears loadingMore.
+      newerLoadMoreGate.complete();
+      await newerLoadMore;
+      final afterNewer = app.container.read(allEntriesProvider).requireValue;
+      expect(afterNewer.entries, hasLength(90));
+      expect(afterNewer.loadingMore, isFalse);
+
+      // Complementary case: an older loadMore started before refreshInPlace is orphaned when refresh fails,
+      // so refreshInPlace clears loadingMore instead of leaving the footer spinner stuck.
+      final olderLoadMoreGate = api.hold('expense.list');
+      final olderLoadMore = app.container
+          .read(allEntriesProvider.notifier)
+          .loadMore();
+      await tester.pump();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.loadingMore,
+        isTrue,
+      );
+
+      await app.container.read(allEntriesProvider.notifier).refreshInPlace();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.loadingMore,
+        isFalse,
+      );
+      olderLoadMoreGate.complete();
+      await olderLoadMore;
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(90),
+      );
+    },
+  );
 }

@@ -636,7 +636,7 @@ app.post("/api/chat/stream", async (c) => {
 });
 
 // ─── Streamed admin export of every user account (CSV or JSON) ───
-app.get("/api/admin/export/users", async (c) => {
+app.post("/api/admin/export/users", async (c) => {
   const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
   const { streamAdminUsersExport } = await import("./export-router");
   return streamAdminUsersExport(c, ctx);

@@ -486,10 +486,13 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   static const pageSize = 30;
   final String? monthFilter;
   int _generation = 0;
+  int _loadMoreId = 0;
+  int? _activeLoadMoreToken;
 
   @override
   Future<LedgerListState> build() async {
     ++_generation;
+    _activeLoadMoreToken = null;
     ref.read(_openedEntryFiltersProvider).add(monthFilter);
     final businessId = ref.watch(activeBusinessIdProvider);
     final range = monthFilter != null
@@ -542,6 +545,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       return;
     }
     final gen = ++_generation;
+    final loadMoreIdAtStart = _loadMoreId;
     final businessId = ref.read(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
@@ -584,6 +588,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       final latest = state.value ?? current;
       // Bump generation on commit so any loadMore() started with an older cursor drops its stale response.
       ++_generation;
+      _activeLoadMoreToken = null;
       ref.read(networkStatusProvider.notifier).reached();
       state = AsyncData(
         LedgerListState(
@@ -595,19 +600,27 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
     } on ApiNetworkException {
       if (ref.mounted && _generation == gen) {
         ref.read(networkStatusProvider.notifier).unreachable();
-        final latest = state.value;
-        if (latest != null && latest.loadingMore) {
-          state = AsyncData(latest.loading(false));
-        }
+        _clearStaleLoadingMore(loadMoreIdAtStart);
       }
     } on Object {
       // Keep the rows already shown when a background refresh fails.
       if (ref.mounted && _generation == gen) {
-        final latest = state.value;
-        if (latest != null && latest.loadingMore) {
-          state = AsyncData(latest.loading(false));
-        }
+        _clearStaleLoadingMore(loadMoreIdAtStart);
       }
+    }
+  }
+
+  void _clearStaleLoadingMore(int loadMoreIdAtStart) {
+    final latest = state.value;
+    final hasNewerPendingLoadMore =
+        _activeLoadMoreToken != null &&
+        _activeLoadMoreToken! > loadMoreIdAtStart;
+    if (latest != null && latest.loadingMore && !hasNewerPendingLoadMore) {
+      if (_activeLoadMoreToken != null &&
+          _activeLoadMoreToken! <= loadMoreIdAtStart) {
+        _activeLoadMoreToken = null;
+      }
+      state = AsyncData(latest.loading(false));
     }
   }
 
@@ -617,6 +630,8 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
     final gen = _generation;
+    final loadMoreToken = ++_loadMoreId;
+    _activeLoadMoreToken = loadMoreToken;
     final businessId = ref.read(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
@@ -633,6 +648,9 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
             startDate: range?.startDay,
             endDate: range?.endDay,
           );
+      if (_activeLoadMoreToken == loadMoreToken) {
+        _activeLoadMoreToken = null;
+      }
       if (!ref.mounted ||
           _generation != gen ||
           ref.read(activeBusinessIdProvider) != businessId) {
@@ -642,12 +660,18 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       final latest = state.value ?? current;
       state = AsyncData(latest.followedBy(page));
     } on ApiNetworkException catch (error) {
+      if (_activeLoadMoreToken == loadMoreToken) {
+        _activeLoadMoreToken = null;
+      }
       if (ref.mounted && _generation == gen) {
         ref.read(networkStatusProvider.notifier).unreachable();
         final latest = state.value ?? current;
         state = AsyncData(latest.loading(false, error: error));
       }
     } on Object catch (error) {
+      if (_activeLoadMoreToken == loadMoreToken) {
+        _activeLoadMoreToken = null;
+      }
       if (ref.mounted && _generation == gen) {
         final latest = state.value ?? current;
         state = AsyncData(latest.loading(false, error: error));

@@ -11,7 +11,9 @@ import {
   adminProcedure,
   hasOpenStaffSession,
   proReportProcedure,
+  userRateLimiter,
 } from "./middleware";
+import { askingFor } from "./queries/limits";
 import { wrapReportAsPrintableHtml } from "./services/pro-report-engine";
 import { loadMonthlyReportFigures, presentReport, readStoredReport } from "./services/monthly-report";
 import { monthlySummaryPeriod } from "./services/report-language";
@@ -322,26 +324,101 @@ async function* exportUserPages() {
 }
 
 /** Files being prepared in this process: each holds work in flight, so the others wait their turn. */
-const EXPORTS_AT_ONCE = 3;
-let running = 0;
-const waiting: (() => void)[] = [];
+export const EXPORTS_AT_ONCE = 3;
+export const MAX_EXPORT_WAITERS = 10;
+const EXPORT_QUEUE_FULL_MESSAGE = "في طلبات تصدير كتير دلوقتي، برجاء المحاولة بعد لحظات.";
 
-async function acquireExportSlot(): Promise<() => void> {
-  if (running >= EXPORTS_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
-  else running += 1;
+export class ExportAbortedError extends Error {
+  constructor() {
+    super("Export aborted");
+    this.name = "ExportAbortedError";
+  }
+}
+
+export class ExportQueueFullError extends Error {
+  constructor(message = EXPORT_QUEUE_FULL_MESSAGE) {
+    super(message);
+    this.name = "ExportQueueFullError";
+  }
+}
+
+interface ExportWaiter {
+  resolve: () => void;
+  reject: (error: Error) => void;
+  signal?: AbortSignal;
+  onAbort?: () => void;
+}
+
+let running = 0;
+const waiting: ExportWaiter[] = [];
+
+function createSlotRelease(): () => void {
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    // The place goes to the next in line, or is free again.
-    const next = waiting.shift();
-    if (next) next();
-    else running -= 1;
+    // The place goes to the next waiting caller whose signal is still active, or is free again.
+    while (waiting.length > 0) {
+      const next = waiting.shift()!;
+      if (next.signal && next.onAbort) {
+        next.signal.removeEventListener("abort", next.onAbort);
+      }
+      if (next.signal?.aborted) {
+        next.reject(new ExportAbortedError());
+        continue;
+      }
+      next.resolve();
+      return;
+    }
+    running -= 1;
   };
 }
 
+export async function acquireExportSlot(signal?: AbortSignal): Promise<() => void> {
+  if (signal?.aborted) {
+    throw new ExportAbortedError();
+  }
+  if (running < EXPORTS_AT_ONCE) {
+    running += 1;
+  } else {
+    if (waiting.length >= MAX_EXPORT_WAITERS) {
+      throw new ExportQueueFullError();
+    }
+    await new Promise<void>((resolve, reject) => {
+      const waiter: ExportWaiter = { resolve, reject, signal };
+      if (signal) {
+        const onAbort = () => {
+          const index = waiting.indexOf(waiter);
+          if (index !== -1) {
+            waiting.splice(index, 1);
+            reject(new ExportAbortedError());
+          }
+        };
+        waiter.onAbort = onAbort;
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      waiting.push(waiter);
+    });
+  }
+
+  const release = createSlotRelease();
+  if (signal?.aborted) {
+    release();
+    throw new ExportAbortedError();
+  }
+  return release;
+}
+
 async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  const release = await acquireExportSlot();
+  let release: () => void;
+  try {
+    release = await acquireExportSlot();
+  } catch (error) {
+    if (error instanceof ExportQueueFullError) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+    }
+    throw error;
+  }
   try {
     return await work();
   } finally {
@@ -352,22 +429,52 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 const STREAM_ENCODER = new TextEncoder();
 
 /**
- * Authenticated admin HTTP streaming download (`GET /api/admin/export/users?format=csv|json`).
- * Applies the same staff role, network allowlist and second-step session checks as `adminProcedure`,
- * logs `EXPORT_ALL_USERS`, and streams each `exportUserPages()` page directly over HTTP with backpressure.
+ * Authenticated admin HTTP streaming download (`POST /api/admin/export/users?format=csv|json`).
+ * Applies the same staff role, network allowlist, second-step session and rate-limit checks as `adminProcedure`,
+ * logs `EXPORT_ALL_USERS`, runs each `exportUserPages()` page under `askingFor`, and streams directly with backpressure.
  */
 export async function streamAdminUsersExport(c: HonoContext, ctx: Context): Promise<Response> {
   if (!ctx.user) {
     return c.json({ error: { code: "UNAUTHORIZED", message: "يجب تسجيل الدخول أولاً" } }, 401);
   }
-  if (ctx.user.role !== "admin") {
+  const adminUser = ctx.user;
+  if (adminUser.role !== "admin") {
     return c.json({ error: { code: "FORBIDDEN", message: "الصفحة دي للأدمن بس" } }, 403);
   }
   if (!isIpInAllowlist(ctx.ip, env.ADMIN_ALLOWED_IPS)) {
-    return c.json({ error: { code: "FORBIDDEN", message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي." } }, 403);
+    return c.json(
+      { error: { code: "FORBIDDEN", limitKind: "admin_network", message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي." } },
+      403,
+    );
   }
-  if (!hasOpenStaffSession(ctx.user)) {
-    return c.json({ error: { code: "FORBIDDEN", message: "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة." } }, 403);
+  if (!hasOpenStaffSession(adminUser)) {
+    return c.json(
+      {
+        error: {
+          code: "FORBIDDEN",
+          limitKind: "staff_second_step",
+          message: "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة.",
+        },
+      },
+      403,
+    );
+  }
+
+  try {
+    await userRateLimiter.hit(
+      `usr:${adminUser.type}:${adminUser.id}`,
+      "طلبات كتير جداً! اهدى شوية واستنى شوية.",
+    );
+  } catch (error) {
+    return c.json(
+      {
+        error: {
+          code: "TOO_MANY_REQUESTS",
+          message: error instanceof Error ? error.message : "طلبات كتير جداً! اهدى شوية واستنى شوية.",
+        },
+      },
+      429,
+    );
   }
 
   const format = c.req.query("format") ?? "csv";
@@ -375,70 +482,138 @@ export async function streamAdminUsersExport(c: HonoContext, ctx: Context): Prom
     return c.json({ error: { code: "BAD_REQUEST", message: "صيغة التصدير غير مدعومة" } }, 400);
   }
 
-  await logAdminAction(ctx, {
-    action: "EXPORT_ALL_USERS",
-    targetType: "users",
-    targetId: "all",
-    details: { format, streaming: true },
-  });
+  const signal = c.req.raw.signal;
+  if (signal?.aborted) {
+    return new Response(null, { status: 499 });
+  }
 
-  const release = await acquireExportSlot();
-  const pages = exportUserPages();
-  let started = false;
-  let wroteJsonRow = false;
+  let release: () => void;
+  try {
+    release = await acquireExportSlot(signal);
+  } catch (error) {
+    if (error instanceof ExportAbortedError) {
+      return new Response(null, { status: 499 });
+    }
+    if (error instanceof ExportQueueFullError) {
+      return c.json({ error: { code: "TOO_MANY_REQUESTS", message: error.message } }, 429);
+    }
+    return c.json(
+      { error: { code: "INTERNAL_SERVER_ERROR", message: "حصلت مشكلة عندنا. جرّب تاني." } },
+      500,
+    );
+  }
 
-  const stream = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        if (!started) {
-          started = true;
-          if (format === "csv") {
-            controller.enqueue(STREAM_ENCODER.encode(`\uFEFF${csvLines(USER_EXPORT_HEADERS, [], true)}`));
-            return;
-          }
-          controller.enqueue(STREAM_ENCODER.encode("["));
-          return;
-        }
-        while (true) {
-          const next = await pages.next();
-          if (next.done) {
-            if (format === "json") controller.enqueue(STREAM_ENCODER.encode("]"));
-            controller.close();
-            release();
-            return;
-          }
-          const rows = next.value;
-          if (rows.length === 0) continue;
-          if (format === "csv") {
-            controller.enqueue(STREAM_ENCODER.encode(`\r\n${csvLines(USER_EXPORT_HEADERS, rows, false)}`));
-          } else {
-            const prefix = wroteJsonRow ? "," : "";
-            wroteJsonRow = true;
-            controller.enqueue(STREAM_ENCODER.encode(prefix + rows.map((row) => JSON.stringify(row)).join(",")));
-          }
-          return;
-        }
-      } catch (error) {
-        release();
-        await pages.return(undefined).catch(() => {});
-        controller.error(error);
-      }
-    },
-    async cancel() {
+  try {
+    if (signal?.aborted) {
       release();
-      await pages.return(undefined).catch(() => {});
-    },
-  });
+      return new Response(null, { status: 499 });
+    }
 
-  return new Response(stream, {
-    status: 200,
-    headers: {
-      "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="users_export.${format}"`,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+    await askingFor(adminUser, () =>
+      logAdminAction(ctx, {
+        action: "EXPORT_ALL_USERS",
+        targetType: "users",
+        targetId: "all",
+        details: { format, streaming: true },
+      }),
+    );
+
+    if (signal?.aborted) {
+      release();
+      return new Response(null, { status: 499 });
+    }
+
+    const pages = exportUserPages();
+    let started = false;
+    let wroteJsonRow = false;
+
+    const onAbort = () => {
+      release();
+      void pages.return(undefined).catch(() => {});
+    };
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+      release();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (signal?.aborted) {
+          cleanup();
+          await pages.return(undefined).catch(() => {});
+          controller.close();
+          return;
+        }
+        try {
+          if (!started) {
+            started = true;
+            if (format === "csv") {
+              controller.enqueue(STREAM_ENCODER.encode(`\uFEFF${csvLines(USER_EXPORT_HEADERS, [], true)}`));
+              return;
+            }
+            controller.enqueue(STREAM_ENCODER.encode("["));
+            return;
+          }
+          while (true) {
+            if (signal?.aborted) {
+              cleanup();
+              await pages.return(undefined).catch(() => {});
+              controller.close();
+              return;
+            }
+            const next = await askingFor(adminUser, () => pages.next());
+            if (next.done) {
+              if (format === "json") controller.enqueue(STREAM_ENCODER.encode("]"));
+              controller.close();
+              cleanup();
+              return;
+            }
+            const rows = next.value;
+            if (rows.length === 0) continue;
+            if (format === "csv") {
+              controller.enqueue(STREAM_ENCODER.encode(`\r\n${csvLines(USER_EXPORT_HEADERS, rows, false)}`));
+            } else {
+              const prefix = wroteJsonRow ? "," : "";
+              wroteJsonRow = true;
+              controller.enqueue(STREAM_ENCODER.encode(prefix + rows.map((row) => JSON.stringify(row)).join(",")));
+            }
+            return;
+          }
+        } catch (error) {
+          cleanup();
+          await pages.return(undefined).catch(() => {});
+          controller.error(error);
+        }
+      },
+      async cancel() {
+        cleanup();
+        await pages.return(undefined).catch(() => {});
+      },
+    });
+
+    if (signal?.aborted) {
+      cleanup();
+      await pages.return(undefined).catch(() => {});
+      return new Response(null, { status: 499 });
+    }
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="users_export.${format}"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch {
+    release();
+    return c.json(
+      { error: { code: "INTERNAL_SERVER_ERROR", message: "حصلت مشكلة عندنا. جرّب تاني." } },
+      500,
+    );
+  }
 }
 
 export const exportRouter = router({

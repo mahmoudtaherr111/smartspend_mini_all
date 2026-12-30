@@ -75,17 +75,17 @@
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
         "api/boot.ts#GET /admin": "ecbf724126aa",
-        "api/boot.ts#GET /api/admin/export/users": "3ab83b543497",
+        "api/boot.ts#POST /api/admin/export/users": "5f1fbac9abdc",
         "api/export-router.ts#export.allUsers": "5a52d529a6e1",
-        "api/export-router.ts#rest-of-file": "6e8e3a7160b1",
+        "api/export-router.ts#rest-of-file": "a420c0a006f2",
         "api/seo-router.ts": "6b05cb107991",
         "api/staff-access-router.ts": "14bd26871e55",
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-30 e33c7730",
-      "arabic": "6c6894a086e8",
-      "arabicChecked": "2026-12-30 e33c7730"
+      "checked": "2026-12-30 036def78",
+      "arabic": "4f0beefd79c3",
+      "arabicChecked": "2026-12-30 036def78"
     },
     "ai-center": {
       "files": {
@@ -428,7 +428,7 @@
         "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
         "api/boot.ts#job:yearly-report": "e9959338d29c",
         "api/export-router.ts#export.monthlyReportHtml": "e92de13ada84",
-        "api/export-router.ts#rest-of-file": "6e8e3a7160b1",
+        "api/export-router.ts#rest-of-file": "a420c0a006f2",
         "api/jobs/monthly-behavior-job.ts": "136037820811",
         "api/jobs/monthly-report-job.ts": "5e7ec2720303",
         "api/jobs/yearly-report-job.ts": "2fe9219aa832",
@@ -447,7 +447,7 @@
         "api/services/user-profile-service.ts": "a7db2f65959a",
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
-      "checked": "2026-12-30 e33c7730",
+      "checked": "2026-12-30 036def78",
       "arabic": "515e5464a324",
       "arabicChecked": "2026-12-30 e33c7730"
     },
@@ -478,7 +478,7 @@
         "api/expense-router.ts#expense.update": "acbf9e72a713",
         "api/expense-router.ts#rest-of-file": "99bcf8833ab6",
         "api/export-router.ts#export.myExpenses": "57fe48bf4e33",
-        "api/export-router.ts#rest-of-file": "6e8e3a7160b1",
+        "api/export-router.ts#rest-of-file": "a420c0a006f2",
         "api/goals-router.ts": "9864143c0c65",
         "api/jobs/rollup-reconciliation-job.ts": "ab3726bce737",
         "api/jobs/taxonomy-migration-job.ts": "4ca22f5fc3fd",
@@ -540,7 +540,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-30 e33c7730",
+      "checked": "2026-12-30 036def78",
       "arabic": "24fc45b27bc6",
       "arabicChecked": "2026-12-30 e33c7730"
     },
@@ -610,7 +610,7 @@
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "0404fb983d04",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "1f1fdbf70656",
+        "api/middleware.ts": "e64e7886345d",
         "api/queries/connection.ts": "72538cf50e57",
         "api/queries/limits.ts": "cc4981c5acb9",
         "api/router.ts": "4525e018ab34",
@@ -660,7 +660,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-30 e33c7730",
+      "checked": "2026-12-30 036def78",
       "arabic": "efb964e249da",
       "arabicChecked": "2026-12-29 3c3cb2ed"
     },
