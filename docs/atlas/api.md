@@ -387,7 +387,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from (app / console) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `export.allUsers` | mutation | `adminProcedure` | yes | `local_users`, `users` | — | `api/lib/admin-audit.ts`, `api/lib/xlsx-writer.ts` | `admin/src/pages/People.tsx` |
+| `export.allUsers` | mutation | `adminProcedure` | yes | `local_users`, `users` | — | `api/lib/admin-audit.ts`, `api/lib/xlsx-writer.ts` | — |
 | `export.monthlyReportHtml` | mutation | `proReportProcedure` | yes | `ai_summaries` | — | `api/lib/messages/translate.ts`, `api/services/monthly-report.ts`, `api/services/pro-report-engine.ts`, `api/services/report-language.ts`, `api/services/user-profile-service.ts` | `mobile/app/lib/src/features/ai/ai_report_view.dart` |
 | `export.myExpenses` | mutation | `authedProcedure` | yes | `expenses`, `user_businesses`, `user_contacts`, `user_wallets` | — | `api/lib/app-time.ts`, `api/lib/xlsx-writer.ts`, `api/services/ledger-columns.ts`, `api/services/ledger-semantics.ts`, `api/services/recording/saved-reading.ts`, `contracts/ledger-movement.ts` | `mobile/app/lib/src/features/export/export_screen.dart` |
 
@@ -571,4 +571,4 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 These are not referenced by the Flutter app (`mobile/`) or the admin console (`admin/src/`).
 
-`analytics.trackEvent`, `auth.googleUrl`, `auth.logout`, `capture.answerQuestion`, `capture.nextQuestion`, `capture.walletKind`, `coach.addCashflow`, `coach.paymentSuggestions`, `coach.settle`, `coach.unsettle`, `coach.updateCashflow`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan`, `expense.listInstallmentPlans`, `pro.cancel`, `pro.createCheckoutSession`, `pro.upgrade`, `seo.getPage`, `staffAccess.lock`, `staffAccess.resetForStaff`, `webauthn.checkHasPasskey`, `webauthn.deletePasskey`, `webauthn.generateAuthenticationOptions`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration`
+`analytics.trackEvent`, `auth.googleUrl`, `auth.logout`, `capture.answerQuestion`, `capture.nextQuestion`, `capture.walletKind`, `coach.addCashflow`, `coach.paymentSuggestions`, `coach.settle`, `coach.unsettle`, `coach.updateCashflow`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan`, `expense.listInstallmentPlans`, `export.allUsers`, `pro.cancel`, `pro.createCheckoutSession`, `pro.upgrade`, `seo.getPage`, `staffAccess.lock`, `staffAccess.resetForStaff`, `webauthn.checkHasPasskey`, `webauthn.deletePasskey`, `webauthn.generateAuthenticationOptions`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration`

@@ -146,7 +146,7 @@
       "summaryAr": "لوحة الإدارة المستقلة على /admin/ (المستخدمين والمنح اليدوية للباقات، ومفاتيح وحدود كل باقة، وبوابات متاجر التطبيقات، والإعدادات، ومزودي الذكاء الاصطناعي، وقوالب الإشعارات، والقواعد المتعلمة)، وتذاكر الدعم، والإعلانات، وصفحات SEO، وإحصائيات الاستخدام.",
       "clusters": [],
       "routers": ["admin", "adminConsole", "aiSetup", "staffAccess", "ads", "seo", "support", "analytics"],
-      "routes": ["GET /admin"],
+      "routes": ["GET /admin", "GET /api/admin/export/users"],
       "procedures": ["export.allUsers"],
       "pages": ["Support"]
     },

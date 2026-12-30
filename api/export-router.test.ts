@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { exportRow } from "./export-router";
+import ExcelJS from "exceljs";
+import { Hono } from "hono";
+import { exportRow, generateExcelBuffer, streamAdminUsersExport } from "./export-router";
+import type { Context } from "./context";
 import { TAXONOMY_VERSION, taxonomyCategory, taxonomySub } from "../contracts/taxonomy";
 
 describe("an exported row", () => {
@@ -79,5 +82,69 @@ describe("an exported row", () => {
       Scope: "Personal",
       Source: "Voice",
     });
+  });
+
+  it("writes rightToLeft only for Arabic XLSX and omits it for English XLSX", async () => {
+    const arBase64 = await generateExcelBuffer("المصاريف", [{ التاريخ: "2026-09-21", المبلغ: 150 }]);
+    const arBook = new ExcelJS.Workbook();
+    await arBook.xlsx.load(Buffer.from(arBase64, "base64") as unknown as ExcelJS.Buffer);
+    expect(arBook.worksheets[0].views[0]?.rightToLeft).toBe(true);
+
+    const enBase64 = await generateExcelBuffer("Expenses", [{ Date: "2026-09-21", Amount: 150 }], {
+      rightToLeft: false,
+    });
+    const enBook = new ExcelJS.Workbook();
+    await enBook.xlsx.load(Buffer.from(enBase64, "base64") as unknown as ExcelJS.Buffer);
+    expect(enBook.worksheets[0].views[0]?.rightToLeft).toBeFalsy();
+  });
+});
+
+describe("streamAdminUsersExport authorization", () => {
+  const makeApp = (ctx: Context) => {
+    const app = new Hono();
+    app.get("/api/admin/export/users", (c) => streamAdminUsersExport(c, ctx));
+    return app;
+  };
+
+  it("rejects unauthenticated, non-admin, and unverified staff sessions", async () => {
+    const baseReq = new Request("http://localhost/api/admin/export/users?format=csv");
+
+    const anon = await makeApp({ user: null, req: baseReq, ip: "127.0.0.1" }).request(baseReq);
+    expect(anon.status).toBe(401);
+
+    const member = await makeApp({
+      user: { id: 1, name: "User", type: "local", role: "user", plan: "ultra" },
+      req: baseReq,
+      ip: "127.0.0.1",
+    }).request(baseReq);
+    expect(member.status).toBe(403);
+
+    const moderator = await makeApp({
+      user: { id: 2, name: "Mod", type: "local", role: "moderator", plan: "free", staffUntil: Date.now() + 60_000 },
+      req: baseReq,
+      ip: "127.0.0.1",
+    }).request(baseReq);
+    expect(moderator.status).toBe(403);
+
+    const unverifiedAdmin = await makeApp({
+      user: { id: 3, name: "Admin", type: "local", role: "admin", plan: "free" },
+      req: baseReq,
+      ip: "127.0.0.1",
+    }).request(baseReq);
+    expect(unverifiedAdmin.status).toBe(403);
+
+    const expiredAdmin = await makeApp({
+      user: { id: 3, name: "Admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() - 1_000 },
+      req: baseReq,
+      ip: "127.0.0.1",
+    }).request(baseReq);
+    expect(expiredAdmin.status).toBe(403);
+
+    const badFormat = await makeApp({
+      user: { id: 3, name: "Admin", type: "local", role: "admin", plan: "free", staffUntil: Date.now() + 60_000 },
+      req: new Request("http://localhost/api/admin/export/users?format=xlsx"),
+      ip: "127.0.0.1",
+    }).request("http://localhost/api/admin/export/users?format=xlsx");
+    expect(badFormat.status).toBe(400);
   });
 });

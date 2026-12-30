@@ -2,7 +2,6 @@ import { useDeferredValue, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { Badge } from "@admin/kit/badge";
-import { toast } from "sonner";
 import { Button } from "@admin/kit/button";
 import { Input } from "@admin/kit/input";
 import { trpc } from "@admin/lib/trpc";
@@ -22,24 +21,37 @@ export function People() {
   );
   const list = people.data?.pages.flatMap((page) => page.people) ?? [];
   const [exporting, setExporting] = useState(false);
-  const exportAll = trpc.export.allUsers.useMutation({
-    onSuccess: (file) => {
-      const blob = new Blob(["﻿" + String(file.data)], { type: "text/csv;charset=utf-8" });
-      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file.filename });
-      link.click();
-      URL.revokeObjectURL(link.href);
-      setExporting(false);
-    },
-    onError: (error) => toast.error(error.message),
-  });
+  const [exportFormat, setExportFormat] = useState<"csv" | "json">("csv");
+  function startExport() {
+    const link = Object.assign(document.createElement("a"), {
+      href: `/api/admin/export/users?format=${exportFormat}`,
+      download: `users_export.${exportFormat}`,
+    });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setExporting(false);
+  }
 
   return (
     <div>
       <PageHeader title="الناس" description="دوّر بالاسم أو رقم التليفون أو الإيميل، وافتح أي حد تشوف كل حاجة عنه."
         actions={<Button variant="outline" onClick={() => setExporting(true)}>نزّل القايمة كلها</Button>} />
-      <Confirm open={exporting} onOpenChange={setExporting} title="تنزيل كل المستخدمين" confirmLabel="نزّل" busy={exportAll.isPending}
-        onConfirm={() => exportAll.mutate({ format: "csv" })}>
-        <p>ملف CSV فيه اسم كل مستخدم ورقمه وإيميله وباقته وآخر دخول. ده بيانات شخصية: احفظه في مكان آمن وامسحه لما تخلص. التنزيل بيتسجل في سجل الأدمن.</p>
+      <Confirm open={exporting} onOpenChange={setExporting} title="تنزيل كل المستخدمين" confirmLabel="نزّل"
+        onConfirm={startExport}>
+        <p>ملف فيه اسم كل مستخدم ورقمه وإيميله وباقته وآخر دخول. ده بيانات شخصية: احفظه في مكان آمن وامسحه لما تخلص. التنزيل بيتسجل في سجل الأدمن.</p>
+        <div className="mt-3 flex items-center gap-2 text-sm">
+          <label htmlFor="people-export-format" className="text-muted-foreground">الصيغة</label>
+          <select
+            id="people-export-format"
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            value={exportFormat}
+            onChange={(e) => setExportFormat(e.target.value as "csv" | "json")}
+          >
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+        </div>
       </Confirm>
       <div className="mb-4 flex flex-wrap items-center gap-2">
       <div className="relative w-full max-w-md">

@@ -2269,9 +2269,9 @@ model {
         file 'api/export-router.ts'
       }
       allUsers = procedure 'export.allUsers' {
-        #mutation #admin
+        #mutation #admin #uncalled
         technology 'adminProcedure'
-        description 'mutation · adminProcedure'
+        description 'mutation · adminProcedure · no caller in mobile/ or admin/src'
         metadata {
           file 'api/export-router.ts'
           builder 'adminProcedure'
@@ -3427,6 +3427,15 @@ model {
         file 'api/boot.ts'
         method 'GET'
         path '/admin'
+      }
+    }
+    get_admin_export_users = endpoint 'GET /api/admin/export/users' {
+      #http
+      description 'Declared in api/boot.ts.'
+      metadata {
+        file 'api/boot.ts'
+        method 'GET'
+        path '/api/admin/export/users'
       }
     }
     get_auth_google_callback = endpoint 'GET /api/auth/google/callback' {

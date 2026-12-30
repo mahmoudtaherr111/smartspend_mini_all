@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/core/providers.dart';
+import 'package:smartspend_app/src/features/account/smart_profile.dart';
 import 'package:smartspend_app/src/features/export/export_api.dart';
 import 'package:smartspend_app/src/features/export/export_models.dart';
 import 'package:smartspend_app/src/features/export/export_screen.dart';
@@ -116,6 +118,87 @@ void main() {
         expect(exportArgs!['startDate'], endsWith('-01-01'));
         expect(exportArgs!['endDate'], endsWith('-12-31'));
         expect(exportArgs!.containsKey('businessId'), isFalse);
+      },
+    );
+
+    testWidgets(
+      'ExportScreen awaits salaryDayProvider before computing payday month range',
+      (tester) async {
+        await withClock(
+          Clock.fixed(DateTime.utc(2026, 10, 18, 10, 0)),
+          () async {
+            final api = FakeApi();
+            api
+              ..answer('localAuth.me', (_) => phoneUser())
+              ..answer(
+                'profile.getSmartProfile',
+                (_) => {
+                  ...sampleSmartProfile(),
+                  'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},
+                },
+              );
+
+            Map<String, Object?>? exportArgs;
+            api.answer('export.myExpenses', (input) {
+              exportArgs = input as Map<String, Object?>?;
+              return {
+                'format': 'xlsx',
+                'data': 'UEsDBBQAAAAIAAA=',
+                'filename': 'expenses_user.xlsx',
+              };
+            });
+
+            final tempDir = Directory.systemTemp.createTempSync(
+              'export_payday_',
+            );
+            addTearDown(() {
+              try {
+                tempDir.deleteSync(recursive: true);
+              } catch (_) {}
+            });
+
+            final app = TestApp(
+              token: 'test-token',
+              api: api,
+              overrides: [
+                exportApiProvider.overrideWith(
+                  (ref) => ExportApi(
+                    ref.watch(trpcClientProvider),
+                    documentsDirectoryResolver: () async => tempDir,
+                  ),
+                ),
+              ],
+            );
+            await app.pump(tester);
+            app.container.read(routerProvider).go(ExportScreen.path);
+            await tester.pumpAndSettle();
+
+            // Hold the next profile fetch and invalidate smartProfileProvider so salaryDayProvider is loading.
+            final profileGate = api.hold('profile.getSmartProfile');
+            app.container.invalidate(smartProfileProvider);
+            await tester.pump();
+
+            await tester.scrollUntilVisible(
+              find.widgetWithText(SmartSpendButton, 'صدّر الملف'),
+              100,
+            );
+            await tester.pump();
+            await tester.tap(
+              find.widgetWithText(SmartSpendButton, 'صدّر الملف'),
+            );
+            await tester.pump();
+
+            // Export has not fired yet because salaryDayProvider is still resolving.
+            expect(exportArgs, isNull);
+
+            profileGate.complete();
+            await tester.pumpAndSettle();
+
+            expect(exportArgs, isNotNull);
+            expect(exportArgs!['startDate'], '2026-09-25');
+            expect(exportArgs!['endDate'], '2026-10-24');
+          },
+        );
       },
     );
   });

@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
+import { Hono } from "hono";
 import { db } from "../api/queries/connection";
-import { expenses, localUsers } from "../db/schema";
+import { adminAuditLogs, expenses, localUsers } from "../db/schema";
 import { expenseRouter } from "../api/expense-router";
-import { exportRouter } from "../api/export-router";
+import { exportRouter, streamAdminUsersExport } from "../api/export-router";
 import { getSmartProfile } from "../api/services/user-profile-service";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
@@ -26,6 +27,7 @@ const adminContextOf = (id: number) => ({
 async function clean() {
   if (!withDatabase) return;
   for (const id of [LONG, TODAY, SEARCH, STREAK]) await db.delete(expenses).where(eq(expenses.userId, id));
+  await db.delete(adminAuditLogs).where(eq(adminAuditLogs.adminId, ADMIN_EXPORT));
   await db.delete(localUsers).where(sql`${localUsers.id} BETWEEN 980000 AND 986000 OR ${localUsers.id} IN (${STREAK}, ${ADMIN_EXPORT})`);
 }
 
@@ -68,6 +70,13 @@ describe("a long ledger", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(Buffer.from(String(xlsx.data), "base64") as unknown as ExcelJS.Buffer);
     expect(workbook.worksheets[0].rowCount).toBe(COUNT + 1);
+    expect(workbook.worksheets[0].views[0]?.rightToLeft).toBe(true);
+
+    const enCaller = exportRouter.createCaller({ ...contextOf(TODAY), language: "en" } as never);
+    const enXlsx = await enCaller.myExpenses({ format: "xlsx" });
+    const enWorkbook = new ExcelJS.Workbook();
+    await enWorkbook.xlsx.load(Buffer.from(String(enXlsx.data), "base64") as unknown as ExcelJS.Buffer);
+    expect(enWorkbook.worksheets[0].views[0]?.rightToLeft).toBeFalsy();
   }, 120_000);
 
   itWithDatabase("is read to its first entry, a page at a time", async () => {
@@ -179,5 +188,39 @@ describe("admin user export streams past 5,000 rows", () => {
     expect(exported).toHaveLength(5_001);
     expect(exported[0]["التليفون"]).toBe("01090000000");
     expect(exported[5_000]["التليفون"]).toBe("01090005000");
+  }, 120_000);
+
+  itWithDatabase("streams CSV and JSON over HTTP with headers, phone numbers, and audit logging", async () => {
+    const app = new Hono();
+    app.get("/api/admin/export/users", (c) => streamAdminUsersExport(c, adminContextOf(ADMIN_EXPORT) as never));
+
+    const csvRes = await app.request("http://localhost/api/admin/export/users?format=csv");
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get("content-disposition")).toContain("users_export.csv");
+    const csvBuf = Buffer.from(await csvRes.arrayBuffer());
+    expect(csvBuf.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(true);
+    const csvLinesList = csvBuf.subarray(3).toString("utf8").split("\r\n");
+    expect(csvLinesList[0]).toContain('"التليفون"');
+    const matchingCsv = csvLinesList.filter((line) => line.includes("Export User "));
+    expect(matchingCsv).toHaveLength(5_001);
+    expect(matchingCsv[0]).toContain("01090000000");
+    expect(matchingCsv[5_000]).toContain("01090005000");
+
+    const jsonRes = await app.request("http://localhost/api/admin/export/users?format=json");
+    expect(jsonRes.status).toBe(200);
+    expect(jsonRes.headers.get("content-disposition")).toContain("users_export.json");
+    const parsed = (await jsonRes.json()) as Record<string, string>[];
+    const matchingJson = parsed.filter((u) => String(u["الاسم"]).startsWith("Export User "));
+    expect(matchingJson).toHaveLength(5_001);
+    expect(matchingJson[0]["التليفون"]).toBe("01090000000");
+    expect(matchingJson[5_000]["التليفون"]).toBe("01090005000");
+
+    const logs = await db
+      .select()
+      .from(adminAuditLogs)
+      .where(and(eq(adminAuditLogs.adminId, ADMIN_EXPORT), eq(adminAuditLogs.action, "EXPORT_ALL_USERS")))
+      .orderBy(desc(adminAuditLogs.id))
+      .limit(5);
+    expect(logs.some((log) => (log.details as { streaming?: boolean } | null)?.streaming === true)).toBe(true);
   }, 120_000);
 });

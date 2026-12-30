@@ -425,6 +425,10 @@ final allEntriesForMonthProvider =
       AllEntries.new,
     );
 
+/// Tracks which month filters have been opened in this container so [invalidateLedgerContainer] refreshes or
+/// invalidates every cached filter without relying on static/global state.
+final _openedEntryFiltersProvider = Provider<Set<String?>>((_) => <String?>{});
+
 /// Every transaction across all months, a page at a time, for the unfiltered full list.
 final allEntriesProvider = allEntriesForMonthProvider(null);
 
@@ -481,9 +485,12 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   static const pageSize = 30;
   final String? monthFilter;
+  int _generation = 0;
 
   @override
   Future<LedgerListState> build() async {
+    ++_generation;
+    ref.read(_openedEntryFiltersProvider).add(monthFilter);
     final businessId = ref.watch(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
@@ -534,17 +541,21 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       ref.invalidateSelf();
       return;
     }
+    final gen = ++_generation;
     final businessId = ref.read(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
         : null;
-    final target = current.entries.length;
+    final initialTarget = current.entries.length;
     final api = ref.read(ledgerApiProvider);
     final collected = <LedgerEntry>[];
     final seen = <int>{};
     String? cursor;
     try {
-      while (collected.length < target) {
+      while (true) {
+        final liveLength = state.value?.entries.length ?? 0;
+        final target = liveLength > initialTarget ? liveLength : initialTarget;
+        if (collected.length >= target) break;
         final requestLimit = (target - collected.length).clamp(1, 100);
         final page = await api.list(
           limit: requestLimit,
@@ -554,27 +565,49 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
           startDate: range?.startDay,
           endDate: range?.endDay,
         );
+        if (!ref.mounted ||
+            _generation != gen ||
+            ref.read(activeBusinessIdProvider) != businessId) {
+          return;
+        }
         for (final entry in page.entries) {
           if (seen.add(entry.id)) collected.add(entry);
         }
         cursor = page.nextCursor;
         if (cursor == null || page.entries.isEmpty) break;
       }
-      if (!ref.mounted || ref.read(activeBusinessIdProvider) != businessId) {
+      if (!ref.mounted ||
+          _generation != gen ||
+          ref.read(activeBusinessIdProvider) != businessId) {
         return;
       }
+      final latest = state.value ?? current;
+      // Bump generation on commit so any loadMore() started with an older cursor drops its stale response.
+      ++_generation;
       ref.read(networkStatusProvider.notifier).reached();
       state = AsyncData(
         LedgerListState(
           entries: collected,
           nextCursor: cursor,
-          total: current.total,
+          total: latest.total,
         ),
       );
     } on ApiNetworkException {
-      if (ref.mounted) ref.read(networkStatusProvider.notifier).unreachable();
+      if (ref.mounted && _generation == gen) {
+        ref.read(networkStatusProvider.notifier).unreachable();
+        final latest = state.value;
+        if (latest != null && latest.loadingMore) {
+          state = AsyncData(latest.loading(false));
+        }
+      }
     } on Object {
       // Keep the rows already shown when a background refresh fails.
+      if (ref.mounted && _generation == gen) {
+        final latest = state.value;
+        if (latest != null && latest.loadingMore) {
+          state = AsyncData(latest.loading(false));
+        }
+      }
     }
   }
 
@@ -583,6 +616,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
     if (state.isLoading) return;
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
+    final gen = _generation;
     final businessId = ref.read(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
@@ -599,20 +633,22 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
             startDate: range?.startDay,
             endDate: range?.endDay,
           );
-      if (!ref.mounted || ref.read(activeBusinessIdProvider) != businessId) {
+      if (!ref.mounted ||
+          _generation != gen ||
+          ref.read(activeBusinessIdProvider) != businessId) {
         return;
       }
       ref.read(networkStatusProvider.notifier).reached();
       final latest = state.value ?? current;
       state = AsyncData(latest.followedBy(page));
     } on ApiNetworkException catch (error) {
-      if (ref.mounted) {
+      if (ref.mounted && _generation == gen) {
         ref.read(networkStatusProvider.notifier).unreachable();
         final latest = state.value ?? current;
         state = AsyncData(latest.loading(false, error: error));
       }
     } on Object catch (error) {
-      if (ref.mounted) {
+      if (ref.mounted && _generation == gen) {
         final latest = state.value ?? current;
         state = AsyncData(latest.loading(false, error: error));
       }
@@ -636,20 +672,24 @@ void invalidateLedgerContainer(
 }) {
   if (pagedLists) {
     final activeFilter = container.read(transactionsMonthFilterProvider);
-    final trackedFilters = <String?>{null, activeFilter};
-    var refreshedInPlace = false;
+    final trackedFilters = <String?>{
+      null,
+      activeFilter,
+      ...container.read(_openedEntryFiltersProvider),
+    };
     for (final filter in trackedFilters) {
       final provider = allEntriesForMonthProvider(filter);
-      if (container.exists(provider)) {
-        final loaded = container.read(provider).value?.entries.length ?? 0;
-        if (loaded > AllEntries.pageSize) {
-          unawaited(container.read(provider.notifier).refreshInPlace());
-          refreshedInPlace = true;
-        }
+      if (!container.exists(provider)) continue;
+      final loaded = container.read(provider).value?.entries.length ?? 0;
+      if (loaded > AllEntries.pageSize) {
+        unawaited(container.read(provider.notifier).refreshInPlace());
+      } else {
+        container.invalidate(provider);
       }
     }
-    if (!refreshedInPlace) {
-      container.invalidate(allEntriesForMonthProvider);
+    if (container.exists(smartProfileProvider) &&
+        container.read(sessionProvider) is SignedIn) {
+      container.read(smartProfileProvider.notifier).ask().ignore();
     }
     container
       ..invalidate(categoryTransactionsProvider)

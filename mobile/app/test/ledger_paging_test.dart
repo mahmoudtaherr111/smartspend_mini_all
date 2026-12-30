@@ -447,4 +447,232 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'invalidateLedgerContainer invalidates active and cached month filters even when another filter has >30 rows',
+    (tester) async {
+      var revision = 1;
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', (input) {
+          final args = input! as Map;
+          final startDate = args['startDate'] as String?;
+          if (startDate == '2026-03-01') {
+            return {
+              'items': [
+                sampleLedgerEntry(
+                  id: 301,
+                  amount: '15',
+                  category: 'أكل وشرب',
+                  description: 'مارس نسخة $revision',
+                  date: '2026-03-10T10:00:00.000Z',
+                ),
+              ],
+              'nextCursor': null,
+              'total': null,
+            };
+          }
+          if (startDate == '2026-02-01') {
+            return {
+              'items': [
+                sampleLedgerEntry(
+                  id: 201,
+                  amount: '20',
+                  category: 'أكل وشرب',
+                  description: 'فبراير نسخة $revision',
+                  date: '2026-02-10T10:00:00.000Z',
+                ),
+              ],
+              'nextCursor': null,
+              'total': null,
+            };
+          }
+          final page = _page(input)! as Map<String, Object?>;
+          final items = (page['items']! as List<Object?>)
+              .cast<Map<String, Object?>>()
+              .map(
+                (item) => {
+                  ...item,
+                  'description': '${item['description']} نسخة $revision',
+                },
+              )
+              .toList();
+          return {...page, 'items': items};
+        });
+
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      // Load 60 rows (> pageSize) on the unfiltered list.
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(60),
+      );
+
+      // Open February (<= 30 rows), then switch active filter to March (<= 30 rows).
+      await app.container.read(allEntriesForMonthProvider('2026-02').future);
+      app.container
+          .read(transactionsMonthFilterProvider.notifier)
+          .select('2026-03');
+      await tester.pumpAndSettle();
+      expect(find.text('مارس نسخة 1'), findsOneWidget);
+
+      // Simulate a new ledger write and refresh.
+      revision = 2;
+      invalidateLedgerContainer(app.container);
+      await tester.pumpAndSettle();
+
+      // Active month filter (March) was invalidated and shows fresh revision 2.
+      expect(find.text('مارس نسخة 2'), findsOneWidget);
+      // Unfiltered list (> 30 rows) refreshed in place without losing its 60-row depth.
+      final allList = app.container
+          .read(allEntriesProvider)
+          .requireValue
+          .entries;
+      expect(allList, hasLength(60));
+      expect(allList.first.description, contains('نسخة 2'));
+      // Previously cached month filter (February) was also invalidated.
+      final feb = await app.container.read(
+        allEntriesForMonthProvider('2026-02').future,
+      );
+      expect(feb.entries.single.description, 'فبراير نسخة 2');
+    },
+  );
+
+  testWidgets(
+    'scrolling near retry footer while moreError is set does not re-fire loadMore',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', _page);
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      api.offline = true;
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.moreError,
+        isNotNull,
+      );
+
+      final callsBeforeScroll = api.paths
+          .where((p) => p == 'expense.list')
+          .length;
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(
+          find.byType(CustomScrollView).last,
+          const Offset(0, -4000),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(
+        api.paths.where((p) => p == 'expense.list').length,
+        callsBeforeScroll,
+      );
+      final retryButton = find.widgetWithText(SmartSpendButton, 'جرّب تاني');
+      expect(retryButton, findsOneWidget);
+
+      // Explicitly tapping retry does fire loadMore and recovers.
+      api.offline = false;
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(60),
+      );
+    },
+  );
+
+  testWidgets(
+    'concurrent refreshInPlace and loadMore never shrink loaded entries or apply stale cursors',
+    (tester) async {
+      var revision = 1;
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', (input) {
+          final page = _page(input)! as Map<String, Object?>;
+          final items = (page['items']! as List<Object?>)
+              .cast<Map<String, Object?>>()
+              .map(
+                (item) => {
+                  ...item,
+                  'description': '${item['description']} v$revision',
+                },
+              )
+              .toList();
+          return {...page, 'items': items};
+        });
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      // Load 60 entries first.
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(60),
+      );
+
+      // Case A: refreshInPlace starts while 60 rows are loaded, loadMore finishes first (grows to 90),
+      // then refreshInPlace resumes and fetches up to 90 without shrinking back to 60.
+      revision = 2;
+      final refreshGate = api.hold('expense.list');
+      final refreshFuture = app.container
+          .read(allEntriesProvider.notifier)
+          .refreshInPlace();
+      await tester.pump();
+      await app.container.read(allEntriesProvider.notifier).loadMore();
+      expect(
+        app.container.read(allEntriesProvider).requireValue.entries,
+        hasLength(90),
+      );
+      refreshGate.complete();
+      await refreshFuture;
+      final afterCaseA = app.container.read(allEntriesProvider).requireValue;
+      expect(afterCaseA.entries, hasLength(90));
+      expect(afterCaseA.entries.first.description, contains('v2'));
+
+      // Case B: loadMore starts and hangs while refreshInPlace completes with revision 3;
+      // when the stale loadMore finally completes, its response is dropped cleanly.
+      final loadMoreGate = api.hold('expense.list');
+      final staleLoadMore = app.container
+          .read(allEntriesProvider.notifier)
+          .loadMore();
+      await tester.pump();
+      revision = 3;
+      await app.container.read(allEntriesProvider.notifier).refreshInPlace();
+      expect(
+        app.container
+            .read(allEntriesProvider)
+            .requireValue
+            .entries
+            .first
+            .description,
+        contains('v3'),
+      );
+      loadMoreGate.complete();
+      await staleLoadMore;
+      final afterCaseB = app.container.read(allEntriesProvider).requireValue;
+      expect(afterCaseB.entries, hasLength(90));
+      expect(afterCaseB.entries.first.description, contains('v3'));
+      expect(afterCaseB.loadingMore, isFalse);
+    },
+  );
 }

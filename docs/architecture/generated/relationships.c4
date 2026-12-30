@@ -5,6 +5,8 @@ model {
   smartspend.api.http.all_trpc_all -[calls]-> smartspend.api.trpc
   smartspend.api.http.all_trpc_all -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.get -[uses]-> smartspend.api.modules.platform
+  smartspend.api.http.get_admin_export_users -[uses]-> smartspend.api.modules.api-core
+  smartspend.api.http.get_admin_export_users -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.auth

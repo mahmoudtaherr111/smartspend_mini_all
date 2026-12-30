@@ -75,16 +75,17 @@
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
         "api/boot.ts#GET /admin": "ecbf724126aa",
+        "api/boot.ts#GET /api/admin/export/users": "3ab83b543497",
         "api/export-router.ts#export.allUsers": "5a52d529a6e1",
-        "api/export-router.ts#rest-of-file": "b78fdbcac5a6",
+        "api/export-router.ts#rest-of-file": "6e8e3a7160b1",
         "api/seo-router.ts": "6b05cb107991",
         "api/staff-access-router.ts": "14bd26871e55",
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-29 ba20b7a3",
-      "arabic": "dcd6d5db17a4",
-      "arabicChecked": "2026-12-29 ba20b7a3"
+      "checked": "2026-12-30 e33c7730",
+      "arabic": "6c6894a086e8",
+      "arabicChecked": "2026-12-30 e33c7730"
     },
     "ai-center": {
       "files": {
@@ -427,7 +428,7 @@
         "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
         "api/boot.ts#job:yearly-report": "e9959338d29c",
         "api/export-router.ts#export.monthlyReportHtml": "e92de13ada84",
-        "api/export-router.ts#rest-of-file": "b78fdbcac5a6",
+        "api/export-router.ts#rest-of-file": "6e8e3a7160b1",
         "api/jobs/monthly-behavior-job.ts": "136037820811",
         "api/jobs/monthly-report-job.ts": "5e7ec2720303",
         "api/jobs/yearly-report-job.ts": "2fe9219aa832",
@@ -446,9 +447,9 @@
         "api/services/user-profile-service.ts": "a7db2f65959a",
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
-      "checked": "2026-12-29 ba20b7a3",
+      "checked": "2026-12-30 e33c7730",
       "arabic": "515e5464a324",
-      "arabicChecked": "2026-12-29 ba20b7a3"
+      "arabicChecked": "2026-12-30 e33c7730"
     },
     "money": {
       "files": {
@@ -476,15 +477,15 @@
         "api/expense-router.ts#expense.searchTransactions": "04fbc093852f",
         "api/expense-router.ts#expense.update": "acbf9e72a713",
         "api/expense-router.ts#rest-of-file": "99bcf8833ab6",
-        "api/export-router.ts#export.myExpenses": "9b6a5cfcea3e",
-        "api/export-router.ts#rest-of-file": "b78fdbcac5a6",
+        "api/export-router.ts#export.myExpenses": "57fe48bf4e33",
+        "api/export-router.ts#rest-of-file": "6e8e3a7160b1",
         "api/goals-router.ts": "9864143c0c65",
         "api/jobs/rollup-reconciliation-job.ts": "ab3726bce737",
         "api/jobs/taxonomy-migration-job.ts": "4ca22f5fc3fd",
         "api/lib/ledger-search.ts": "8b02bed2a9b8",
         "api/lib/month-comparison.ts": "e76664ff27ed",
         "api/lib/seasons.ts": "205240329d13",
-        "api/lib/xlsx-writer.ts": "56c3ef91c624",
+        "api/lib/xlsx-writer.ts": "39d3c4159210",
         "api/profile-router.ts#profile.addContact": "8bddf5a81983",
         "api/profile-router.ts#profile.deleteContact": "b2b7339773af",
         "api/profile-router.ts#profile.listContacts": "f50431110173",
@@ -539,9 +540,9 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-29 ba20b7a3",
-      "arabic": "3dc5606ce492",
-      "arabicChecked": "2026-12-29 ba20b7a3"
+      "checked": "2026-12-30 e33c7730",
+      "arabic": "24fc45b27bc6",
+      "arabicChecked": "2026-12-30 e33c7730"
     },
     "notifications": {
       "files": {
@@ -586,12 +587,12 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "8b74a95ed96c",
+        "api/boot.ts#rest-of-file": "bd0369bff4d2",
         "api/client-report-router.ts": "9b3df0d2e7ea",
         "api/context.ts": "a3b90c1bed7c",
         "api/jobs/data-retention-job.ts": "2a0fd3e98ab6",
         "api/lib/app-language-choice.ts": "6e1af9187742",
-        "api/lib/app-time.ts": "6b3781b6fadd",
+        "api/lib/app-time.ts": "c59a78432366",
         "api/lib/cache-keys.ts": "89dc693d0c12",
         "api/lib/client-platform.ts": "61f9ce889960",
         "api/lib/env.ts": "ea03511d49b5",
@@ -659,7 +660,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-29 db6435d6",
+      "checked": "2026-12-30 e33c7730",
       "arabic": "efb964e249da",
       "arabicChecked": "2026-12-29 3c3cb2ed"
     },

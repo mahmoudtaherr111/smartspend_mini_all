@@ -53,7 +53,10 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
 
     final now = cairoNowDate();
-    final salaryDay = ref.read(salaryDayProvider).value;
+    final salaryDay = await ref
+        .read(salaryDayProvider.future)
+        .catchError((_) => null);
+    if (!mounted) return;
     DateTime? startDate;
     DateTime? endDate = now;
 

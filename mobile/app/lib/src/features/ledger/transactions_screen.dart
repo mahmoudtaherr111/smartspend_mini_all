@@ -96,7 +96,8 @@ class TransactionsScreen extends ConsumerWidget {
               },
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
-                  if (notification.metrics.extentAfter < 400) {
+                  if (notification.metrics.extentAfter < 400 &&
+                      ref.read(entriesProvider).value?.moreError == null) {
                     ref.read(entriesProvider.notifier).loadMore();
                   }
                   return false;

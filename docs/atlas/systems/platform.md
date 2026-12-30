@@ -474,7 +474,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
-| `ADMIN_ALLOWED_IPS` | yes | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
+| `ADMIN_ALLOWED_IPS` | yes | `api/boot.ts`, `api/export-router.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | yes | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | yes | `api/services/server-status.ts` |
 | `ALERT_WEBHOOK_URL` | yes | `api/services/admin-alerts.ts` |

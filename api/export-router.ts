@@ -1,10 +1,15 @@
+import type { Context as HonoContext } from "hono";
 import { TRPCError } from "@trpc/server";
+import type { Context } from "./context";
 import { logAdminAction } from "./lib/admin-audit";
+import { env } from "./lib/env";
+import { isIpInAllowlist } from "./lib/proxy-list";
 import { z } from "zod";
 import {
   router,
   authedProcedure,
   adminProcedure,
+  hasOpenStaffSession,
   proReportProcedure,
 } from "./middleware";
 import { wrapReportAsPrintableHtml } from "./services/pro-report-engine";
@@ -15,8 +20,8 @@ import { translateText } from "./lib/messages/translate";
 import { db } from "./queries/connection";
 import { aiSummaries, expenses, localUsers, userBusinesses, userContacts, userWallets, users } from "../db/schema";
 import { eq, and, asc, desc, gt, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
-import { businessDateKey, businessTimeLabel } from "./lib/app-time";
-import { XlsxWriter } from "./lib/xlsx-writer";
+import { businessTimeLabel } from "./lib/app-time";
+import { XlsxWriter, type XlsxWriterOptions } from "./lib/xlsx-writer";
 import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { entryExportColumns } from "./services/ledger-columns";
@@ -65,13 +70,14 @@ const sheetCells = (headers: readonly string[], row: Record<string, unknown>) =>
     return typeof value === "number" || value === null || value === undefined ? value : String(value);
   });
 
-/** A right-to-left Excel file of `rows`, as base64. */
+/** An Excel file of `rows`, as base64; defaults to right-to-left. */
 export async function generateExcelBuffer(
   sheetName: string,
   rows: Record<string, unknown>[],
+  options?: XlsxWriterOptions,
 ): Promise<string> {
   const headers = Object.keys(rows[0] ?? {});
-  const sheet = new XlsxWriter(sheetName, headers);
+  const sheet = new XlsxWriter(sheetName, headers, options);
   await sheet.addRows(rows.map((row) => sheetCells(headers, row)));
   return (await sheet.finish()).toString("base64");
 }
@@ -183,7 +189,9 @@ export function exportRow(
   const language = options.language ?? "ar";
   const amount = Number(e.amount);
   const purpose = labelsFromColumns(e);
-  const time = businessTimeLabel(e.date).slice(11);
+  const timestamp = businessTimeLabel(e.date);
+  const date = timestamp.slice(0, 10);
+  const time = timestamp.slice(11);
   const account = e.walletId ? (options.wallets?.get(e.walletId) ?? "") : "";
   const person = e.contactId ? (options.contacts?.get(e.contactId) ?? "") : "";
   const isPersonal = !e.businessId || e.businessId === 0;
@@ -193,7 +201,7 @@ export function exportRow(
 
   if (language === "en") {
     return {
-      Date: businessDateKey(e.date),
+      Date: date,
       Time: time,
       Type: e.type === "expense" && amount < 0 ? "Refund" : (TYPE_LABELS_EN[financialBucket(e)] ?? e.type),
       Amount: amount,
@@ -210,7 +218,7 @@ export function exportRow(
   }
 
   return {
-    التاريخ: businessDateKey(e.date),
+    التاريخ: date,
     الوقت: time,
     النوع: e.type === "expense" && amount < 0 ? "مرتجع" : (TYPE_LABELS_AR[financialBucket(e)] ?? e.type),
     المبلغ: amount,
@@ -313,22 +321,124 @@ async function* exportUserPages() {
   }
 }
 
-/** Files being prepared in this process: each holds its text in memory, so the others wait their turn. */
+/** Files being prepared in this process: each holds work in flight, so the others wait their turn. */
 const EXPORTS_AT_ONCE = 3;
 let running = 0;
 const waiting: (() => void)[] = [];
 
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+async function acquireExportSlot(): Promise<() => void> {
   if (running >= EXPORTS_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
   else running += 1;
-  try {
-    return await work();
-  } finally {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
     // The place goes to the next in line, or is free again.
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
+  };
+}
+
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const release = await acquireExportSlot();
+  try {
+    return await work();
+  } finally {
+    release();
   }
+}
+
+const STREAM_ENCODER = new TextEncoder();
+
+/**
+ * Authenticated admin HTTP streaming download (`GET /api/admin/export/users?format=csv|json`).
+ * Applies the same staff role, network allowlist and second-step session checks as `adminProcedure`,
+ * logs `EXPORT_ALL_USERS`, and streams each `exportUserPages()` page directly over HTTP with backpressure.
+ */
+export async function streamAdminUsersExport(c: HonoContext, ctx: Context): Promise<Response> {
+  if (!ctx.user) {
+    return c.json({ error: { code: "UNAUTHORIZED", message: "يجب تسجيل الدخول أولاً" } }, 401);
+  }
+  if (ctx.user.role !== "admin") {
+    return c.json({ error: { code: "FORBIDDEN", message: "الصفحة دي للأدمن بس" } }, 403);
+  }
+  if (!isIpInAllowlist(ctx.ip, env.ADMIN_ALLOWED_IPS)) {
+    return c.json({ error: { code: "FORBIDDEN", message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي." } }, 403);
+  }
+  if (!hasOpenStaffSession(ctx.user)) {
+    return c.json({ error: { code: "FORBIDDEN", message: "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة." } }, 403);
+  }
+
+  const format = c.req.query("format") ?? "csv";
+  if (format !== "csv" && format !== "json") {
+    return c.json({ error: { code: "BAD_REQUEST", message: "صيغة التصدير غير مدعومة" } }, 400);
+  }
+
+  await logAdminAction(ctx, {
+    action: "EXPORT_ALL_USERS",
+    targetType: "users",
+    targetId: "all",
+    details: { format, streaming: true },
+  });
+
+  const release = await acquireExportSlot();
+  const pages = exportUserPages();
+  let started = false;
+  let wroteJsonRow = false;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        if (!started) {
+          started = true;
+          if (format === "csv") {
+            controller.enqueue(STREAM_ENCODER.encode(`\uFEFF${csvLines(USER_EXPORT_HEADERS, [], true)}`));
+            return;
+          }
+          controller.enqueue(STREAM_ENCODER.encode("["));
+          return;
+        }
+        while (true) {
+          const next = await pages.next();
+          if (next.done) {
+            if (format === "json") controller.enqueue(STREAM_ENCODER.encode("]"));
+            controller.close();
+            release();
+            return;
+          }
+          const rows = next.value;
+          if (rows.length === 0) continue;
+          if (format === "csv") {
+            controller.enqueue(STREAM_ENCODER.encode(`\r\n${csvLines(USER_EXPORT_HEADERS, rows, false)}`));
+          } else {
+            const prefix = wroteJsonRow ? "," : "";
+            wroteJsonRow = true;
+            controller.enqueue(STREAM_ENCODER.encode(prefix + rows.map((row) => JSON.stringify(row)).join(",")));
+          }
+          return;
+        }
+      } catch (error) {
+        release();
+        await pages.return(undefined).catch(() => {});
+        controller.error(error);
+      }
+    },
+    async cancel() {
+      release();
+      await pages.return(undefined).catch(() => {});
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="users_export.${format}"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 export const exportRouter = router({
@@ -391,7 +501,7 @@ export const exportRouter = router({
           return { format: "csv" as const, data: parts.join("\r\n"), filename };
         }
 
-        const sheet = new XlsxWriter(sheetName, [...headers]);
+        const sheet = new XlsxWriter(sheetName, [...headers], { rightToLeft: language !== "en" });
         for await (const rows of exportPages(conditions, rowOptions)) {
           await sheet.addRows(rows.map((row) => sheetCells(headers, row)));
         }

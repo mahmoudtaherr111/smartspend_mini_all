@@ -41,6 +41,25 @@ void main() {
       expect(cairoNow(atEnd), DateTime(2026, 10, 29, 23, 0));
     });
 
+    test('keeps Egypt on UTC+2 (no DST) from 2015 through 2022', () {
+      expect(
+        cairoUtcOffset(DateTime.utc(2015, 7, 1, 12, 0)),
+        const Duration(hours: 2),
+      );
+      expect(
+        cairoUtcOffset(DateTime.utc(2019, 6, 15, 12, 0)),
+        const Duration(hours: 2),
+      );
+      expect(
+        cairoUtcOffset(DateTime.utc(2022, 8, 20, 12, 0)),
+        const Duration(hours: 2),
+      );
+      expect(
+        cairoUtcOffset(DateTime.utc(2023, 7, 1, 12, 0)),
+        const Duration(hours: 3),
+      );
+    });
+
     test('parseCairoIsoDate and formatCairoIsoDate handle valid and invalid inputs', () {
       expect(parseCairoIsoDate('2026-11-22'), DateTime(2026, 11, 22));
       expect(parseCairoIsoDate(' 2026-02-28 '), DateTime(2026, 2, 28));
