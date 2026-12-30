@@ -69,7 +69,7 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "9b3de31cfc2c",
+        "api/admin-console-router.ts": "dace79f392aa",
         "api/admin-router.ts": "40ee914dab03",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
@@ -83,9 +83,9 @@
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-30 036def78",
-      "arabic": "4f0beefd79c3",
-      "arabicChecked": "2026-12-30 036def78"
+      "checked": "2026-12-30 39deb1e0",
+      "arabic": "d8328db5e093",
+      "arabicChecked": "2026-12-30 39deb1e0"
     },
     "ai-center": {
       "files": {
@@ -448,8 +448,8 @@
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
       "checked": "2026-12-30 036def78",
-      "arabic": "515e5464a324",
-      "arabicChecked": "2026-12-30 e33c7730"
+      "arabic": "4434e4975e90",
+      "arabicChecked": "2026-12-30 39deb1e0"
     },
     "money": {
       "files": {
@@ -541,8 +541,8 @@
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
       "checked": "2026-12-30 036def78",
-      "arabic": "24fc45b27bc6",
-      "arabicChecked": "2026-12-30 e33c7730"
+      "arabic": "90b1dca412a7",
+      "arabicChecked": "2026-12-30 39deb1e0"
     },
     "notifications": {
       "files": {
@@ -588,7 +588,7 @@
         "api/boot.ts#job:data-retention-lifecycle": "05a62f49ddd3",
         "api/boot.ts#job:job-catch-up": "a19f512dcdba",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "bd0369bff4d2",
+        "api/boot.ts#rest-of-file": "d4e2c38abadb",
         "api/client-report-router.ts": "9b3df0d2e7ea",
         "api/context.ts": "a3b90c1bed7c",
         "api/jobs/data-retention-job.ts": "d9a0503abe96",
@@ -660,7 +660,7 @@
         "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "3158af4e6226"
       },
-      "checked": "2026-12-30 036def78",
+      "checked": "2026-12-30 39deb1e0",
       "arabic": "bb2a131f9592",
       "arabicChecked": "2026-12-30 31b73b3c"
     },
