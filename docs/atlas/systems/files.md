@@ -394,7 +394,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/site-guide/knowledge-base.ts` | [ai-center](ai-center.md) |
 | `api/services/site-guide/retriever.ts` | [ai-center](ai-center.md) |
 | `api/services/site-guide/types.ts` | [ai-center](ai-center.md) |
-| `api/services/storage/avatar-service.ts` | [platform](platform.md) |
 | `api/services/storage/index.ts` | [platform](platform.md) |
 | `api/services/storage/local-driver.ts` | [platform](platform.md) |
 | `api/services/storage/s3-driver.ts` | [platform](platform.md) |

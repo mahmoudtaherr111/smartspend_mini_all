@@ -223,7 +223,7 @@ model {
     storage = module 'File storage' {
       description 'File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service.'
       metadata {
-        files '5'
+        files '4'
         paths 'api/services/storage/**'
       }
     }

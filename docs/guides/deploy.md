@@ -13,8 +13,9 @@ process on `PORT` (default 3000) that serves
 - the admin console from `dist/admin` at /admin/;
 - `/` with `{ service, console }`, `robots.txt` refusing every crawler, and 404 for any other path. With
   `SERVE_WEB_APP=true` and a `npm run build:web` build it serves the website from `dist/public` again;
-- GET /health, which returns `{ status, timestamp }`, and GET /ready, which also stores a row in MySQL and pings
-  Redis and answers 503 when either fails to.
+- GET /health, which returns `{ status, timestamp }`, and GET /ready, which also stores a row in MySQL, pings
+  Redis and checks that no migration in `db/migrations/meta/_journal.json` is pending (`migrationsReady()` /
+  `areMigrationsCurrent()`), and answers 503 when any fails.
 
 Every route and scheduled job is listed in [entrypoints](../atlas/entrypoints.md).
 
@@ -27,7 +28,16 @@ website's build.
 
 ## Docker
 The image starts from node:22-alpine, matching CI's Node 22 line, runs `npm run build`, and starts `node dist/boot.js`
-on port 3000 with `NODE_ENV=production` (not `npm start`, which goes through the development tool `cross-env`). Node 20
+on port 3000 with `NODE_ENV=production` (not `npm start`, which goes through the development tool `cross-env`) as the
+non-root `node` user (UID/GID `1000:1000`), with `/app/storage/uploads` created writable for that user. When upgrading an
+existing VPS whose `app_storage` volume was previously created as `root`, run a one-time ownership migration before
+restarting the app:
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm --no-deps --user 0 app chown -R 1000:1000 /app/storage
+```
+
+Node 20
 has reached end of life ([Node.js release schedule](https://nodejs.org/en/about/previous-releases)). It contains `dist`,
 `db/migrations`, `package.json` and a `node_modules` installed with `npm ci --omit=dev` — the bundles read only Sentry,
 node-cron and native binaries from it — so no development package reaches it. `dist/migrate.js` and `dist/db-doctor.js`
@@ -60,23 +70,43 @@ Local services for development: `docker compose up -d mysql redis`. The whole st
 
 | Service | Image | Ports / Network | Notes |
 | --- | --- | --- | --- |
-| migrate | built from the Dockerfile | none | Applies the pending migrations and ends; `app` and `worker` start only after it succeeded |
+| migrate | `${SMARTSPEND_IMAGE:-smartspend-api}:${SMARTSPEND_IMAGE_TAG:-latest}` | none | Applies the pending migrations and ends; `app` and `worker` start only after it succeeded |
 | app | the same image | `127.0.0.1:3000:3000` | Answers people; runs no jobs (`ENABLE_CRONS=false`); healthcheck on `/health` |
 | worker | the same image | none | Runs the scheduled jobs (`ENABLE_CRONS=true`), with no time limit on the database |
-| mysql | MySQL 8.4 | none, internal network | `--innodb-buffer-pool-size=3G`; reach it with `docker exec smartspend-mysql mysql` |
-| redis | Redis 7.4-alpine | none, internal network | `--maxmemory 1gb --maxmemory-policy volatile-lru`; AOF persistence |
+| mysql | MySQL 8.4 | none, internal network | `--innodb-buffer-pool-size=3G`; `mem_limit` defaults to `5g`; reach it with `docker exec smartspend-mysql mysql` |
+| redis | Redis 7.4-alpine | none, internal network | `--maxmemory 1gb --maxmemory-policy volatile-lru`; AOF persistence; `mem_limit` defaults to `2g` |
 | certs-init | MySQL 8.4 (for openssl) | none | Writes a self-signed certificate once, so the proxy can start before the real one exists |
 | proxy | Nginx 1.27-alpine | `80:80`, `443:443` | TLS for `SMARTSPEND_DOMAIN`; loads the certificate again whenever certbot writes a newer one; answers a plain "being worked on" message while the app is stopped |
 | certbot | Certbot latest | volume mounted | Issues the certificate for `SMARTSPEND_DOMAIN` and renews it |
 | ops | MySQL 8.4 (for its client and openssl) | none | Takes the backups and watches the server ("Backups and alerts") |
 | backup-offsite | rclone | none | Copies the backups to `BACKUP_REMOTE`, checks them and prunes old ones |
 
-Start or update: `bash scripts/vps/update.sh`. It builds the image, runs `migrate` on its own while the running app
-goes on answering, and replaces the containers only after it succeeded; a failed migration leaves the running release
-in place. When a waiting migration is one the running app cannot work beside, the script stops the app and the jobs
-first and people are told the server is being worked on until the new release is up. Do not update with `up -d --build`: Compose removes the old containers before the migration step runs. A
-`docker compose` command on this file stops with the missing name when a required setting is absent. The first install
-and the recovery drill: [VPS Move Plan](vps-move-plan.md).
+Every service has a `mem_limit` (sized for a 10 GB host and configurable for `mysql`, `redis`, `migrate`, `app` and
+`worker` through `MYSQL_MEM_LIMIT`, `REDIS_MEM_LIMIT`, `MIGRATE_MEM_LIMIT`, `APP_MEM_LIMIT` and `WORKER_MEM_LIMIT`).
+`oom_score_adj` keeps `mysql` and `redis` protected ahead of `app` and `worker`. Compose passes `DB_HOST`, `DB_PORT`,
+`DB_USER`, `DB_PASSWORD` and `DB_NAME` separately so database passwords with characters like `#`, `/`, `@`, `?`, `%` and
+`$` work without URL encoding. Always single-quote `MYSQL_PASSWORD='...'` and `MYSQL_ROOT_PASSWORD='...'` in `.env` so
+Docker Compose, `scripts/vps/lib.sh` and `dotenv` preserve `$` and `#` identically.
+
+`.github/workflows/docker-image.yml` builds and publishes the server image to GitHub Container Registry
+(`ghcr.io/<owner>/<repo>`) after `CI — SmartSpend AI` succeeds on `main` (tagging both the 7-character commit SHA and
+`latest`), on `v*.*.*` tags, and on manual dispatch. For private GHCR packages, authenticate Docker on the VPS once with
+a token that has `read:packages` scope (`echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin`).
+Start or update with `bash scripts/vps/update.sh`: when `SMARTSPEND_IMAGE` names a registry path (or
+`--image <repo[:tag]>` is passed), it pulls the tagged image without building on the live host; otherwise it warns and
+builds locally tagged with the strictly 7-character git SHA (and updates `:latest`) so the previous image stays available.
+With `--build` and no explicit `--tag`, `update.sh` still prefers the 7-character git SHA even if `.env` sets
+`SMARTSPEND_IMAGE_TAG=latest`, and warns when the target image reference matches the active image.
+Before replacing containers, `update.sh` records the active and previous image references in `.deploy-state` so
+`scripts/vps/rollback.sh --previous` can revert cleanly; when `--git-ref` is omitted, `rollback.sh` checks every
+`app_stops` migration inside the target image before restoring data or switching containers, and polls `/ready` after
+switching. Set `ALERT_WEBHOOK_URL` as a GitHub Actions repository secret so `.github/workflows/ci.yml`'s `notify-failure` job can alert
+on `main` failures, and enable GitHub branch protection on `main`. It runs `migrate` on its own while the running app goes on
+answering, and replaces the containers only after it succeeded; a failed migration leaves the running release in place.
+When a waiting migration is one the running app cannot work beside, the script stops the app and the jobs first and
+people are told the server is being worked on until the new release is up. Do not update with `up -d --build`: Compose
+removes the old containers before the migration step runs. A `docker compose` command on this file stops with the missing
+name when a required setting is absent. The first install and the recovery drill: [VPS Move Plan](vps-move-plan.md).
 
 ### What the owner sets up once
 In `.env` (see `.env.example`), besides the server's own variables:
@@ -117,10 +147,15 @@ leaves its name in the migration journal, and each full backup taken after it ca
 
 `npm run db:doctor` (in production `docker compose -f docker-compose.prod.yml run --rm --no-deps migrate node
 dist/db-doctor.js`) reads the database and prints how it differs from `db/schema.ts` and which migrations it has
-recorded; it changes nothing. For a database made with `drizzle-kit push` or by hand, which has tables and no record of
-migrations: when the schema matches, `db-doctor.js --baseline` records every migration as applied; when it does not,
-the doctor lists the differences to bring in line first. `0027_reconcile_schema.sql` fails only if
-`pro_subscriptions.transaction_id` or `users.email` holds duplicate values, which its unique indexes refuse.
+recorded; it changes nothing. `scripts/vps/preflight.sh` (which accepts `--image` / `--tag` or defaults to the running
+container's image) checks live schema drift against the currently running `smartspend-app` container with `--strict`,
+then checks database connectivity and the incoming image's migration journal with `--check-journal` (verifying that
+`__drizzle_migrations` matches a valid prefix of `db/migrations/meta/_journal.json` and listing pending migrations without failing on
+unapplied schema additions). CI continues to run plain `--strict` after `db:migrate`. For a database made with
+`drizzle-kit push` or by hand, which has tables and no record of migrations: when the schema matches,
+`db-doctor.js --baseline` records every migration as applied; when it does not, the doctor lists the differences to bring
+in line first. `0027_reconcile_schema.sql` fails only if `pro_subscriptions.transaction_id` or `users.email` holds
+duplicate values, which its unique indexes refuse.
 
 ## Backups and alerts
 The `ops` service seals every copy with the public key and `backup-offsite` takes it off the server:
