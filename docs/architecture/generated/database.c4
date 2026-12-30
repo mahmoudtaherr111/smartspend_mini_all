@@ -555,12 +555,28 @@ model {
         storageClass 'D'
       }
     }
+    recording_activity_daily = table 'recording_activity_daily' {
+      #classC #dualOwner
+      description '3 columns, 2 indexes, storage class C.'
+      metadata {
+        export 'recordingActivityDaily'
+        storageClass 'C'
+      }
+    }
     recording_requests = table 'recording_requests' {
       #classD #dualOwner
       description '15 columns, 4 indexes, storage class D.'
       metadata {
         export 'recordingRequests'
         storageClass 'D'
+      }
+    }
+    recording_source_daily = table 'recording_source_daily' {
+      #classC
+      description '3 columns, 1 indexes, storage class C.'
+      metadata {
+        export 'recordingSourceDaily'
+        storageClass 'C'
       }
     }
     recording_usage_monthly = table 'recording_usage_monthly' {

@@ -238,7 +238,7 @@ export function Today() {
     <div>
       <PageHeader
         title="النهارده"
-        description="الأرقام دي من العمليات اللي في الدفتر (بحسب تاريخ العملية)، مش من مرات فتح التطبيق. بتتحدث كل 5 دقايق."
+        description="الأرقام دي من العمليات اللي اتسجلت فعلاً (بحسب يوم التسجيل)، مش من مرات فتح التطبيق. بتتحدث كل 5 دقايق."
       />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="أرقام النهارده">

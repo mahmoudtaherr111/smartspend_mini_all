@@ -120,7 +120,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `adminConsole.aiCeilings` | query | `adminProcedure` | no | — | — | `api/lib/redis-client.ts`, `api/lib/settings-cache.ts`, `api/services/ai-ceiling.ts` | `admin/src/pages/CeilingNeeds.tsx` |
 | `adminConsole.alerts` | query | `adminProcedure` | no | — | — | `api/services/admin-alerts.ts` | `admin/src/pages/Today.tsx`, `admin/src/shell/AlertsBell.tsx` |
 | `adminConsole.classifications` | query | `adminProcedure` | yes | `classification_logs`, `local_users`, `users` | — | `api/lib/admin-audit.ts`, `api/lib/ai-pricing.ts`, `api/lib/app-time.ts` | `admin/src/pages/Classifications.tsx` |
-| `adminConsole.growth` | query | `adminProcedure` | yes | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | `api/lib/app-time.ts`, `api/lib/redis-client.ts` | `admin/src/pages/Growth.tsx` |
+| `adminConsole.growth` | query | `adminProcedure` | yes | `local_users`, `recording_activity_daily`, `recording_source_daily`, `store_purchases`, `user_analytics`, `users` | — | `api/lib/app-time.ts`, `api/lib/redis-client.ts` | `admin/src/pages/Growth.tsx` |
 | `adminConsole.jobs` | query | `adminProcedure` | no | — | — | `api/services/job-runs.ts` | `admin/src/pages/Jobs.tsx`, `admin/src/pages/Today.tsx` |
 | `adminConsole.markAlertsRead` | mutation | `adminProcedure` | no | — | — | `api/services/admin-alerts.ts` | `admin/src/pages/Today.tsx`, `admin/src/shell/AlertsBell.tsx` |
 | `adminConsole.minVersionImpact` | query | `adminProcedure` | yes | — | — | `api/lib/client-platform.ts`, `contracts/app-version.ts` | `admin/src/ui/VersionGuard.tsx` |
@@ -137,7 +137,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `adminConsole.settingsCatalog` | query | `adminProcedure` | no | — | — | `api/lib/system-settings-registry.ts` | `admin/src/pages/AllSettings.tsx` |
 | `adminConsole.status` | query | `adminProcedure` | no | — | — | `api/services/server-status.ts` | `admin/src/pages/Status.tsx`, `admin/src/pages/Today.tsx` |
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | no | `local_users`, `support_assignments`, `users` | — | — | `admin/src/pages/Support.tsx` |
-| `adminConsole.today` | query | `adminProcedure` | no | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | `api/lib/ai-ledger.ts`, `api/lib/app-time.ts`, `api/lib/capture/model-reader.ts`, `api/lib/feature-switches.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts`, `api/lib/store-billing/entitlement.ts` | `admin/src/pages/Today.tsx` |
+| `adminConsole.today` | query | `adminProcedure` | no | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `local_users`, `recording_activity_daily`, `store_purchases`, `support_tickets`, `users` | — | `api/lib/ai-ledger.ts`, `api/lib/app-time.ts`, `api/lib/capture/model-reader.ts`, `api/lib/feature-switches.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts`, `api/lib/store-billing/entitlement.ts` | `admin/src/pages/Today.tsx` |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | yes | `classification_logs` | — | `api/lib/app-time.ts`, `api/services/recording/auto-save-watch.ts` | `admin/src/pages/ClassificationTools.tsx` |
 
 ### `adminWhatsapp` — `api/admin-whatsapp-router.ts`

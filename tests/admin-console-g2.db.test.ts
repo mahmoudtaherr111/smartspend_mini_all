@@ -13,7 +13,10 @@ import {
   aiTokenLedgers,
   apiKeyErrors,
   captureAiDays,
+  expenses,
   localUsers,
+  recordingActivityDaily,
+  recordingSourceDaily,
   systemSettings,
   userProfiles,
 } from "../db/schema";
@@ -21,18 +24,23 @@ import { db } from "../api/queries/connection";
 import { setAiConsent } from "../api/lib/ai-consent";
 import { cacheDel } from "../api/lib/redis-client";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
-import { businessDateKey } from "../api/lib/app-time";
+import { businessDateKey, startOfBusinessDay } from "../api/lib/app-time";
 import { logApiKeyError, resolveApiKeyError } from "../api/lib/error-logger";
 import { installProviderHealthReporter, resetProviderHealthThrottle } from "../api/lib/provider-health";
 import { setKeyErrorReporter } from "../api/lib/llm-router";
 import { adminGrowthSourcesQuery } from "../api/admin-console-router";
+import { insertLedgerEntriesInTx } from "../api/services/ledger-writer";
+import { purgeUserData } from "../api/services/user-purge-service";
 import { appRouter } from "../api/router";
 
 const describeWithDatabase = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
 
 const ADMIN = 88_401;
 const USER_FREE = 88_402;
+const USER_REC_TODAY = 88_403;
+const USER_REC_OLD = 88_404;
 const ALL_IDS = [ADMIN, USER_FREE];
+const ACTIVITY_IDS = [USER_REC_TODAY, USER_REC_OLD];
 const SETTINGS_TOUCHED = [
   "ai_daily_cost_cap_usd",
   "capture_ai_daily_cost_cap_usd",
@@ -319,5 +327,95 @@ describeWithDatabase("admin console g2 fixes", () => {
     const from = new Date(Date.now() - 30 * 86_400_000);
     const res = await db.execute(adminGrowthSourcesQuery(fromDay, from));
     expect(Array.isArray(res)).toBe(true);
+  });
+
+  it("counts today, yesterday, growth sources, and activation by Cairo recording day rather than entry date, and purges activity rows", async () => {
+    const now = new Date();
+    const todayStart = startOfBusinessDay(now);
+    const noonMs = todayStart.getTime() + 12 * 3_600_000;
+    const todayDay = businessDateKey(new Date(noonMs));
+    const yesterday = new Date(noonMs - 86_400_000);
+    const thirtyDaysAgoDay = businessDateKey(new Date(noonMs - 30 * 86_400_000));
+    const twentyDaysLater = new Date(noonMs + 20 * 86_400_000);
+    const uniqueSource = "g2_rec_src";
+
+    const cleanActivity = async () => {
+      await db.delete(expenses).where(inArray(expenses.userId, ACTIVITY_IDS));
+      await db.delete(recordingActivityDaily).where(inArray(recordingActivityDaily.userId, ACTIVITY_IDS));
+      await db.delete(recordingSourceDaily).where(eq(recordingSourceDaily.source, uniqueSource));
+      await db.delete(localUsers).where(inArray(localUsers.id, ACTIVITY_IDS));
+      await cacheDel("admin:today");
+      await cacheDel(`admin:growth:${todayDay}:7`);
+    };
+
+    await cleanActivity();
+    try {
+      await db.insert(localUsers).values([
+        { id: USER_REC_TODAY, name: "Rec Today", phone: "01000088403", password: "x", role: "user", plan: "free", createdAt: now },
+        { id: USER_REC_OLD, name: "Rec Old", phone: "01000088404", password: "x", role: "user", plan: "free", createdAt: new Date(noonMs - 30 * 86_400_000) },
+      ] as never);
+
+      // Baseline before adding our two synthetic accounts.
+      await cacheDel("admin:today");
+      const baseline = await admin().adminConsole.today();
+
+      // Person 1 records TODAY with a transaction date set to YESTERDAY.
+      await db.transaction((tx) =>
+        insertLedgerEntriesInTx(tx, { userId: USER_REC_TODAY, userType: "local" }, [
+          {
+            type: "expense",
+            amount: 120,
+            category: "طعام ومطاعم",
+            subCategory: "عام",
+            description: "عشاء أمس",
+            source: uniqueSource,
+            date: yesterday,
+            direction: "outgoing",
+            parsedMetadata: {},
+          },
+        ]),
+      );
+
+      // Person 2 has an entry dated 20 days in the FUTURE, recorded 30 days AGO.
+      await db.insert(expenses).values({
+        userId: USER_REC_OLD,
+        userType: "local",
+        type: "expense",
+        amount: "90.00",
+        category: "طعام ومطاعم",
+        subCategory: "عام",
+        description: "عملية مستقبلية",
+        source: uniqueSource,
+        date: twentyDaysLater,
+        createdAt: new Date(noonMs - 30 * 86_400_000),
+      } as never);
+      await db.insert(recordingActivityDaily).values({
+        day: thirtyDaysAgoDay,
+        userType: "local",
+        userId: USER_REC_OLD,
+      });
+
+      await cacheDel("admin:today");
+      const after = await admin().adminConsole.today();
+      expect(after.recordedToday).toBe((baseline.recordedToday ?? 0) + 1);
+      expect(after.recordedYesterday).toBe(baseline.recordedYesterday ?? 0);
+
+      await cacheDel(`admin:growth:${todayDay}:7`);
+      const growth = await admin().adminConsole.growth({ days: 7 });
+      const src = growth.sources.find((s) => s.source === uniqueSource);
+      expect(src?.count).toBe(1);
+      const todayRow = growth.daily[growth.daily.length - 1];
+      expect(todayRow.activated).toBeGreaterThanOrEqual(1);
+
+      // Account purge removes recording_activity_daily rows for the deleted account.
+      await db.transaction((tx) => purgeUserData(tx as never, USER_REC_TODAY, "local"));
+      const leftover = await db
+        .select()
+        .from(recordingActivityDaily)
+        .where(and(eq(recordingActivityDaily.userId, USER_REC_TODAY), eq(recordingActivityDaily.userType, "local")));
+      expect(leftover).toHaveLength(0);
+    } finally {
+      await cleanActivity();
+    }
   });
 });

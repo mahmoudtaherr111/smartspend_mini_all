@@ -98,6 +98,7 @@ flowchart LR
     tbl_pro_subscriptions[("pro_subscriptions")]
     tbl_profile_learning_events[("profile_learning_events")]
     tbl_push_subscriptions[("push_subscriptions")]
+    tbl_recording_activity_daily[("recording_activity_daily")]
     tbl_recording_requests[("recording_requests")]
     tbl_recording_usage_monthly[("recording_usage_monthly")]
     tbl_referrals[("referrals")]
@@ -200,6 +201,7 @@ flowchart LR
   mod_accounts ==> tbl_pro_subscriptions
   mod_accounts ==> tbl_profile_learning_events
   mod_accounts ==> tbl_push_subscriptions
+  mod_accounts ==> tbl_recording_activity_daily
   mod_accounts ==> tbl_recording_requests
   mod_accounts ==> tbl_recording_usage_monthly
   mod_accounts ==> tbl_referrals
@@ -427,6 +429,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `pro_subscriptions` | A | `accounts` | — |
 | `profile_learning_events` | E | `accounts` | — |
 | `push_subscriptions` | A | `accounts`, `auth` | `auth` |
+| `recording_activity_daily` | C | `accounts` | — |
 | `recording_requests` | D | `accounts` | — |
 | `recording_usage_monthly` | C | `accounts` | — |
 | `referrals` | A | `accounts` | — |

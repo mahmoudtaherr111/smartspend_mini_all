@@ -15,6 +15,8 @@ import {
   expenses,
   localUsers,
   proSubscriptions,
+  recordingActivityDaily,
+  recordingSourceDaily,
   sessions,
   storeEvents,
   storePurchases,
@@ -105,7 +107,7 @@ async function countOrNull(run: () => Promise<{ count?: number | string | null }
   }
 }
 
-const distinctRollupRecorders = sql<number>`COUNT(DISTINCT CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}))`;
+const distinctRollupRecorders = sql<number>`COUNT(DISTINCT CONCAT(${recordingActivityDaily.userType}, ':', ${recordingActivityDaily.userId}))`;
 
 function classificationWindow(days: number) {
   const { start: today, endExclusive } = businessDayRange();
@@ -130,41 +132,15 @@ export function adminRollupDayKeys(now = new Date()) {
 }
 
 /**
- * Admin Growth source breakdown: samples up to 250 recently active local accounts and 250 recently active
- * OAuth accounts from the covering daily-rollup index and joins into `expenses` by equality on
- * `(user_id, user_type)` with the date window so MySQL uses indexed lookups instead of scanning `expenses`.
+ * Admin Growth source breakdown: exact totals per source by Cairo recording day from
+ * `recording_source_daily` (zero scan of `expenses`).
  */
-export function adminGrowthSourcesQuery(fromDay: string, from: Date) {
+export function adminGrowthSourcesQuery(fromDay: string, _from?: Date) {
   return sql`
-    SELECT e.source AS source, COUNT(*) AS count
-    FROM (
-      (
-        SELECT user_id, user_type
-        FROM expense_daily_rollups
-        WHERE day >= ${fromDay}
-          AND user_type = 'local'
-          AND txn_count > 0
-        GROUP BY user_id, user_type
-        ORDER BY MAX(day) DESC
-        LIMIT 250
-      )
-      UNION ALL
-      (
-        SELECT user_id, user_type
-        FROM expense_daily_rollups
-        WHERE day >= ${fromDay}
-          AND user_type = 'oauth'
-          AND txn_count > 0
-        GROUP BY user_id, user_type
-        ORDER BY MAX(day) DESC
-        LIMIT 250
-      )
-    ) active
-    STRAIGHT_JOIN expenses e
-      ON e.user_id = active.user_id
-      AND e.user_type = active.user_type
-      AND e.date >= ${from}
-    GROUP BY e.source
+    SELECT source, SUM(cnt) AS count
+    FROM recording_source_daily
+    WHERE day >= ${fromDay}
+    GROUP BY source
   `;
 }
 
@@ -190,14 +166,11 @@ export const adminConsoleRouter = router({
         countOrNull(() =>
           db
             .select({ count: distinctRollupRecorders })
-            .from(expenseDailyRollups)
+            .from(recordingActivityDaily)
             .where(
-              and(
-                gt(expenseDailyRollups.txnCount, 0),
-                toDay
-                  ? and(gte(expenseDailyRollups.day, fromDay), lt(expenseDailyRollups.day, toDay))
-                  : gte(expenseDailyRollups.day, fromDay),
-              ),
+              toDay
+                ? and(gte(recordingActivityDaily.day, fromDay), lt(recordingActivityDaily.day, toDay))
+                : gte(recordingActivityDaily.day, fromDay),
             ),
         );
       const signups = async (from: Date) => {
@@ -217,13 +190,12 @@ export const adminConsoleRouter = router({
         countOrNull(() =>
           db
             .select({ count: distinctRollupRecorders })
-            .from(expenseDailyRollups)
+            .from(recordingActivityDaily)
             .where(
               and(
-                gt(expenseDailyRollups.txnCount, 0),
-                gte(expenseDailyRollups.day, twoWeeksAgoDay),
-                lt(expenseDailyRollups.day, weekAgoDay),
-                sql`EXISTS (SELECT 1 FROM expense_daily_rollups later WHERE later.user_id = expense_daily_rollups.user_id AND later.user_type = expense_daily_rollups.user_type AND later.txn_count > 0 AND later.day >= ${weekAgoDay})`,
+                gte(recordingActivityDaily.day, twoWeeksAgoDay),
+                lt(recordingActivityDaily.day, weekAgoDay),
+                sql`EXISTS (SELECT 1 FROM recording_activity_daily later WHERE later.user_id = recording_activity_daily.user_id AND later.user_type = recording_activity_daily.user_type AND later.day >= ${weekAgoDay})`,
               ),
             ),
         ),
@@ -255,8 +227,7 @@ export const adminConsoleRouter = router({
         voiceCostToday = null;
       }
 
-      const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
-        countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
+      const [openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
         countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
         db
           .select({ createdAt: supportTickets.createdAt })
@@ -300,7 +271,6 @@ export const adminConsoleRouter = router({
         aiCostToday,
         captureCostToday,
         voiceCostToday,
-        activeStoreSubs,
         openTickets,
         oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
         failedCallsHour,
@@ -311,18 +281,19 @@ export const adminConsoleRouter = router({
       };
     });
 
-    let database = false;
-    try {
-      await db.execute(sql`SELECT 1`);
-      database = true;
-    } catch {
-      database = false;
-    }
+    const [activeStoreSubs, database] = await Promise.all([
+      countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
+      db
+        .execute(sql`SELECT 1`)
+        .then(() => true)
+        .catch(() => false),
+    ]);
     const cache = getCacheRuntimeStatus();
 
     return {
       checkedAt: now.toISOString(),
       ...summary,
+      activeStoreSubs,
       aiDailyCapUsd: dailyAiCapUsd(settings),
       captureDailyCapUsd: captureDailyCaps(settings)?.all ?? null,
       voiceDailyCapUsd: dailyVoiceCapUsd(settings),
@@ -878,12 +849,12 @@ export const adminConsoleRouter = router({
           toRecord(
             dayKeys.map(
               (dayKey) =>
-                sql<number>`COUNT(DISTINCT CASE WHEN ${expenseDailyRollups.day} = ${dayKey} THEN CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}) END)`,
+                sql<number>`COUNT(DISTINCT CASE WHEN ${recordingActivityDaily.day} = ${dayKey} THEN CONCAT(${recordingActivityDaily.userType}, ':', ${recordingActivityDaily.userId}) END)`,
             ),
           ),
         )
-        .from(expenseDailyRollups)
-        .where(and(gte(expenseDailyRollups.day, fromDay), gt(expenseDailyRollups.txnCount, 0)));
+        .from(recordingActivityDaily)
+        .where(gte(recordingActivityDaily.day, fromDay));
       const signupsPerDay = async (table: typeof users | typeof localUsers) => {
         const [row] = await db
           .select(toRecord(starts.map((start, index) => sql<number>`COALESCE(SUM(CASE WHEN ${table.createdAt} >= ${start} AND ${table.createdAt} < ${ends[index]} THEN 1 ELSE 0 END), 0)`)))
@@ -893,17 +864,40 @@ export const adminConsoleRouter = router({
       };
       const [googleSignups, phoneSignups] = await Promise.all([signupsPerDay(users), signupsPerDay(localUsers)]);
 
-      // Who recorded within a day of signing up, by the day they signed up.
-      const activatedOf = (table: typeof users | typeof localUsers, userType: "oauth" | "local") =>
-        db
-          .select({
-            createdAt: table.createdAt,
-            // Named in full: a bare `id` inside the subquery would be the expense's own id.
-            activated: sql<number>`EXISTS (SELECT 1 FROM expenses e WHERE e.user_id = ${sql.raw(userType === "oauth" ? "users" : "local_users")}.id AND e.user_type = ${userType} AND e.created_at < DATE_ADD(${sql.raw(userType === "oauth" ? "users" : "local_users")}.created_at, INTERVAL 1 DAY))`,
-          })
-          .from(table)
-          .where(gte(table.createdAt, from));
-      const newcomers = [...(await activatedOf(users, "oauth")), ...(await activatedOf(localUsers, "local"))];
+      // Who recorded on the day they signed up or the day after (Cairo recording days), using the compact daily index.
+      const fetchNewcomers = async (table: typeof users | typeof localUsers, userType: "oauth" | "local") =>
+        (await db.select({ id: table.id, createdAt: table.createdAt }).from(table).where(gte(table.createdAt, from))).map((row) => ({
+          id: row.id,
+          userType,
+          createdAt: row.createdAt,
+        }));
+      const rawNewcomers = [...(await fetchNewcomers(users, "oauth")), ...(await fetchNewcomers(localUsers, "local"))];
+      const activeDaysByUser = new Map<string, string[]>();
+      const CHUNK = 1000;
+      for (const userType of ["oauth", "local"] as const) {
+        const ids = rawNewcomers.filter((r) => r.userType === userType).map((r) => r.id);
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const slice = ids.slice(i, i + CHUNK);
+          const rows = await db
+            .select({ userId: recordingActivityDaily.userId, day: recordingActivityDaily.day })
+            .from(recordingActivityDaily)
+            .where(and(eq(recordingActivityDaily.userType, userType), inArray(recordingActivityDaily.userId, slice), gte(recordingActivityDaily.day, fromDay)));
+          for (const row of rows) {
+            const key = `${userType}:${row.userId}`;
+            const list = activeDaysByUser.get(key);
+            if (list) list.push(row.day);
+            else activeDaysByUser.set(key, [row.day]);
+          }
+        }
+      }
+      const newcomers = rawNewcomers.map((row) => {
+        const createdMs = new Date(row.createdAt).getTime();
+        const startKey = businessDateKey(new Date(createdMs));
+        const endKey = businessDateKey(new Date(createdMs + DAY_MS));
+        const days = activeDaysByUser.get(`${row.userType}:${row.id}`) ?? [];
+        const activated = days.some((day) => day >= startKey && day <= endKey) ? 1 : 0;
+        return { createdAt: row.createdAt, activated };
+      });
 
       const daily = starts.map((start, index) => {
         const key = `d${index}`;
@@ -922,14 +916,15 @@ export const adminConsoleRouter = router({
 
       // Weekly cohorts: of the people who signed up in a week, the share who recorded in each later week.
       const cohortStart = new Date(todayStart.getTime() - 6 * 7 * DAY_MS);
+      const cohortStartDay = businessDateKey(cohortStart);
       const cohortRows = await db.execute(sql`
-        SELECT u.week AS cohort, FLOOR(TIMESTAMPDIFF(DAY, u.created_at, e.date) / 7) AS age, COUNT(DISTINCT u.user_type, u.id) AS people
+        SELECT u.week AS cohort, FLOOR(DATEDIFF(r.day, DATE(u.created_at)) / 7) AS age, COUNT(DISTINCT u.user_type, u.id) AS people
         FROM (
           SELECT id, 'oauth' AS user_type, created_at, FLOOR(TIMESTAMPDIFF(DAY, ${cohortStart}, created_at) / 7) AS week FROM users WHERE created_at >= ${cohortStart}
           UNION ALL
           SELECT id, 'local' AS user_type, created_at, FLOOR(TIMESTAMPDIFF(DAY, ${cohortStart}, created_at) / 7) AS week FROM local_users WHERE created_at >= ${cohortStart}
         ) u
-        JOIN expenses e ON e.user_id = u.id AND e.user_type = u.user_type AND e.date >= u.created_at
+        JOIN recording_activity_daily r ON r.user_id = u.id AND r.user_type = u.user_type AND r.day >= ${cohortStartDay} AND r.day >= DATE(u.created_at)
         GROUP BY cohort, age`);
       const cohortSizes = await db.execute(sql`
         SELECT week AS cohort, COUNT(*) AS people FROM (

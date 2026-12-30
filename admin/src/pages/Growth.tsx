@@ -132,7 +132,7 @@ export function Growth() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel title="بيسجلوا إزاي" note={`عينة من آخر الحسابات النشطة (${count(totalRecords)} عملية في الفترة).`}>
+        <Panel title="بيسجلوا إزاي" note={`إجمالي الفترة (${count(totalRecords)} عملية مسجّلة).`}>
           <ul className="space-y-2 text-sm">
             {[...g.sources].sort((a, b) => b.count - a.count).map((row) => (
               <li key={row.source}>

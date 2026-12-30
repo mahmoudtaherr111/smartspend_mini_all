@@ -2552,6 +2552,31 @@ export const ledgerDayChecks = mysqlTable(
   (t) => [primaryKey({ name: "ledger_day_checks_pk", columns: [t.userId, t.userType, t.day] })],
 );
 
+/** One row per account per Cairo day it recorded at least one ledger entry (by recording time, not entry date). */
+export const recordingActivityDaily = mysqlTable(
+  "recording_activity_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    userId: int("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "recording_activity_daily_pk", columns: [t.day, t.userType, t.userId] }),
+    index("recording_activity_daily_user_day_idx").on(t.userId, t.userType, t.day),
+  ],
+);
+
+/** Aggregate count of ledger entries recorded per Cairo day and source (by recording time, not entry date). */
+export const recordingSourceDaily = mysqlTable(
+  "recording_source_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    source: varchar("source", { length: 50 }).notNull(),
+    cnt: int("cnt").notNull().default(0),
+  },
+  (t) => [primaryKey({ name: "recording_source_daily_pk", columns: [t.day, t.source] })],
+);
+
 // ─── AI Cost Monthly Rollup (§3.7) ───
 export const aiCostMonthly = mysqlTable(
   "ai_cost_monthly",

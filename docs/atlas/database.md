@@ -14,7 +14,7 @@ Foreign-key constraints declared in the schema: **0**. Every relationship below 
 | --- | --- | --- | --- | --- |
 | `A` | Identity & Config | Forever | MySQL; small; cached aggressively in Redis with explicit invalidation | 36 |
 | `B` | Core Ledger | Forever | MySQL; narrow hot table; covering indexes; never auto-deleted | 2 |
-| `C` | Derived / Rollup | Forever (cheap) | MySQL; tiny; rebuildable from B at any time | 20 |
+| `C` | Derived / Rollup | Forever (cheap) | MySQL; tiny; rebuildable from B at any time | 22 |
 | `D` | Operational / Ephemeral | Minutes -> days | Redis primary, MySQL as durable fallback/audit | 16 |
 | `E` | Telemetry / Logs | 30–365 days | MySQL; chunk-pruned on a schedule, rolled up before deletion | 24 |
 | `F` | AI Memory | Forever (items), rebuildable (vectors) | Text/metadata in MySQL; vectors in vector store or quantized binary | 6 |
@@ -96,6 +96,8 @@ Pre-aggregated facts computed from B; rebuildable at any time
 | `installment_plans` | `installmentPlans` | 12 | 1 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/services/coach/cashflows.ts`, `api/services/coach/commitments.ts`, `api/services/installments.ts` | `api/expense-router.ts`, `api/services/coach/commitments.ts`, `api/services/user-purge-service.ts` |
 | `monthly_behavior_snapshots` | `monthlyBehaviorSnapshots` | 15 | 2 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | — | `api/profile-router.ts`, `api/services/monthly-report.ts`, `api/services/user-purge-service.ts` |
 | `monthly_reports` | `monthlyReports` | 14 | 2 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/jobs/monthly-report-job.ts`, `api/services/voice/brain/tools/reports.ts` | `api/jobs/monthly-report-job.ts`, `api/services/user-purge-service.ts` |
+| `recording_activity_daily` | `recordingActivityDaily` | 3 | 2 | `user_id` + `user_type` | — | `api/admin-console-router.ts` | `api/services/ledger-writer.ts`, `api/services/user-purge-service.ts` |
+| `recording_source_daily` | `recordingSourceDaily` | 3 | 1 | — | — | `api/admin-console-router.ts` | `api/services/ledger-writer.ts` |
 | `recording_usage_monthly` | `recordingUsageMonthly` | 9 | 1 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/services/recording/admission.ts` | `api/services/recording/admission.ts`, `api/services/user-purge-service.ts` |
 | `scheduled_cashflows` | `scheduledCashflows` | 40 | 4 | `user_id` + `user_type` | `beneficiary → user_contacts`, `contact → user_contacts`, `hints → commitment_hints`, `installmentPlan → installment_plans`, `localUser → local_users`, `oauthUser → users`, `originExpense → expenses`, `overrides → commitment_overrides`, `reminders → commitment_reminders`, `scheduleItems → commitment_schedule_items`, `settlements → cashflow_settlements` | `api/lib/understanding/context.ts`, `api/profile-router.ts`, `api/services/coach/cashflows.ts`, `api/services/coach/commitments.ts`, `api/services/coach/reminders.ts`, `api/services/debt-ledger.ts`, `api/services/installments.ts`, `api/services/voice/brain/tools/write-outcome.ts` | `api/profile-router.ts`, `api/services/coach/cashflows.ts`, `api/services/coach/commitments.ts`, `api/services/coach/reminders.ts`, `api/services/user-purge-service.ts` |
 | `user_budgets` | `userBudgets` | 13 | 3 | `user_id` + `user_type` | `linkedGoal → financial_goals`, `localUser → local_users`, `oauthUser → users` | `api/budget-router.ts`, `api/jobs/taxonomy-migration-job.ts`, `api/services/agent/starters/context.ts`, `api/services/budget-status.ts`, `api/services/voice/brain/tools/write-outcome.ts` | `api/budget-router.ts`, `api/goals-router.ts`, `api/jobs/taxonomy-migration-job.ts`, `api/services/action-runtime/extended-actions.ts`, `api/services/budget-status.ts`, `api/services/user-profile-service.ts`, `api/services/user-purge-service.ts` |
@@ -505,7 +507,7 @@ chat_messages and conversation threads
 
 | Check | Tables |
 | --- | --- |
-| No relations in db/relations.ts | `ad_impressions`, `ad_stats_daily`, `admin_audit_logs`, `ai_cost_monthly`, `capture_ai_days`, `capture_drop_days`, `capture_sources`, `expense_daily_rollups`, `goal_contributions`, `onboarding_questions`, `readiness_probes`, `scheduled_job_runs`, `seo_pages`, `store_accounts`, `store_events`, `store_purchases`, `subscription_catalog`, `support_assignments`, `system_settings`, `voice_line_stats`, `voice_projects`, `whatsapp_otp_codes` |
+| No relations in db/relations.ts | `ad_impressions`, `ad_stats_daily`, `admin_audit_logs`, `ai_cost_monthly`, `capture_ai_days`, `capture_drop_days`, `capture_sources`, `expense_daily_rollups`, `goal_contributions`, `onboarding_questions`, `readiness_probes`, `recording_activity_daily`, `recording_source_daily`, `scheduled_job_runs`, `seo_pages`, `store_accounts`, `store_events`, `store_purchases`, `subscription_catalog`, `support_assignments`, `system_settings`, `voice_line_stats`, `voice_projects`, `whatsapp_otp_codes` |
 | Not read or written by any runtime file | `discount_codes`, `onboarding_questions`, `readiness_probes` |
 | Written but never read by runtime code | `ad_stats_daily`, `ai_action_audit_logs`, `capture_user_pairs`, `monthly_behavior_snapshots`, `referrals` |
 | Read but never written by runtime code | `seo_pages` |
