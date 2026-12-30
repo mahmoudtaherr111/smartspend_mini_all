@@ -556,7 +556,7 @@
         "api/lib/whatsapp/ceiling.ts": "e89bde122cf3",
         "api/lib/whatsapp/client.ts": "0c98c14d55df",
         "api/lib/whatsapp/link-code.ts": "888dc8dfd42c",
-        "api/lib/whatsapp/outbox.ts": "cb4223e148bc",
+        "api/lib/whatsapp/outbox.ts": "7f97901f3f45",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "710d02b12fd0",
         "api/notification-engine.ts": "0d4e3f94bba3",
@@ -570,7 +570,7 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-29 c286fffd",
+      "checked": "2026-12-30 9f4f378e",
       "arabic": "35bb4c895724",
       "arabicChecked": "2026-12-29 c286fffd"
     },
