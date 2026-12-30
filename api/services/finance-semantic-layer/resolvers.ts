@@ -6,6 +6,8 @@ import { walletLinksOf } from "../../lib/capture/wallet-links";
 import { walletBalancesNow } from "../wallet-balance-now";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { ledgerBucketSql } from "../ledger-semantics";
+import { ENTRY_SEARCH_TEXT_COLUMNS } from "../../../contracts/ledger-entry";
+import { entryColumns, entryFreeTextValues, entrySearchTextValues, type EntryColumnRow } from "../ledger-columns";
 import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { goalFigures, savedByGoal } from "../goal-savings";
 import { classificationLogs, financialGoals, expenses, userContacts, userProfiles, userWallets } from "../../../db/schema";
@@ -51,26 +53,8 @@ import type {
   ResolvedFinancePeriod,
 } from "./types";
 
-/** The columns the layer reads from an expense; metadata and bookkeeping columns stay in MySQL. */
-const ROW_COLUMNS = {
-  movementKind: expenses.movementKind,
-  movement: expenses.movement,
-  id: expenses.id,
-  type: expenses.type,
-  amount: expenses.amount,
-  category: expenses.category,
-  subCategory: expenses.subCategory,
-  purposeCategoryId: expenses.purposeCategoryId,
-  purposeSubId: expenses.purposeSubId,
-  purposeVersion: expenses.purposeVersion,
-  description: expenses.description,
-  rawText: expenses.rawText,
-  placeHint: expenses.placeHint,
-  paymentMethod: expenses.paymentMethod,
-  contactId: expenses.contactId,
-  date: expenses.date,
-};
-export type ExpenseRow = Pick<InferSelectModel<typeof expenses>, keyof typeof ROW_COLUMNS>;
+/** The columns the layer reads from an expense; shared across all domain readers via `entryColumns`. */
+export type ExpenseRow = EntryColumnRow;
 
 /** The personal ledger, as Home counts it: the expenses of a business (the B2B module) are that business's own. */
 const personalLedger = () => or(isNull(expenses.businessId), eq(expenses.businessId, 0));
@@ -136,7 +120,7 @@ export async function loadRowsForPeriod(
   bucket?: "income" | "expense",
 ): Promise<ExpenseRow[]> {
   return db
-    .select(ROW_COLUMNS)
+    .select(entryColumns)
     .from(expenses)
     .where(
       and(
@@ -435,8 +419,11 @@ export async function getFinanceBreakdown(
 
 /** The words a row is found by: what the user typed, its description, shop and category. */
 export function rowText(row: ExpenseRow): string {
-  return normalizeLookupText([row.description, row.rawText, row.placeHint, row.category, row.subCategory,
-    financeRowCategoryName(row), financeRowSubCategory(row)].filter(Boolean).join(" "))
+  return normalizeLookupText([
+    ...ENTRY_SEARCH_TEXT_COLUMNS.map((key) => row[key]),
+    financeRowCategoryName(row),
+    financeRowSubCategory(row),
+  ].filter(Boolean).join(" "))
     .replace(/\s+/g, "");
 }
 
@@ -458,7 +445,7 @@ export async function brandLookup(text: string): Promise<{ version: string; slug
     names: (row) => {
       let named = seen.get(row.id);
       if (named === undefined) {
-        const words = [row.description, row.rawText, row.placeHint].filter(Boolean).join(" ");
+        const words = entryFreeTextValues(row).join(" ");
         named = catalogBrandIn(catalog, words)?.slug === brand.slug;
         seen.set(row.id, named);
       }
@@ -529,6 +516,7 @@ export async function getFinanceTransactions(
       description: row.description,
       paymentMethod: row.paymentMethod,
       placeHint: row.placeHint,
+      source: row.source,
       date: dateString(row.date),
     }));
 
@@ -858,8 +846,8 @@ export function closestRecordWord(needle: string, rows: ExpenseRow[]): string | 
   const max = needle.length >= 7 ? 2 : 1;
   const words = new Set<string>();
   for (const row of rows) {
-    for (const value of [row.description, row.placeHint, row.rawText]) {
-      for (const word of normalizeLookupText(String(value ?? "")).split(/[\s,.،]+/)) if (word.length >= 3) words.add(word);
+    for (const value of entryFreeTextValues(row)) {
+      for (const word of normalizeLookupText(value).split(/[\s,.،]+/)) if (word.length >= 3) words.add(word);
     }
   }
   let best: string | undefined;
@@ -1162,7 +1150,7 @@ export async function getTransactionLookup(
   const scored = candidates
     .map((row, index) => {
       const haystack = normalizeLookupText([
-        row.description, row.rawText, row.category, row.subCategory, row.placeHint,
+        ...entrySearchTextValues(row),
         financeRowCategoryName(row), financeRowSubCategory(row),
       ].filter(Boolean).join(" "));
       const tokenScore = tokens.reduce((score, token) => score + (haystack.includes(token) ? 1 : 0), 0);

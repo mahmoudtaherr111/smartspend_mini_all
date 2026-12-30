@@ -46,8 +46,8 @@ async function firstPaidMonth(owner: { id: number; type: string }): Promise<Date
   return dates.length ? new Date(Math.min(...dates.map((date) => date.getTime()))) : null;
 }
 
-export async function runYearlyReportJob(now = new Date()): Promise<{ due: number; queued: number }> {
-  const run = { due: 0, queued: 0 };
+export async function runYearlyReportJob(now = new Date()): Promise<{ due: number; queued: number; failed: number }> {
+  const run = { due: 0, queued: 0, failed: 0 };
   const settings = await getSystemSettings();
   if (settings.whatsapp_reports_enabled === "false" || settings.whatsapp_yearly_report_enabled === "false") return run;
   const hour = Math.min(Math.max(Number.parseInt(settings.whatsapp_report_hour || "10", 10) || 10, 0), 23);
@@ -104,9 +104,10 @@ export async function runYearlyReportJob(now = new Date()): Promise<{ due: numbe
       });
       if (outcome.enqueued) run.queued += 1;
     } catch (error) {
+      run.failed += 1;
       log.error({ err: error, event: "yearly_report.failed", userId: contact.userId }, "A yearly report failed");
     }
   }
-  if (run.due) log.info({ event: "yearly_report.run", ...run }, "Yearly reports queued");
+  if (run.due || run.failed) log.info({ event: "yearly_report.run", ...run }, "Yearly reports queued");
   return run;
 }

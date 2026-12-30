@@ -178,6 +178,14 @@ enum RemovalKind { entry, question }
 /// One removal, by the server's id.
 typedef Removal = ({RemovalKind kind, int id});
 
+T? _tryRead<T>(T Function() decode) {
+  try {
+    return decode();
+  } on ApiContractException {
+    return null;
+  }
+}
+
 /// Everything the app keeps on the phone for one signed-in account: the outbox, the removals the server has not heard
 /// of yet, and the last answers it showed,
 /// so the record tab, statistics and wallets list have something to show without a network.
@@ -208,26 +216,35 @@ final class StoredLedger {
             (kind: known, id: id),
     ],
     recent: switch (json['recent']) {
-      final Map<String, Object?> page => LedgerPage.fromJson(page),
+      final Map<String, Object?> page => _tryRead(
+        () => LedgerPage.fromJson(page),
+      ),
       _ => null,
     },
     summaryMonth: json['summaryMonth'] as String?,
     summary: switch (json['summary']) {
-      final Map<String, Object?> summary => MonthSummary.fromJson(summary),
+      final Map<String, Object?> summary => _tryRead(
+        () => MonthSummary.fromJson(summary),
+      ),
       _ => null,
     },
     statsByMonth: switch (json['statsByMonth']) {
       final Map<String, Object?> months => {
         for (final MapEntry(:key, :value) in months.entries)
-          if (value is Map<String, Object?>) key: MonthStats.fromJson(value),
+          if (value is Map<String, Object?>)
+            if (_tryRead(() => MonthStats.fromJson(value))
+                case final MonthStats stats)
+              key: stats,
       },
       _ => const {},
     },
     wallets: switch (json['wallets']) {
-      final List<Object?> rows => [
-        for (final row in rows)
-          if (row is Map<String, Object?>) Wallet.fromJson(row),
-      ],
+      final List<Object?> rows => _tryRead(
+        () => [
+          for (final row in rows)
+            if (row is Map<String, Object?>) Wallet.fromJson(row),
+        ],
+      ),
       _ => null,
     },
     offlineLimit: (json['offlineLimit'] as num?)?.toInt(),

@@ -4,9 +4,6 @@ import 'package:smartspend_api/smartspend_api.dart';
 import '../../core/providers.dart';
 import 'season_models.dart';
 
-Map<String, Object?> _object(Object? value) =>
-    value is Map<String, Object?> ? value : const {};
-
 class SeasonsApi {
   const SeasonsApi(this._client);
 
@@ -14,8 +11,9 @@ class SeasonsApi {
 
   Future<SeasonSpending> getSeasonSpending(String season, {int? year}) async {
     final args = <String, Object?>{'season': season, 'year': ?year};
-    final response = _object(
+    final response = requirePayloadObject(
       await _client.query(Procedures.expense.getSeasonSpending, input: args),
+      type: 'SeasonSpendingDto',
     );
     return SeasonSpending.fromJson(response);
   }

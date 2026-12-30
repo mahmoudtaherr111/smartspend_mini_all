@@ -63,6 +63,7 @@ export const users = mysqlTable(
     index("users_plan_idx").on(t.plan),
     index("users_referred_by_idx").on(t.referredBy),
     index("users_created_at_idx").on(t.createdAt),
+    index("users_last_streak_at_idx").on(t.lastStreakAt),
   ],
 );
 
@@ -100,6 +101,7 @@ export const localUsers = mysqlTable(
     index("local_users_plan_idx").on(t.plan),
     index("local_users_referred_by_idx").on(t.referredBy),
     index("local_users_created_at_idx").on(t.createdAt),
+    index("local_users_last_streak_at_idx").on(t.lastStreakAt),
   ],
 );
 

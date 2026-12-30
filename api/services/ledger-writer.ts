@@ -18,7 +18,7 @@
 import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, supersedeReading, withoutRepeatedReading, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, not, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
 import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
@@ -106,6 +106,8 @@ export interface LedgerEntryChange {
   subCategory?: string;
   description?: string;
   rawText?: string;
+  placeHint?: string | null;
+  paymentMethod?: string | null;
   date?: Date;
   walletId?: number | null;
   businessId?: number | null;
@@ -538,6 +540,8 @@ export async function updateLedgerEntryInTx(
   if (change.subCategory !== undefined) set.subCategory = change.subCategory;
   if (change.description !== undefined) set.description = change.description;
   if (change.rawText !== undefined) set.rawText = change.rawText;
+  if (change.placeHint !== undefined) set.placeHint = change.placeHint;
+  if (change.paymentMethod !== undefined) set.paymentMethod = change.paymentMethod;
   if (change.date !== undefined) set.date = change.date;
   if (change.walletId !== undefined) set.walletId = change.walletId;
   if (change.businessId !== undefined) set.businessId = change.businessId;

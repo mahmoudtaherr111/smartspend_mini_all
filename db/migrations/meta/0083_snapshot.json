@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "c9512c4b-34db-43ef-b4e2-d5a6d56a699c",
+  "id": "3ba681e4-b2b2-4a39-b7e6-858ab4e86798",
   "prevId": "f241b8dd-6628-478f-b31a-12392ec159a3",
   "tables": {
     "ad_clicks": {
@@ -4830,14 +4830,6 @@
             "created_at"
           ],
           "isUnique": false
-        },
-        "chat_msg_role_created_idx": {
-          "name": "chat_msg_role_created_idx",
-          "columns": [
-            "role",
-            "created_at"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -6184,26 +6176,6 @@
             "day"
           ],
           "isUnique": false
-        },
-        "expense_daily_rollups_day_user_idx": {
-          "name": "expense_daily_rollups_day_user_idx",
-          "columns": [
-            "day",
-            "user_type",
-            "user_id",
-            "txn_count"
-          ],
-          "isUnique": false
-        },
-        "expense_daily_rollups_user_day_txn_idx": {
-          "name": "expense_daily_rollups_user_day_txn_idx",
-          "columns": [
-            "user_id",
-            "user_type",
-            "day",
-            "txn_count"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -7226,10 +7198,10 @@
           ],
           "isUnique": false
         },
-        "local_users_created_at_idx": {
-          "name": "local_users_created_at_idx",
+        "local_users_last_streak_at_idx": {
+          "name": "local_users_last_streak_at_idx",
           "columns": [
-            "created_at"
+            "last_streak_at"
           ],
           "isUnique": false
         }
@@ -7626,13 +7598,6 @@
           "name": "notif_logs_template_idx",
           "columns": [
             "template_id"
-          ],
-          "isUnique": false
-        },
-        "notif_logs_sent_at_idx": {
-          "name": "notif_logs_sent_at_idx",
-          "columns": [
-            "sent_at"
           ],
           "isUnique": false
         },
@@ -10413,14 +10378,6 @@
             "event"
           ],
           "isUnique": false
-        },
-        "analytics_event_created_idx": {
-          "name": "analytics_event_created_idx",
-          "columns": [
-            "event",
-            "created_at"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -11680,10 +11637,10 @@
           ],
           "isUnique": false
         },
-        "users_created_at_idx": {
-          "name": "users_created_at_idx",
+        "users_last_streak_at_idx": {
+          "name": "users_last_streak_at_idx",
           "columns": [
-            "created_at"
+            "last_streak_at"
           ],
           "isUnique": false
         }
@@ -12839,13 +12796,6 @@
           "name": "whatsapp_inbound_due_idx",
           "columns": [
             "status",
-            "received_at"
-          ],
-          "isUnique": false
-        },
-        "whatsapp_inbound_received_at_idx": {
-          "name": "whatsapp_inbound_received_at_idx",
-          "columns": [
             "received_at"
           ],
           "isUnique": false

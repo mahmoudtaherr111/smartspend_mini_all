@@ -56,18 +56,45 @@ class _Phone {
         },
       )
       ..answer('profile.getSmartProfile', (_) => profile)
-      ..answer('commitments.questions', (_) => <String, Object?>{})
+      ..answer(
+        'commitments.questions',
+        (_) => {'today': today, 'dueChecks': <Object?>[], 'links': <Object?>[]},
+      )
       ..answer(
         'commitments.overview',
         (_) => {
           'today': today,
           'due': <Object?>[],
           'items': <Object?>[],
-          'summary': <String, Object?>{},
+          'summary': {
+            'dueThisMonth': 0,
+            'paidThisMonth': 0,
+            'leftThisMonth': 0,
+            'overdue': 0,
+            'installmentsLeft': 0,
+          },
         },
       )
       ..answer('commitments.month', (_) => <Object?>[])
-      ..answer('coach.overview', (_) => <String, Object?>{})
+      ..answer(
+        'coach.overview',
+        (_) => {
+          'today': today,
+          'position': {
+            'untilIsPayday': false,
+            'until': today,
+            'days': 0,
+            'wallets': {'total': 0, 'count': 0, 'unknownAge': 0},
+            'duesKnown': 0,
+            'freeBeforeIncome': null,
+            'incomeConfirmed': 0,
+            'incomeEstimated': 0,
+          },
+          'due': <Object?>[],
+          'settlements': <Object?>[],
+          'plan': null,
+        },
+      )
       ..answer('capture.nextQuestion', (_) => null)
       ..answer(
         'capture.status',
@@ -93,7 +120,7 @@ class _Phone {
   late final app = TestApp(token: _token, api: api);
   int version = 1;
   String today = '2026-12-22';
-  Map<String, Object?> profile = {};
+  Map<String, Object?> profile = sampleSmartProfile();
   Map<String, String> messages = {'event:1': 'recorded'};
 
   Future<void> open() async {
@@ -360,13 +387,13 @@ void main() {
   });
 
   group('the profile', () {
-    Map<String, Object?> earning(int income) => {
-      'financialInfo': {
+    Map<String, Object?> earning(int income) => sampleSmartProfile(
+      financialInfo: {
         'hasFixedSalary': true,
         'salaryDay': 25,
         'averageMonthlyIncome': income,
       },
-    };
+    );
 
     testWidgets('is asked for again when a page that edits it opens', (
       tester,
@@ -422,9 +449,9 @@ void main() {
     testWidgets('follows what the assistant changed', (tester) async {
       final phone = _Phone(tester)..profile = earning(9000);
       await phone.open();
-      phone.profile = {
-        'financialInfo': {'hasFixedSalary': true, 'salaryDay': 10},
-      };
+      phone.profile = sampleSmartProfile(
+        financialInfo: {'hasFixedSalary': true, 'salaryDay': 10},
+      );
       refreshLedgerViews(phone.app.container.read(_refProvider));
       await phone.pass(const Duration(seconds: 2));
       expect(phone.app.container.read(salaryDayProvider).value, 10);
@@ -441,6 +468,7 @@ void main() {
       phone.api
         ..answer('ai.parseExpense', (_) {
           return {
+            'text': 'تاكسي 50',
             'decision': 'auto_save',
             'items': [
               {

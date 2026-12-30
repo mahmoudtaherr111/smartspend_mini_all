@@ -26,14 +26,13 @@ Object? _page(Object? input, [Set<int> deleted = const {}]) {
   return {
     'items': [
       for (final id in ids)
-        {
-          'id': id,
-          'amount': '10',
-          'type': 'expense',
-          'category': 'أكل وشرب',
-          'description': 'رقم $id',
-          'date': '2026-10-18T10:00:00.000Z',
-        },
+        sampleLedgerEntry(
+          id: id,
+          amount: '10',
+          category: 'أكل وشرب',
+          description: 'رقم $id',
+          date: '2026-10-18T10:00:00.000Z',
+        ),
     ],
     'nextCursor': ids.isNotEmpty && ids.last > 1
         ? '2026-10-18T10:00:00.000Z|${ids.last}'

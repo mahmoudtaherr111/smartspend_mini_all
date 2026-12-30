@@ -4,7 +4,7 @@
  * for. Replays, races and out-of-order deliveries therefore cannot grant, extend or remove anything twice.
  */
 import { createHmac } from "node:crypto";
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { localUsers, proSubscriptions, storeAccounts, storeEvents, storePurchases, users } from "../../../db/schema";
 import { db } from "../../queries/connection";
 import { setPlan } from "../access-control";
@@ -112,6 +112,39 @@ export async function setPlanFromPayments(owner: StoreOwner, now = new Date()): 
   });
   await afterCommit?.();
   return plan;
+}
+
+/**
+ * Expires all due web subscriptions for one owner and updates their plan in the same transaction, so an interruption
+ * never leaves a subscription marked expired while the account still holds the old plan.
+ */
+export async function expireWebSubscriptionsForOwner(owner: StoreOwner, now = new Date()): Promise<number> {
+  let afterCommit: (() => Promise<void>) | undefined;
+  const expired = await db.transaction(async (tx) => {
+    await lockOwner(tx, owner);
+    const due = await tx
+      .select({ id: proSubscriptions.id })
+      .from(proSubscriptions)
+      .where(
+        and(
+          eq(proSubscriptions.userId, owner.userId),
+          eq(proSubscriptions.userType, owner.userType),
+          inArray(proSubscriptions.status, ["active", "cancelled"]),
+          lte(proSubscriptions.endDate, now),
+        ),
+      );
+    if (due.length === 0) return 0;
+    await tx
+      .update(proSubscriptions)
+      .set({ status: "expired" })
+      .where(inArray(proSubscriptions.id, due.map((row) => row.id)));
+    const paid = await planFromPayments(tx, owner, now);
+    const invalidate = await setPlan(owner.userType, owner.userId, paid, { tx, deferInvalidation: true });
+    if (invalidate) afterCommit = invalidate;
+    return due.length;
+  });
+  await afterCommit?.();
+  return expired;
 }
 
 /** Ends a purchase whose time is up, unless it changed meanwhile. Whether it ended. */

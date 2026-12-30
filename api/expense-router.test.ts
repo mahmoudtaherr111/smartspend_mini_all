@@ -8,7 +8,9 @@ import {
   resolveSearchDateWindow,
   reviewCorrection,
   reviewedFiling,
+  saveClarifiedItems,
 } from "./expense-router";
+import * as ledgerWriter from "./services/ledger-writer";
 import { encodeExpenseCursor, parseExpenseCursor } from "./services/ledger-bundles";
 import { db } from "./queries/connection";
 import { expenses } from "../db/schema";
@@ -65,9 +67,35 @@ describe("Expense Router", () => {
     let orderCols: SQL[] = [];
     let where: SQL | undefined;
     const sampleDate = new Date("2026-12-20T12:00:00.000Z");
+    const baseRow = {
+      userId: 1,
+      userType: "oauth",
+      subCategory: null,
+      description: null,
+      rawText: null,
+      placeHint: null,
+      paymentMethod: null,
+      source: "manual",
+      walletId: null,
+      contactId: null,
+      businessId: null,
+      parentExpenseId: null,
+      counterWalletId: null,
+      classificationLogId: null,
+      movementKind: null,
+      movement: null,
+      status: "confirmed",
+      clientRequestId: null,
+      createdAt: sampleDate,
+      updatedAt: sampleDate,
+      purposeCategoryId: null,
+      purposeSubId: null,
+      purposeVersion: null,
+      parsedMetadata: null,
+    };
     const sampleRows = [
-      { entry: { id: 10, amount: "100", date: sampleDate, type: "expense", category: "أكل وشرب" }, fee: null },
-      { entry: { id: 9, amount: "50", date: new Date("2026-12-19T12:00:00.000Z"), type: "expense", category: "أكل وشرب" }, fee: null },
+      { entry: { ...baseRow, id: 10, amount: "100", date: sampleDate, type: "expense", category: "أكل وشرب" }, fee: null },
+      { entry: { ...baseRow, id: 9, amount: "50", date: new Date("2026-12-19T12:00:00.000Z"), type: "expense", category: "أكل وشرب" }, fee: null },
     ];
     dbMock.select.mockImplementationOnce(() => {
       const chain: QueryChain = {
@@ -314,5 +342,46 @@ describe("the date an answered question saves on", () => {
   it("falls back to the day the question was asked, not the day it was answered", () => {
     expect(clarifiedItemDate({}, asked).toISOString()).toBe(asked.toISOString());
     expect(clarifiedItemDate({ date: "not a date" }, asked).toISOString()).toBe(asked.toISOString());
+  });
+});
+
+describe("saveClarifiedItems", () => {
+  it("forwards placeHint and paymentMethod into insertLedgerEntriesInTx", async () => {
+    const insertSpy = vi.spyOn(ledgerWriter, "insertLedgerEntriesInTx").mockResolvedValue([42]);
+    const streakSpy = vi.spyOn(ledgerWriter, "bumpStreakInTx").mockResolvedValue(undefined);
+    try {
+      const saved = await saveClarifiedItems(
+        {} as ledgerWriter.LedgerTx,
+        [
+          {
+            amount: 185,
+            type: "expense",
+            category: "أكل وشرب",
+            subCategory: "مطاعم",
+            description: "غدا سريع",
+            placeHint: "كشري التحرير",
+            paymentMethod: "card",
+          },
+        ],
+        {
+          userId: 1,
+          userType: "oauth",
+          rawText: "دفعت 185 كشري التحرير بالكارت",
+          source: "clarification",
+          askedAt: new Date("2026-10-19T12:00:00.000Z"),
+        },
+      );
+      expect(saved).toHaveLength(1);
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+      const passedEntries = insertSpy.mock.calls[0]?.[2];
+      expect(passedEntries?.[0]).toMatchObject({
+        placeHint: "كشري التحرير",
+        paymentMethod: "card",
+      });
+      expect(streakSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      insertSpy.mockRestore();
+      streakSpy.mockRestore();
+    }
   });
 });

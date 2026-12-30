@@ -5,6 +5,7 @@
  * (api/services/coach); the ones that change commitments need the plan's `commitments` feature, like the hub's.
  */
 import { z } from "zod";
+import { coachOverviewOutputSchema } from "../contracts/mobile-outputs";
 import { router, authedProcedure, commitmentsProcedure } from "./middleware";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
@@ -44,7 +45,7 @@ const me = (ctx: { user: { id: number | string; type: string } }) => ({ userId: 
 
 export const coachRouter = router({
   /** Everything the screen shows at once: the plan, what is due in the next 45 days, and the position until payday. */
-  overview: authedProcedure.query(async ({ ctx }) => {
+  overview: authedProcedure.output(coachOverviewOutputSchema).query(async ({ ctx }) => {
     const user = me(ctx);
     const today = businessDateKey();
     const [from, to] = [addDays(today, -45), addDays(today, 45)];

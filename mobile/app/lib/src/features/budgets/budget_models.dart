@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:smartspend_api/smartspend_api.dart';
+
 /// One budget status returned from `budget.list`.
 final class BudgetStatus {
   const BudgetStatus({
@@ -44,30 +46,29 @@ final class BudgetStatus {
   double get remaining => math.max(0.0, monthlyLimit - currentSpent);
   double get overspent => math.max(0.0, currentSpent - monthlyLimit);
 
-  factory BudgetStatus.fromJson(Map<String, dynamic> json) {
-    return BudgetStatus(
-      id: (json['id'] as num).toInt(),
-      title: json['title'] as String? ?? '',
-      category: json['category'] as String?,
-      purposeCategoryId: json['purposeCategoryId'] as String?,
-      purposeCategory: json['purposeCategory'] as String?,
-      monthlyLimit: (num.tryParse(json['monthlyLimit']?.toString() ?? '0') ?? 0)
-          .toDouble(),
-      periodStartDay: (json['periodStartDay'] as num?)?.toInt() ?? 1,
-      linkedGoalId: (json['linkedGoalId'] as num?)?.toInt(),
-      alertThresholdPercent:
-          (json['alertThresholdPercent'] as num?)?.toInt() ?? 80,
-      status: json['status'] as String? ?? 'active',
-      currentSpent: (json['currentSpent'] as num?)?.toDouble() ?? 0.0,
-      percentage: (json['percentage'] as num?)?.toInt() ?? 0,
-      isExceeded: json['isExceeded'] as bool? ?? false,
-      isNearLimit: json['isNearLimit'] as bool? ?? false,
-      cycleStart: json['cycleStart'] != null
-          ? DateTime.tryParse(json['cycleStart'].toString())
-          : null,
-      cycleEnd: json['cycleEnd'] != null
-          ? DateTime.tryParse(json['cycleEnd'].toString())
-          : null,
-    );
-  }
+  factory BudgetStatus.fromDto(BudgetStatusDto dto) => BudgetStatus(
+    id: dto.id,
+    title: dto.title,
+    category: dto.category,
+    purposeCategoryId: dto.purposeCategoryId,
+    purposeCategory: dto.purposeCategory,
+    monthlyLimit: dto.monthlyLimit.toDouble(),
+    periodStartDay: dto.periodStartDay ?? 1,
+    linkedGoalId: dto.linkedGoalId,
+    alertThresholdPercent: dto.alertThresholdPercent ?? 80,
+    status: dto.status ?? 'active',
+    currentSpent: dto.currentSpent.toDouble(),
+    percentage: dto.percentage,
+    isExceeded: dto.isExceeded,
+    isNearLimit: dto.isNearLimit,
+    cycleStart: dto.cycleStart != null
+        ? DateTime.tryParse(dto.cycleStart!)
+        : null,
+    cycleEnd: dto.cycleEnd != null ? DateTime.tryParse(dto.cycleEnd!) : null,
+  );
+
+  factory BudgetStatus.fromJson(Map<String, dynamic> json) =>
+      BudgetStatus.fromDto(
+        BudgetStatusDto.fromJson(Map<String, Object?>.from(json)),
+      );
 }

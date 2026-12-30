@@ -192,8 +192,11 @@ export function AgentChat({ formData, updateField }: Props) {
           <Field label="من الساعة" hint="بتوقيت القاهرة، لحد 9 بالليل.">
             <NumberInput value={value("whatsapp_report_hour", "10")} onChange={(next) => updateField("whatsapp_report_hour", next)} unit="الساعة" />
           </Field>
-          <Field label="أقصى تقارير في الساعة" hint="من غير توثيق Meta، الرسايل اللي إحنا بنبدأها لحد 250 شخص في اليوم.">
+          <Field label="أقصى تقارير في الساعة" hint="حجم الدفعة الواحدة في كل تشغيل ساعي.">
             <NumberInput value={value("whatsapp_report_max_per_run", "200")} onChange={(next) => updateField("whatsapp_report_max_per_run", next)} unit="تقرير" />
+          </Field>
+          <Field label="سقف التقارير اليومي" hint="إجمالي التقارير الشهرية في اليوم الواحد (بتوقيت القاهرة) عبر كل التشغيلات. فاضي = من غير سقف يومي (من غير توثيق Meta الحد 250 شخص في اليوم).">
+            <NumberInput value={value("whatsapp_report_daily_limit", "")} onChange={(next) => updateField("whatsapp_report_daily_limit", next)} unit="تقرير" />
           </Field>
         </div>
       </Panel>

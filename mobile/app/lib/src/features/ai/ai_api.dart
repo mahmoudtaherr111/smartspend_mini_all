@@ -266,27 +266,18 @@ final class AiApi {
       Procedures.ai.getCachedMonthlyInsights,
       input: {'month': month},
     );
-    if (res is Map<String, Object?> && res['insights'] != null) {
-      final isPreCloseDraft = res['isPreCloseDraft'] == true;
-      final content = res['insights'];
-      if (content is String) {
-        final parsed = tryParseJson(content);
-        if (parsed != null) {
-          return MonthlyInsights.fromJson(
-            parsed,
-            month: month,
-            isPreCloseDraft: isPreCloseDraft,
-          );
-        }
-      } else if (content is Map<String, Object?>) {
-        return MonthlyInsights.fromJson(
-          content,
-          month: month,
-          isPreCloseDraft: isPreCloseDraft,
-        );
-      }
-    }
-    return null;
+    final dto = CachedMonthlyInsightsDto.fromJson(
+      requirePayloadObject(res, type: 'CachedMonthlyInsightsDto'),
+    );
+    final content = dto.insights;
+    if (!dto.exists || content == null) return null;
+    final parsed = tryParseJson(content);
+    if (parsed == null) return null;
+    return MonthlyInsights.fromJson(
+      parsed,
+      month: month,
+      isPreCloseDraft: dto.isPreCloseDraft,
+    );
   }
 
   /// Generates or refreshes monthly insights (AI-06).
@@ -300,31 +291,26 @@ final class AiApi {
       // The server answers within a minute, whether or not a model wrote the text.
       timeout: const Duration(seconds: 65),
     );
-    if (res is Map<String, Object?>) {
-      final model = res['model'] as String?;
-      final explicitlyUnpersisted =
-          res['persisted'] == false || model == 'backend';
-      final content = res['insights'];
-      if (content is String) {
-        final parsed = tryParseJson(content);
-        if (parsed != null) {
-          final blocked = parsed['hallucination_blocked'] == true;
-          return MonthlyInsights.fromJson(
-            parsed,
-            month: month,
-            persisted: !explicitlyUnpersisted && !blocked,
-          );
-        }
-      } else if (content is Map<String, Object?>) {
-        final blocked = content['hallucination_blocked'] == true;
-        return MonthlyInsights.fromJson(
-          content,
-          month: month,
-          persisted: !explicitlyUnpersisted && !blocked,
-        );
-      }
+    final dto = MonthlyInsightsDto.fromJson(
+      requirePayloadObject(res, type: 'MonthlyInsightsDto'),
+    );
+    final explicitlyUnpersisted =
+        dto.persisted == false || dto.model == 'backend';
+    final parsed = tryParseJson(dto.insights);
+    if (parsed != null) {
+      final blocked = parsed['hallucination_blocked'] == true;
+      return MonthlyInsights.fromJson(
+        parsed,
+        month: month,
+        persisted: !explicitlyUnpersisted && !blocked,
+      );
     }
-    return MonthlyInsights(month: month, responseText: '', persisted: false);
+    return MonthlyInsights(
+      month: month,
+      responseText: dto.insights,
+      cached: dto.cached,
+      persisted: !explicitlyUnpersisted,
+    );
   }
 
   /// Compares two months' financial patterns (AI-07).
@@ -337,17 +323,10 @@ final class AiApi {
       Procedures.ai.compareMonths,
       input: {'month1': firstMonth, 'month2': secondMonth},
     );
-    if (res is Map<String, Object?>) {
-      return MonthComparison.fromJson(
-        res,
-        firstMonth: firstMonth,
-        secondMonth: secondMonth,
-      );
-    }
-    return MonthComparison(
+    return MonthComparison.fromJson(
+      requirePayloadObject(res, type: 'CompareMonthsDto'),
       firstMonth: firstMonth,
       secondMonth: secondMonth,
-      responseText: '',
     );
   }
 

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { translateLabel, translateText } from "./lib/messages/translate";
 import { monthlySummaryPeriod } from "./services/report-language";
+import {
+  cachedMonthlyInsightsOutputSchema,
+  compareMonthsOutputSchema,
+  monthlyInsightsOutputSchema,
+  parseExpenseOutputSchema,
+} from "../contracts/mobile-outputs";
 import { router, authedProcedure, aiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -130,6 +136,7 @@ export const aiRouter = router({
         recordedAt: z.string().max(40).optional(),
       }),
     )
+    .output(parseExpenseOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const startTime = Date.now();
       return readSentence({
@@ -218,6 +225,7 @@ export const aiRouter = router({
         recordedAt: z.string().max(40).optional(),
       }),
     )
+    .output(parseExpenseOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const startTime = Date.now();
       
@@ -321,6 +329,7 @@ export const aiRouter = router({
         forceRefresh: z.boolean().optional().default(false),
       }),
     )
+    .output(monthlyInsightsOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const settings = await getSystemSettings();
       if (settings[`${asPlan(ctx.user.plan)}_ai_analysis`] === "false") {
@@ -453,6 +462,7 @@ export const aiRouter = router({
         model: z.enum(["flash", "pro", "ultra", "gemma"]).default("flash"),
       }),
     )
+    .output(compareMonthsOutputSchema)
     .mutation(async ({ ctx, input }) => {
       const startedAt = Date.now();
       const plan = asPlan(ctx.user.plan);
@@ -789,6 +799,7 @@ export const aiRouter = router({
   // ─── Financial Copilot: Get Cached Monthly Insights (Premium UX) ───
   getCachedMonthlyInsights: authedProcedure
     .input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }))
+    .output(cachedMonthlyInsightsOutputSchema)
     .query(async ({ ctx, input }) => {
       const summary = await db
         .select()

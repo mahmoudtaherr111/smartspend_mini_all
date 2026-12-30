@@ -35,4 +35,16 @@ describe("an exported row", () => {
     });
     expect(exportRow({ ...row, purposeVersion: "unknown" })).toMatchObject({ الفئة: base.category, "الفئة الفرعية": base.subCategory });
   });
+
+  it("includes placeHint and paymentMethod columns in the exported row", () => {
+    const row = exportRow({
+      ...base,
+      type: "expense",
+      date: new Date("2026-09-20T10:00:00Z"),
+      placeHint: "كشري التحرير",
+      paymentMethod: "card",
+    });
+    expect(row.المكان).toBe("كشري التحرير");
+    expect(row["طريقة الدفع"]).toBe("card");
+  });
 });

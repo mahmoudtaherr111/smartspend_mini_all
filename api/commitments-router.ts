@@ -6,6 +6,17 @@
  */
 import { z } from "zod";
 import { SUBSCRIPTION_KINDS } from "../contracts/capture";
+import {
+  catalogBrandOutputSchema,
+  commitmentDetailOutputSchema,
+  commitmentLinkOutputSchema,
+  commitmentQuestionsOutputSchema,
+  commitmentsDefaultsOutputSchema,
+  commitmentsOverviewOutputSchema,
+  dueDateOutputSchema,
+  possiblePaymentOutputSchema,
+  sentenceCommitmentOutputSchema,
+} from "../contracts/mobile-outputs";
 import { router, commitmentsProcedure } from "./middleware";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -85,21 +96,22 @@ const me = (ctx: { user: { id: number | string; type: string } }) => ({ userId: 
 
 export const commitmentsRouter = router({
   /** The hub: every commitment with where it stands, the open dates, and this month's totals. */
-  overview: commitmentsProcedure.query(({ ctx }) => commitmentsOverview(me(ctx))),
+  overview: commitmentsProcedure.output(commitmentsOverviewOutputSchema).query(({ ctx }) => commitmentsOverview(me(ctx))),
 
   /** One commitment with each of its dates and the payments linked to each. */
-  detail: commitmentsProcedure.input(z.object({ id: z.number().int().positive() })).query(({ ctx, input }) => commitmentDetail(me(ctx), input.id)),
+  detail: commitmentsProcedure.input(z.object({ id: z.number().int().positive() })).output(commitmentDetailOutputSchema).query(({ ctx, input }) => commitmentDetail(me(ctx), input.id)),
 
   /** The dates of one month, for the calendar: a subscription's logo on its day. */
-  month: commitmentsProcedure.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) })).query(({ ctx, input }) => commitmentsMonth(me(ctx), input.month)),
+  month: commitmentsProcedure.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) })).output(z.array(dueDateOutputSchema)).query(({ ctx, input }) => commitmentsMonth(me(ctx), input.month)),
 
   /** The known subscriptions (Netflix, Shahid…) with their names, colours and logos. */
   // With `kinds`, the companies of those kinds instead (decision 0066); without, the subscriptions, as before.
   subscriptions: commitmentsProcedure.input(z.object({ kinds: z.array(z.enum(SUBSCRIPTION_KINDS)).min(1).max(6) }).optional())
+    .output(z.array(catalogBrandOutputSchema))
     .query(({ input }) => subscriptionChoices(input?.kinds)),
 
   /** The reminder the admin set as default, shown in the forms. */
-  defaults: commitmentsProcedure.query(async () => {
+  defaults: commitmentsProcedure.output(commitmentsDefaultsOutputSchema).query(async () => {
     const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
     const number = (key: string, fallback: number) => {
       const value = Number.parseInt(settings[key] ?? "", 10);
@@ -181,6 +193,7 @@ export const commitmentsRouter = router({
   /** The payments already recorded that may be this date's, shown before recording one: "was it one of these?". */
   paymentsFor: commitmentsProcedure
     .input(z.object({ cashflowId: z.number().int().positive(), dueDay: day }))
+    .output(z.array(possiblePaymentOutputSchema))
     .query(({ ctx, input }) => paymentsFor(me(ctx), input)),
 
   /**
@@ -213,7 +226,7 @@ export const commitmentsRouter = router({
     }),
 
   /** Asked when the app opens: dates that passed without a payment, and payments waiting for "which one?". */
-  questions: commitmentsProcedure.query(({ ctx }) => pendingQuestions(me(ctx))),
+  questions: commitmentsProcedure.output(commitmentQuestionsOutputSchema).query(({ ctx }) => pendingQuestions(me(ctx))),
 
   answer: commitmentsProcedure
     .input(z.object({ key: z.string().min(3).max(80), answer: z.string().min(2).max(40) }))
@@ -222,10 +235,12 @@ export const commitmentsRouter = router({
   /** After a save: which commitment each payment paid, or the question to ask about it. */
   linksFor: commitmentsProcedure
     .input(z.object({ expenseIds: z.array(z.number().int().positive()).min(1).max(100) }))
+    .output(z.array(commitmentLinkOutputSchema))
     .query(({ ctx, input }) => linksForExpenses(me(ctx), input.expenseIds)),
 
   /** A sentence that names a commitment with no amount ("دفعت نتفليكس"): the date it would pay, for one button. */
   forSentence: commitmentsProcedure
     .input(z.object({ text: z.string().trim().min(2).max(500) }))
+    .output(sentenceCommitmentOutputSchema.nullable())
     .query(({ ctx, input }) => commitmentForSentence(me(ctx), input.text)),
 });

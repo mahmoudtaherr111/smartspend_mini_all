@@ -243,15 +243,37 @@ void main() {
               ? {'totalIncome': 9000, 'totalExpense': 5000, 'count': 2}
               : {'totalIncome': 0, 'totalExpense': 1000, 'count': 1};
         });
-        api.answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
+        api.answer(
+          'expense.list',
+          (_) => {'items': <Object?>[], 'total': 0, 'nextCursor': null},
+        );
         api.answer('expense.getMonthlyStats', (input) {
           final map = input as Map<String, Object?>?;
           final biz = map?['businessId'];
           return biz == 42
-              ? {'totalIncome': 9000, 'totalExpense': 5000, 'totalTxnCount': 2}
-              : {'totalIncome': 0, 'totalExpense': 1000, 'totalTxnCount': 1};
+              ? sampleMonthStats(
+                  totalIncome: 9000,
+                  totalExpense: 5000,
+                  dailyAverage: 167,
+                  totalTxnCount: 2,
+                )
+              : sampleMonthStats(
+                  totalIncome: 0,
+                  totalExpense: 1000,
+                  dailyAverage: 33,
+                  totalTxnCount: 1,
+                );
         });
-        api.answer('expense.getYearlyStats', (_) => {'count': 0});
+        api.answer(
+          'expense.getYearlyStats',
+          (_) => {
+            'totalExpense': 0,
+            'totalIncome': 0,
+            'netFlow': 0,
+            'count': 0,
+            'monthlyData': <Object?>[],
+          },
+        );
 
         final app = TestApp(token: 'token', api: api);
         await app.pump(tester);
@@ -322,7 +344,11 @@ void main() {
         // Work Mode transaction search sends businessId: 42; Personal Mode sends businessId: null.
         api.answer(
           'expense.searchTransactions',
-          (_) => {'items': <Object?>[], 'nextCursor': null},
+          (_) => {
+            'items': <Object?>[],
+            'nextCursor': null,
+            'searchedFrom': null,
+          },
         );
         await app.container.read(
           transactionSearchResultsProvider((

@@ -7,11 +7,12 @@ import { eq, and, or, gte, lte, lt, gt, asc, sql, isNull, inArray, type SQL } fr
 import webpush from "web-push";
 import { messaging, isFirebaseInitialized } from "./services/firebase";
 import { env } from "./lib/env";
-import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
+import { businessDateKey, businessTimeLabel, parseBusinessInstant } from "./lib/app-time";
 import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
 import { notificationAllowed, notificationType } from "../contracts/notification-types";
 import { recordSends } from "./lib/send-health";
+import { stateGet, stateSet } from "./lib/redis-client";
 
 const log = createLogger("notifications");
 
@@ -584,6 +585,7 @@ async function triggerTemplateNotificationsBatch(
     const report = await sendPushBatch(pushBatchList);
     await markUnreachedLogs(template.id, runStartedAt, pushedUsers, report);
   }
+  return inAppInserts.length;
 }
 
 /** The log of a user none of whose devices took the push says so, with the refusals of this delivery. */
@@ -657,7 +659,12 @@ export async function sendPush(sub: PushDevice, item: PushContent): Promise<bool
   return report.sent > 0;
 }
 
-export async function triggerEventNotification(eventType: string, user: { id: number, type: string }, variables: Record<string, string>) {
+export async function triggerEventNotification(
+  eventType: string,
+  user: { id: number; type: string },
+  variables: Record<string, string>,
+  options?: { sentAt?: Date },
+) {
   const templates = await db.select().from(notificationTemplates)
     .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)));
   if (templates.length === 0) return;
@@ -702,6 +709,7 @@ export async function triggerEventNotification(eventType: string, user: { id: nu
       errorMessage: subs.length > 0 && !reached
         ? Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null
         : null,
+      ...(options?.sentAt ? { sentAt: options.sentAt } : {}),
     });
   }
 }
@@ -890,9 +898,30 @@ async function activityTargets(
 ): Promise<ActivityTarget[]> {
   const found: ActivityTarget[] = [];
   for (const [type, table] of [["oauth", users], ["local", localUsers]] as const) {
-    for (let lastId = 0; ;) {
-      const chunk = await db
-        .select({ id: table.id, name: table.name, plan: table.plan, currentStreak: table.currentStreak })
+    let cursorStreak: Date | null = null;
+    let cursorId = 0;
+    for (;;) {
+      const cursor: SQL | undefined =
+        cursorStreak === null
+          ? undefined
+          : or(
+              gt(table.lastStreakAt, cursorStreak),
+              and(eq(table.lastStreakAt, cursorStreak), gt(table.id, cursorId)),
+            );
+      const chunk: Array<{
+        id: number;
+        name: string | null;
+        plan: string;
+        currentStreak: number | null;
+        lastStreakAt: Date | null;
+      }> = await db
+        .select({
+          id: table.id,
+          name: table.name,
+          plan: table.plan,
+          currentStreak: table.currentStreak,
+          lastStreakAt: table.lastStreakAt,
+        })
         .from(table)
         .leftJoin(notificationLogs, and(
           eq(notificationLogs.userId, table.id),
@@ -900,63 +929,155 @@ async function activityTargets(
           eq(notificationLogs.templateId, templateId),
           gte(notificationLogs.sentAt, notSince),
         ))
-        .where(and(gt(table.id, lastId), who(table), isNull(notificationLogs.id)))
-        .orderBy(asc(table.id))
+        .where(and(cursor, who(table), isNull(notificationLogs.id)))
+        .orderBy(asc(table.lastStreakAt), asc(table.id))
         .limit(chunkSize);
-      for (const user of chunk) found.push({ ...user, type });
+      for (const user of chunk) {
+        found.push({ id: user.id, name: user.name, plan: user.plan, currentStreak: user.currentStreak, type });
+      }
       if (chunk.length < chunkSize) break;
-      lastId = chunk[chunk.length - 1].id;
+      const last = chunk[chunk.length - 1];
+      if (!last.lastStreakAt) break;
+      cursorStreak = last.lastStreakAt;
+      cursorId = last.id;
     }
   }
   return found;
+}
+
+/** Minutes across which the evening activity notices are spread by account id (20:00–21:59 Cairo). */
+export const ACTIVITY_SPREAD_MINUTES = 120;
+/** Maximum missed slots caught up in a single minute tick after downtime, keeping traffic smooth. */
+const ACTIVITY_MAX_SLOTS_PER_RUN = 15;
+const ACTIVITY_SLOT_STATE_TTL_SECONDS = 6 * 3600;
+
+export function smartActivitySlotStateKey(cairoDay: string): string {
+  return `smart-activity:last-slot:${cairoDay}`;
+}
+
+export interface SmartActivityResult {
+  ok: number;
+  failed: number;
+  templatesOk: number;
+  templatesFailed: number;
 }
 
 /**
  * The evening's activity notices. They go by Cairo days, never by hours: `last_streak_at` is the first save of a
  * person's last recorded day. Whoever recorded today, whoever last recorded yesterday and whoever stopped days ago are
  * three separate groups, so nobody gets two of them in one evening.
+ *
+ * When `spread` is true (the scheduled job running during 20:00–21:59 Cairo), each account is processed in its own
+ * minute slot (`id % 120`) so no single minute carries more than ~1% of the evening's traffic. The last completed
+ * slot for the Cairo evening is kept in shared state so a brief deploy or missed minute catches up missed slots on
+ * the next tick without dropping accounts.
  */
-export async function checkAndTriggerSmartActivityNotifications(now = new Date()) {
-  try {
-    await seedDefaultTemplates();
-    const activeTemplate = async (eventType: string) => {
-      const [template] = await db.select().from(notificationTemplates)
-        .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)))
-        .limit(1);
-      return template ? { template, segment: parseSegment(template.targetSegment) } : null;
-    };
-    const today = businessDateKey(now);
-    const startOf = (daysAgo: number) => parseBusinessInstant(addDays(today, -daysAgo));
-    const lastRecorded = (table: typeof users | typeof localUsers, daysAgo: number) =>
-      and(gte(table.lastStreakAt, startOf(daysAgo)), daysAgo > 0 ? lt(table.lastStreakAt, startOf(daysAgo - 1)) : undefined);
+export async function checkAndTriggerSmartActivityNotifications(
+  now = new Date(),
+  options: { spread?: boolean; ignoreSlotState?: boolean } = {},
+): Promise<SmartActivityResult> {
+  let slotFilter: ((table: typeof users | typeof localUsers) => SQL | undefined) | undefined;
+  let stateKeyToAdvance: string | null = null;
+  let slotToAdvance: number | null = null;
 
-    // 1. inactivity_reminder: whoever recorded yesterday and not today, from the first day on, which is when the habit
-    // is still forming.
-    const inactivity = await activeTemplate("inactivity_reminder");
-    if (inactivity) {
-      const minStreak = Number(inactivity.segment.minStreak ?? 1);
-      const targets = await activityTargets(inactivity.template.id, startOf(0), (table) =>
-        and(gte(table.currentStreak, minStreak), lastRecorded(table, 1)));
-      await triggerTemplateNotificationsBatch(inactivity.template, targets, (user) => ({ name: user.name || "المستخدم" }));
+  if (options.spread) {
+    const label = businessTimeLabel(now); // YYYY-MM-DD HH:mm
+    const cairoDay = label.slice(0, 10);
+    const hour = Number(label.slice(11, 13));
+    const minute = Number(label.slice(14, 16));
+    if (hour < 20 || hour > 21) return { ok: 0, failed: 0, templatesOk: 0, templatesFailed: 0 };
+    const currentSlot = (hour - 20) * 60 + minute;
+    let fromSlot = currentSlot;
+    let toSlot = currentSlot;
+
+    if (!options.ignoreSlotState) {
+      const stateKey = smartActivitySlotStateKey(cairoDay);
+      const rawLast = await stateGet(stateKey);
+      const lastCompleted = rawLast !== null ? Number.parseInt(rawLast, 10) : NaN;
+      if (Number.isInteger(lastCompleted) && lastCompleted >= 0 && lastCompleted < ACTIVITY_SPREAD_MINUTES) {
+        if (lastCompleted >= currentSlot) {
+          return { ok: 0, failed: 0, templatesOk: 0, templatesFailed: 0 };
+        }
+        fromSlot = lastCompleted + 1;
+        toSlot = Math.min(currentSlot, fromSlot + ACTIVITY_MAX_SLOTS_PER_RUN - 1);
+      } else if (currentSlot > 0) {
+        fromSlot = 0;
+        toSlot = Math.min(currentSlot, ACTIVITY_MAX_SLOTS_PER_RUN - 1);
+      }
+      stateKeyToAdvance = stateKey;
+      slotToAdvance = toSlot;
     }
 
-    // 2. pro_conversion_streak: on the free plan, recorded today, several days in a row; once a week.
-    const conversion = await activeTemplate("pro_conversion_streak");
-    if (conversion) {
-      const minStreak = Number(conversion.segment.minStreak ?? 4);
-      const targets = await activityTargets(conversion.template.id, startOf(6), (table) =>
-        and(eq(table.plan, "free"), gte(table.currentStreak, minStreak), lastRecorded(table, 0)));
-      await triggerTemplateNotificationsBatch(conversion.template, targets, (user) => ({ currentStreak: String(user.currentStreak || 0) }));
-    }
-
-    // 3. dormant_reactivation: the last recorded day is this many days ago (two at least: yesterday's have the reminder).
-    const dormant = await activeTemplate("dormant_reactivation");
-    if (dormant) {
-      const daysAgo = Math.max(2, Math.floor(Number(dormant.segment.inactivityDays ?? 7)) || 7);
-      const targets = await activityTargets(dormant.template.id, startOf(6), (table) => lastRecorded(table, daysAgo));
-      await triggerTemplateNotificationsBatch(dormant.template, targets, (user) => ({ name: user.name || "المستخدم" }));
-    }
-  } catch (error) {
-    log.error({ err: error, event: "notifications.activity_failed" }, "Smart activity notifications failed");
+    slotFilter =
+      fromSlot === toSlot
+        ? (table) => sql`MOD(${table.id}, ${ACTIVITY_SPREAD_MINUTES}) = ${fromSlot}`
+        : (table) => sql`MOD(${table.id}, ${ACTIVITY_SPREAD_MINUTES}) BETWEEN ${fromSlot} AND ${toSlot}`;
   }
+
+  await seedDefaultTemplates();
+  const activeTemplate = async (eventType: string) => {
+    const [template] = await db.select().from(notificationTemplates)
+      .where(and(eq(notificationTemplates.eventType, eventType), eq(notificationTemplates.isActive, true)))
+      .limit(1);
+    return template ? { template, segment: parseSegment(template.targetSegment) } : null;
+  };
+  const today = businessDateKey(now);
+  const startOf = (daysAgo: number) => parseBusinessInstant(addDays(today, -daysAgo));
+  const lastRecorded = (table: typeof users | typeof localUsers, daysAgo: number) =>
+    and(
+      gte(table.lastStreakAt, startOf(daysAgo)),
+      daysAgo > 0 ? lt(table.lastStreakAt, startOf(daysAgo - 1)) : undefined,
+      slotFilter?.(table),
+    );
+
+  let ok = 0;
+  let templatesOk = 0;
+  let templatesFailed = 0;
+  const runTemplate = async (
+    eventType: string,
+    notSince: Date,
+    who: (table: typeof users | typeof localUsers, segment: Record<string, unknown>) => SQL | undefined,
+    vars: (user: ActivityTarget) => Record<string, string>,
+  ) => {
+    try {
+      const entry = await activeTemplate(eventType);
+      if (!entry) return;
+      const targets = await activityTargets(entry.template.id, notSince, (table) => who(table, entry.segment));
+      ok += (await triggerTemplateNotificationsBatch(entry.template, targets, vars)) ?? 0;
+      templatesOk += 1;
+    } catch (error) {
+      templatesFailed += 1;
+      log.error({ err: error, event: "notifications.activity_failed", eventType }, "Smart activity notifications failed");
+    }
+  };
+
+  // 1. inactivity_reminder: whoever recorded yesterday and not today, from the first day on.
+  await runTemplate(
+    "inactivity_reminder",
+    startOf(0),
+    (table, segment) => and(gte(table.currentStreak, Number(segment.minStreak ?? 1)), lastRecorded(table, 1)),
+    (user) => ({ name: user.name || "المستخدم" }),
+  );
+
+  // 2. pro_conversion_streak: on the free plan, recorded today, several days in a row; once a week.
+  await runTemplate(
+    "pro_conversion_streak",
+    startOf(6),
+    (table, segment) => and(eq(table.plan, "free"), gte(table.currentStreak, Number(segment.minStreak ?? 4)), lastRecorded(table, 0)),
+    (user) => ({ currentStreak: String(user.currentStreak || 0) }),
+  );
+
+  // 3. dormant_reactivation: the last recorded day is this many days ago (two at least: yesterday's have the reminder).
+  await runTemplate(
+    "dormant_reactivation",
+    startOf(6),
+    (table, segment) => lastRecorded(table, Math.max(2, Math.floor(Number(segment.inactivityDays ?? 7)) || 7)),
+    (user) => ({ name: user.name || "المستخدم" }),
+  );
+
+  if (templatesFailed === 0 && stateKeyToAdvance !== null && slotToAdvance !== null) {
+    await stateSet(stateKeyToAdvance, ACTIVITY_SLOT_STATE_TTL_SECONDS, String(slotToAdvance));
+  }
+
+  return { ok, failed: templatesFailed, templatesOk, templatesFailed };
 }

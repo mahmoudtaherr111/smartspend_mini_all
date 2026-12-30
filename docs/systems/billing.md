@@ -83,15 +83,16 @@ The journey is drawn as `flow_paymob_upgrade` in `docs/architecture/flows/paymob
 ## Ending and cancelling
 - `pro.cancel` marks the user's active web subscriptions `cancelled`; the plan stays until the end date. A store subscription renews at the store whatever this row says, so the mobile app never offers Paymob checkout or `pro.cancel`: `cancel_plan_screen.dart` opens the person's subscriptions page in Google Play or the App Store.
 - `subscription-expiry` runs every hour on replicas with `ENABLE_CRONS=true`. Paymob periods and admin grants past their end
-  date become `expired`. A store subscription renews at the store, so for one past its date the job asks the store first
+  date are expired per owner inside the same transaction that recomputes and updates the account's plan (`expireWebSubscriptionsForOwner`). A store subscription renews at the store, so for one past its date the job asks the store first
   (`refreshStorePurchase`: Google's `subscriptionsv2`, Apple's App Store Server API) and writes the answer through the
   ledger; a renewal nobody announced keeps the plan. While the store says nothing new, a renewing subscription and a grace
   period keep the plan for 48 hours past the date (`RENEWAL_MARGIN_MS`, which covers the day Google retries a declined
-  renewal without a notice), and a cancelled one ends on its date (`grantsAccess`). Each affected person's plan is then set
-  from everything they still pay for (`endStorePurchase`, `setPlanFromPayments`), with the auth version bumped.
-- `renewal-reminders` runs at 06:00 and reminds the holders of `pro_subscriptions` rows whose plan ends in three days, and
+  renewal without a notice), and a cancelled one ends on its date (`grantsAccess`). Each affected store purchase's plan is then set
+  from everything the person still pays for (`endStorePurchase`), with the auth version bumped.
+- `renewal-reminders` runs at 06:00, paging through all matching `pro_subscriptions` rows within a five-minute time budget, and reminds holders whose plan ends in three days, and
   again on its last day (`runRenewalReminders`, event `subscription_ending`, opening the plans screen), unless a paid
-  renewal already runs past it.
+  renewal already runs past it or a `subscription_ending` entry already exists in `notification_logs` for that Cairo
+  business day (keeping catch-up retries idempotent).
 - `pro.myPlan` also expires past-due `pro_subscriptions` rows among the user's recent ones, shows a store subscription that
   no longer grants anything as expired without writing it, reconciles the user's stored plan with what they pay for, and
   returns the plan, role, effective subscription, `features`, `limits` and `included` catalog rows.

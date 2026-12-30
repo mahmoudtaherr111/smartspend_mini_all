@@ -1,0 +1,2821 @@
+{
+  "expense.list": {
+    "items": [
+      {
+        "id": 25149,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "Netflix",
+        "rawText": null,
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "pay-contract-netflix-first",
+        "date": "2026-12-29T15:22:19.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "subscriptions",
+        "purposeSubId": "streaming",
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": "subscriptions",
+        "reportPurposeSubId": "streaming",
+        "purposeLabels": {
+          "categoryAr": "اشتراكات رقمية",
+          "subAr": "مشاهدة",
+          "categoryEn": "Digital subscriptions",
+          "subEn": "Streaming"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25147,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "دفع اشتراك Netflix",
+        "rawText": "دفعت Netflix 240 جنيه",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-netflix-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "subscriptions",
+        "purposeSubId": "streaming",
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": "subscriptions",
+        "reportPurposeSubId": "streaming",
+        "purposeLabels": {
+          "categoryAr": "اشتراكات رقمية",
+          "subAr": "مشاهدة",
+          "categoryEn": "Digital subscriptions",
+          "subEn": "Streaming"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25146,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "500.00",
+        "type": "transfer",
+        "category": "تحويل",
+        "subCategory": "دين/سلفة",
+        "description": "سلفة لأحمد",
+        "rawText": "سلفت أحمد 500 جنيه",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": null,
+        "contactId": 37,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-loan-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": null,
+        "purposeSubId": null,
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": null,
+        "reportPurposeSubId": null,
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25144,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "185.00",
+        "type": "expense",
+        "category": "أكل وشرب",
+        "subCategory": "وجبات سريعة",
+        "description": "غدا سريع",
+        "rawText": "دفعت 185 جنيه غدا",
+        "placeHint": "كشري التحرير",
+        "paymentMethod": "card",
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "dining",
+        "purposeSubId": "fast_food",
+        "purposeVersion": "2.1",
+        "parsedMetadata": {
+          "capture": {
+            "eventId": 35
+          }
+        },
+        "reportPurposeCategoryId": "dining",
+        "reportPurposeSubId": "fast_food",
+        "purposeLabels": {
+          "categoryAr": "أكل برّه",
+          "subAr": "وجبات سريعة",
+          "categoryEn": "Eating out & delivery",
+          "subEn": "Fast food & sandwiches"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": {
+          "principalAmount": "185.00",
+          "feeId": 25145,
+          "feeAmount": "15.00",
+          "totalAmount": "200.00"
+        }
+      },
+      {
+        "id": 25148,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "420.00",
+        "type": "expense",
+        "category": "أكل وشرب",
+        "subCategory": "بقالة",
+        "description": "ياميش رمضان",
+        "rawText": "اشتريت ياميش 420",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": null,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-ramadan-1",
+        "date": "2026-02-18T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": null,
+        "purposeSubId": null,
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": null,
+        "reportPurposeSubId": null,
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      }
+    ],
+    "nextCursor": null,
+    "total": 5
+  },
+  "expense.getById": {
+    "id": 25144,
+    "userId": 88994,
+    "userType": "local",
+    "amount": "185.00",
+    "type": "expense",
+    "category": "أكل وشرب",
+    "subCategory": "وجبات سريعة",
+    "description": "غدا سريع",
+    "rawText": "دفعت 185 جنيه غدا",
+    "placeHint": "كشري التحرير",
+    "paymentMethod": "card",
+    "source": "manual",
+    "walletId": 33,
+    "contactId": null,
+    "businessId": null,
+    "parentExpenseId": null,
+    "counterWalletId": null,
+    "classificationLogId": null,
+    "movementKind": null,
+    "movement": "out",
+    "status": "confirmed",
+    "clientRequestId": "req-mobile-contract-1",
+    "date": "2026-12-29T12:00:00.000Z",
+    "createdAt": "2026-12-29T15:22:19.000Z",
+    "updatedAt": "2026-12-29T15:22:18.000Z",
+    "purposeCategoryId": "dining",
+    "purposeSubId": "fast_food",
+    "purposeVersion": "2.1",
+    "parsedMetadata": {
+      "capture": {
+        "eventId": 35
+      }
+    },
+    "reportPurposeCategoryId": "dining",
+    "reportPurposeSubId": "fast_food",
+    "purposeLabels": {
+      "categoryAr": "أكل برّه",
+      "subAr": "وجبات سريعة",
+      "categoryEn": "Eating out & delivery",
+      "subEn": "Fast food & sandwiches"
+    },
+    "needsPurpose": false,
+    "needsWallet": false,
+    "needsOwnPair": false,
+    "needsSameCheck": false,
+    "needsAtmChoice": false,
+    "bundle": {
+      "principalAmount": "185.00",
+      "feeId": 25145,
+      "feeAmount": "15.00",
+      "totalAmount": "200.00"
+    }
+  },
+  "expense.searchTransactions": {
+    "items": [
+      {
+        "id": 25144,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "185.00",
+        "type": "expense",
+        "category": "أكل وشرب",
+        "subCategory": "وجبات سريعة",
+        "description": "غدا سريع",
+        "rawText": "دفعت 185 جنيه غدا",
+        "placeHint": "كشري التحرير",
+        "paymentMethod": "card",
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "dining",
+        "purposeSubId": "fast_food",
+        "purposeVersion": "2.1",
+        "parsedMetadata": {
+          "capture": {
+            "eventId": 35
+          }
+        },
+        "reportPurposeCategoryId": "dining",
+        "reportPurposeSubId": "fast_food",
+        "purposeLabels": {
+          "categoryAr": "أكل برّه",
+          "subAr": "وجبات سريعة",
+          "categoryEn": "Eating out & delivery",
+          "subEn": "Fast food & sandwiches"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": {
+          "principalAmount": "185.00",
+          "feeId": 25145,
+          "feeAmount": "15.00",
+          "totalAmount": "200.00"
+        }
+      }
+    ],
+    "nextCursor": "2026-02-18T12:00:00.000Z|25149",
+    "searchedFrom": "2026-07-02T15:22:18.890Z"
+  },
+  "expense.byClientRequestIds": [
+    {
+      "id": 25144,
+      "userId": 88994,
+      "userType": "local",
+      "amount": "185.00",
+      "type": "expense",
+      "category": "أكل وشرب",
+      "subCategory": "وجبات سريعة",
+      "description": "غدا سريع",
+      "rawText": "دفعت 185 جنيه غدا",
+      "placeHint": "كشري التحرير",
+      "paymentMethod": "card",
+      "source": "manual",
+      "walletId": 33,
+      "contactId": null,
+      "businessId": null,
+      "parentExpenseId": null,
+      "counterWalletId": null,
+      "classificationLogId": null,
+      "movementKind": null,
+      "movement": "out",
+      "status": "confirmed",
+      "clientRequestId": "req-mobile-contract-1",
+      "date": "2026-12-29T12:00:00.000Z",
+      "createdAt": "2026-12-29T15:22:19.000Z",
+      "updatedAt": "2026-12-29T15:22:18.000Z",
+      "purposeCategoryId": "dining",
+      "purposeSubId": "fast_food",
+      "purposeVersion": "2.1",
+      "parsedMetadata": {
+        "capture": {
+          "eventId": 35
+        }
+      },
+      "reportPurposeCategoryId": "dining",
+      "reportPurposeSubId": "fast_food",
+      "purposeLabels": {
+        "categoryAr": "أكل برّه",
+        "subAr": "وجبات سريعة",
+        "categoryEn": "Eating out & delivery",
+        "subEn": "Fast food & sandwiches"
+      },
+      "needsPurpose": false,
+      "needsWallet": false,
+      "needsOwnPair": false,
+      "needsSameCheck": false,
+      "needsAtmChoice": false
+    }
+  ],
+  "expense.getMonthSummary": {
+    "totalIncome": 0,
+    "totalExpense": 665,
+    "totalTransfers": 500,
+    "totalInvestments": 0,
+    "netFlow": -665,
+    "count": 4,
+    "ledgerVersion": 148
+  },
+  "expense.getMonthlyStats": {
+    "totalExpense": 665,
+    "totalIncome": 0,
+    "dailyAverage": 22.93103448275862,
+    "totalTxnCount": 4,
+    "count": 5,
+    "automatedExpense": 0,
+    "automatedIncome": 0,
+    "netFlow": -665,
+    "firstEntryMonth": "2026-02",
+    "categoryBreakdown": [
+      {
+        "name": "اشتراكات",
+        "value": 480,
+        "count": 2
+      },
+      {
+        "name": "أكل وشرب",
+        "value": 185,
+        "count": 1
+      },
+      {
+        "name": "مصاريف بنكية",
+        "value": 15,
+        "count": 1
+      }
+    ],
+    "purposeBreakdown": [
+      {
+        "name": "اشتراكات رقمية",
+        "value": 480,
+        "count": 2,
+        "previous": 0,
+        "children": [
+          {
+            "id": "streaming",
+            "name": "مشاهدة",
+            "value": 480,
+            "count": 2,
+            "previous": 0
+          }
+        ],
+        "category": {
+          "kind": "purpose",
+          "id": "subscriptions"
+        }
+      },
+      {
+        "name": "أكل برّه",
+        "value": 185,
+        "count": 1,
+        "previous": 0,
+        "children": [
+          {
+            "id": "fast_food",
+            "name": "وجبات سريعة",
+            "value": 185,
+            "count": 1,
+            "previous": 0
+          }
+        ],
+        "category": {
+          "kind": "purpose",
+          "id": "dining"
+        }
+      },
+      {
+        "name": "مصاريف بنكية",
+        "value": 15,
+        "count": 1,
+        "previous": 0,
+        "children": [
+          {
+            "name": "رسوم",
+            "value": 15,
+            "count": 1,
+            "previous": 0
+          }
+        ],
+        "category": {
+          "kind": "legacy",
+          "name": "مصاريف بنكية"
+        }
+      }
+    ],
+    "dayTrend": [
+      {
+        "date": "12-29",
+        "amount": 665,
+        "income": 0
+      }
+    ],
+    "dayOfWeekTrend": [
+      {
+        "name": "الثلاثاء",
+        "amount": 665
+      }
+    ],
+    "behavioralInsights": {
+      "expenseChangePercent": null,
+      "incomeChangePercent": null,
+      "spendingIncreased": null,
+      "comparison": {
+        "days": 29,
+        "current": 665,
+        "previous": 0,
+        "changePercent": null
+      },
+      "topSpendingDay": {
+        "date": "2026-12-29",
+        "amount": 665
+      },
+      "mostRecurringExpense": {
+        "name": "منصات مشاهدة",
+        "count": 2,
+        "value": 480
+      }
+    },
+    "comparativeAnalysis": {
+      "previousMonth": {
+        "totalExpense": 0,
+        "totalIncome": 0,
+        "netFlow": 0
+      },
+      "trend": "new",
+      "categoryChanges": [
+        {
+          "name": "اشتراكات",
+          "current": 480,
+          "previous": 0,
+          "changePercent": null
+        },
+        {
+          "name": "أكل وشرب",
+          "current": 185,
+          "previous": 0,
+          "changePercent": null
+        },
+        {
+          "name": "مصاريف بنكية",
+          "current": 15,
+          "previous": 0,
+          "changePercent": null
+        }
+      ],
+      "subCategoryChanges": [
+        {
+          "name": "منصات مشاهدة",
+          "current": 480,
+          "previous": 0,
+          "changePercent": null
+        },
+        {
+          "name": "وجبات سريعة",
+          "current": 185,
+          "previous": 0,
+          "changePercent": null
+        },
+        {
+          "name": "رسوم",
+          "current": 15,
+          "previous": 0,
+          "changePercent": null
+        }
+      ]
+    },
+    "structuredMonthlyBreakdown": {
+      "totalIncome": 0,
+      "totalExpense": 665,
+      "netFlow": -665,
+      "previousTotalIncome": 0,
+      "previousTotalExpense": 0,
+      "previousNetFlow": 0
+    },
+    "purposePeriod": {
+      "startDate": "2026-11-30T22:00:00.000Z",
+      "endDate": "2026-12-31T21:59:59.999Z"
+    },
+    "subCategoryBreakdown": [
+      {
+        "name": "منصات مشاهدة",
+        "value": 480,
+        "count": 2,
+        "avg": 240,
+        "percentage": 72
+      },
+      {
+        "name": "وجبات سريعة",
+        "value": 185,
+        "count": 1,
+        "avg": 185,
+        "percentage": 28
+      },
+      {
+        "name": "رسوم",
+        "value": 15,
+        "count": 1,
+        "avg": 15,
+        "percentage": 2
+      }
+    ],
+    "topCategories": [
+      {
+        "name": "اشتراكات",
+        "value": 480,
+        "count": 2,
+        "avg": 240,
+        "percentage": 72
+      },
+      {
+        "name": "أكل وشرب",
+        "value": 185,
+        "count": 1,
+        "avg": 185,
+        "percentage": 28
+      },
+      {
+        "name": "مصاريف بنكية",
+        "value": 15,
+        "count": 1,
+        "avg": 15,
+        "percentage": 2
+      }
+    ],
+    "highestDay": {
+      "date": "2026-12-29",
+      "amount": 665
+    },
+    "weekBreakdown": [
+      {
+        "name": "الأسبوع 5",
+        "amount": 665
+      }
+    ],
+    "hourTrend": [
+      {
+        "hour": 14,
+        "amount": 940
+      },
+      {
+        "hour": 17,
+        "amount": 240
+      }
+    ],
+    "hierarchicalBreakdown": [
+      {
+        "name": "اشتراكات",
+        "value": 480,
+        "count": 2,
+        "children": [
+          {
+            "name": "منصات مشاهدة",
+            "value": 480,
+            "count": 2,
+            "avg": 240,
+            "percentage": 72
+          }
+        ]
+      },
+      {
+        "name": "أكل وشرب",
+        "value": 185,
+        "count": 1,
+        "children": [
+          {
+            "name": "وجبات سريعة",
+            "value": 185,
+            "count": 1,
+            "avg": 185,
+            "percentage": 28
+          }
+        ]
+      },
+      {
+        "name": "مصاريف بنكية",
+        "value": 15,
+        "count": 1,
+        "children": [
+          {
+            "name": "رسوم",
+            "value": 15,
+            "count": 1,
+            "avg": 15,
+            "percentage": 2
+          }
+        ]
+      }
+    ],
+    "familyBreakdown": [],
+    "recurringBreakdown": [],
+    "items": [
+      {
+        "id": 25149,
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "Netflix",
+        "rawText": null,
+        "source": "manual",
+        "date": "2026-12-29T15:22:19.000Z",
+        "movementKind": null,
+        "movement": "out"
+      },
+      {
+        "id": 25145,
+        "amount": "15.00",
+        "type": "expense",
+        "category": "مصاريف بنكية",
+        "subCategory": "رسوم",
+        "description": "رسوم كارت CIB",
+        "rawText": "رسوم 15 جنيه",
+        "source": "sms",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": "spending",
+        "movement": "out"
+      },
+      {
+        "id": 25144,
+        "amount": "185.00",
+        "type": "expense",
+        "category": "أكل وشرب",
+        "subCategory": "وجبات سريعة",
+        "description": "غدا سريع",
+        "rawText": "دفعت 185 جنيه غدا",
+        "source": "manual",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": null,
+        "movement": "out"
+      },
+      {
+        "id": 25146,
+        "amount": "500.00",
+        "type": "transfer",
+        "category": "تحويل",
+        "subCategory": "دين/سلفة",
+        "description": "سلفة لأحمد",
+        "rawText": "سلفت أحمد 500 جنيه",
+        "source": "manual",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": null,
+        "movement": "out"
+      },
+      {
+        "id": 25147,
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "دفع اشتراك Netflix",
+        "rawText": "دفعت Netflix 240 جنيه",
+        "source": "manual",
+        "date": "2026-12-29T12:00:00.000Z",
+        "movementKind": null,
+        "movement": "out"
+      }
+    ]
+  },
+  "expense.getYearlyStats": {
+    "totalExpense": 1085,
+    "totalIncome": 0,
+    "netFlow": -1085,
+    "count": 5,
+    "monthlyData": [
+      {
+        "month": "يناير",
+        "monthKey": "2026-01",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "فبراير",
+        "monthKey": "2026-02",
+        "amount": 420,
+        "hasData": true
+      },
+      {
+        "month": "مارس",
+        "monthKey": "2026-03",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "إبريل",
+        "monthKey": "2026-04",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "مايو",
+        "monthKey": "2026-05",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "يونيو",
+        "monthKey": "2026-06",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "يوليو",
+        "monthKey": "2026-07",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "أغسطس",
+        "monthKey": "2026-08",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "سبتمبر",
+        "monthKey": "2026-09",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "أكتوبر",
+        "monthKey": "2026-10",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "نوفمبر",
+        "monthKey": "2026-11",
+        "amount": 0,
+        "hasData": false
+      },
+      {
+        "month": "ديسمبر",
+        "monthKey": "2026-12",
+        "amount": 665,
+        "hasData": true
+      }
+    ]
+  },
+  "expense.getDebtBalances": {
+    "balances": [
+      {
+        "contactId": 37,
+        "name": "أحمد علي",
+        "balance": 500,
+        "lent": 500,
+        "received": 0,
+        "count": 1,
+        "lastDate": "2026-12-29T12:00:00.000Z"
+      }
+    ],
+    "gam3eya": {
+      "paid": 0,
+      "received": 0,
+      "held": 0,
+      "installments": 0
+    },
+    "owedToYou": 500,
+    "youOwe": 0
+  },
+  "expense.previewCategory": null,
+  "expense.getSeasonSpending": {
+    "season": "ramadan",
+    "label": "رمضان",
+    "startDay": "2026-02-18",
+    "endDay": "2026-03-19",
+    "total": 420,
+    "count": 1,
+    "byCategory": [
+      {
+        "category": "أكل وشرب",
+        "amount": 420,
+        "count": 1
+      }
+    ],
+    "previous": {
+      "startDay": "2025-03-01",
+      "endDay": "2025-03-29",
+      "total": 0
+    }
+  },
+  "commitments.overview": {
+    "today": "2026-12-29",
+    "items": [
+      {
+        "id": 100,
+        "kind": "subscription",
+        "shape": "recurring",
+        "direction": "out",
+        "title": "Netflix",
+        "amount": 240,
+        "amountVaries": false,
+        "estimatedAmount": null,
+        "recurrence": "monthly",
+        "intervalCount": 1,
+        "startDay": "2026-11-29",
+        "endDay": null,
+        "occurrenceCount": null,
+        "paidBeforeCount": 0,
+        "totalAmount": null,
+        "provider": null,
+        "contactId": null,
+        "contactName": null,
+        "beneficiaryContactId": null,
+        "beneficiaryName": null,
+        "paymentMethod": null,
+        "gam3eyaTurn": null,
+        "status": "active",
+        "remindDaysBefore": null,
+        "remindHour": null,
+        "remindersEnabled": true,
+        "catalog": {
+          "slug": "netflix",
+          "name": "Netflix",
+          "nameAr": "نتفليكس",
+          "brandColor": "#E50914",
+          "logoUrl": null
+        },
+        "sayHint": "دفعت Netflix",
+        "progress": {
+          "paidCount": null,
+          "totalCount": null,
+          "remainingAmount": null,
+          "paidAmount": 240,
+          "next": {
+            "cashflowId": 100,
+            "dueDay": "2026-12-29",
+            "effectiveDay": "2026-12-29",
+            "title": "Netflix",
+            "kind": "subscription",
+            "direction": "out",
+            "certainty": "confirmed",
+            "contactId": null,
+            "contactName": null,
+            "status": "due",
+            "amount": 240,
+            "paid": 0,
+            "remaining": 240,
+            "number": null,
+            "total": null,
+            "label": null,
+            "estimated": false,
+            "undated": false,
+            "shape": "recurring"
+          },
+          "lastDay": null,
+          "overdue": 0
+        },
+        "payout": null,
+        "payouts": [],
+        "items": []
+      }
+    ],
+    "due": [
+      {
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "effectiveDay": "2026-11-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "paid",
+        "amount": 240,
+        "paid": 240,
+        "remaining": 0,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring"
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2026-12-29",
+        "effectiveDay": "2026-12-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring"
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-01-29",
+        "effectiveDay": "2027-01-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring"
+      }
+    ],
+    "summary": {
+      "dueThisMonth": 240,
+      "paidThisMonth": 0,
+      "leftThisMonth": 240,
+      "overdue": 0,
+      "installmentsLeft": 0
+    }
+  },
+  "commitments.detail": {
+    "today": "2026-12-29",
+    "commitment": {
+      "id": 100,
+      "kind": "subscription",
+      "shape": "recurring",
+      "direction": "out",
+      "title": "Netflix",
+      "amount": 240,
+      "amountVaries": false,
+      "estimatedAmount": null,
+      "recurrence": "monthly",
+      "intervalCount": 1,
+      "startDay": "2026-11-29",
+      "endDay": null,
+      "occurrenceCount": null,
+      "paidBeforeCount": 0,
+      "totalAmount": null,
+      "provider": null,
+      "contactId": null,
+      "contactName": null,
+      "beneficiaryContactId": null,
+      "beneficiaryName": null,
+      "paymentMethod": null,
+      "gam3eyaTurn": null,
+      "status": "active",
+      "remindDaysBefore": null,
+      "remindHour": null,
+      "remindersEnabled": true,
+      "catalog": {
+        "slug": "netflix",
+        "name": "Netflix",
+        "nameAr": "نتفليكس",
+        "brandColor": "#E50914",
+        "logoUrl": null
+      },
+      "sayHint": "دفعت Netflix",
+      "progress": {
+        "paidCount": null,
+        "totalCount": null,
+        "remainingAmount": null,
+        "paidAmount": 240,
+        "next": {
+          "cashflowId": 100,
+          "dueDay": "2026-12-29",
+          "effectiveDay": "2026-12-29",
+          "title": "Netflix",
+          "kind": "subscription",
+          "direction": "out",
+          "certainty": "confirmed",
+          "contactId": null,
+          "contactName": null,
+          "status": "due",
+          "amount": 240,
+          "paid": 0,
+          "remaining": 240,
+          "number": null,
+          "total": null,
+          "label": null,
+          "estimated": false,
+          "undated": false,
+          "shape": "recurring"
+        },
+        "lastDay": null,
+        "overdue": 0
+      },
+      "items": [],
+      "filing": {
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة"
+      }
+    },
+    "dates": [
+      {
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "effectiveDay": "2026-11-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "paid",
+        "amount": 240,
+        "paid": 240,
+        "remaining": 0,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": [
+          {
+            "id": 71,
+            "amount": 240,
+            "source": "linked",
+            "matchedBy": "user",
+            "linkedAt": "2026-12-29T15:22:18.000Z",
+            "expense": {
+              "id": 25149,
+              "amount": 240,
+              "date": "2026-12-29T15:22:19.000Z",
+              "description": "Netflix",
+              "source": "manual"
+            }
+          }
+        ]
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2026-12-29",
+        "effectiveDay": "2026-12-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-01-29",
+        "effectiveDay": "2027-01-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-02-28",
+        "effectiveDay": "2027-02-28",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-03-29",
+        "effectiveDay": "2027-03-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-04-29",
+        "effectiveDay": "2027-04-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-05-29",
+        "effectiveDay": "2027-05-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-06-29",
+        "effectiveDay": "2027-06-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-07-29",
+        "effectiveDay": "2027-07-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-08-29",
+        "effectiveDay": "2027-08-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-09-29",
+        "effectiveDay": "2027-09-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-10-29",
+        "effectiveDay": "2027-10-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-11-29",
+        "effectiveDay": "2027-11-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-12-29",
+        "effectiveDay": "2027-12-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring",
+        "settlements": []
+      }
+    ]
+  },
+  "commitments.month": [
+    {
+      "cashflowId": 100,
+      "dueDay": "2026-12-29",
+      "day": "2026-12-29",
+      "effectiveDay": "2026-12-29",
+      "title": "Netflix",
+      "kind": "subscription",
+      "direction": "out",
+      "certainty": "confirmed",
+      "contactId": null,
+      "contactName": null,
+      "status": "due",
+      "amount": 240,
+      "paid": 0,
+      "remaining": 240,
+      "number": null,
+      "total": null,
+      "label": null,
+      "estimated": false,
+      "undated": false,
+      "shape": "recurring",
+      "catalogSlug": "netflix",
+      "brandColor": "#E50914",
+      "logoUrl": null
+    }
+  ],
+  "commitments.subscriptions": [
+    {
+      "slug": "netflix",
+      "name": "Netflix",
+      "nameAr": "نتفليكس",
+      "brandColor": "#E50914",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "claude",
+      "name": "Claude",
+      "nameAr": "كلود",
+      "brandColor": "#D97757",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": [
+        "Claude Code",
+        "كلود كود",
+        "Anthropic"
+      ]
+    },
+    {
+      "slug": "shahid",
+      "name": "Shahid",
+      "nameAr": "شاهد",
+      "brandColor": "#12A784",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "osn_plus",
+      "name": "OSN+",
+      "nameAr": "OSN+",
+      "brandColor": "#0D1B2A",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": [
+        "OSN",
+        "او اس ان"
+      ]
+    },
+    {
+      "slug": "watch_it",
+      "name": "WATCH IT",
+      "nameAr": "ووتش إت",
+      "brandColor": "#F4C430",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "yango_play",
+      "name": "Yango Play",
+      "nameAr": "يانجو بلاي",
+      "brandColor": "#FC3F1D",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "tod",
+      "name": "TOD",
+      "nameAr": "تود",
+      "brandColor": "#6C2BD9",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "bein",
+      "name": "beIN",
+      "nameAr": "بي إن سبورتس",
+      "brandColor": "#5B2C83",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "starzplay",
+      "name": "STARZPLAY",
+      "nameAr": "ستارزبلاي",
+      "brandColor": "#0A0A0A",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "viu",
+      "name": "Viu",
+      "nameAr": "فيو",
+      "brandColor": "#FFC107",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "weyyak",
+      "name": "Weyyak",
+      "nameAr": "وياك",
+      "brandColor": "#E91E63",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "disney_plus",
+      "name": "Disney+",
+      "nameAr": "ديزني بلس",
+      "brandColor": "#113CCF",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": [
+        "Disney",
+        "ديزني"
+      ]
+    },
+    {
+      "slug": "prime_video",
+      "name": "Amazon Prime Video",
+      "nameAr": "أمازون برايم",
+      "brandColor": "#00A8E1",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "youtube_premium",
+      "name": "YouTube Premium",
+      "nameAr": "يوتيوب بريميوم",
+      "brandColor": "#FF0000",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "crunchyroll",
+      "name": "Crunchyroll",
+      "nameAr": "كرانشي رول",
+      "brandColor": "#F47521",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "streaming",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "spotify",
+      "name": "Spotify",
+      "nameAr": "سبوتيفاي",
+      "brandColor": "#1DB954",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "music",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "anghami",
+      "name": "Anghami",
+      "nameAr": "أنغامي",
+      "brandColor": "#7B2FF7",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "music",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "deezer",
+      "name": "Deezer",
+      "nameAr": "ديزر",
+      "brandColor": "#A238FF",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "music",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "youtube_music",
+      "name": "YouTube Music",
+      "nameAr": "يوتيوب ميوزك",
+      "brandColor": "#FF0000",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "music",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "apple_music",
+      "name": "Apple Music",
+      "nameAr": "أبل ميوزك",
+      "brandColor": "#FA243C",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "music",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "chatgpt",
+      "name": "ChatGPT",
+      "nameAr": "شات جي بي تي",
+      "brandColor": "#10A37F",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": [
+        "GPT",
+        "جي بي تي",
+        "OpenAI",
+        "اوبن ايه اي"
+      ]
+    },
+    {
+      "slug": "gemini",
+      "name": "Google Gemini",
+      "nameAr": "جيميني",
+      "brandColor": "#4285F4",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "perplexity",
+      "name": "Perplexity",
+      "nameAr": "بربلكسيتي",
+      "brandColor": "#20808D",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "cursor",
+      "name": "Cursor",
+      "nameAr": "كيرسر",
+      "brandColor": "#111111",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "github_copilot",
+      "name": "GitHub Copilot",
+      "nameAr": "جيت هاب كوبايلوت",
+      "brandColor": "#24292F",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": [
+        "Copilot",
+        "كوبايلوت",
+        "كوبايلت",
+        "جيت هاب",
+        "جيت هب"
+      ]
+    },
+    {
+      "slug": "midjourney",
+      "name": "Midjourney",
+      "nameAr": "ميدجورني",
+      "brandColor": "#0B0B0B",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "ai_tools",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "google_one",
+      "name": "Google One",
+      "nameAr": "جوجل وان",
+      "brandColor": "#4285F4",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "icloud",
+      "name": "iCloud+",
+      "nameAr": "آي كلاود",
+      "brandColor": "#3693F3",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "microsoft_365",
+      "name": "Microsoft 365",
+      "nameAr": "مايكروسوفت 365",
+      "brandColor": "#D83B01",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": [
+        "Office 365",
+        "Office",
+        "اوفيس",
+        "مايكروسوفت اوفيس"
+      ]
+    },
+    {
+      "slug": "adobe",
+      "name": "Adobe",
+      "nameAr": "أدوبي",
+      "brandColor": "#FA0F00",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "canva",
+      "name": "Canva",
+      "nameAr": "كانفا",
+      "brandColor": "#00C4CC",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "notion",
+      "name": "Notion",
+      "nameAr": "نوشن",
+      "brandColor": "#000000",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "dropbox",
+      "name": "Dropbox",
+      "nameAr": "دروب بوكس",
+      "brandColor": "#0061FF",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "linkedin_premium",
+      "name": "LinkedIn Premium",
+      "nameAr": "لينكدإن بريميوم",
+      "brandColor": "#0A66C2",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": [
+        "لينكدان"
+      ]
+    },
+    {
+      "slug": "capcut",
+      "name": "CapCut Pro",
+      "nameAr": "كاب كات برو",
+      "brandColor": "#000000",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "zoom",
+      "name": "Zoom",
+      "nameAr": "زووم",
+      "brandColor": "#0B5CFF",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "software",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "duolingo",
+      "name": "Duolingo Super",
+      "nameAr": "دولينجو",
+      "brandColor": "#58CC02",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "almentor",
+      "name": "almentor",
+      "nameAr": "المنتور",
+      "brandColor": "#E42C3A",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "coursera",
+      "name": "Coursera Plus",
+      "nameAr": "كورسيرا",
+      "brandColor": "#0056D2",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "storytel",
+      "name": "Storytel",
+      "nameAr": "ستوريتل",
+      "brandColor": "#FF5C28",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "abjjad",
+      "name": "Abjjad",
+      "nameAr": "أبجد",
+      "brandColor": "#1B6F5C",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "snapchat_plus",
+      "name": "Snapchat+",
+      "nameAr": "سناب شات بلس",
+      "brandColor": "#FFFC00",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "telegram_premium",
+      "name": "Telegram Premium",
+      "nameAr": "تليجرام بريميوم",
+      "brandColor": "#26A5E4",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "playstation_plus",
+      "name": "PlayStation Plus",
+      "nameAr": "بلايستيشن بلس",
+      "brandColor": "#003791",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": [
+        "PS Plus",
+        "بلايستيشن",
+        "بلاي ستيشن"
+      ]
+    },
+    {
+      "slug": "xbox_game_pass",
+      "name": "Xbox Game Pass",
+      "nameAr": "إكس بوكس جيم باس",
+      "brandColor": "#107C10",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": [
+        "Game Pass",
+        "جيم باس"
+      ]
+    },
+    {
+      "slug": "talabat_pro",
+      "name": "talabat pro",
+      "nameAr": "طلبات برو",
+      "brandColor": "#FF5A00",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "careem_plus",
+      "name": "Careem Plus",
+      "nameAr": "كريم بلس",
+      "brandColor": "#00E784",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    },
+    {
+      "slug": "uber_one",
+      "name": "Uber One",
+      "nameAr": "أوبر وان",
+      "brandColor": "#000000",
+      "logoUrl": null,
+      "cycle": "monthly",
+      "group": "general_subscriptions",
+      "kind": "service",
+      "aliases": []
+    }
+  ],
+  "commitments.defaults": {
+    "remindDaysBefore": 3,
+    "remindHour": 10
+  },
+  "commitments.paymentsFor": [
+    {
+      "id": 25147,
+      "amount": 240,
+      "category": "اشتراكات",
+      "description": "دفع اشتراك Netflix",
+      "date": "2026-12-29T12:00:00.000Z",
+      "type": "expense",
+      "available": 240,
+      "sameAmount": true,
+      "sharedWord": "netflix"
+    }
+  ],
+  "commitments.questions": {
+    "today": "2026-12-29",
+    "dueChecks": [],
+    "links": [
+      {
+        "key": "link:25147",
+        "expense": {
+          "id": 25147,
+          "amount": 240,
+          "description": "دفع اشتراك Netflix",
+          "date": "2026-12-29T12:00:00.000Z"
+        },
+        "candidates": [
+          {
+            "cashflowId": 100,
+            "title": "Netflix",
+            "dueDay": "2026-12-29",
+            "amount": 240
+          }
+        ]
+      }
+    ]
+  },
+  "commitments.linksFor": [
+    {
+      "expenseId": 25144,
+      "status": "none"
+    },
+    {
+      "expenseId": 25147,
+      "status": "ask",
+      "questionKey": "link:25147",
+      "candidates": [
+        {
+          "cashflowId": 100,
+          "title": "Netflix",
+          "dueDay": "2026-12-29",
+          "amount": 240
+        }
+      ]
+    }
+  ],
+  "commitments.forSentence": {
+    "cashflowId": 100,
+    "title": "Netflix",
+    "dueDay": "2026-12-29",
+    "amount": 240,
+    "number": null,
+    "total": null
+  },
+  "wallet.getWallets": [
+    {
+      "id": 33,
+      "name": "كارت CIB",
+      "provider": "CIB",
+      "balance": "5000.00",
+      "currentBalance": 4335,
+      "balanceMoved": -665,
+      "lastFourDigits": "4321",
+      "balanceObservedAt": "2026-12-29T15:22:18.000Z",
+      "balanceSource": "user",
+      "balanceKind": "unknown",
+      "cashBalanceIncluded": true,
+      "captureSourceSlug": "cib",
+      "captureMark": null,
+      "captureSender": null,
+      "extraDigits": [],
+      "fromMessages": null,
+      "creditLimit": null,
+      "creditPosition": false,
+      "owed": null,
+      "available": null
+    }
+  ],
+  "wallet.getWalletMonth": {
+    "month": "2026-12",
+    "moneyIn": 0,
+    "moneyOut": 680,
+    "count": 4
+  },
+  "wallet.getWalletTransactions": {
+    "items": [
+      {
+        "id": 25149,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "Netflix",
+        "rawText": null,
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "pay-contract-netflix-first",
+        "date": "2026-12-29T15:22:19.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "subscriptions",
+        "purposeSubId": "streaming",
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": "subscriptions",
+        "reportPurposeSubId": "streaming",
+        "purposeLabels": {
+          "categoryAr": "اشتراكات رقمية",
+          "subAr": "مشاهدة",
+          "categoryEn": "Digital subscriptions",
+          "subEn": "Streaming"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25147,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "240.00",
+        "type": "expense",
+        "category": "اشتراكات",
+        "subCategory": "منصات مشاهدة",
+        "description": "دفع اشتراك Netflix",
+        "rawText": "دفعت Netflix 240 جنيه",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-netflix-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "subscriptions",
+        "purposeSubId": "streaming",
+        "purposeVersion": "2.1",
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": "subscriptions",
+        "reportPurposeSubId": "streaming",
+        "purposeLabels": {
+          "categoryAr": "اشتراكات رقمية",
+          "subAr": "مشاهدة",
+          "categoryEn": "Digital subscriptions",
+          "subEn": "Streaming"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25145,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "15.00",
+        "type": "expense",
+        "category": "مصاريف بنكية",
+        "subCategory": "رسوم",
+        "description": "رسوم كارت CIB",
+        "rawText": "رسوم 15 جنيه",
+        "placeHint": null,
+        "paymentMethod": null,
+        "source": "sms",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": 25144,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": "spending",
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "cap:e25144:fee",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:18.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": null,
+        "purposeSubId": null,
+        "purposeVersion": null,
+        "parsedMetadata": null,
+        "reportPurposeCategoryId": null,
+        "reportPurposeSubId": null,
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      },
+      {
+        "id": 25144,
+        "userId": 88994,
+        "userType": "local",
+        "amount": "185.00",
+        "type": "expense",
+        "category": "أكل وشرب",
+        "subCategory": "وجبات سريعة",
+        "description": "غدا سريع",
+        "rawText": "دفعت 185 جنيه غدا",
+        "placeHint": "كشري التحرير",
+        "paymentMethod": "card",
+        "source": "manual",
+        "walletId": 33,
+        "contactId": null,
+        "businessId": null,
+        "parentExpenseId": null,
+        "counterWalletId": null,
+        "classificationLogId": null,
+        "movementKind": null,
+        "movement": "out",
+        "status": "confirmed",
+        "clientRequestId": "req-mobile-contract-1",
+        "date": "2026-12-29T12:00:00.000Z",
+        "createdAt": "2026-12-29T15:22:19.000Z",
+        "updatedAt": "2026-12-29T15:22:18.000Z",
+        "purposeCategoryId": "dining",
+        "purposeSubId": "fast_food",
+        "purposeVersion": "2.1",
+        "parsedMetadata": {
+          "capture": {
+            "eventId": 35
+          }
+        },
+        "reportPurposeCategoryId": "dining",
+        "reportPurposeSubId": "fast_food",
+        "purposeLabels": {
+          "categoryAr": "أكل برّه",
+          "subAr": "وجبات سريعة",
+          "categoryEn": "Eating out & delivery",
+          "subEn": "Fast food & sandwiches"
+        },
+        "needsPurpose": false,
+        "needsWallet": false,
+        "needsOwnPair": false,
+        "needsSameCheck": false,
+        "needsAtmChoice": false,
+        "bundle": null
+      }
+    ],
+    "nextCursor": null
+  },
+  "coach.overview": {
+    "today": "2026-12-29",
+    "position": {
+      "today": "2026-12-29",
+      "untilIsPayday": true,
+      "until": "2027-01-01",
+      "days": 3,
+      "wallets": {
+        "total": 4335,
+        "count": 1,
+        "known": 1,
+        "oldestObservedDay": "2026-12-29",
+        "unknownAge": 0
+      },
+      "duesKnown": 240,
+      "freeBeforeIncome": 4095,
+      "freeWithConfirmedIncome": 4095,
+      "unmarked": [],
+      "duesUnconfirmed": [],
+      "duesUnknownAmount": [],
+      "undated": [],
+      "incomeConfirmed": 0,
+      "incomeEstimated": 0
+    },
+    "due": [
+      {
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "effectiveDay": "2026-11-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "paid",
+        "amount": 240,
+        "paid": 240,
+        "remaining": 0,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring"
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2026-12-29",
+        "effectiveDay": "2026-12-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring"
+      },
+      {
+        "cashflowId": 100,
+        "dueDay": "2027-01-29",
+        "effectiveDay": "2027-01-29",
+        "title": "Netflix",
+        "kind": "subscription",
+        "direction": "out",
+        "certainty": "confirmed",
+        "contactId": null,
+        "contactName": null,
+        "status": "due",
+        "amount": 240,
+        "paid": 0,
+        "remaining": 240,
+        "number": null,
+        "total": null,
+        "label": null,
+        "estimated": false,
+        "undated": false,
+        "shape": "recurring"
+      }
+    ],
+    "schedules": [
+      {
+        "id": 100,
+        "kind": "subscription",
+        "direction": "out",
+        "title": "Netflix",
+        "amount": "240.00",
+        "recurrence": "monthly",
+        "startDay": "2026-11-29",
+        "endDay": null,
+        "certainty": "confirmed",
+        "status": "active",
+        "stoppedOn": null,
+        "trackedFrom": "2026-12-29",
+        "contactId": null,
+        "contactName": null,
+        "shape": "recurring",
+        "intervalCount": 1,
+        "occurrenceCount": null,
+        "paidBeforeCount": 0,
+        "totalAmount": null,
+        "amountVaries": false,
+        "parentId": null,
+        "items": [],
+        "overrides": [],
+        "estimatedAmount": null
+      }
+    ],
+    "settlements": [
+      {
+        "id": 71,
+        "source": "linked",
+        "cashflowId": 100,
+        "dueDay": "2026-11-29",
+        "amount": "240.00",
+        "expenseId": 25149,
+        "closesDue": false
+      }
+    ],
+    "plan": {
+      "id": 5,
+      "title": "خطة توفير اللابتوب",
+      "goal": "توفير 5000 جنيه شهرياً",
+      "status": "active",
+      "revision": 1,
+      "reviewDay": "2027-01-12",
+      "acceptedAt": "2026-12-29T15:22:19.000Z",
+      "evidence": [],
+      "steps": [
+        {
+          "id": 6,
+          "title": "تثبيت ميزانية الأكل برّه",
+          "kind": "spending_limit",
+          "target": null,
+          "status": "pending",
+          "dueDay": null,
+          "doneAt": null,
+          "doneEvidence": null,
+          "reminderStatus": "none",
+          "remindAt": null
+        },
+        {
+          "id": 7,
+          "title": "مراجعة الاشتراكات الشهرية",
+          "kind": "review",
+          "target": null,
+          "status": "pending",
+          "dueDay": null,
+          "doneAt": null,
+          "doneEvidence": null,
+          "reminderStatus": "none",
+          "remindAt": null
+        }
+      ]
+    }
+  },
+  "budget.list": {
+    "budgets": [
+      {
+        "id": 5,
+        "title": "أكل وشرب",
+        "category": "أكل وشرب",
+        "purposeCategoryId": null,
+        "purposeCategory": null,
+        "monthlyLimit": "3000.00",
+        "periodStartDay": 1,
+        "linkedGoalId": null,
+        "alertThresholdPercent": 80,
+        "status": "active",
+        "currentSpent": 185,
+        "percentage": 6,
+        "isExceeded": false,
+        "isNearLimit": false,
+        "cycleStart": "2026-11-30T22:00:00.000Z",
+        "cycleEnd": "2026-12-31T22:00:00.000Z"
+      }
+    ]
+  },
+  "goals.list": {
+    "goals": [
+      {
+        "id": 21,
+        "title": "لابتوب شغل",
+        "description": "توفير للابتوب",
+        "targetAmount": "30000.00",
+        "targetDate": null,
+        "status": "active",
+        "savedAmount": 5000,
+        "remainingAmount": 25000,
+        "monthlyNeeded": null,
+        "aiPlan": null,
+        "lastAnalyzedAt": null,
+        "createdAt": "2026-12-29T15:22:18.000Z"
+      }
+    ],
+    "isPro": true,
+    "upsell": null
+  },
+  "goals.contributions": [
+    {
+      "id": 4,
+      "amount": "5000.00",
+      "createdAt": "2026-12-29T15:22:18.000Z"
+    }
+  ],
+  "profile.listContacts": {
+    "contacts": [
+      {
+        "id": 37,
+        "name": "أحمد علي",
+        "relation": "صاحبي",
+        "contactType": "personal",
+        "businessId": null,
+        "isSilenced": false,
+        "transactionCount": 1,
+        "createdAt": "2026-12-29T15:22:18.000Z"
+      }
+    ]
+  },
+  "profile.getSmartProfile": {
+    "basicInfo": {
+      "name": "عميل تجريبي",
+      "phone": "01099889941",
+      "email": null,
+      "profession": null
+    },
+    "financialInfo": {
+      "averageMonthlyIncome": 15000,
+      "incomeSources": [],
+      "spendingPattern": null,
+      "salaryDay": 1,
+      "primaryGoal": "لابتوب شغل",
+      "monthlyIncome": 15000,
+      "spendingStyle": "متوازن",
+      "hasFixedSalary": true
+    },
+    "lifestyleInfo": {
+      "hasChildren": null,
+      "childrenCount": null,
+      "childrenNames": [],
+      "childrenAges": [],
+      "responsibleForFamily": null,
+      "livesAlone": null,
+      "supportsOthers": [],
+      "fixedMonthlyCommitments": null,
+      "carOwnership": null,
+      "carType": null,
+      "monthlyCarCost": null,
+      "hasPets": null,
+      "petNames": [],
+      "smoking": null,
+      "subscriptions": [],
+      "regularContacts": [],
+      "favoriteSpendingPlaces": [],
+      "dynamicContacts": [
+        {
+          "name": "أحمد علي",
+          "relationship": "صاحبي",
+          "rawRelationship": "صاحبي",
+          "isSilenced": false
+        }
+      ],
+      "siblingsNames": [],
+      "parentsNames": []
+    },
+    "onboardingAnswers": {},
+    "aiInferredAttributes": {
+      "financialStability": null,
+      "topSpendingCategories": [],
+      "topSpendingDays": [],
+      "weeklySpendingPattern": null,
+      "hasSpikeSpending": false,
+      "financialPersonality": "متوازن",
+      "contactsMigratedAll": true,
+      "knownPeople": [
+        {
+          "name": "أحمد علي",
+          "relationship": "صاحبي",
+          "isSilenced": false,
+          "contactType": "personal",
+          "businessId": null
+        }
+      ],
+      "recentLearningEvents": []
+    },
+    "preferences": {
+      "reportStyle": "balanced",
+      "detailLevel": "summary",
+      "questionFriction": "medium"
+    },
+    "avatarId": null,
+    "profileVersion": 2,
+    "profileCompleted": true,
+    "lastAiRefreshAt": null,
+    "legacy": {
+      "monthlyIncome": 15000,
+      "financialGoal": "لابتوب شغل",
+      "financialPersonality": "متوازن"
+    },
+    "gamification": {
+      "currentStreak": 1,
+      "highestStreak": 1
+    }
+  },
+  "capture.activity": [
+    {
+      "key": "event:36",
+      "state": "review",
+      "eventId": 36,
+      "expenseId": null,
+      "amountEgp": 320,
+      "canUndo": false,
+      "reason": null,
+      "title": null,
+      "walletId": null,
+      "source": "cib",
+      "sourceName": null,
+      "kind": "card_purchase",
+      "at": "2026-12-29T15:22:18.000Z",
+      "needsPurpose": false,
+      "needsWallet": false,
+      "needsOwnPair": false,
+      "needsSameCheck": false
+    },
+    {
+      "key": "event:35",
+      "state": "recorded",
+      "eventId": 35,
+      "expenseId": 25144,
+      "amountEgp": 200,
+      "canUndo": true,
+      "reason": null,
+      "title": "غدا سريع",
+      "walletId": 33,
+      "source": "cib",
+      "sourceName": null,
+      "kind": "purchase",
+      "at": "2026-12-29T15:22:18.000Z",
+      "needsPurpose": false,
+      "needsWallet": false,
+      "needsOwnPair": false,
+      "needsSameCheck": false
+    }
+  ],
+  "capture.pending": [
+    {
+      "eventId": 36,
+      "createdAt": "2026-12-29T15:22:18.000Z",
+      "reading": {
+        "readerVersion": "v1",
+        "kind": "card_purchase",
+        "direction": "out",
+        "confidence": "certain",
+        "amount": {
+          "value": 320,
+          "currency": "EGP"
+        },
+        "currencyInferred": false,
+        "amountEgp": {
+          "value": 320,
+          "currency": "EGP"
+        },
+        "fee": null,
+        "balanceAfter": null,
+        "cardSuffix": "4321",
+        "accountSuffix": null,
+        "counterparty": {
+          "type": "merchant",
+          "name": "CARREFOUR",
+          "merchantKey": "carrefour",
+          "phoneTail": null,
+          "ipa": null
+        },
+        "occurredAt": "2026-12-29T12:00:00.000Z",
+        "timeFromMessage": true,
+        "missing": [],
+        "sourceSlug": "cib",
+        "sourceName": {
+          "ar": "CIB",
+          "en": "CIB"
+        },
+        "sender": "CIB",
+        "referenceHmac": null,
+        "readBy": "reader"
+      },
+      "possibleDuplicate": false,
+      "suggestion": {
+        "type": "expense",
+        "direction": null,
+        "categoryId": "miscellaneous",
+        "subCategoryId": "general",
+        "amountEgp": 320,
+        "from": "default",
+        "category": "متنوعات",
+        "subCategory": "عام"
+      }
+    }
+  ],
+  "capture.ignoreTarget": {
+    "walletId": 33,
+    "walletName": "كارت CIB",
+    "sourceSlug": "cib",
+    "sender": null,
+    "digits": [
+      "4321"
+    ],
+    "mark": null,
+    "wholeSender": false,
+    "past": {
+      "count": 3,
+      "moneyOut": "680.00",
+      "moneyIn": "0.00"
+    }
+  },
+  "ai.compareMonths": {
+    "comparison": "مقارنة 2026-12 مع 2026-11:\n- المصروفات: 680 جنيه مقابل 0 جنيه. شهر 2026-12 أعلى بفارق 680 جنيه (غير محسوبة).\n- الدخل: 0 جنيه مقابل 0 جنيه. الفرق 0 جنيه.\n- الصافي: -680 جنيه مقابل 0 جنيه. الفرق -680 جنيه.\n- عدد العمليات: 5 مقابل 0.",
+    "model": "semantic-deterministic",
+    "trace": {
+      "route": "finance_period_comparison",
+      "tools": [
+        "finance.summary"
+      ],
+      "factsSource": "semantic_live",
+      "factCount": 10,
+      "artifactCount": 0,
+      "model": "semantic-deterministic",
+      "provider": "backend",
+      "llmCalls": 0,
+      "embeddingCalls": 0,
+      "inputTokens": 39,
+      "totalTokens": 163,
+      "latencyMs": 22,
+      "numericAccuracy": {
+        "accuracy": 1,
+        "numbers": [
+          "2026",
+          "-12",
+          "-11",
+          "680",
+          "0",
+          "-680",
+          "5"
+        ],
+        "supported": [
+          "2026",
+          "-12",
+          "-11",
+          "680",
+          "0",
+          "-680",
+          "5"
+        ],
+        "missing": []
+      },
+      "hallucinationRisk": "low",
+      "hallucinationSignals": []
+    },
+    "data": {
+      "month1": {
+        "period": {
+          "kind": "current_month",
+          "key": "current_month:2026-12-01:2026-12-31:salary_1",
+          "label": "الشهر الحالي",
+          "startDate": "2026-11-30T22:00:00.000Z",
+          "endDate": "2026-12-31T21:59:59.999Z",
+          "salaryDay": 1,
+          "daysElapsed": 29,
+          "daysTotal": 31,
+          "isSalaryCycle": false
+        },
+        "totalExpense": 680,
+        "totalIncome": 0,
+        "totalTransfers": 500,
+        "totalInvestments": 0,
+        "netFlow": -680,
+        "transactionCount": 5,
+        "expenseCount": 4,
+        "incomeCount": 0,
+        "dailyAverageExpense": 23.45
+      },
+      "month2": {
+        "period": {
+          "kind": "current_month",
+          "key": "current_month:2026-11-01:2026-11-30:salary_1",
+          "label": "الشهر الحالي",
+          "startDate": "2026-10-31T22:00:00.000Z",
+          "endDate": "2026-11-30T21:59:59.999Z",
+          "salaryDay": 1,
+          "daysElapsed": 30,
+          "daysTotal": 30,
+          "isSalaryCycle": false
+        },
+        "totalExpense": 0,
+        "totalIncome": 0,
+        "totalTransfers": 0,
+        "totalInvestments": 0,
+        "netFlow": 0,
+        "transactionCount": 0,
+        "expenseCount": 0,
+        "incomeCount": 0,
+        "dailyAverageExpense": 0
+      },
+      "expenseDifference": 680,
+      "expenseChangePercent": null,
+      "incomeDifference": 0,
+      "netFlowDifference": -680
+    }
+  },
+  "ai.getCachedMonthlyInsights": {
+    "exists": false,
+    "insights": null,
+    "isPreCloseDraft": false
+  }
+}

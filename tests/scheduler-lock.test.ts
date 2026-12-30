@@ -35,4 +35,20 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("scheduled job locks agai
     expect(second).toBe(false);
     expect(await first).toBe(true);
   });
+
+  it("supports nested locks for catch-up while blocking concurrent catch-up replicas", async () => {
+    let releaseInner!: () => void;
+    const innerHeld = new Promise<void>((resolve) => { releaseInner = resolve; });
+    let innerRan = false;
+    const outer = withScheduledJobLock("job-catch-up", async () => {
+      innerRan = await withScheduledJobLock("test-nested-child", () => innerHeld);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    // A second replica attempting boot or hourly catch-up while outer holds the lock skips immediately.
+    const concurrentReplica = await withScheduledJobLock("job-catch-up", async () => {});
+    releaseInner();
+    expect(concurrentReplica).toBe(false);
+    expect(await outer).toBe(true);
+    expect(innerRan).toBe(true);
+  });
 });

@@ -231,14 +231,14 @@ async function withDates(tx: Tx, stored: Array<typeof scheduledCashflows.$inferS
  * Takes the next people whose commitments are to be looked at: writes the bell item of each one with something due, the
  * rows that say so, and when each commitment is looked at again. Null when nobody is left.
  */
-async function takeBatch(pass: Pass, size: number): Promise<{ told: number } | null> {
+async function takeBatch(pass: Pass, size: number): Promise<{ told: number; failed: number } | null> {
   const page = await db.select({ userId: scheduledCashflows.userId, userType: scheduledCashflows.userType }).from(scheduledCashflows)
     .where(dueToLook(pass.now)).orderBy(asc(scheduledCashflows.nextReminderAt)).limit(size);
   if (!page.length) return null;
   const owners = [...new Map(page.map((owner) => [ownerKey(owner), owner])).values()];
   // All that is due of each person together: it is one notification.
   const candidates = await db.select({ id: scheduledCashflows.id }).from(scheduledCashflows).where(and(belongsTo(scheduledCashflows, owners), dueToLook(pass.now)));
-  if (!candidates.length) return { told: 0 };
+  if (!candidates.length) return { told: 0, failed: 0 };
   const planOf = await plansOf(owners);
   return db.transaction(async (tx) => {
     // Locked by id: a change saved meanwhile waits and then asks for a new look, and a row being changed now is left to the next batch.
@@ -249,6 +249,7 @@ async function takeBatch(pass: Pass, size: number): Promise<{ told: number } | n
     const { clock, defaults, settings } = pass;
     const next = new Map<number, Date>();
     const due = new Map<string, { owner: Owner; items: DueReminder[] }>();
+    let failed = 0;
     for (const { row, owner, payments } of await withDates(tx, stored)) {
       try {
         const ahead = LOOK_AGAIN_DAYS + 1 + Math.max(0, row.remindDaysBefore ?? defaults.daysBefore);
@@ -262,6 +263,7 @@ async function takeBatch(pass: Pass, size: number): Promise<{ told: number } | n
         else due.set(ownerKey(owner), { owner, items });
       } catch (err) {
         // One commitment whose dates cannot be worked out never holds the others back.
+        failed += 1;
         next.set(row.id, new Date(pass.now.getTime() + 24 * 3_600_000));
         log.warn({ err, event: "commitment_reminders.dates_failed", cashflowId: row.id }, "A commitment's dates could not be worked out");
       }
@@ -272,7 +274,7 @@ async function takeBatch(pass: Pass, size: number): Promise<{ told: number } | n
     await tx.update(scheduledCashflows).set({
       nextReminderAt: sql`CASE ${scheduledCashflows.id} ${sql.join(moments, sql` `)} END`, updatedAt: sql`${scheduledCashflows.updatedAt}`,
     }).where(inArray(scheduledCashflows.id, [...next.keys()]));
-    return { told };
+    return { told, failed };
   });
 }
 
@@ -313,12 +315,13 @@ async function whatsappToday(tx: Tx, pass: Pass, owners: Owner[]): Promise<Set<s
  * Hands the queued reminders of one channel over, each marked before it goes so it never goes twice. One queued on an
  * earlier day (the server was down since) is dropped: its words say "today", and the bell has it.
  */
-async function deliverQueued(channel: "push" | "whatsapp", now: Date, send: (items: Array<Owner & { title: string; body: string }>) => Promise<unknown>): Promise<void> {
+async function deliverQueued(channel: "push" | "whatsapp", now: Date, send: (items: Array<Owner & { title: string; body: string }>) => Promise<unknown>): Promise<number> {
   const ofChannel = (state: string) => and(eq(commitmentReminders.delivery, state), eq(commitmentReminders.channel, channel));
+  let failed = 0;
   for (;;) {
     const queued = await db.selectDistinct({ id: commitmentReminders.notificationId, sentAt: commitmentReminders.sentAt }).from(commitmentReminders).where(ofChannel("queued")).limit(500);
     const ids = queued.map((row) => row.id!);
-    if (!ids.length) return;
+    if (!ids.length) return failed;
     const today = startOfBusinessDay(now);
     const current = queued.filter((row) => row.sentAt >= today).map((row) => row.id!);
     const items = current.length
@@ -329,13 +332,14 @@ async function deliverQueued(channel: "push" | "whatsapp", now: Date, send: (ite
     try {
       if (items.length) await send(items);
     } catch (err) {
+      failed += items.length;
       log.warn({ err, event: "commitment_reminders.delivery_failed", channel, people: items.length }, "Commitment reminders could not be handed over");
     }
     await db.update(commitmentReminders).set({ delivery: null }).where(and(ofChannel("sending"), inArray(commitmentReminders.notificationId, ids)));
   }
 }
 
-export async function deliverCommitmentReminders(now = new Date(), batchSize = 300): Promise<{ sent: number; whatsapp: number }> {
+export async function deliverCommitmentReminders(now = new Date(), batchSize = 300): Promise<{ sent: number; whatsapp: number; failed: number }> {
   const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
   const number = (key: string, fallback: number) => {
     const value = Number.parseInt(settings[key] ?? "", 10);
@@ -353,11 +357,12 @@ export async function deliverCommitmentReminders(now = new Date(), batchSize = 3
     },
   };
   let whatsapp = 0;
+  let failed = 0;
   const handOver = async () => {
     const { sendPushToPeople } = await import("../../notification-engine");
     const { destination } = notificationType("commitment_due");
-    await deliverQueued("push", now, (items) => sendPushToPeople(items.map((item) => ({ ...item, actionUrl: destination, type: "commitment_due" }))));
-    await deliverQueued("whatsapp", now, async (items) => {
+    failed += await deliverQueued("push", now, (items) => sendPushToPeople(items.map((item) => ({ ...item, actionUrl: destination, type: "commitment_due" }))));
+    failed += await deliverQueued("whatsapp", now, async (items) => {
       const { enqueueMessage } = await import("../../lib/whatsapp/outbox");
       for (const item of items) {
         const outcome = await enqueueMessage({
@@ -377,9 +382,10 @@ export async function deliverCommitmentReminders(now = new Date(), batchSize = 3
     const batch = await takeBatch(pass, batchSize);
     if (!batch) break;
     sent += batch.told;
+    failed += batch.failed;
     if (batch.told) await handOver();
   }
-  return { sent, whatsapp };
+  return { sent, whatsapp, failed };
 }
 
 /** The admin changed the default days, hour or follow-ups: every commitment's next moment is worked out again. */

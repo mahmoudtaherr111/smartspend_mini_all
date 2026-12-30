@@ -149,6 +149,7 @@ export interface FinanceTransactionFact {
   description?: string | null;
   paymentMethod?: string | null;
   placeHint?: string | null;
+  source?: string | null;
   date: string;
   /** The period held more rows than one read takes (ROW_LIMIT): older matches may be missing. */
   partial?: boolean;

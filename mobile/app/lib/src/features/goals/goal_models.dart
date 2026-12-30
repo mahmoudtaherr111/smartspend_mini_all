@@ -1,3 +1,5 @@
+import 'package:smartspend_api/smartspend_api.dart';
+
 /// Parsed AI analysis saved on a goal (`financial_goals.ai_plan`).
 final class GoalAnalysis {
   const GoalAnalysis({
@@ -110,34 +112,43 @@ final class Goal {
     monthlyNeeded: monthlyNeeded,
   );
 
-  factory Goal.fromJson(Map<String, dynamic> json) {
+  factory Goal.fromDto(GoalDto dto) {
     GoalAnalysis? parsedAnalysis;
-    final rawPlan = json['aiPlan'] ?? json['ai_plan'];
-    if (rawPlan is Map<String, dynamic>) {
-      parsedAnalysis = GoalAnalysis.fromJson(rawPlan);
+    final rawPlan = dto.aiPlan;
+    if (rawPlan is Map) {
+      parsedAnalysis = GoalAnalysis.fromJson(
+        Map<String, dynamic>.from(rawPlan),
+      );
     }
 
     return Goal(
-      id: (json['id'] as num).toInt(),
-      title: json['title'] as String? ?? '',
-      description: json['description'] as String?,
-      targetAmount: (num.tryParse(json['targetAmount']?.toString() ?? '0') ?? 0)
-          .toDouble(),
-      targetDate: json['targetDate'] != null
-          ? DateTime.tryParse(json['targetDate'].toString())
+      id: dto.id,
+      title: dto.title,
+      description: dto.description,
+      targetAmount: (dto.targetAmount ?? 0).toDouble(),
+      targetDate: dto.targetDate != null
+          ? DateTime.tryParse(dto.targetDate!)
           : null,
-      status: json['status'] as String? ?? 'active',
-      savedAmount: (json['savedAmount'] as num?)?.toDouble() ?? 0,
-      remainingAmount: (json['remainingAmount'] as num?)?.toDouble(),
-      monthlyNeeded: (json['monthlyNeeded'] as num?)?.toDouble(),
+      status: dto.status,
+      savedAmount: dto.savedAmount.toDouble(),
+      remainingAmount: dto.remainingAmount?.toDouble(),
+      monthlyNeeded: dto.monthlyNeeded?.toDouble(),
       aiPlan: parsedAnalysis,
-      lastAnalyzedAt: json['lastAnalyzedAt'] != null
-          ? DateTime.tryParse(json['lastAnalyzedAt'].toString())
+      lastAnalyzedAt: dto.lastAnalyzedAt != null
+          ? DateTime.tryParse(dto.lastAnalyzedAt!)
           : null,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
+      createdAt: dto.createdAt != null
+          ? DateTime.tryParse(dto.createdAt!)
           : null,
     );
+  }
+
+  factory Goal.fromJson(Map<String, dynamic> json) {
+    final map = Map<String, Object?>.from(json);
+    if (!map.containsKey('aiPlan') && map.containsKey('ai_plan')) {
+      map['aiPlan'] = map['ai_plan'];
+    }
+    return Goal.fromDto(GoalDto.fromJson(map));
   }
 }
 
@@ -149,11 +160,15 @@ final class GoalContribution {
     required this.date,
   });
 
+  factory GoalContribution.fromDto(GoalContributionDto dto) => GoalContribution(
+    id: dto.id,
+    amount: dto.amount.toDouble(),
+    date: dto.createdAt != null ? DateTime.tryParse(dto.createdAt!) : null,
+  );
+
   factory GoalContribution.fromJson(Map<String, dynamic> json) =>
-      GoalContribution(
-        id: (json['id'] as num).toInt(),
-        amount: (num.tryParse('${json['amount']}') ?? 0).toDouble(),
-        date: DateTime.tryParse('${json['createdAt']}'),
+      GoalContribution.fromDto(
+        GoalContributionDto.fromJson(Map<String, Object?>.from(json)),
       );
 
   final int id;

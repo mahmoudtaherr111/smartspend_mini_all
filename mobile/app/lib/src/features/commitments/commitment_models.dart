@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
-
-import '../ledger/ledger_models.dart' show readAmount;
+import 'package:smartspend_api/smartspend_api.dart';
 
 /// The five logics a commitment follows (docs/decisions/0051-commitments-ecosystem.md).
 enum CommitmentShape { fixed, schedule, recurring, balance, gam3eya }
@@ -13,9 +12,8 @@ CommitmentShape shapeOf(String? value) => switch (value) {
   _ => CommitmentShape.recurring,
 };
 
-int? _int(Object? value) => (value as num?)?.toInt();
-String? _string(Object? value) =>
-    value is String && value.isNotEmpty ? value : null;
+String? _nonEmpty(String? value) =>
+    value != null && value.isNotEmpty ? value : null;
 
 /// A known service's brand from the server's catalog (Netflix, Shahid…); the admin can set its logo and colour.
 @immutable
@@ -31,19 +29,22 @@ class CatalogBrand {
     this.aliases = const [],
   });
 
-  factory CatalogBrand.fromJson(Map<String, Object?> json) => CatalogBrand(
-    slug: json['slug'] as String? ?? '',
-    name: json['name'] as String? ?? '',
-    nameAr: json['nameAr'] as String? ?? '',
-    brandColor: _string(json['brandColor']),
-    logoUrl: _string(json['logoUrl']),
-    cycle: json['cycle'] as String? ?? 'monthly',
-    group: json['group'] as String? ?? 'general_subscriptions',
+  factory CatalogBrand.fromDto(CatalogBrandDto dto) => CatalogBrand(
+    slug: dto.slug,
+    name: dto.name,
+    nameAr: dto.nameAr,
+    brandColor: _nonEmpty(dto.brandColor),
+    logoUrl: _nonEmpty(dto.logoUrl),
+    cycle: dto.cycle ?? 'monthly',
+    group: dto.group ?? 'general_subscriptions',
     aliases: [
-      for (final alias in json['aliases'] as List<Object?>? ?? const [])
-        if (alias is String && alias.trim().isNotEmpty) alias,
+      for (final alias in dto.aliases ?? const <String>[])
+        if (alias.trim().isNotEmpty) alias,
     ],
   );
+
+  factory CatalogBrand.fromJson(Map<String, Object?> json) =>
+      CatalogBrand.fromDto(CatalogBrandDto.fromJson(json));
 
   final String slug;
   final String name;
@@ -86,35 +87,39 @@ class DueDate {
     this.logoUrl,
   });
 
-  factory DueDate.fromJson(Map<String, Object?> json) => DueDate(
-    cashflowId: _int(json['cashflowId']) ?? 0,
-    dueDay: json['dueDay'] as String? ?? '',
-    day:
-        json['day'] as String? ??
-        json['effectiveDay'] as String? ??
-        json['dueDay'] as String? ??
-        '',
-    title: json['title'] as String? ?? '',
-    kind: json['kind'] as String? ?? 'other',
-    direction: json['direction'] as String? ?? 'out',
-    status: json['status'] as String? ?? 'due',
-    amount: readAmount(json['amount']),
-    paid: readAmount(json['paid']) ?? 0,
-    remaining: readAmount(json['remaining']),
-    number: _int(json['number']),
-    total: _int(json['total']),
-    label: _string(json['label']),
-    estimated: json['estimated'] == true,
-    undated: json['undated'] == true,
-    key: _string(json['key']),
-    settlements: [
-      for (final raw in json['settlements'] as List<Object?>? ?? const [])
-        if (raw is Map<String, Object?>) LinkedPayment.fromJson(raw),
-    ],
-    catalogSlug: _string(json['catalogSlug']),
-    brandColor: _string(json['brandColor']),
-    logoUrl: _string(json['logoUrl']),
+  factory DueDate.fromDto(
+    DueDateDto dto, {
+    List<LinkedPayment>? overrideSettlements,
+  }) => DueDate(
+    cashflowId: dto.cashflowId,
+    dueDay: dto.dueDay,
+    day: dto.day ?? dto.effectiveDay ?? dto.dueDay,
+    title: dto.title,
+    kind: dto.kind,
+    direction: dto.direction,
+    status: dto.status,
+    amount: dto.amount,
+    paid: dto.paid,
+    remaining: dto.remaining,
+    number: dto.number,
+    total: dto.total,
+    label: _nonEmpty(dto.label),
+    estimated: dto.estimated ?? false,
+    undated: dto.undated ?? false,
+    key: _nonEmpty(dto.key),
+    settlements:
+        overrideSettlements ??
+        [
+          for (final item in dto.settlements ?? const <LinkedPaymentDto>[])
+            LinkedPayment.fromDto(item),
+        ],
+    catalogSlug: _nonEmpty(dto.catalogSlug),
+    brandColor: _nonEmpty(dto.brandColor),
+    logoUrl: _nonEmpty(dto.logoUrl),
   );
+
+  factory DueDate.fromJson(Map<String, Object?> json) =>
+      DueDate.fromDto(DueDateDto.fromJson(json));
 
   final int cashflowId;
 
@@ -162,19 +167,22 @@ class LinkedPayment {
     this.date,
   });
 
-  factory LinkedPayment.fromJson(Map<String, Object?> json) {
-    final expense = json['expense'] as Map<String, Object?>?;
+  factory LinkedPayment.fromDto(LinkedPaymentDto dto) {
+    final expense = dto.expense;
     return LinkedPayment(
-      id: _int(json['id']) ?? 0,
-      amount: readAmount(json['amount']) ?? 0,
-      source: json['source'] as String? ?? 'linked',
-      matchedBy: json['matchedBy'] as String? ?? 'user',
-      expenseId: _int(expense?['id']),
-      expenseSource: _string(expense?['source']),
-      description: _string(expense?['description']),
-      date: DateTime.tryParse(expense?['date'] as String? ?? '')?.toLocal(),
+      id: dto.id,
+      amount: dto.amount,
+      source: dto.source,
+      matchedBy: dto.matchedBy,
+      expenseId: expense?.id,
+      expenseSource: _nonEmpty(expense?.source),
+      description: _nonEmpty(expense?.description),
+      date: DateTime.tryParse(expense?.date ?? '')?.toLocal(),
     );
   }
+
+  factory LinkedPayment.fromJson(Map<String, Object?> json) =>
+      LinkedPayment.fromDto(LinkedPaymentDto.fromJson(json));
 
   final int id;
   final num amount;
@@ -204,18 +212,19 @@ class CommitmentProgress {
     this.overdue = 0,
   });
 
-  factory CommitmentProgress.fromJson(Map<String, Object?> json) {
-    final next = json['next'];
-    return CommitmentProgress(
-      paidCount: _int(json['paidCount']),
-      totalCount: _int(json['totalCount']),
-      remainingAmount: readAmount(json['remainingAmount']),
-      paidAmount: readAmount(json['paidAmount']) ?? 0,
-      next: next is Map<String, Object?> ? DueDate.fromJson(next) : null,
-      lastDay: _string(json['lastDay']),
-      overdue: _int(json['overdue']) ?? 0,
-    );
-  }
+  factory CommitmentProgress.fromDto(CommitmentProgressDto dto) =>
+      CommitmentProgress(
+        paidCount: dto.paidCount,
+        totalCount: dto.totalCount,
+        remainingAmount: dto.remainingAmount,
+        paidAmount: dto.paidAmount,
+        next: dto.next != null ? DueDate.fromDto(dto.next!) : null,
+        lastDay: _nonEmpty(dto.lastDay),
+        overdue: dto.overdue,
+      );
+
+  factory CommitmentProgress.fromJson(Map<String, Object?> json) =>
+      CommitmentProgress.fromDto(CommitmentProgressDto.fromJson(json));
 
   final int? paidCount;
   final int? totalCount;
@@ -265,53 +274,47 @@ class Commitment {
     this.items = const [],
   });
 
-  factory Commitment.fromJson(Map<String, Object?> json) {
-    final catalog = json['catalog'];
-    final payout = json['payout'] as Map<String, Object?>?;
-    return Commitment(
-      id: _int(json['id']) ?? 0,
-      kind: json['kind'] as String? ?? 'other',
-      shape: shapeOf(json['shape'] as String?),
-      direction: json['direction'] as String? ?? 'out',
-      title: json['title'] as String? ?? '',
-      amount: readAmount(json['amount']),
-      amountVaries: json['amountVaries'] == true,
-      estimatedAmount: readAmount(json['estimatedAmount']),
-      recurrence: json['recurrence'] as String? ?? 'monthly',
-      intervalCount: _int(json['intervalCount']) ?? 1,
-      startDay: _string(json['startDay']),
-      endDay: _string(json['endDay']),
-      occurrenceCount: _int(json['occurrenceCount']),
-      totalAmount: readAmount(json['totalAmount']),
-      provider: _string(json['provider']),
-      contactName: _string(json['contactName']),
-      beneficiaryName: _string(json['beneficiaryName']),
-      paymentMethod: _string(json['paymentMethod']),
-      gam3eyaTurn: _int(json['gam3eyaTurn']),
-      status: json['status'] as String? ?? 'active',
-      remindDaysBefore: _int(json['remindDaysBefore']),
-      remindHour: _int(json['remindHour']),
-      remindersEnabled: json['remindersEnabled'] != false,
-      catalog: catalog is Map<String, Object?>
-          ? CatalogBrand.fromJson(catalog)
-          : null,
-      sayHint: _string(json['sayHint']),
-      progress: CommitmentProgress.fromJson(
-        json['progress'] as Map<String, Object?>? ?? const {},
-      ),
-      payoutDay: _string(payout?['dueDay']),
-      payoutAmount: readAmount(payout?['amount']),
-      items: [
-        for (final raw in json['items'] as List<Object?>? ?? const [])
-          if (raw is Map<String, Object?>)
-            (
-              dueDay: raw['dueDay'] as String? ?? '',
-              amount: readAmount(raw['amount']),
-              label: _string(raw['label']),
-            ),
-      ],
-    );
-  }
+  factory Commitment.fromDto(CommitmentDto dto) => Commitment(
+    id: dto.id,
+    kind: dto.kind,
+    shape: shapeOf(dto.shape),
+    direction: dto.direction,
+    title: dto.title,
+    amount: dto.amount,
+    amountVaries: dto.amountVaries,
+    estimatedAmount: dto.estimatedAmount,
+    recurrence: dto.recurrence,
+    intervalCount: dto.intervalCount,
+    startDay: _nonEmpty(dto.startDay),
+    endDay: _nonEmpty(dto.endDay),
+    occurrenceCount: dto.occurrenceCount,
+    totalAmount: dto.totalAmount,
+    provider: _nonEmpty(dto.provider),
+    contactName: _nonEmpty(dto.contactName),
+    beneficiaryName: _nonEmpty(dto.beneficiaryName),
+    paymentMethod: _nonEmpty(dto.paymentMethod),
+    gam3eyaTurn: dto.gam3eyaTurn,
+    status: dto.status,
+    remindDaysBefore: dto.remindDaysBefore,
+    remindHour: dto.remindHour,
+    remindersEnabled: dto.remindersEnabled,
+    catalog: dto.catalog != null ? CatalogBrand.fromDto(dto.catalog!) : null,
+    sayHint: _nonEmpty(dto.sayHint),
+    progress: CommitmentProgress.fromDto(dto.progress),
+    payoutDay: _nonEmpty(dto.payout?.dueDay),
+    payoutAmount: dto.payout?.amount,
+    items: [
+      for (final item in dto.items)
+        (
+          dueDay: item.dueDay,
+          amount: item.amount,
+          label: _nonEmpty(item.label),
+        ),
+    ],
+  );
+
+  factory Commitment.fromJson(Map<String, Object?> json) =>
+      Commitment.fromDto(CommitmentDto.fromJson(json));
 
   final int id;
   final String kind;
@@ -373,14 +376,17 @@ class CommitmentsSummary {
     this.installmentsLeft = 0,
   });
 
-  factory CommitmentsSummary.fromJson(Map<String, Object?> json) =>
+  factory CommitmentsSummary.fromDto(CommitmentsSummaryDto dto) =>
       CommitmentsSummary(
-        dueThisMonth: readAmount(json['dueThisMonth']) ?? 0,
-        paidThisMonth: readAmount(json['paidThisMonth']) ?? 0,
-        leftThisMonth: readAmount(json['leftThisMonth']) ?? 0,
-        overdue: _int(json['overdue']) ?? 0,
-        installmentsLeft: readAmount(json['installmentsLeft']) ?? 0,
+        dueThisMonth: dto.dueThisMonth,
+        paidThisMonth: dto.paidThisMonth,
+        leftThisMonth: dto.leftThisMonth,
+        overdue: dto.overdue,
+        installmentsLeft: dto.installmentsLeft,
       );
+
+  factory CommitmentsSummary.fromJson(Map<String, Object?> json) =>
+      CommitmentsSummary.fromDto(CommitmentsSummaryDto.fromJson(json));
 
   final num dueThisMonth;
   final num paidThisMonth;
@@ -399,21 +405,16 @@ class CommitmentsOverview {
     this.summary = const CommitmentsSummary(),
   });
 
-  factory CommitmentsOverview.fromJson(Map<String, Object?> json) =>
+  factory CommitmentsOverview.fromDto(CommitmentsOverviewDto dto) =>
       CommitmentsOverview(
-        today: json['today'] as String? ?? '',
-        items: [
-          for (final raw in json['items'] as List<Object?>? ?? const [])
-            if (raw is Map<String, Object?>) Commitment.fromJson(raw),
-        ],
-        due: [
-          for (final raw in json['due'] as List<Object?>? ?? const [])
-            if (raw is Map<String, Object?>) DueDate.fromJson(raw),
-        ],
-        summary: CommitmentsSummary.fromJson(
-          json['summary'] as Map<String, Object?>? ?? const {},
-        ),
+        today: dto.today,
+        items: [for (final item in dto.items) Commitment.fromDto(item)],
+        due: [for (final item in dto.due) DueDate.fromDto(item)],
+        summary: CommitmentsSummary.fromDto(dto.summary),
       );
+
+  factory CommitmentsOverview.fromJson(Map<String, Object?> json) =>
+      CommitmentsOverview.fromDto(CommitmentsOverviewDto.fromJson(json));
 
   final String today;
   final List<Commitment> items;
@@ -432,20 +433,16 @@ class CommitmentDetail {
     this.filingSubCategory,
   });
 
-  factory CommitmentDetail.fromJson(Map<String, Object?> json) {
-    final commitment = json['commitment'] as Map<String, Object?>? ?? const {};
-    final filing = commitment['filing'] as Map<String, Object?>? ?? const {};
-    return CommitmentDetail(
-      today: json['today'] as String? ?? '',
-      commitment: Commitment.fromJson(commitment),
-      dates: [
-        for (final raw in json['dates'] as List<Object?>? ?? const [])
-          if (raw is Map<String, Object?>) DueDate.fromJson(raw),
-      ],
-      filingCategory: _string(filing['category']),
-      filingSubCategory: _string(filing['subCategory']),
-    );
-  }
+  factory CommitmentDetail.fromDto(CommitmentDetailDto dto) => CommitmentDetail(
+    today: dto.today,
+    commitment: Commitment.fromDto(dto.commitment),
+    dates: [for (final item in dto.dates) DueDate.fromDto(item)],
+    filingCategory: _nonEmpty(dto.commitment.filing?.category),
+    filingSubCategory: _nonEmpty(dto.commitment.filing?.subCategory),
+  );
+
+  factory CommitmentDetail.fromJson(Map<String, Object?> json) =>
+      CommitmentDetail.fromDto(CommitmentDetailDto.fromJson(json));
 
   final String today;
   final Commitment commitment;
@@ -467,14 +464,16 @@ class PossiblePayment {
     this.date,
   });
 
+  factory PossiblePayment.fromDto(PossiblePaymentDto dto) => PossiblePayment(
+    id: dto.id,
+    amount: dto.amount,
+    category: dto.category,
+    description: _nonEmpty(dto.description),
+    date: DateTime.tryParse(dto.date)?.toLocal(),
+  );
+
   factory PossiblePayment.fromJson(Map<String, Object?> json) =>
-      PossiblePayment(
-        id: _int(json['id']) ?? 0,
-        amount: readAmount(json['amount']) ?? 0,
-        category: json['category'] as String? ?? '',
-        description: _string(json['description']),
-        date: DateTime.tryParse(json['date'] as String? ?? '')?.toLocal(),
-      );
+      PossiblePayment.fromDto(PossiblePaymentDto.fromJson(json));
 
   final int id;
   final num amount;
@@ -493,12 +492,15 @@ class LinkCandidate {
     this.amount,
   });
 
-  factory LinkCandidate.fromJson(Map<String, Object?> json) => LinkCandidate(
-    cashflowId: _int(json['cashflowId']) ?? 0,
-    title: json['title'] as String? ?? '',
-    dueDay: json['dueDay'] as String? ?? '',
-    amount: readAmount(json['amount']),
+  factory LinkCandidate.fromDto(LinkCandidateDto dto) => LinkCandidate(
+    cashflowId: dto.cashflowId,
+    title: dto.title,
+    dueDay: dto.dueDay,
+    amount: dto.amount,
   );
+
+  factory LinkCandidate.fromJson(Map<String, Object?> json) =>
+      LinkCandidate.fromDto(LinkCandidateDto.fromJson(json));
 
   final int cashflowId;
   final String title;
@@ -545,32 +547,26 @@ class CommitmentLink {
     this.priceTo,
   });
 
-  factory CommitmentLink.fromJson(Map<String, Object?> json) => CommitmentLink(
-    expenseId: _int(json['expenseId']) ?? 0,
-    status: json['status'] as String? ?? 'none',
-    cashflowId: _int(json['cashflowId']),
-    title: _string(json['title']),
-    number: _int(json['number']),
-    total: _int(json['total']),
-    remainingAmount: readAmount(json['remainingAmount']),
-    settlementIds: [
-      for (final id in json['settlementIds'] as List<Object?>? ?? const [])
-        if (id is num) id.toInt(),
-    ],
-    questionKey: _string(json['questionKey']),
+  factory CommitmentLink.fromDto(CommitmentLinkDto dto) => CommitmentLink(
+    expenseId: dto.expenseId,
+    status: dto.status,
+    cashflowId: dto.cashflowId,
+    title: _nonEmpty(dto.title),
+    number: dto.number,
+    total: dto.total,
+    remainingAmount: dto.remainingAmount,
+    settlementIds: dto.settlementIds ?? const [],
+    questionKey: _nonEmpty(dto.questionKey),
     candidates: [
-      for (final raw in json['candidates'] as List<Object?>? ?? const [])
-        if (raw is Map<String, Object?>) LinkCandidate.fromJson(raw),
+      for (final item in dto.candidates ?? const <LinkCandidateDto>[])
+        LinkCandidate.fromDto(item),
     ],
-    priceFrom: switch (json['priceChange']) {
-      final Map<String, Object?> change => readAmount(change['from']),
-      _ => null,
-    },
-    priceTo: switch (json['priceChange']) {
-      final Map<String, Object?> change => readAmount(change['to']),
-      _ => null,
-    },
+    priceFrom: dto.priceChange?.from,
+    priceTo: dto.priceChange?.to,
   );
+
+  factory CommitmentLink.fromJson(Map<String, Object?> json) =>
+      CommitmentLink.fromDto(CommitmentLinkDto.fromJson(json));
 
   final int expenseId;
 
@@ -600,18 +596,17 @@ class LinkQuestion {
     this.candidates = const [],
   });
 
-  factory LinkQuestion.fromJson(Map<String, Object?> json) {
-    final expense = json['expense'] as Map<String, Object?>? ?? const {};
-    return LinkQuestion(
-      key: json['key'] as String? ?? '',
-      amount: readAmount(expense['amount']) ?? 0,
-      description: _string(expense['description']),
-      candidates: [
-        for (final raw in json['candidates'] as List<Object?>? ?? const [])
-          if (raw is Map<String, Object?>) LinkCandidate.fromJson(raw),
-      ],
-    );
-  }
+  factory LinkQuestion.fromDto(LinkQuestionDto dto) => LinkQuestion(
+    key: dto.key,
+    amount: dto.expense.amount,
+    description: _nonEmpty(dto.expense.description),
+    candidates: [
+      for (final item in dto.candidates) LinkCandidate.fromDto(item),
+    ],
+  );
+
+  factory LinkQuestion.fromJson(Map<String, Object?> json) =>
+      LinkQuestion.fromDto(LinkQuestionDto.fromJson(json));
 
   final String key;
   final num amount;
@@ -624,17 +619,14 @@ class LinkQuestion {
 class CommitmentQuestions {
   const CommitmentQuestions({this.dueChecks = const [], this.links = const []});
 
-  factory CommitmentQuestions.fromJson(Map<String, Object?> json) =>
+  factory CommitmentQuestions.fromDto(CommitmentQuestionsDto dto) =>
       CommitmentQuestions(
-        dueChecks: [
-          for (final raw in json['dueChecks'] as List<Object?>? ?? const [])
-            if (raw is Map<String, Object?>) DueDate.fromJson(raw),
-        ],
-        links: [
-          for (final raw in json['links'] as List<Object?>? ?? const [])
-            if (raw is Map<String, Object?>) LinkQuestion.fromJson(raw),
-        ],
+        dueChecks: [for (final item in dto.dueChecks) DueDate.fromDto(item)],
+        links: [for (final item in dto.links) LinkQuestion.fromDto(item)],
       );
+
+  factory CommitmentQuestions.fromJson(Map<String, Object?> json) =>
+      CommitmentQuestions.fromDto(CommitmentQuestionsDto.fromJson(json));
 
   final List<DueDate> dueChecks;
   final List<LinkQuestion> links;
@@ -654,15 +646,18 @@ class SentenceCommitment {
     this.total,
   });
 
-  factory SentenceCommitment.fromJson(Map<String, Object?> json) =>
+  factory SentenceCommitment.fromDto(SentenceCommitmentDto dto) =>
       SentenceCommitment(
-        cashflowId: _int(json['cashflowId']) ?? 0,
-        title: json['title'] as String? ?? '',
-        dueDay: json['dueDay'] as String? ?? '',
-        amount: readAmount(json['amount']),
-        number: _int(json['number']),
-        total: _int(json['total']),
+        cashflowId: dto.cashflowId,
+        title: dto.title,
+        dueDay: dto.dueDay,
+        amount: dto.amount,
+        number: dto.number,
+        total: dto.total,
       );
+
+  factory SentenceCommitment.fromJson(Map<String, Object?> json) =>
+      SentenceCommitment.fromDto(SentenceCommitmentDto.fromJson(json));
 
   final int cashflowId;
   final String title;

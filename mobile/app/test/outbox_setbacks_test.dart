@@ -24,15 +24,24 @@ Map<String, Object?> _item(num amount, String category) => {
 Map<String, Object?> _parsed(
   String decision,
   List<Map<String, Object?>> items,
-) => {'decision': decision, 'items': items, 'classificationLogId': 901};
-
-Map<String, Object?> _row(int id, String key, {int? contactId}) => {
-  ..._item(50, 'أكل وشرب'),
-  'id': id,
-  'date': '2026-12-16T10:00:00.000Z',
-  'clientRequestId': key,
-  'contactId': contactId,
+) => {
+  'text': 'قهوة 50',
+  'decision': decision,
+  'items': items,
+  'classificationLogId': 901,
 };
+
+Map<String, Object?> _row(int id, String key, {int? contactId}) =>
+    sampleLedgerEntry(
+      id: id,
+      amount: 50,
+      category: 'أكل وشرب',
+      subCategory: 'عام',
+      description: 'أكل وشرب',
+      date: '2026-12-16T10:00:00.000Z',
+      clientRequestId: key,
+      contactId: contactId,
+    );
 
 OutboxItem _waiting(
   String id,

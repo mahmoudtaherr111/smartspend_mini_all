@@ -586,8 +586,8 @@
     {
       "idx": 83,
       "version": "5",
-      "when": 1798412845020,
-      "tag": "0083_admin_query_indexes",
+      "when": 1798557212077,
+      "tag": "0083_users_last_streak_at_idx",
       "breakpoints": true
     }
   ]

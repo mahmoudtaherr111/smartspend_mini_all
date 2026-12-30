@@ -315,7 +315,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   to make the automation by hand; below iOS 17, where no automation runs on its own for a message, the setup says so.
 - An Android phone reports every twelve hours when its listener was last bound (`listenerSeenAt`) and whether its battery
   setting lets it run. Access refused, the listener away for a day, or no report for two days tells the person once, in
-  the app and by a push (`bank_capture_stopped`), until it reads again (`api/lib/capture/care.ts`). The card says it is not
+  the app and by a push (`bank_capture_stopped`), until it reads again (`api/lib/capture/care.ts`; the daily job pages through all due phones within a five-minute time budget and reports told, failed and remaining counts). The card says it is not
   on, and shows the battery step and the maker's list until they are done. `purpose_questions` and `message_samples` are the user's own switches.
 - `capture_questions_enabled` (on unless set to `false`) lets users turn questions on.
 - `capture_paused_sources` (normalized across ASCII/Arabic commas and whitespace and validated against known `capture_sources` slugs, and toggled per bank via `captureAdmin.setSourcePaused`): those banks' payments are read and wait for the user instead of being recorded; the

@@ -276,7 +276,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   their priority order, then Google's `gemini-embedding-2` with each Gemini key (`ai_embedding_model` may name another
   Google model); a provider out of quota or failing rests for a minute (a quarter of an hour for a refused key) and the
   next answers. The `memory-embedding-backfill` job (every 20 minutes, in `api/boot.ts`) gives up to 40 memories a run, of
-  people whose yes to AI reading holds, the vector of the current model they lack, so changing the model fills in older memories without a burst.
+  people whose yes to AI reading holds, the vector of the current model they lack, so changing the model fills in older memories without a burst, returning its run counts (`inserted`, `failed`, etc.) so `withScheduledJobLock` records failures accurately.
 - **Sections and caps** (decision 0071; `api/services/ai-memory/sections.ts`, `api/services/ai-memory/caps.ts`, `api/services/ai-memory/episodes.ts`). Before, nothing
   bounded `ai_memory_items`: every call added a summary and up to six facts, the chat up to five items a turn, and the
   readers looked only at a recent window, so an old thing that mattered fell out of it unseen. Now every row has a
@@ -300,7 +300,10 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 - **The nightly pass** (`api/services/ai-memory/consolidation.ts`, job `memory-consolidation`, ticking hourly and running in
   the Cairo hour `memory_consolidation_hour`, 3 by default; off with `memory_consolidation_enabled`). For users with
   something to do (an end date passed, a section over its cap, a payday or income memory still to move, a digest to
-  rewrite, a change in the last day and a half), at most `memory_consolidation_max_users`: it expires what is past its
+  rewrite, a change in the last day and a half), loaded in deterministic `(userType, userId)` cursor-ordered batches
+  within a five-minute time budget while reporting remaining users (or a non-zero lower bound when stopped after a full
+  batch) on early stop without re-querying during
+  shutdown: it expires what is past its
   end (a finished follow-up closes), keeps the newest statement of a slot, merges repeats in a section (same words
   or nearly, same numbers), moves old payday and income memories to the profile (or flags one the profile disagrees with
   and cannot date as `metadata.profileConflict`, which the brief leaves out), enforces the caps, rewrites a joined

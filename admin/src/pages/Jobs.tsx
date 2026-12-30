@@ -64,6 +64,7 @@ export function Jobs() {
                 <td className="p-2">
                   {row.lastStartedAt ? dayTime(row.lastStartedAt) : "لسه"}
                   {row.lastStatus === "failed" && <div className="text-xs text-red-700 dark:text-red-400">وقعت ({row.lastErrorName})</div>}
+                  {row.lastStatus === "interrupted" && <div className="text-xs text-amber-700 dark:text-amber-400">اتقطعت عند إعادة التشغيل وهتكمل</div>}
                   {row.lastDurationMs !== null && row.lastStatus !== "failed" && <div className="text-xs text-muted-foreground">خدت {row.lastDurationMs < 1000 ? `${row.lastDurationMs} مللي` : `${(row.lastDurationMs / 1000).toFixed(1)} ث`}</div>}
                 </td>
                 <td className="p-2">{row.lastOkAt ? dayTime(row.lastOkAt) : "—"}{row.late && <div className="text-xs font-semibold text-red-700 dark:text-red-400">متأخرة</div>}</td>

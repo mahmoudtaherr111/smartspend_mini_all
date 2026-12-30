@@ -6,6 +6,7 @@ import Decimal from "decimal.js";
 import { expenses } from "../../db/schema";
 import { EXCLUDED_KINDS, movementOf } from "../../contracts/ledger-movement";
 import type { db } from "../queries/connection";
+import { entryFullColumns } from "./ledger-columns";
 import type { LedgerRow } from "./ledger-writer";
 import { labelsFromColumns, savedPurposeLabels, type PurposeColumns } from "./recording/saved-reading";
 
@@ -13,7 +14,7 @@ export const linkedLedgerFee = alias(expenses, "linked_ledger_fee");
 /** What a bundle takes from its fee row; every field is null for an entry without one. */
 type LinkedFee = { id: number | null; amount: string | null; walletId: number | null };
 const ledgerBundleColumns = {
-  entry: expenses,
+  entry: entryFullColumns,
   fee: {
     id: sql<number | null>`${linkedLedgerFee.id}`,
     amount: sql<string | null>`${linkedLedgerFee.amount}`,

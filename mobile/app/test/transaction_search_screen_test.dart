@@ -34,19 +34,19 @@ void main() {
         if (input is Map) queried = input['query'] as String?;
         return {
           'items': [
-            {
-              'id': 101,
-              'amount': 65,
-              'type': 'expense',
-              'category': 'مواصلات',
-              'subCategory': 'عام',
-              'description': 'مشوار أوبر',
-              'rawText': 'أوبر 65 جنيه',
-              'source': 'ai_parsed',
-              'date': DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
-              'createdAt': DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
-            },
+            sampleLedgerEntry(
+              id: 101,
+              amount: 65,
+              category: 'مواصلات',
+              subCategory: 'عام',
+              description: 'مشوار أوبر',
+              rawText: 'أوبر 65 جنيه',
+              source: 'ai_parsed',
+              date: DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
+            ),
           ],
+          'nextCursor': null,
+          'searchedFrom': null,
         };
       });
 
@@ -79,7 +79,10 @@ void main() {
     final api = FakeApi();
     await _openApp(tester, api: api);
 
-    api.answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
+    api.answer(
+      'expense.searchTransactions',
+      (_) => {'items': <Object?>[], 'nextCursor': null, 'searchedFrom': null},
+    );
 
     await tester.tap(find.byIcon(Icons.search_rounded).first);
     await tester.pumpAndSettle();
@@ -152,14 +155,13 @@ void main() {
         ..answer('appConfig.get', (_) => {'today': '2026-10-18'});
       await _openApp(tester, api: api);
 
-      Map<String, Object?> coffee(int id, String date) => {
-        'id': id,
-        'amount': 40,
-        'type': 'expense',
-        'category': 'أكل وشرب',
-        'description': 'قهوة $id',
-        'date': '${date}T10:00:00.000Z',
-      };
+      Map<String, Object?> coffee(int id, String date) => sampleLedgerEntry(
+        id: id,
+        amount: 40,
+        category: 'أكل وشرب',
+        description: 'قهوة $id',
+        date: '${date}T10:00:00.000Z',
+      );
       final calls = <Map<Object?, Object?>>[];
       var failNext = false;
       api.answer('expense.searchTransactions', (input) {
@@ -173,7 +175,13 @@ void main() {
             'بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.',
           );
         }
-        if (map['startDate'] != null) return {'items': <Object?>[]};
+        if (map['startDate'] != null) {
+          return {
+            'items': <Object?>[],
+            'nextCursor': null,
+            'searchedFrom': null,
+          };
+        }
         return switch (map['cursor']) {
           null => {
             'items': [coffee(3, '2026-10-10')],
@@ -244,10 +252,10 @@ void main() {
         ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
         ..answer(
           'profile.getSmartProfile',
-          (_) => {
-            'profileCompleted': true,
-            'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},
-          },
+          (_) => sampleSmartProfile(
+            profileCompleted: true,
+            financialInfo: {'hasFixedSalary': true, 'salaryDay': 25},
+          ),
         );
       final app = await _openApp(tester, api: api);
 
@@ -317,22 +325,29 @@ void main() {
           if (input is Map) listInput = input;
           return {
             'items': [
-              {
-                'id': 505,
-                'amount': '500',
-                'type': 'transfer',
-                'category': 'تحويل',
-                'subCategory': 'دين/سلفة',
-                'description': 'سلفة قديمة',
-                'contactId': 42,
-                'date': '2024-01-10T10:00:00.000Z',
-              },
+              sampleLedgerEntry(
+                id: 505,
+                amount: '500',
+                type: 'transfer',
+                category: 'تحويل',
+                subCategory: 'دين/سلفة',
+                description: 'سلفة قديمة',
+                contactId: 42,
+                date: '2024-01-10T10:00:00.000Z',
+              ),
             ],
             'nextCursor': null,
             'total': null,
           };
         })
-        ..answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
+        ..answer(
+          'expense.searchTransactions',
+          (_) => {
+            'items': <Object?>[],
+            'nextCursor': null,
+            'searchedFrom': null,
+          },
+        );
 
       final entries = await app.container.read(
         personTransactionsProvider((contactId: 42, name: 'أحمد')).future,
@@ -348,16 +363,17 @@ void main() {
     (tester) async {
       final api = FakeApi();
       await _openApp(tester, api: api);
-      Map<String, Object?> entry(int id, String date, {int? contactId}) => {
-        'id': id,
-        'amount': '500',
-        'type': 'transfer',
-        'category': 'تحويل',
-        'subCategory': 'دين/سلفة',
-        'description': 'سلفة أحمد $id',
-        'contactId': contactId,
-        'date': '${date}T10:00:00.000Z',
-      };
+      Map<String, Object?> entry(int id, String date, {int? contactId}) =>
+          sampleLedgerEntry(
+            id: id,
+            amount: '500',
+            type: 'transfer',
+            category: 'تحويل',
+            subCategory: 'دين/سلفة',
+            description: 'سلفة أحمد $id',
+            contactId: contactId,
+            date: '${date}T10:00:00.000Z',
+          );
       var lists = 0;
       api
         ..answer('expense.list', (_) {

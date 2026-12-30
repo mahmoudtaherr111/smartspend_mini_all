@@ -36,7 +36,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 18
+      "count": 13
     }
   },
   "api/business-router.security.test.ts": {
@@ -90,14 +90,6 @@
     },
     "no-console": {
       "count": 4
-    }
-  },
-  "api/jobs/monthly-behavior-job.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
     }
   },
   "api/lib/ai-gateway.ts": {
