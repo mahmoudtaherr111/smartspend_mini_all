@@ -10,6 +10,7 @@ vi.mock("../../lib/settings-cache", () => ({ getSystemSettings: vi.fn(async () =
 vi.mock("../voice/analyst/gemini", () => ({ analystKeys: vi.fn(async () => []) }));
 vi.mock("../../lib/ai-pricing", () => ({ aiCallCost: vi.fn(async () => ({ usd: 0.001, egp: 0.05, priced: true, rateSource: "published" })) }));
 
+import { setKeyErrorReporter } from "../../lib/llm-router";
 import { agentModelStep, AgentModelError, THINKING_ALLOWANCE } from "./model";
 import type { AgentStepInput } from "./types";
 
@@ -158,5 +159,32 @@ describe("agentModelStep", () => {
     );
     const answer = await agentModelStep(input());
     expect(answer).toMatchObject({ costUsd: 0, priced: false, provider: "custom", model: "unpriced-m" });
+  });
+
+  it("reports auth, billing, and invalid-key 400 errors through the shared key error reporter", async () => {
+    const reported: Array<{ slug: string; model: string; kind: string; status?: number }> = [];
+    setKeyErrorReporter((info) => reported.push({ slug: info.slug, model: info.model, kind: info.kind, status: info.status }));
+    try {
+      const cases = [
+        { status: 401, body: "invalid api key", expectedCode: "refused" },
+        { status: 402, body: "payment required", expectedCode: "refused" },
+        { status: 400, body: "API key not valid", expectedCode: "refused" },
+        { status: 400, body: "Your credit balance is too low", expectedCode: "refused" },
+      ];
+      for (const c of cases) {
+        routes.length = 0;
+        routes.push({ slug: "p", protocol: "openai", baseUrl: "https://p.example/v1", apiKey: "k", model: "m", priority: 1, providerId: 1, suppressReasoning: false });
+        fetchMock.mockResolvedValueOnce(new Response(c.body, { status: c.status }));
+        await expect(agentModelStep(input())).rejects.toMatchObject({ code: c.expectedCode });
+      }
+      expect(reported).toEqual([
+        { slug: "p", model: "m", kind: "auth", status: 401 },
+        { slug: "p", model: "m", kind: "auth", status: 402 },
+        { slug: "p", model: "m", kind: "auth", status: 400 },
+        { slug: "p", model: "m", kind: "auth", status: 400 },
+      ]);
+    } finally {
+      setKeyErrorReporter(() => {});
+    }
   });
 });

@@ -1,68 +1,152 @@
-import { db } from "../queries/connection";
 import { sql } from "drizzle-orm";
+import { expenseDailyRollups, localUsers, users } from "../../db/schema";
+import { db } from "../queries/connection";
+import { createLogger } from "../lib/log";
+import { stateDel, stateGet, stateSet } from "../lib/redis-client";
 import { refreshMonthlyInferences } from "../profile-router";
 import { businessMonthKeyRange, previousBusinessMonth, shiftMonthKey } from "../lib/app-time";
+import { schedulerIsStopping } from "../services/scheduler-lock";
+
+const log = createLogger("monthly-behavior-job");
+const PAGE = 500;
+const CURSOR_TTL_SECONDS = 48 * 3600;
+
+interface BehaviorCursor {
+  userType: "oauth" | "local";
+  lastId: number;
+}
 
 export interface MonthlyBehaviorJobResult {
   month: string;
   usersProcessed: number;
   errors: number;
+  ok: number;
+  failed: number;
+  interrupted: boolean;
   durationMs: number;
 }
 
+function cursorKeyFor(month: string): string {
+  return `job:monthly-behavior:cursor:${month}`;
+}
+
+async function readCursor(month: string): Promise<BehaviorCursor | null> {
+  const raw = await stateGet(cursorKeyFor(month));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<BehaviorCursor>;
+    if ((parsed.userType === "oauth" || parsed.userType === "local") && typeof parsed.lastId === "number" && parsed.lastId >= 0) {
+      return { userType: parsed.userType, lastId: parsed.lastId };
+    }
+  } catch {
+    // Ignore malformed cursor state and start from the beginning.
+  }
+  return null;
+}
+
 /**
- * On the 1st of a month, what each person's last closed month says about how they spend: the calendar month that ended,
- * or the last whole one from payday to payday. `month` asks for one month of everybody instead.
+ * On the 1st of a month, refreshes what each active account's last closed month says about how they spend: the
+ * calendar month that ended, or the last whole one from payday to payday. Lists candidates in pages from account
+ * activity timestamps (`last_streak_at`) and `expense_daily_rollups` (covering automatic capture and chat entries that
+ * do not bump streaks) without scanning `expenses`, and persists a resumable cursor across restarts.
  */
 export async function runMonthlyBehaviorJob(options: {
   month?: string;
+  isStopping?: () => boolean;
+  ignoreCursor?: boolean;
 } = {}): Promise<MonthlyBehaviorJobResult> {
   const startTime = performance.now();
-
   const targetMonth = options.month ?? previousBusinessMonth();
+  const prevMonth = shiftMonthKey(targetMonth, -1);
+  const from = businessMonthKeyRange(prevMonth).start;
+  const fromDay = `${prevMonth}-01`;
+  const isStopping = options.isStopping ?? schedulerIsStopping;
+  const savedCursor = options.ignoreCursor ? null : await readCursor(targetMonth);
 
-  console.log(
-    `[MonthlyBehaviorJob] Generating monthly behavior snapshots for month: ${targetMonth}...`,
-  );
+  log.info({ event: "monthly_behavior.start", month: targetMonth, resumedFrom: savedCursor ?? undefined }, "Generating monthly behavior snapshots");
 
-  // Whoever recorded something in that month or the one before it (a payday month starts there), or has a profile.
-  const from = businessMonthKeyRange(shiftMonthKey(targetMonth, -1)).start;
-  const until = businessMonthKeyRange(targetMonth).endExclusive;
-  const [activeUsers] = (await db.execute(sql`
-    SELECT DISTINCT user_id, user_type
-    FROM (
-      SELECT user_id, user_type FROM expenses WHERE date >= ${from} AND date < ${until}
-      UNION
-      SELECT user_id, user_type FROM user_profiles
-    ) AS candidates
-  `)) as unknown as [[{ user_id: number; user_type: string }]];
-
-  const users = (activeUsers as unknown as Array<{ user_id: number; user_type: string }>) || [];
   let processed = 0;
   let errors = 0;
+  let interrupted = false;
 
-  for (const u of users) {
-    try {
-      await refreshMonthlyInferences(Number(u.user_id), u.user_type, options.month);
-      processed++;
-    } catch (err: any) {
-      errors++;
-      console.warn(
-        `[MonthlyBehaviorJob] Failed to generate snapshot for ${u.user_type}:${u.user_id}:`,
-        err.message || err,
-      );
+  const tables = [
+    ["oauth", users],
+    ["local", localUsers],
+  ] as const;
+
+  for (const [userType, table] of tables) {
+    if (savedCursor && savedCursor.userType === "local" && userType === "oauth") continue;
+    let lastId = savedCursor && savedCursor.userType === userType ? savedCursor.lastId : 0;
+
+    for (;;) {
+      if (isStopping()) {
+        interrupted = true;
+        if (!options.ignoreCursor) {
+          await stateSet(cursorKeyFor(targetMonth), CURSOR_TTL_SECONDS, JSON.stringify({ userType, lastId }));
+        }
+        break;
+      }
+
+      const [rows] = (await db.execute(sql`
+        SELECT id FROM (
+          SELECT id FROM ${table}
+          WHERE last_streak_at >= ${from} AND id > ${lastId}
+          UNION
+          SELECT user_id AS id FROM ${expenseDailyRollups}
+          WHERE day >= ${fromDay}
+            AND user_type = ${userType}
+            AND business_id = 0
+            AND txn_count > 0
+            AND user_id > ${lastId}
+        ) active_accounts
+        ORDER BY id ASC
+        LIMIT ${PAGE}
+      `)) as unknown as [Array<{ id: number }>];
+      const batch = (rows ?? []).map((row) => ({ id: Number(row.id) }));
+      if (batch.length === 0) break;
+
+      for (const account of batch) {
+        if (isStopping()) {
+          interrupted = true;
+          if (!options.ignoreCursor) {
+            await stateSet(cursorKeyFor(targetMonth), CURSOR_TTL_SECONDS, JSON.stringify({ userType, lastId }));
+          }
+          break;
+        }
+        try {
+          await refreshMonthlyInferences(account.id, userType, options.month);
+          processed++;
+        } catch (err) {
+          errors++;
+          log.warn({ event: "monthly_behavior.user_failed", userType, userId: account.id, err }, "Failed to generate monthly behavior snapshot");
+        }
+        lastId = account.id;
+      }
+
+      if (interrupted) break;
+      if (!options.ignoreCursor) {
+        await stateSet(cursorKeyFor(targetMonth), CURSOR_TTL_SECONDS, JSON.stringify({ userType, lastId }));
+      }
+      if (batch.length < PAGE) break;
     }
+
+    if (interrupted) break;
+  }
+
+  if (!interrupted && !options.ignoreCursor) {
+    await stateDel(cursorKeyFor(targetMonth));
   }
 
   const durationMs = Math.round(performance.now() - startTime);
-  console.log(
-    `[MonthlyBehaviorJob] Finished for ${targetMonth}: ${processed} snapshots generated, ${errors} errors in ${durationMs}ms.`,
-  );
+  log.info({ event: "monthly_behavior.done", month: targetMonth, processed, errors, interrupted, durationMs }, "Finished monthly behavior snapshots");
 
   return {
     month: targetMonth,
     usersProcessed: processed,
     errors,
+    ok: processed,
+    failed: errors,
+    interrupted,
     durationMs,
   };
 }

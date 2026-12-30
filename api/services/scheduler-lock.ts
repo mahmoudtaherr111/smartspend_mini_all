@@ -23,6 +23,70 @@ export function schedulerIsStopping(): boolean {
   return stopping;
 }
 
+export interface JobFailureReport {
+  done?: number;
+  ok?: number;
+  failed?: number;
+  errors?: number;
+  remaining?: number;
+  templatesOk?: number;
+  templatesFailed?: number;
+  interrupted?: boolean;
+}
+
+export class JobPartialFailureError extends Error {
+  readonly code = "JOB_PARTIAL_FAILURE";
+  constructor(
+    readonly jobName: string,
+    readonly done: number,
+    readonly failed: number,
+  ) {
+    super(`Job ${jobName} failed for ${failed} of ${done + failed} items`);
+    this.name = "JobPartialFailureError";
+  }
+}
+
+/**
+ * Flags a job run as failed when items failed and either nothing succeeded or at least 10% failed.
+ * Keeps transient single-item errors on large passes from waking admins unnecessarily.
+ */
+export function excessiveJobFailure(outcome: unknown): { done: number; failed: number } | null {
+  if (!outcome || typeof outcome !== "object") return null;
+  const record = outcome as Record<string, unknown>;
+  if (typeof record.templatesFailed === "number" && Number.isFinite(record.templatesFailed) && record.templatesFailed > 0) {
+    const templatesOk =
+      typeof record.templatesOk === "number" && Number.isFinite(record.templatesOk) && record.templatesOk > 0
+        ? record.templatesOk
+        : 0;
+    if (templatesOk === 0 || record.templatesFailed / (templatesOk + record.templatesFailed) >= 0.1) {
+      return { done: templatesOk, failed: record.templatesFailed };
+    }
+  }
+  const failedRaw =
+    typeof record.failed === "number" ? record.failed : typeof record.errors === "number" ? record.errors : 0;
+  if (!Number.isFinite(failedRaw) || failedRaw <= 0) return null;
+  const doneRaw =
+    typeof record.done === "number" ? record.done :
+    typeof record.ok === "number" ? record.ok :
+    typeof record.usersProcessed === "number" ? record.usersProcessed :
+    typeof record.users === "number" ? record.users :
+    typeof record.sent === "number" ? record.sent :
+    typeof record.queued === "number" ? record.queued :
+    typeof record.expiredCount === "number" ? record.expiredCount :
+    typeof record.told === "number" ? record.told :
+    typeof record.inserted === "number" ? record.inserted :
+    0;
+  const done = Number.isFinite(doneRaw) && doneRaw > 0 ? doneRaw : 0;
+  if (done === 0 || failedRaw / (done + failedRaw) >= 0.1) return { done, failed: failedRaw };
+  return null;
+}
+
+/** Whether a job stopped early for graceful shutdown and still has remaining work to resume after restart. */
+function isJobInterrupted(outcome: unknown): boolean {
+  if (!outcome || typeof outcome !== "object") return false;
+  return (outcome as Record<string, unknown>).interrupted === true;
+}
+
 /**
  * Holds a MySQL advisory lock on a dedicated connection while one scheduled
  * job runs.  Every replica may register the cron expression safely; at most
@@ -30,14 +94,14 @@ export function schedulerIsStopping(): boolean {
  * its own pool, never from the one the job's queries use: from a shared pool,
  * jobs starting together held every connection and waited forever for more.
  */
-export async function withScheduledJobLock(jobName: string, task: () => Promise<void>): Promise<boolean> {
+export async function withScheduledJobLock(jobName: string, task: () => Promise<unknown>): Promise<boolean> {
   if (stopping) return false;
   const run = runLocked(jobName, task);
   running.add(run);
   return run.finally(() => running.delete(run));
 }
 
-async function runLocked(jobName: string, task: () => Promise<void>): Promise<boolean> {
+async function runLocked(jobName: string, task: () => Promise<unknown>): Promise<boolean> {
   const connection = await jobLockConnections().getConnection();
   const lockName = `smartspend:cron:${jobName}`;
   try {
@@ -49,8 +113,17 @@ async function runLocked(jobName: string, task: () => Promise<void>): Promise<bo
     // Only the process that took the lock ran the job, so only it records the run (api/services/job-runs.ts).
     const startedAt = new Date();
     try {
-      await task();
-      await recordJobRun({ jobName, startedAt, durationMs: Date.now() - startedAt.getTime() });
+      const outcome = await task();
+      const failure = excessiveJobFailure(outcome);
+      if (failure) {
+        throw new JobPartialFailureError(jobName, failure.done, failure.failed);
+      }
+      await recordJobRun({
+        jobName,
+        startedAt,
+        durationMs: Date.now() - startedAt.getTime(),
+        status: isJobInterrupted(outcome) ? "interrupted" : "ok",
+      });
       return true;
     } catch (error) {
       await recordJobRun({ jobName, startedAt, durationMs: Date.now() - startedAt.getTime(), error });

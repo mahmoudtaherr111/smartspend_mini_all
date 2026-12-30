@@ -5,15 +5,16 @@
  * largest category) in the approved utility template; the written analysis is made only when the person opens it in
  * the app, so nobody pays for a report no one reads.
  *
- * The job runs every hour. A person is due when their month closed in the last three days, they agreed to reports,
- * their plan has `whatsapp_report`, and no report reached them since it closed (the outbox row is the proof, so a rerun
- * or a second replica sends nothing twice). At most `whatsapp_report_max_per_run` are queued a run, which keeps an
- * unverified business under Meta's 250 people a day; whoever is left is due the next hour or the next day.
+ * The job runs every hour. A person is due when their month closed in the last three days (or later inside the same
+ * cycle if they consented before it closed and a cap delayed delivery), they agreed to reports, their plan has
+ * `whatsapp_report`, and no report reached them since it closed (the outbox row is the proof, so a rerun or a second
+ * replica sends nothing twice). `whatsapp_report_max_per_run` bounds each hourly batch, and `whatsapp_report_daily_limit`
+ * (when set) caps total monthly reports queued per Cairo day.
  */
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import { PLAN_IDS, isPlanFeatureEnabled } from "../../contracts/plan-features";
-import { localUsers, monthlyReports, users, whatsappContacts, whatsappMessages } from "../../db/schema";
-import { previousBusinessMonth } from "../lib/app-time";
+import { localUsers, monthlyReports, userProfiles, users, whatsappContacts, whatsappMessages } from "../../db/schema";
+import { businessMonthRange, previousBusinessMonth, startOfBusinessDay } from "../lib/app-time";
 import { createLogger } from "../lib/log";
 import { getSystemSettings } from "../lib/settings-cache";
 import { enqueueMessage } from "../lib/whatsapp/outbox";
@@ -80,31 +81,140 @@ interface Candidate {
   phone: string | null;
   phoneVerifiedAt: Date | null;
   waNumber: string | null;
+  contactCreatedAt: Date | null;
 }
 
-async function candidates(reportPlans: string[]): Promise<Candidate[]> {
+export const CANDIDATE_BATCH_SIZE = 1_000;
+
+/**
+ * Yields eligible candidates in bounded pages of `batchSize` contacts and chunked `inArray` account lookups so callers
+ * never send an unbounded `IN (...)` list and stop querying as soon as `cap` reports are queued. Excludes calendar-month
+ * accounts already reported since the current month started, keeping idle runs fast.
+ */
+async function* candidateBatches(
+  reportPlans: string[],
+  now: Date,
+  batchSize = CANDIDATE_BATCH_SIZE,
+): AsyncGenerator<Candidate[]> {
+  if (!reportPlans.length) return;
   const db = getDb();
-  // Only people who agreed to reports and did not opt out can receive one.
-  const consented = await db
-    .select({ userId: whatsappContacts.userId, userType: whatsappContacts.userType, waNumber: whatsappContacts.waNumber })
-    .from(whatsappContacts)
-    .where(and(eq(whatsappContacts.reportsConsent, true), isNull(whatsappContacts.optedOutAt)));
-  if (!consented.length || !reportPlans.length) return [];
-  const local = consented.filter((row) => row.userType === "local").map((row) => row.userId);
-  const oauth = consented.filter((row) => row.userType === "oauth").map((row) => row.userId);
-  const numbers = new Map(consented.map((row) => [`${row.userType}:${row.userId}`, row.waNumber]));
-  const [localRows, oauthRows] = await Promise.all([
-    local.length
-      ? db.select({ id: localUsers.id, plan: localUsers.plan, phone: localUsers.phone, phoneVerifiedAt: localUsers.phoneVerifiedAt }).from(localUsers).where(and(inArray(localUsers.id, local), inArray(localUsers.plan, reportPlans)))
-      : Promise.resolve([]),
-    oauth.length
-      ? db.select({ id: users.id, plan: users.plan }).from(users).where(and(inArray(users.id, oauth), inArray(users.plan, reportPlans)))
-      : Promise.resolve([]),
-  ]);
-  return [
-    ...localRows.map((row) => ({ id: row.id, type: "local" as const, plan: String(row.plan), phone: row.phone ?? null, phoneVerifiedAt: row.phoneVerifiedAt ?? null, waNumber: numbers.get(`local:${row.id}`) ?? null })),
-    ...oauthRows.map((row) => ({ id: row.id, type: "oauth" as const, plan: String(row.plan), phone: null, phoneVerifiedAt: null, waNumber: numbers.get(`oauth:${row.id}`) ?? null })),
-  ];
+  const monthStart = businessMonthRange(now).start;
+  const size = Math.max(1, batchSize);
+  let afterId = 0;
+
+  for (;;) {
+    // Only people who agreed to reports, did not opt out, and (for default calendar-month cycles) have not already
+    // received a report in the current Cairo month. Custom payday accounts are checked per exact cycle.closedAt below.
+    const consented = await db
+      .select({
+        id: whatsappContacts.id,
+        userId: whatsappContacts.userId,
+        userType: whatsappContacts.userType,
+        waNumber: whatsappContacts.waNumber,
+        contactCreatedAt: whatsappContacts.createdAt,
+      })
+      .from(whatsappContacts)
+      .where(
+        and(
+          gt(whatsappContacts.id, afterId),
+          eq(whatsappContacts.reportsConsent, true),
+          isNull(whatsappContacts.optedOutAt),
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${whatsappMessages} wm
+            WHERE wm.user_id = ${whatsappContacts.userId}
+              AND wm.user_type = ${whatsappContacts.userType}
+              AND wm.purpose = 'report'
+              AND wm.template_name = ${MONTHLY_REPORT_TEMPLATE.name}
+              AND wm.created_at >= ${monthStart}
+              AND NOT EXISTS (
+                SELECT 1 FROM ${userProfiles} up
+                WHERE up.user_id = ${whatsappContacts.userId}
+                  AND up.user_type = ${whatsappContacts.userType}
+                  AND (
+                    (JSON_TYPE(JSON_EXTRACT(up.financial_info, '$.salaryDay')) IN ('INTEGER', 'DOUBLE')
+                      AND CAST(JSON_EXTRACT(up.financial_info, '$.salaryDay') AS UNSIGNED) > 1)
+                    OR (JSON_TYPE(JSON_EXTRACT(up.preferences, '$.salaryDay')) IN ('INTEGER', 'DOUBLE')
+                      AND CAST(JSON_EXTRACT(up.preferences, '$.salaryDay') AS UNSIGNED) > 1)
+                  )
+              )
+          )`,
+        ),
+      )
+      .orderBy(asc(whatsappContacts.id))
+      .limit(size);
+
+    if (!consented.length) break;
+
+    const meta = new Map(consented.map((row) => [`${row.userType}:${row.userId}`, row]));
+    const localIds = consented.filter((row) => row.userType === "local").map((row) => row.userId);
+    const oauthIds = consented.filter((row) => row.userType === "oauth").map((row) => row.userId);
+
+    for (let i = 0; i < Math.max(localIds.length, oauthIds.length); i += size) {
+      const localChunk = localIds.slice(i, i + size);
+      const oauthChunk = oauthIds.slice(i, i + size);
+      const [localRows, oauthRows] = await Promise.all([
+        localChunk.length
+          ? db
+              .select({ id: localUsers.id, plan: localUsers.plan, phone: localUsers.phone, phoneVerifiedAt: localUsers.phoneVerifiedAt })
+              .from(localUsers)
+              .where(and(inArray(localUsers.id, localChunk), inArray(localUsers.plan, reportPlans)))
+          : Promise.resolve([]),
+        oauthChunk.length
+          ? db
+              .select({ id: users.id, plan: users.plan })
+              .from(users)
+              .where(and(inArray(users.id, oauthChunk), inArray(users.plan, reportPlans)))
+          : Promise.resolve([]),
+      ]);
+      const batch: Candidate[] = [
+        ...localRows.map((row) => {
+          const m = meta.get(`local:${row.id}`);
+          return {
+            id: row.id,
+            type: "local" as const,
+            plan: String(row.plan),
+            phone: row.phone ?? null,
+            phoneVerifiedAt: row.phoneVerifiedAt ?? null,
+            waNumber: m?.waNumber ?? null,
+            contactCreatedAt: m?.contactCreatedAt ?? null,
+          };
+        }),
+        ...oauthRows.map((row) => {
+          const m = meta.get(`oauth:${row.id}`);
+          return {
+            id: row.id,
+            type: "oauth" as const,
+            plan: String(row.plan),
+            phone: null,
+            phoneVerifiedAt: null,
+            waNumber: m?.waNumber ?? null,
+            contactCreatedAt: m?.contactCreatedAt ?? null,
+          };
+        }),
+      ];
+      if (batch.length > 0) yield batch;
+    }
+
+    const lastId = consented[consented.length - 1]?.id;
+    if (consented.length < size || typeof lastId !== "number") break;
+    afterId = lastId;
+  }
+}
+
+/** How many monthly report messages have already been queued today (Cairo day). */
+async function sentReportsToday(now: Date): Promise<number> {
+  const dayStart = startOfBusinessDay(now);
+  const [row] = await getDb()
+    .select({ total: count() })
+    .from(whatsappMessages)
+    .where(
+      and(
+        eq(whatsappMessages.purpose, "report"),
+        eq(whatsappMessages.templateName, MONTHLY_REPORT_TEMPLATE.name),
+        gte(whatsappMessages.createdAt, dayStart),
+      ),
+    );
+  return Number(row?.total ?? 0);
 }
 
 /** Whether a monthly report already went to this person since `since` (queued, sent or delivered). */
@@ -142,50 +252,68 @@ export interface MonthlyReportRun {
   due: number;
   queued: number;
   skipped: number;
+  failed: number;
 }
 
-export async function runMonthlyReportJob(now = new Date()): Promise<MonthlyReportRun> {
-  const run: MonthlyReportRun = { due: 0, queued: 0, skipped: 0 };
+export async function runMonthlyReportJob(
+  now = new Date(),
+  options: { candidateBatchSize?: number } = {},
+): Promise<MonthlyReportRun> {
+  const run: MonthlyReportRun = { due: 0, queued: 0, skipped: 0, failed: 0 };
   const settings = await getSystemSettings();
   if (settings.whatsapp_reports_enabled === "false") return run;
   const hour = Math.min(Math.max(Number.parseInt(settings.whatsapp_report_hour || "10", 10) || 10, 0), 23);
   const hourNow = cairoHour(now);
   // From the console's hour to nine in the evening; nobody is woken by a report.
   if (hourNow < hour || hourNow > 21) return run;
-  const cap = Math.max(1, Number.parseInt(settings.whatsapp_report_max_per_run || "200", 10) || 200);
+  const perRunCap = Math.max(1, Number.parseInt(settings.whatsapp_report_max_per_run || "200", 10) || 200);
+  const dailyLimitRaw = Number.parseInt(settings.whatsapp_report_daily_limit || "", 10);
+  let cap = perRunCap;
+  if (Number.isFinite(dailyLimitRaw) && dailyLimitRaw > 0) {
+    const remainingDaily = dailyLimitRaw - (await sentReportsToday(now));
+    if (remainingDaily <= 0) return run;
+    cap = Math.min(perRunCap, remainingDaily);
+  }
   const reportPlans = PLAN_IDS.filter((plan) => isPlanFeatureEnabled(settings, plan, "whatsapp_report"));
 
-  for (const candidate of await candidates(reportPlans)) {
-    if (run.queued >= cap) break;
-    try {
-      const ctx = { userId: candidate.id, userType: candidate.type };
-      const profile = await getProfileSnapshot(ctx).catch(() => null);
-      const cycle = closedCycle(now, profile?.salaryDay ?? undefined);
-      if (!cycle) continue;
-      run.due += 1;
-      if (await alreadyReported(candidate, cycle.closedAt)) {
-        run.skipped += 1;
-        continue;
-      }
-      const smart = await getSmartProfile(candidate.id, candidate.type).catch(() => null);
-      if (smart && !wantsWhatsappReport(smart.preferences as Record<string, unknown> | undefined)) {
-        run.skipped += 1;
-        continue;
-      }
-      // Send only to a linked WhatsApp number or a proved phone number, never an unproved sign-up or profile number.
-      const to = candidate.waNumber ?? (candidate.phoneVerifiedAt ? candidate.phone : null);
-      if (!to) {
-        run.skipped += 1;
-        continue;
-      }
-      const financeCtx = { ...ctx, salaryDay: profile?.salaryDay };
-      const input = { period: "custom" as const, startDate: cycle.period.startDate, endDate: cycle.period.endDate };
-      const [summary, breakdown] = await Promise.all([getFinanceSummary(financeCtx, input), getFinanceBreakdown(financeCtx, { ...input, limit: 3 })]);
-      const top = breakdown.items[0];
-      const label = cycleLabel(cycle.period.startDate, cycle.period.endDate, cycle.period.salaryDay);
-      const monthKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(cycle.period.startDate);
-      // The closed month's figures, kept for the app and the call (no written analysis: that is made on opening).
-      const row = {
+  for await (const batch of candidateBatches(reportPlans, now, options.candidateBatchSize)) {
+    for (const candidate of batch) {
+      if (run.queued >= cap) break;
+      try {
+        const ctx = { userId: candidate.id, userType: candidate.type };
+        const profile = await getProfileSnapshot(ctx).catch(() => null);
+        const salaryDay = profile?.salaryDay ?? undefined;
+        // Anyone whose WhatsApp contact existed before their cycle closed stays due until sent, even if a cap delayed delivery past day 3.
+        const broadCycle = closedCycle(now, salaryDay, 28);
+        const cycle =
+          broadCycle && candidate.contactCreatedAt && candidate.contactCreatedAt.getTime() <= broadCycle.closedAt.getTime()
+            ? broadCycle
+            : closedCycle(now, salaryDay, 3);
+        if (!cycle) continue;
+        run.due += 1;
+        if (await alreadyReported(candidate, cycle.closedAt)) {
+          run.skipped += 1;
+          continue;
+        }
+        const smart = await getSmartProfile(candidate.id, candidate.type).catch(() => null);
+        if (smart && !wantsWhatsappReport(smart.preferences as Record<string, unknown> | undefined)) {
+          run.skipped += 1;
+          continue;
+        }
+        // Send only to a linked WhatsApp number or a proved phone number, never an unproved sign-up or profile number.
+        const to = candidate.waNumber ?? (candidate.phoneVerifiedAt ? candidate.phone : null);
+        if (!to) {
+          run.skipped += 1;
+          continue;
+        }
+        const financeCtx = { ...ctx, salaryDay: profile?.salaryDay };
+        const input = { period: "custom" as const, startDate: cycle.period.startDate, endDate: cycle.period.endDate };
+        const [summary, breakdown] = await Promise.all([getFinanceSummary(financeCtx, input), getFinanceBreakdown(financeCtx, { ...input, limit: 3 })]);
+        const top = breakdown.items[0];
+        const label = cycleLabel(cycle.period.startDate, cycle.period.endDate, cycle.period.salaryDay);
+        const monthKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(cycle.period.startDate);
+        // The closed month's figures, kept for the app and the call (no written analysis: that is made on opening).
+        const row = {
           userId: candidate.id,
           userType: candidate.type,
           month: monthKey,
@@ -196,26 +324,28 @@ export async function runMonthlyReportJob(now = new Date()): Promise<MonthlyRepo
           dailyAverage: summary.dailyAverageExpense.toFixed(2),
           highestDay: null,
           insights: JSON.stringify({ source: "monthly_report_delivery", period: label, salaryDay: cycle.period.salaryDay }),
-      };
-      await keepReportRow(row).catch((error: unknown) =>
-        log.warn({ err: error, event: "monthly_report.row_failed", userId: candidate.id }, "The report row was not kept"),
-      );
-      const outcome = await enqueueMessage({
-        owner: { userId: candidate.id, userType: candidate.type },
-        to,
-        purpose: "report",
-        message: monthlyReportMessage(label, formatPounds(summary.totalExpense), top ? displayFinanceCategory(top.name) : "مفيش مصاريف"),
-      });
-      if (outcome.enqueued) run.queued += 1;
-      else {
-        run.skipped += 1;
-        log.warn({ event: "monthly_report.enqueue_refused", userId: candidate.id, error: outcome.error }, "A monthly report was not queued");
+        };
+        await keepReportRow(row).catch((error: unknown) =>
+          log.warn({ err: error, event: "monthly_report.row_failed", userId: candidate.id }, "The report row was not kept"),
+        );
+        const outcome = await enqueueMessage({
+          owner: { userId: candidate.id, userType: candidate.type },
+          to,
+          purpose: "report",
+          message: monthlyReportMessage(label, formatPounds(summary.totalExpense), top ? displayFinanceCategory(top.name) : "مفيش مصاريف"),
+        });
+        if (outcome.enqueued) run.queued += 1;
+        else {
+          run.skipped += 1;
+          log.warn({ event: "monthly_report.enqueue_refused", userId: candidate.id, error: outcome.error }, "A monthly report was not queued");
+        }
+      } catch (error) {
+        run.failed += 1;
+        log.error({ err: error, event: "monthly_report.failed", userId: candidate.id }, "A monthly report failed");
       }
-    } catch (error) {
-      run.skipped += 1;
-      log.error({ err: error, event: "monthly_report.failed", userId: candidate.id }, "A monthly report failed");
     }
+    if (run.queued >= cap) break;
   }
-  if (run.due) log.info({ event: "monthly_report.run", ...run }, "Monthly reports queued");
+  if (run.due || run.failed) log.info({ event: "monthly_report.run", ...run }, "Monthly reports queued");
   return run;
 }

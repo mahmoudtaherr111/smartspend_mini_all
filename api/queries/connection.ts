@@ -1,8 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "../../db/schema";
 import * as relations from "../../db/relations";
-import { withPasswordSignIn } from "../../db/sign-in";
+import { areMigrationsCurrent } from "../../db/app-stop";
+import { mysqlConnectionConfig } from "../../db/sign-in";
 import { env } from "../lib/env";
 import { hideQueryValuesFromConsole } from "../lib/log";
 import { limitPool } from "./limits";
@@ -12,8 +16,16 @@ hideQueryValuesFromConsole();
 
 const CONNECTIONS = env.NODE_ENV === "production" ? 30 : 10;
 
+const dbConfig = mysqlConnectionConfig(env.DATABASE_URL, {
+  host: env.DB_HOST,
+  port: env.DB_PORT,
+  user: env.DB_USER,
+  password: env.DB_PASSWORD,
+  database: env.DB_NAME,
+});
+
 export const mysqlPool = mysql.createPool({
-  uri: withPasswordSignIn(env.DATABASE_URL),
+  ...dbConfig,
   charset: "utf8mb4",
   waitForConnections: true,
   connectionLimit: CONNECTIONS,
@@ -50,7 +62,7 @@ let jobLockPool: mysql.Pool | undefined;
  */
 export function jobLockConnections(): mysql.Pool {
   jobLockPool ??= mysql.createPool({
-    uri: withPasswordSignIn(env.DATABASE_URL),
+    ...dbConfig,
     charset: "utf8mb4",
     waitForConnections: true,
     connectionLimit: 40,
@@ -155,6 +167,71 @@ export async function databaseAnswers(): Promise<boolean> {
     });
   const limit = new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000).unref());
   return Promise.race([probe, limit]);
+}
+
+let expectedMigrationWhens: number[] | null | undefined;
+let migrationsCache: { ready: boolean; checkedAt: number } | null = null;
+let migrationsProbe: Promise<boolean> | null = null;
+
+function loadExpectedMigrationWhens(): number[] | null {
+  if (expectedMigrationWhens !== undefined) return expectedMigrationWhens;
+  const candidates = [
+    path.resolve(process.cwd(), "db/migrations/meta/_journal.json"),
+    fileURLToPath(new URL("../db/migrations/meta/_journal.json", import.meta.url)),
+    fileURLToPath(new URL("../../db/migrations/meta/_journal.json", import.meta.url)),
+  ];
+  for (const file of candidates) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { entries?: Array<{ when?: unknown }> };
+      if (!Array.isArray(parsed.entries)) continue;
+      expectedMigrationWhens = parsed.entries
+        .map((entry) => Number(entry.when))
+        .filter((when) => Number.isFinite(when));
+      return expectedMigrationWhens;
+    } catch {
+      // Try next candidate path.
+    }
+  }
+  expectedMigrationWhens = null;
+  return null;
+}
+
+export function resetMigrationsReadyCache(): void {
+  migrationsCache = null;
+  expectedMigrationWhens = undefined;
+}
+
+/**
+ * Whether every migration in `db/migrations/meta/_journal.json` is recorded in `__drizzle_migrations`.
+ * Cached briefly so `/ready` probes stay cheap (60s when current, 5s while pending or failing).
+ */
+export async function migrationsReady(): Promise<boolean> {
+  const now = Date.now();
+  if (migrationsCache) {
+    const ttl = migrationsCache.ready ? 60_000 : 5_000;
+    if (now - migrationsCache.checkedAt < ttl) return migrationsCache.ready;
+  }
+  migrationsProbe ??= (async () => {
+    const expected = loadExpectedMigrationWhens();
+    if (!expected) return false;
+    try {
+      const [rows] = await mysqlPool.query<mysql.RowDataPacket[]>(
+        "SELECT `hash`, `created_at` FROM `__drizzle_migrations`",
+      );
+      return areMigrationsCurrent(expected, rows as Array<{ hash?: string | null; created_at: number | string | null }>);
+    } catch {
+      return false;
+    }
+  })()
+    .then((ready) => {
+      migrationsCache = { ready, checkedAt: Date.now() };
+      return ready;
+    })
+    .finally(() => {
+      migrationsProbe = null;
+    });
+  const limit = new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000).unref());
+  return Promise.race([migrationsProbe, limit]);
 }
 
 export function getPoolMetrics() {

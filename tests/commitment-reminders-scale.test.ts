@@ -120,7 +120,7 @@ describe.runIf(ready)("commitment reminders for 6,000 people due the same day", 
     expect(Number(looked.count)).toBe(0);
     const before = pushed.length;
     const started = Date.now();
-    expect(await deliverCommitmentReminders(at(11))).toEqual({ sent: 0, whatsapp: 0 });
+    expect(await deliverCommitmentReminders(at(11))).toEqual({ sent: 0, whatsapp: 0, failed: 0 });
     expect(Date.now() - started).toBeLessThan(1000);
     expect(pushed).toHaveLength(before);
     const [plan] = await db.execute(sql`EXPLAIN SELECT user_id FROM scheduled_cashflows WHERE status = 'active' AND reminders_enabled = 1 AND (next_reminder_at IS NULL OR next_reminder_at <= NOW()) ORDER BY next_reminder_at LIMIT 300`);

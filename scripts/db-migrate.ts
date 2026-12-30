@@ -19,7 +19,7 @@ import * as dotenv from "dotenv";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import mysql, { type Connection, type RowDataPacket } from "mysql2/promise";
 import { appStopRow, needsAppStopped } from "../db/app-stop";
-import { withPasswordSignIn } from "../db/sign-in";
+import { mysqlConnectionConfig, type DatabaseConnectionOverrides } from "../db/sign-in";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../db/migrations", import.meta.url));
 
@@ -49,6 +49,8 @@ export interface MigrateOptions {
   pauseMs?: number;
   /** The caller's word that no server and no job uses the database. */
   appStopped?: boolean;
+  /** Optional separate connection fields so passwords with reserved URL characters need no encoding. */
+  connection?: DatabaseConnectionOverrides;
   say?: (line: string) => void;
 }
 
@@ -112,11 +114,12 @@ export async function migrate(url: string, chosen: MigrateOptions = {}): Promise
     attempts: 60,
     pauseMs: 2_000,
     appStopped: false,
+    connection: {},
     say: (line) => console.log(line),
     ...chosen,
   };
   const journal = `\`${options.journalTable}\``;
-  const connection = await mysql.createConnection({ uri: withPasswordSignIn(url), charset: "utf8mb4" });
+  const connection = await mysql.createConnection({ ...mysqlConnectionConfig(url, options.connection), charset: "utf8mb4" });
   try {
     const [lock] = await connection.query<RowDataPacket[]>("SELECT GET_LOCK('smartspend:migrate', 0) AS held");
     if (Number(lock[0]?.held) !== 1) throw new Error("Another migration is running on this database.");
@@ -173,7 +176,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const largeRows = Number(process.env.MIGRATE_LARGE_TABLE_ROWS);
   const appStopped = process.argv.includes("--app-stopped");
-  migrate(url, { appStopped, ...(largeRows > 0 ? { largeRows } : {}) }).catch((error) => {
+  const connection: DatabaseConnectionOverrides = {
+    ...(process.env.DB_HOST !== undefined ? { host: process.env.DB_HOST } : {}),
+    ...(process.env.DB_PORT !== undefined ? { port: process.env.DB_PORT } : {}),
+    ...(process.env.DB_USER !== undefined ? { user: process.env.DB_USER } : {}),
+    ...(process.env.DB_PASSWORD !== undefined ? { password: process.env.DB_PASSWORD } : {}),
+    ...(process.env.DB_NAME !== undefined ? { database: process.env.DB_NAME } : {}),
+  };
+  migrate(url, { appStopped, connection, ...(largeRows > 0 ? { largeRows } : {}) }).catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(error instanceof AppMustStop ? NEEDS_APP_STOPPED : 1);
   });

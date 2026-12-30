@@ -40,6 +40,10 @@ export interface MessageOwner {
 
 /** Waits before the 2nd to 6th try; after the sixth a message has failed. */
 const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 12 * 3_600_000];
+export const MAX_OUTBOX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
+/** How long a row may stay claimed in `sending` before the reaper recovers it. */
+export const SENDING_TIMEOUT_MS = 5 * 60_000;
+const REQUEUE_ON_TIMEOUT = new Set(["report", "reminder"]);
 
 /** When to try again after `attempts` tries, or null when there is no try left. */
 export function nextAttemptAt(attempts: number, now: Date): Date | null {
@@ -230,20 +234,21 @@ export async function sendMessageNow(
     params: null,
     status: "sending",
     attempts: 1,
+    nextAttemptAt: new Date(Date.now() + SENDING_TIMEOUT_MS),
   });
   const id = Number((inserted as { insertId?: number }).insertId);
   try {
     const { messageId } = await send(config, input.to, input.message);
     await db
       .update(whatsappMessages)
-      .set({ status: "sent", metaMessageId: messageId, sentAt: new Date() })
+      .set({ status: "sent", metaMessageId: messageId, sentAt: new Date(), nextAttemptAt: null })
       .where(eq(whatsappMessages.id, id));
     return { id, messageId };
   } catch (error) {
     const code = error instanceof WhatsAppApiError ? (error.code ?? null) : null;
     await db
       .update(whatsappMessages)
-      .set({ status: "failed", errorCode: code, failedAt: new Date() })
+      .set({ status: "failed", errorCode: code, failedAt: new Date(), nextAttemptAt: null })
       .where(eq(whatsappMessages.id, id));
     log.warn(
       { event: "whatsapp.send_failed", messageRowId: id, purpose: input.purpose, code, phone: phoneTail(input.to) },
@@ -253,6 +258,54 @@ export async function sendMessageNow(
   }
 }
 
+/**
+ * Recovers rows stranded in `sending` past `SENDING_TIMEOUT_MS` (for example after a process crash mid-request).
+ * Reports and reminders with attempts remaining are re-queued; every other message is marked failed.
+ */
+export async function reapStuckSending(now = new Date()): Promise<{ requeued: number; failed: number }> {
+  const db = getDb();
+  const staleBefore = new Date(now.getTime() - SENDING_TIMEOUT_MS);
+  const stuck = await db
+    .select({
+      id: whatsappMessages.id,
+      purpose: whatsappMessages.purpose,
+      attempts: whatsappMessages.attempts,
+    })
+    .from(whatsappMessages)
+    .where(
+      and(
+        eq(whatsappMessages.status, "sending"),
+        or(
+          lte(whatsappMessages.nextAttemptAt, now),
+          and(isNull(whatsappMessages.nextAttemptAt), lte(whatsappMessages.createdAt, staleBefore)),
+        ),
+      ),
+    )
+    .orderBy(asc(whatsappMessages.id))
+    .limit(100);
+  let requeued = 0;
+  let failed = 0;
+  for (const row of stuck) {
+    const retry = REQUEUE_ON_TIMEOUT.has(row.purpose) && row.attempts < MAX_OUTBOX_ATTEMPTS;
+    const [updated] = await db
+      .update(whatsappMessages)
+      .set(
+        retry
+          ? { status: "queued", nextAttemptAt: now }
+          : { status: "failed", failedAt: now, nextAttemptAt: null },
+      )
+      .where(and(eq(whatsappMessages.id, row.id), eq(whatsappMessages.status, "sending")));
+    if (affected(updated) === 0) continue;
+    if (retry) requeued += 1;
+    else failed += 1;
+    log.warn(
+      { event: "whatsapp.outbox.stuck_sending", messageRowId: row.id, purpose: row.purpose, attempts: row.attempts, action: retry ? "requeued" : "failed" },
+      "Recovered a WhatsApp message left in sending",
+    );
+  }
+  return { requeued, failed };
+}
+
 /** Sends the queued messages that are due, at most `limit`; the protected job calls it every minute. */
 export async function processOutbox(
   options: { limit?: number; now?: Date } = {},
@@ -260,23 +313,24 @@ export async function processOutbox(
   send: typeof sendTemplate = sendTemplate,
 ): Promise<{ sent: number; retrying: number; failed: number }> {
   const outcome = { sent: 0, retrying: 0, failed: 0 };
-  if (!config) return outcome;
   const now = options.now ?? new Date();
+  const reaped = await reapStuckSending(now);
+  outcome.failed += reaped.failed;
+  if (!config) return outcome;
   const db = getDb();
-  // At the month's ceiling broadcasts wait; what a person asked for still goes. One held too long is cancelled.
+  // Cancel any broadcast sitting queued past HELD_BROADCAST_MS (even if the month rolled over, an offer goes stale).
+  await db
+    .update(whatsappMessages)
+    .set({ status: "cancelled", nextAttemptAt: null })
+    .where(
+      and(
+        eq(whatsappMessages.status, "queued"),
+        eq(whatsappMessages.purpose, "broadcast"),
+        lte(sql`COALESCE(${whatsappMessages.nextAttemptAt}, ${whatsappMessages.createdAt})`, new Date(now.getTime() - HELD_BROADCAST_MS)),
+      ),
+    );
+  // At the month's ceiling broadcasts wait; what a person asked for still goes.
   const held = await ceilingReached(await getSystemSettings(), now);
-  if (held) {
-    await db
-      .update(whatsappMessages)
-      .set({ status: "cancelled" })
-      .where(
-        and(
-          eq(whatsappMessages.status, "queued"),
-          eq(whatsappMessages.purpose, "broadcast"),
-          lte(sql`COALESCE(${whatsappMessages.nextAttemptAt}, ${whatsappMessages.createdAt})`, new Date(now.getTime() - HELD_BROADCAST_MS)),
-        ),
-      );
-  }
   const due = await db
     .select()
     .from(whatsappMessages)
@@ -287,24 +341,24 @@ export async function processOutbox(
         or(isNull(whatsappMessages.nextAttemptAt), lte(whatsappMessages.nextAttemptAt, now)),
       ),
     )
-    .orderBy(asc(whatsappMessages.id))
+    .orderBy(sql`CASE WHEN ${whatsappMessages.purpose} = 'broadcast' THEN 1 ELSE 0 END`, asc(whatsappMessages.id))
     .limit(options.limit ?? 50);
 
   for (const row of due) {
-    // Claim it: only the run that moves it from queued sends it.
+    // Claim it with a lease expiry: only the run that moves it from queued sends it.
     const [claim] = await db
       .update(whatsappMessages)
-      .set({ status: "sending", attempts: row.attempts + 1 })
+      .set({ status: "sending", attempts: row.attempts + 1, nextAttemptAt: new Date(now.getTime() + SENDING_TIMEOUT_MS) })
       .where(and(eq(whatsappMessages.id, row.id), eq(whatsappMessages.status, "queued")));
     if (affected(claim) === 0) continue;
     if (!row.recipient || !row.templateName) {
-      await db.update(whatsappMessages).set({ status: "failed", failedAt: new Date() }).where(eq(whatsappMessages.id, row.id));
+      await db.update(whatsappMessages).set({ status: "failed", failedAt: new Date(), nextAttemptAt: null }).where(eq(whatsappMessages.id, row.id));
       outcome.failed += 1;
       continue;
     }
     // Consent is asked again at the moment of sending: a row can wait in the queue long enough to be withdrawn.
     if (await withdrawnSince(row)) {
-      await db.update(whatsappMessages).set({ status: "cancelled" }).where(eq(whatsappMessages.id, row.id));
+      await db.update(whatsappMessages).set({ status: "cancelled", nextAttemptAt: null }).where(eq(whatsappMessages.id, row.id));
       continue;
     }
 
@@ -318,7 +372,7 @@ export async function processOutbox(
       });
       await db
         .update(whatsappMessages)
-        .set({ status: "sent", metaMessageId: messageId, sentAt: new Date(), errorCode: null })
+        .set({ status: "sent", metaMessageId: messageId, sentAt: new Date(), errorCode: null, nextAttemptAt: null })
         .where(eq(whatsappMessages.id, row.id));
       outcome.sent += 1;
     } catch (error) {
@@ -330,7 +384,7 @@ export async function processOutbox(
         .set(
           retryAt
             ? { status: "queued", nextAttemptAt: retryAt, errorCode: code }
-            : { status: "failed", failedAt: new Date(), errorCode: code },
+            : { status: "failed", failedAt: new Date(), errorCode: code, nextAttemptAt: null },
         )
         .where(eq(whatsappMessages.id, row.id));
       if (retryAt) outcome.retrying += 1;

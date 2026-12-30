@@ -8,3 +8,19 @@ export const needsAppStopped = (migrationSql: string): boolean => /^-- needs: ap
 
 /** The journal row of such a migration. `app_stops` in `scripts/vps/lib.sh` reads it. */
 export const appStopRow = (tag: string): string => `app-stopped:${tag}`;
+
+/** True when every migration timestamp in `_journal.json` has been recorded (ignoring `app-stopped:` markers). */
+export function areMigrationsCurrent(
+  expectedWhens: readonly number[],
+  recordedRows: ReadonlyArray<{ hash?: string | null; created_at: number | string | null }>,
+): boolean {
+  if (expectedWhens.length === 0) return true;
+  const recordedWhens = new Set<number>();
+  for (const row of recordedRows) {
+    if (typeof row.hash === "string" && row.hash.startsWith("app-stopped:")) continue;
+    if (row.created_at === null || row.created_at === undefined || row.created_at === "") continue;
+    const when = Number(row.created_at);
+    if (Number.isFinite(when)) recordedWhens.add(when);
+  }
+  return expectedWhens.every((when) => recordedWhens.has(when));
+}

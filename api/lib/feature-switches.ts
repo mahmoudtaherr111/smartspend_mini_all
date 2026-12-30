@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { westernDigits } from "../../contracts/arabic-text";
 import { generalCostUsdSince, voiceCostUsdSince } from "./ai-ledger";
 import { startOfBusinessDay } from "./app-time";
 import { createLogger } from "./log";
@@ -200,21 +201,32 @@ export async function assertDailyVoiceCost(settings?: Record<string, string>): P
   if (capUsd > 0) holdToCeiling("voice", capUsd, await costReading("voice"));
 }
 
-/** The day's AI ceiling in USD for everybody together. 0 means none. */
+/** Parses a USD cap setting, failing closed to its default when empty or unreadable. Only an explicit 0 means no cap. */
+function parseCapUsd(raw: string | undefined, fallbackRaw: string): number {
+  const fallback = Number(fallbackRaw) || 0;
+  if (raw === undefined) return fallback;
+  const normalized = westernDigits(String(raw)).trim();
+  if (!normalized || !/^\d+(\.\d+)?$/.test(normalized)) return fallback;
+  const num = Number(normalized);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
+/** The day's AI ceiling in USD for everybody together. 0 means none; unreadable values fall back to the default. */
 export function dailyAiCapUsd(settings: Record<string, string>): number {
-  return Number(settings.ai_daily_cost_cap_usd ?? settingDefaults().ai_daily_cost_cap_usd) || 0;
+  return parseCapUsd(settings.ai_daily_cost_cap_usd, settingDefaults().ai_daily_cost_cap_usd);
 }
 
 /** The part of a day's ceiling the free plan may use, from 0.01 to 1 (`ai_daily_free_share_percent`). */
 export function freePlanShare(settings: Record<string, string>): number {
   const fallback = Number(settingDefaults().ai_daily_free_share_percent);
-  const percent = Number(settings.ai_daily_free_share_percent || fallback);
+  const normalized = westernDigits(String(settings.ai_daily_free_share_percent ?? "")).trim();
+  const percent = /^\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : fallback;
   return (Number.isFinite(percent) && percent >= 1 ? Math.min(percent, 100) : fallback) / 100;
 }
 
-/** The day's ceiling in USD for everybody's calls. 0 means none. */
+/** The day's ceiling in USD for everybody's calls. 0 means none; unreadable values fall back to the default. */
 export function dailyVoiceCapUsd(settings: Record<string, string>): number {
-  return Number(settings.voice_daily_global_cost_cap_usd ?? settingDefaults().voice_daily_global_cost_cap_usd) || 0;
+  return parseCapUsd(settings.voice_daily_global_cost_cap_usd, settingDefaults().voice_daily_global_cost_cap_usd);
 }
 
 /** For tests. */

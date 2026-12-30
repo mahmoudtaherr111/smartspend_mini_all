@@ -17,6 +17,7 @@
  * always saveable.
  */
 import { env } from "./env";
+import { westernDigits } from "../../contracts/arabic-text";
 import {
   PLAN_IDS,
   planSettingDefinitions,
@@ -220,9 +221,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "ultra_max_per_request", default: "1536" },
 
   // ── Feature toggles ──
-  // AI parsing and AI analysis (monthly report, month comparison, yearly analysis) per plan. The server reads a
-  // missing row as on, so every default is on: a free default of "false" once showed the switch off in the console
-  // while free users still got the analysis.
+  // AI parsing and AI monthly report analysis per plan. The server reads a missing row as on, so every default is on:
+  // a free default of "false" once showed the switch off in the console while free users still got the analysis.
   { key: "free_ai_analysis", default: "true" },
   { key: "pro_ai_analysis", default: "true" },
   { key: "ultra_ai_analysis", default: "true" },
@@ -321,7 +321,6 @@ export const SETTINGS: SettingDef[] = [
   { key: "chatbot_api_key", default: "", secret: true },
   { key: "chatbot_base_url", default: "" },
   { key: "chatbot_model", default: "" },
-  { key: "ai_kernel_enabled", default: "true" },
   // The agent (chat and WhatsApp): model steps per turn, turns of history it rereads, Gemini model when no route is set.
   { key: "agent_max_steps", default: "6" },
   { key: "agent_history_turns", default: "8" },
@@ -356,8 +355,9 @@ export const SETTINGS: SettingDef[] = [
   { key: "memory_brief_chars", default: "1600" },
   // The nightly pass (api/services/ai-memory/consolidation.ts): expire, close, merge, fold, enforce, purge.
   { key: "memory_consolidation_enabled", default: "true" },
-  // The Cairo hour (0-23) the pass runs in, and the most users and model calls one run may take.
+  // The Cairo hour (0-23) the pass runs in, and the most model calls one run may take.
   { key: "memory_consolidation_hour", default: "3" },
+  // Deprecated: ignored by consolidation (the pass walks all due accounts in bounded cursor-ordered batches within a time budget).
   { key: "memory_consolidation_max_users", default: "300" },
   { key: "memory_digest_max_calls", default: "40" },
   // Days a replaced, closed, expired or folded memory is kept before it is deleted for good.
@@ -449,9 +449,11 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_global_daily_cap", default: "0" },
   { key: "whatsapp_monthly_billed_ceiling", default: "0" },
   // The monthly report (decision 0079): sent when each person's own month closes, from this Cairo hour until 21:00,
-  // at most this many a run (an unverified business reaches 250 people a day).
+  // at most this many per hourly run (pair with whatsapp_report_daily_limit to bound total sends per Cairo day).
   { key: "whatsapp_report_hour", default: "10" },
   { key: "whatsapp_report_max_per_run", default: "200" },
+  // Optional Cairo-day cap across all hourly monthly-report runs; empty leaves only the per-run batch cap.
+  { key: "whatsapp_report_daily_limit", default: "" },
   { key: "whatsapp_yearly_report_enabled", default: "true" },
   // What Meta charges per message by category, in US dollars (Egypt's rate card when left empty), for the console's costs.
   { key: "whatsapp_rate_usd_marketing", default: "" },
@@ -510,6 +512,106 @@ export function settingDefaults(): Record<string, string> {
       typeof def.default === "function" ? def.default() : def.default;
   }
   return out;
+}
+
+const SETTING_MAP: ReadonlyMap<string, SettingDef> = new Map(
+  SETTINGS.map((s) => [s.key, s]),
+);
+
+const DECIMAL_KEY_PATTERN = /_usd(?:_(?:free|pro|ultra))?$|^usd_to_egp_rate$|^whatsapp_rate_usd_|^recording_cached_token_weight$/;
+const PERCENT_LIMITS: Readonly<Record<string, { min: number; max: number }>> = {
+  ai_daily_free_share_percent: { min: 1, max: 100 },
+  understanding_auto_save_alert_percent: { min: 0, max: 100 },
+  understanding_auto_save_stop_percent: { min: 0, max: 100 },
+  market_gold_parity_tolerance_pct: { min: 0, max: 100 },
+  market_fx_tolerance_pct: { min: 0, max: 100 },
+};
+const HOUR_KEYS: ReadonlySet<string> = new Set([
+  "commitments_remind_hour_default",
+  "memory_consolidation_hour",
+  "whatsapp_report_hour",
+]);
+const STRICTLY_POSITIVE_KEYS: Readonly<Record<string, number>> = {
+  usd_to_egp_rate: 1_000,
+  capture_ai_daily_cost_cap_usd: 100_000,
+  capture_ai_concurrency: 1_000,
+  capture_ai_tokens_free: 2_000_000_000,
+  whatsapp_report_daily_limit: 2_000_000_000,
+};
+const MAX_NUMERIC_SETTING = 2_000_000_000;
+
+/**
+ * Validates and normalizes a single system setting before saving.
+ * Arabic-Indic and Persian digits are converted to Western digits for numeric settings;
+ * unreadable numbers, negative numbers, out-of-range values, and invalid booleans are refused.
+ */
+export function validateSettingValue(
+  key: string,
+  rawValue: string,
+): { ok: true; value: string } | { ok: false; message: string } {
+  const def = SETTING_MAP.get(key);
+  if (!def) return { ok: false, message: "إعداد غير معروف." };
+  if (def.secret) return { ok: true, value: rawValue };
+
+  const defaultValue = typeof def.default === "function" ? def.default() : def.default;
+
+  if (defaultValue === "true" || defaultValue === "false") {
+    const trimmed = rawValue.trim();
+    if (trimmed === "true" || trimmed === "false") return { ok: true, value: trimmed };
+    return { ok: false, message: "لازم تكون القيمة true أو false." };
+  }
+
+  const isOptionalDecimal = key.startsWith("whatsapp_rate_usd_");
+  const isOptionalPositiveInt = key === "whatsapp_report_daily_limit";
+  const isNumericDefault = /^\d+(\.\d+)?$/.test(defaultValue);
+  if (!isNumericDefault && !isOptionalDecimal && !isOptionalPositiveInt) {
+    return { ok: true, value: rawValue };
+  }
+
+  const normalized = westernDigits(rawValue).trim();
+  if (normalized === "") {
+    if (defaultValue === "") return { ok: true, value: "" };
+    return { ok: false, message: "لازم تكتب رقم صالح، ماينفعش الإعداد ده يبقى فاضي." };
+  }
+
+  const allowDecimal = defaultValue.includes(".") || DECIMAL_KEY_PATTERN.test(key);
+  const pattern = allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/;
+  if (!pattern.test(normalized)) {
+    return {
+      ok: false,
+      message: allowDecimal
+        ? "اكتب رقم صحيح موجب من غير رموز أو حروف."
+        : "اكتب رقم صحيح (من غير كسور أو رموز أو حروف).",
+    };
+  }
+
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num < 0 || num > MAX_NUMERIC_SETTING) {
+    return { ok: false, message: `اكتب رقم صحيح موجب لحد ${MAX_NUMERIC_SETTING}.` };
+  }
+
+  const percentRule = PERCENT_LIMITS[key];
+  if (percentRule && (num < percentRule.min || num > percentRule.max)) {
+    return { ok: false, message: `النسبة لازم تكون بين ${percentRule.min} و${percentRule.max}.` };
+  }
+  if (HOUR_KEYS.has(key) && (num < 0 || num > 23)) {
+    return { ok: false, message: "الساعة لازم تكون بين 0 و23." };
+  }
+  const positiveMax = STRICTLY_POSITIVE_KEYS[key];
+  if (positiveMax !== undefined && (num <= 0 || num > positiveMax)) {
+    return { ok: false, message: `القيمة لازم تكون أكبر من 0 ولحد ${positiveMax}.` };
+  }
+  if (key === "recording_cached_token_weight" && (num < 0 || num > 1)) {
+    return { ok: false, message: "النسبة لازم تكون بين 0 و1." };
+  }
+  if ((key === "ai_daily_cost_cap_usd" || key === "voice_daily_global_cost_cap_usd") && num > 100_000) {
+    return { ok: false, message: "السقف لازم يكون بين 0 و100000 دولار." };
+  }
+  if (isOptionalDecimal && num > 100) {
+    return { ok: false, message: "سعر الرسالة لازم يكون بين 0 و100 دولار." };
+  }
+
+  return { ok: true, value: normalized };
 }
 
 /** The dots the client sees in place of a secret. */

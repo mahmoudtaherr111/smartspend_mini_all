@@ -21,6 +21,7 @@ flowchart LR
     http__sitemap_xml["GET /sitemap.xml"]
     http__sw_js["GET /sw.js"]
     job_data_retention_lifecycle["Job · data-retention-lifecycle"]
+    job_job_catch_up["Job · job-catch-up"]
     job_ops_watch["Job · ops-watch"]
     router_appConfig["appConfig API · 1 procedure"]
     router_clientReport["clientReport API · 1 procedure"]
@@ -38,7 +39,6 @@ flowchart LR
     tbl_ad_clicks[("ad_clicks")]
     tbl_ad_impressions[("ad_impressions")]
     tbl_ad_stats_daily[("ad_stats_daily")]
-    tbl_admin_audit_logs[("admin_audit_logs")]
     tbl_ads[("ads")]
     tbl_ai_action_audit_logs[("ai_action_audit_logs")]
     tbl_ai_conversation_summaries[("ai_conversation_summaries")]
@@ -57,7 +57,6 @@ flowchart LR
     tbl_capture_ai_days[("capture_ai_days")]
     tbl_capture_ai_jobs[("capture_ai_jobs")]
     tbl_capture_ai_reservations[("capture_ai_reservations")]
-    tbl_capture_devices[("capture_devices")]
     tbl_capture_drop_days[("capture_drop_days")]
     tbl_capture_events[("capture_events")]
     tbl_capture_markers[("capture_markers")]
@@ -71,8 +70,6 @@ flowchart LR
     tbl_commitment_questions[("commitment_questions")]
     tbl_commitment_reminders[("commitment_reminders")]
     tbl_expense_categories[("expense_categories")]
-    tbl_expense_daily_rollups[("expense_daily_rollups")]
-    tbl_expenses[("expenses")]
     tbl_financial_goals[("financial_goals")]
     tbl_goal_contributions[("goal_contributions")]
     tbl_in_app_notifications[("in_app_notifications")]
@@ -81,6 +78,7 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
+    tbl_more[("10 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
@@ -91,11 +89,7 @@ flowchart LR
     tbl_recording_requests[("recording_requests")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_scheduled_job_runs[("scheduled_job_runs")]
-    tbl_seo_pages[("seo_pages")]
-    tbl_sessions[("sessions")]
     tbl_staff_second_steps[("staff_second_steps")]
-    tbl_store_events[("store_events")]
-    tbl_store_purchases[("store_purchases")]
     tbl_subscription_catalog[("subscription_catalog")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
@@ -144,6 +138,7 @@ flowchart LR
   http__sitemap_xml --> mod_platform
   http__sw_js --> mod_platform
   job_data_retention_lifecycle --> mod_jobs
+  job_job_catch_up --> mod_platform
   job_ops_watch --> mod_platform
   mod_api_core --> mod_api_routers
   mod_api_core --> mod_contracts
@@ -178,19 +173,13 @@ flowchart LR
   mod_api_routers --> sys_money
   mod_api_routers --> sys_notifications
   mod_api_routers --> sys_voice_calls
-  mod_api_routers -.-> tbl_admin_audit_logs
   mod_api_routers -.-> tbl_ai_cost_monthly
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
-  mod_api_routers -.-> tbl_capture_devices
+  mod_api_routers -.-> tbl_capture_ai_days
   mod_api_routers -.-> tbl_capture_signals
-  mod_api_routers -.-> tbl_expense_daily_rollups
-  mod_api_routers -.-> tbl_expenses
+  mod_api_routers -.-> tbl_more
   mod_api_routers -.-> tbl_notification_logs
-  mod_api_routers -.-> tbl_seo_pages
-  mod_api_routers -.-> tbl_sessions
-  mod_api_routers -.-> tbl_store_events
-  mod_api_routers -.-> tbl_store_purchases
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -255,10 +244,10 @@ flowchart LR
   mod_jobs --> sys_insights
   mod_jobs --> sys_money
   mod_jobs --> sys_notifications
-  mod_jobs -.-> tbl_expenses
   mod_jobs -.-> tbl_local_users
-  mod_jobs -.-> tbl_store_purchases
-  mod_jobs -.-> tbl_user_profiles
+  mod_jobs -.-> tbl_more
+  mod_jobs -.-> tbl_notification_templates
+  mod_jobs -.-> tbl_pro_subscriptions
   mod_jobs -.-> tbl_users
   mod_jobs -.-> tbl_whatsapp_contacts
   mod_jobs ==> tbl_ad_clicks
@@ -289,7 +278,6 @@ flowchart LR
   mod_jobs ==> tbl_notification_logs
   mod_jobs ==> tbl_notification_sends
   mod_jobs ==> tbl_pending_clarifications
-  mod_jobs ==> tbl_pro_subscriptions
   mod_jobs ==> tbl_profile_learning_events
   mod_jobs ==> tbl_recording_requests
   mod_jobs ==> tbl_scheduled_job_runs
@@ -312,6 +300,7 @@ flowchart LR
   mod_platform --> sys_ai_center
   mod_platform --> sys_ai_platform
   mod_platform --> sys_expense_capture
+  mod_platform --> sys_money
   mod_platform --> sys_notifications
   mod_platform -.-> tbl_ai_providers
   mod_platform -.-> tbl_local_users
@@ -340,7 +329,7 @@ flowchart LR
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 8 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule (every line logged as an error, and each tRPC request that fails inside the server), and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 22 |
-| `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 5 |
+| `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 4 |
 
 ## API procedures
 
@@ -361,6 +350,8 @@ flowchart LR
 | `GET /sitemap.xml` | http | `api/boot.ts` |
 | `GET /sw.js` | http | `api/boot.ts` |
 | `data-retention-lifecycle` | job, `0 5 * * *` | `api/boot.ts` |
+| `job-catch-up` | job, `7 * * * *` | `api/boot.ts` |
+| `job-catch-up` | job, once at boot | `api/boot.ts` |
 | `ops-watch` | job, `*/15 * * * *` | `api/boot.ts` |
 
 ## Data
@@ -388,7 +379,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `auth_challenges` | D | `api-core`, `api-routers`, `jobs` | `api-routers` |
 | `business_categories` | A | `api-routers` | `api-routers` |
 | `capture_ai_accounts` | D | `jobs` | — |
-| `capture_ai_days` | D | `jobs` | — |
+| `capture_ai_days` | D | `jobs` | `api-routers` |
 | `capture_ai_jobs` | D | `jobs` | — |
 | `capture_ai_reservations` | D | `jobs` | — |
 | `capture_devices` | A | — | `api-routers` |
@@ -415,14 +406,16 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `monthly_behavior_snapshots` | C | `api-routers` | — |
 | `monthly_reports` | C | `jobs` | `jobs` |
-| `notification_logs` | E | `jobs` | `api-routers` |
+| `notification_logs` | E | `jobs` | `api-routers`, `jobs` |
 | `notification_sends` | E | `jobs` | — |
-| `notification_templates` | A | `api-routers` | `api-routers` |
+| `notification_templates` | A | `api-routers` | `api-routers`, `jobs` |
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |
-| `pro_subscriptions` | A | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `pro_subscriptions` | A | `api-routers` | `api-routers`, `jobs` |
 | `profile_learning_events` | E | `jobs` | — |
 | `push_subscriptions` | A | `api-routers` | `api-routers`, `platform` |
+| `recording_activity_daily` | C | — | `api-routers` |
 | `recording_requests` | D | `jobs` | — |
+| `recording_source_daily` | C | — | `api-routers` |
 | `scheduled_cashflows` | C | `api-routers` | `api-routers` |
 | `scheduled_job_runs` | E | `jobs`, `platform` | `platform` |
 | `seo_pages` | A | — | `api-routers` |
@@ -441,7 +434,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_correction_rules` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_credentials` | A | `api-routers` | `api-routers` |
 | `user_dictionaries` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
-| `user_profiles` | A | `api-routers`, `platform` | `api-routers`, `jobs`, `platform` |
+| `user_profiles` | A | `api-routers`, `platform` | `api-routers`, `platform` |
 | `user_wallets` | A | `api-routers` | `api-routers` |
 | `users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `voice_call_incidents` | E | `jobs` | — |
@@ -486,9 +479,14 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `AWS_SECRET_ACCESS_KEY` | no | `api/services/storage/s3-driver.ts` |
 | `BILLING_SIMULATE` | yes | `api/pro-router.ts` |
 | `DATABASE_URL` | yes | `api/queries/connection.ts` |
+| `DB_HOST` | yes | `api/queries/connection.ts` |
+| `DB_NAME` | yes | `api/queries/connection.ts` |
+| `DB_PASSWORD` | yes | `api/queries/connection.ts` |
 | `DB_POOL_WAIT_MS` | yes | `api/queries/connection.ts` |
+| `DB_PORT` | yes | `api/queries/connection.ts` |
 | `DB_READ_TIMEOUT_MS` | yes | `api/queries/connection.ts` |
 | `DB_STATEMENT_TIMEOUT_MS` | yes | `api/queries/connection.ts` |
+| `DB_USER` | yes | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | yes | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_API_KEY` | yes | `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
@@ -543,6 +541,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#GET /sitemap.xml`
 - `api/boot.ts#GET /sw.js`
 - `api/boot.ts#job:data-retention-lifecycle`
+- `api/boot.ts#job:job-catch-up`
 - `api/boot.ts#job:ops-watch`
 - `api/boot.ts#rest-of-file`
 - `api/client-report-router.ts`
@@ -576,7 +575,6 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/job-runs.ts`
 - `api/services/scheduler-lock.ts`
 - `api/services/server-status.ts`
-- `api/services/storage/avatar-service.ts`
 - `api/services/storage/index.ts`
 - `api/services/storage/local-driver.ts`
 - `api/services/storage/s3-driver.ts`

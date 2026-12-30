@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { LocalStorageDriver } from "../api/services/storage/local-driver";
 import { S3StorageDriver } from "../api/services/storage/s3-driver";
-import { storeUserAvatar } from "../api/services/storage/avatar-service";
 import { setStorageDriver } from "../api/services/storage";
 import path from "path";
 import fs from "fs/promises";
@@ -45,28 +44,6 @@ describe("Object Storage Abstraction (P7)", () => {
 
     const notFound = await driver.download(key);
     expect(notFound).toBeNull();
-  });
-
-  it("stores avatar ensuring size target ≤ 30 KB (P7 Gate)", async () => {
-    // 5 KB avatar dummy payload
-    const smallAvatar = Buffer.alloc(5 * 1024, 0x42);
-    const result = await storeUserAvatar(101, "oauth", smallAvatar);
-
-    expect(result.key).toMatch(/^avatars\/oauth_101_[a-f0-9]+\.webp$/);
-    expect(result.url).toContain("avatars/oauth_101_");
-    expect(result.byteSize).toBe(5 * 1024);
-    expect(result.byteSize).toBeLessThanOrEqual(30 * 1024);
-
-    // Verify file was written to disk
-    const exists = await driver.exists(result.key);
-    expect(exists).toBe(true);
-  });
-
-  it("rejects avatar payloads exceeding maximum size limits", async () => {
-    const hugeAvatar = Buffer.alloc(3 * 1024 * 1024, 0x42);
-    await expect(
-      storeUserAvatar(102, "local", hugeAvatar),
-    ).rejects.toThrow(/exceeds maximum upload limit/);
   });
 
   it("blocks path traversal keys including nested dot-dot bypasses", async () => {

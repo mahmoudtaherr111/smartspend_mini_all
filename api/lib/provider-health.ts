@@ -13,15 +13,18 @@
 import { and, eq, ne } from "drizzle-orm";
 import { aiProviders } from "../../db/schema";
 import { db } from "../queries/connection";
-import { setHealthReporter } from "./llm-router";
+import { logApiKeyError, setKeyErrorResolvedHook } from "./error-logger";
+import { setHealthReporter, setKeyErrorReporter } from "./llm-router";
 
 /**
  * A provider failing every request would otherwise write a row per request. One write
  * per provider per minute is enough for a dashboard a human reads.
  */
 const WRITE_THROTTLE_MS = 60_000;
+const KEY_ERROR_THROTTLE_MS = 60 * 60_000;
 
 const lastWrite = new Map<string, { status: string; at: number }>();
+const lastKeyError = new Map<string, number>();
 
 export function installProviderHealthReporter(): void {
   setHealthReporter((slug, status, detail) => {
@@ -50,9 +53,28 @@ export function installProviderHealthReporter(): void {
       console.error(`[Provider Health] ${slug} marked down: ${detail || "no detail"}`);
     }
   });
+
+  setKeyErrorReporter(({ slug, kind, status, message }) => {
+    const keyLabel = slug.slice(0, 100);
+    const now = Date.now();
+    const prev = lastKeyError.get(keyLabel);
+    if (prev !== undefined && now - prev < KEY_ERROR_THROTTLE_MS) return;
+    lastKeyError.set(keyLabel, now);
+
+    const err = Object.assign(new Error(message.slice(0, 300) || kind), {
+      status: status ?? (kind === "auth" ? 401 : kind === "rate_limited" ? 429 : undefined),
+    });
+    void logApiKeyError(slug, keyLabel, err);
+  });
+
+  setKeyErrorResolvedHook((provider, keyLabel) => {
+    lastKeyError.delete(keyLabel);
+    lastKeyError.delete(provider.slice(0, 100));
+  });
 }
 
 /** Test seam: forget the throttle window. */
 export function resetProviderHealthThrottle(): void {
   lastWrite.clear();
+  lastKeyError.clear();
 }

@@ -182,7 +182,7 @@ export async function loadServerStatus(now = new Date()): Promise<{ checks: Stat
   });
 
   const objectStorage = getStorageDriver() instanceof S3StorageDriver;
-  checks.push({ id: "storage", state: objectStorage ? "ok" : production() ? "fail" : "ok", facts: { objectStorage } });
+  checks.push({ id: "storage", state: objectStorage ? "ok" : production() ? "warn" : "ok", facts: { objectStorage } });
 
   checks.push({ id: "errors", state: env.SENTRY_DSN ? "ok" : "warn", facts: { sentry: Boolean(env.SENTRY_DSN) } });
   checks.push({ id: "bots", state: env.TURNSTILE_SECRET_KEY ? "ok" : production() ? "warn" : "ok", facts: { turnstile: Boolean(env.TURNSTILE_SECRET_KEY) } });

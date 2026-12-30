@@ -91,9 +91,9 @@ file in the app's language with the month's figures of now. The mobile report, c
 display the cycle dates when a payday is set.
 
 ## Comparing months and the yearly summary
-- `ai.compareMonths` checks `<plan>_ai_analysis`, takes both months from the finance layer and writes the comparison
-  (spending, income, net flow, transaction counts and the difference) without a model. Each period is labelled with
-  its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
+- `ai.compareMonths` takes both months from the finance layer and writes the comparison
+  (spending, income, net flow, transaction counts and the difference) without a model, even when `<plan>_ai_analysis`
+  is `false`. Each period is labelled with its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
 - `ai.generateYearlyInsights` does the same for a year of twelve months, the year chart's own (`yearMonths` in
   `api/services/expense-rollups.ts`: payday to payday for a fixed salary, Cairo calendar months otherwise): totals, daily average, the peak month, active months, the
   month distribution and the top categories, in Egyptian Arabic with month names. The app's AI Center shows it
@@ -108,7 +108,9 @@ the code writes itself (the basic report, its alerts, the comparison and the yea
 `monthly-report-generation` runs `api/jobs/monthly-report-job.ts#runMonthlyReportJob` every hour on replicas with
 `ENABLE_CRONS=true`; it does nothing outside the Cairo hours from `whatsapp_report_hour` (10 by default) to 21:00 or
 when `whatsapp_reports_enabled` is `false`.
-1. It takes the people whose `whatsapp_contacts` row holds their reports consent and who did not opt out, whose plan has
+1. It takes the people whose `whatsapp_contacts` row holds their reports consent and who did not opt out (paged in
+   bounded batches of `CANDIDATE_BATCH_SIZE` contacts and chunked account lookups, stopping as soon as the run cap is
+   filled), whose plan has
    `feature_whatsapp_report_<plan>` on (Pro and Ultra by default, `contracts/plan-features.ts`), and queues a report
    only to a linked WhatsApp number (`wa_number`) or a phone account whose number was proved (`phone_verified_at`),
    never to an unproved sign-up number.
@@ -120,14 +122,17 @@ when `whatsapp_reports_enabled` is `false`.
 4. The closed month's figures come from the finance layer (`getFinanceSummary`, `getFinanceBreakdown`), with no model:
    the template carries the month's name («نوفمبر 2026», or «25 نوفمبر – 24 ديسمبر» for a payday month), what was
    spent and the largest category. They are kept in `monthly_reports` (one row per person and month, no written
-   analysis: the analysis is written when the person opens it in the app). At most `whatsapp_report_max_per_run` are
-   queued in the outbox a run, under Meta's 250 people a day for an unverified business; anyone left is due the next
-   hour or the next day, within the three days.
+   analysis: the analysis is written when the person opens it in the app). Default calendar-month accounts already
+   reported since the current Cairo month started are excluded in the candidate query (custom payday accounts are
+   checked against their exact `cycle.closedAt`); those whose WhatsApp contact existed before their cycle closed stay
+   due until sent even past the initial three-day window. `whatsapp_report_max_per_run` bounds each hourly batch, and
+   `whatsapp_report_daily_limit` (when set, editable in the admin WhatsApp reports panel) caps total monthly reports
+   queued per Cairo day.
 
 `yearly-report` (`api/jobs/yearly-report-job.ts#runYearlyReportJob`, hourly, same hours, off with
 `whatsapp_yearly_report_enabled`) sends `smartspend_yearly_report` to a person on a paid plan with reports consent on
 the anniversary of their first paid month (`pro_subscriptions` or `store_purchases`), once a year, with the year's
-records, spending and largest category.
+records, spending and largest category, and returns per-user `failed` counts alongside `due` and `queued`.
 
 ## The smart profile
 - **Shape.** One `user_profiles` row per user: basic information, financial information (income, its sources, the
@@ -158,9 +163,12 @@ records, spending and largest category.
   none yet). The work question offers its quick answers in both forms (مهندس / مهندسة …), since the form is how the call
   knows how to address the user. The profile screen
   (`src/components/profile/ProfileScreen.tsx`) shows and edits the same fields with the same control.
-- **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for every user with
-  recent entries or a profile, over their own last closed month: the calendar month that ended, or the last whole one
-  from payday to payday. It reads confirmed personal rows of that month and the one before it, skips month-over-month
+- **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for accounts
+  active since the prior month (paged from an indexed union of `users`/`local_users` by `last_streak_at` and
+  `expense_daily_rollups` by `day`, so automatic capture and chat entries are included without scanning `expenses` or
+  dormant accounts, with a resumable cursor in shared state
+  and an `interrupted` status on clean shutdown so `job-catch-up` finishes remaining accounts after restart), over
+  their own last closed month: the calendar month that ended, or the last whole one from payday to payday. It reads confirmed personal rows of that month and the one before it, skips month-over-month
   comparison when recording began inside the previous month, groups days and weekdays by the Cairo date
   (`businessDateKey`, `businessWeekday`), builds the behaviour snapshot via `financialBucket`, saves the inferred
   attributes into the profile, upserts `monthly_behavior_snapshots` and records a learning event.

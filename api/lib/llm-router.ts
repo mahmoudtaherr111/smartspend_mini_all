@@ -336,6 +336,51 @@ export function setHealthReporter(fn: HealthReporter): void {
   reportHealth = fn;
 }
 
+/** Called on auth or quota/billing failures so key errors surface in the admin console. Wired at boot. */
+export type KeyErrorReporter = (info: {
+  slug: string;
+  model: string;
+  kind: FailureKind;
+  status?: number;
+  message: string;
+}) => void;
+
+let reportKeyError: KeyErrorReporter = () => {};
+
+export function setKeyErrorReporter(fn: KeyErrorReporter): void {
+  reportKeyError = fn;
+}
+
+const QUOTA_OR_BILLING_MSG = /quota|billing|insufficient|credit|payment required|monthly limit|spend limit|hard limit/i;
+const TRANSIENT_RATE_LIMIT_MSG = /rate[ _-]?limit.*exceeded|per[- ]minute|rpm|tpm|requests per/i;
+
+function isKeyOrQuotaFailure(kind: FailureKind, status: number | undefined, message: string): boolean {
+  if (kind === "auth" || status === 402) return true;
+  if (kind === "rate_limited" && QUOTA_OR_BILLING_MSG.test(message) && !TRANSIENT_RATE_LIMIT_MSG.test(message)) return true;
+  return false;
+}
+
+/** Reports auth or quota/billing failures from callers outside `executeLlmChain` so they stay DB-free. */
+export function reportProviderKeyError(info: {
+  slug: string;
+  model: string;
+  status?: number;
+  message: string;
+}): void {
+  const kind = info.status
+    ? classifyHttpStatus(info.status, info.message)
+    : classifyThrownError(new Error(info.message)).kind;
+  if (isKeyOrQuotaFailure(kind, info.status, info.message)) {
+    reportKeyError({
+      slug: info.slug,
+      model: info.model,
+      kind,
+      status: info.status,
+      message: info.message,
+    });
+  }
+}
+
 function stateIsOpen(state: BreakerState | undefined, now: number): boolean {
   if (!state || state.consecutiveFailures < OPEN_AFTER_FAILURES) return false;
   return now < state.openUntil;
@@ -383,12 +428,17 @@ function recordFailure(
   kind: FailureKind,
   message: string,
   retryAfterMs?: number,
+  status?: number,
 ): void {
   const key = routeKey(route.slug, route.model);
   const state = breakers.get(key) || { consecutiveFailures: 0, openedAt: 0, openUntil: 0 };
   state.consecutiveFailures++;
   state.lastFailure = kind;
   state.lastMessage = message;
+
+  if (isKeyOrQuotaFailure(kind, status, message)) {
+    reportKeyError({ slug: route.slug, model: route.model, kind, status, message });
+  }
 
   // An unusable key is not a flaky provider — open on the first one rather than paying
   // for two more round trips to learn what the 401 already said.
@@ -454,10 +504,16 @@ export function parseRetryAfter(header: string | null, now = Date.now()): number
 
 // ─── Failure classification ─────────────────────────────────────────────────
 
-export function classifyHttpStatus(status: number): FailureKind {
+const INVALID_KEY_400 = /api[ _-]?key\s+(?:not\s+valid|is\s+invalid|invalid|expired|revoked)|invalid[ _-]?api[ _-]?key|api_key_invalid/i;
+const BILLING_400 = /credit balance is too low|insufficient[ _-]?(?:balance|credit|credits|funds)|payment required|billing.*(?:disabled|inactive|required|not enabled)/i;
+
+export function classifyHttpStatus(status: number, message = ""): FailureKind {
   if (status === 429) return "rate_limited";
-  if (status === 401 || status === 403) return "auth";
-  if (status === 400 || status === 422) return "unsupported_schema";
+  if (status === 401 || status === 402 || status === 403) return "auth";
+  if (status === 400 || status === 422) {
+    if (INVALID_KEY_400.test(message) || BILLING_400.test(message)) return "auth";
+    return "unsupported_schema";
+  }
   return "server";
 }
 
@@ -470,12 +526,12 @@ export function classifyThrownError(err: unknown): { kind: FailureKind; message:
   const name = (err as { name?: string })?.name || "";
   const status = Number((err as { status?: number })?.status || 0);
 
-  if (status) return { kind: classifyHttpStatus(status), message };
+  if (status) return { kind: classifyHttpStatus(status, message), message };
   if (name === "AbortError" || /timed? ?out/i.test(message)) return { kind: "timeout", message };
   if (/\b429\b|rate limit|quota|resource[_ ]exhausted/i.test(message)) {
     return { kind: "rate_limited", message };
   }
-  if (/\b40[13]\b|api key|unauthorized|permission denied/i.test(message)) {
+  if (/\b40[123]\b|api key|unauthorized|permission denied|credit balance is too low|insufficient[ _-]?(?:balance|credit|credits|funds)/i.test(message)) {
     return { kind: "auth", message };
   }
   if (/\b5\d\d\b|internal error|unavailable|overloaded/i.test(message)) {
@@ -765,7 +821,7 @@ async function callOpenAICompatible(
     if (!res.ok) {
       const detail = await bounded(res.text()).catch(() => "");
       throw new ProviderError(
-        classifyHttpStatus(res.status),
+        classifyHttpStatus(res.status, detail),
         `${route.slug} ${res.status}: ${detail.slice(0, 300)}`,
         res.status,
         undefined,
@@ -1032,7 +1088,7 @@ function anthropicFailure(err: unknown, slug: string): ProviderError {
   if (err instanceof Anthropic.APIError && err.status) {
     const headers = err.headers as Headers | undefined;
     return new ProviderError(
-      classifyHttpStatus(err.status),
+      classifyHttpStatus(err.status, err.message),
       `${slug} ${err.status}: ${err.message.slice(0, 300)}`,
       err.status,
       undefined,
@@ -1329,7 +1385,7 @@ export async function executeLlmChain(
 
         // A route that refuses even an unstructured request counts against its health like any other failure, so
         // it opens after repeated refusals and the console sees it, instead of costing every request three 400s.
-        if (MOVES_ON.has(pe.kind) || pe.kind === "unsupported_schema") recordFailure(route, pe.kind, pe.message, pe.retryAfterMs);
+        if (MOVES_ON.has(pe.kind) || pe.kind === "unsupported_schema") recordFailure(route, pe.kind, pe.message, pe.retryAfterMs, pe.status);
         break;
       }
     }

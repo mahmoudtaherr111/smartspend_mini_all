@@ -54,7 +54,12 @@ const WORDS: Record<string, { title: string; say: (state: Check["state"], facts:
   },
   storage: {
     title: "تخزين الملفات",
-    say: (state, f) => (f.objectStorage ? "الملفات في تخزين خارجي (S3 أو R2)." : state === "fail" ? "صور الفواتير بتتحفظ على ديسك السيرفر وبتضيع مع أي نشر جديد. حط R2_BUCKET_NAME، R2_ENDPOINT." : "على ديسك الجهاز (تشغيل محلي)."),
+    say: (state, f) =>
+      f.objectStorage
+        ? "الملفات في تخزين خارجي (S3 أو R2)."
+        : state === "warn"
+          ? "لوجوهات الخدمات بتتحفظ في مساحة السيرفر (app_storage) وبتتجلب تاني لو اختفت؛ صور الفواتير مابتتحفظش. لو عايز تخزين خارجي حط R2_BUCKET_NAME، R2_ENDPOINT."
+          : "على ديسك الجهاز (تشغيل محلي).",
   },
   errors: { title: "متابعة الأخطاء (Sentry)", say: (state) => (state === "ok" ? "شغالة." : "مش متحددة: لو حصل خطأ عند مستخدم مش هنعرف. حط SENTRY_DSN.") },
   bots: { title: "الحماية من البوتات", say: (state, f) => (f.turnstile ? "Turnstile شغال في التسجيل وطلب الأكواد." : state === "warn" ? "مش شغالة: أي حد يقدر يطلب أكواد تحقق بالجملة. حط TURNSTILE_SECRET_KEY." : "مقفولة في التشغيل المحلي.") },

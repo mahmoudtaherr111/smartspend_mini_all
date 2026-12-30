@@ -34,6 +34,8 @@ import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
 import { assertSafePublicHttpsUrl } from "./lib/ssrf-guard";
 import {
   eq,
+  like,
+  or,
   sql,
   desc,
   count,
@@ -54,6 +56,7 @@ import {
   isMaskedValue,
   maskSettingsForClient,
   settingDefaults,
+  validateSettingValue,
 } from "./lib/system-settings-registry";
 import { BUILTIN_BASE_URLS } from "./lib/llm-provider-chain";
 import { purgeUserData } from "./services/user-purge-service";
@@ -322,6 +325,19 @@ export const adminRouter = router({
         normalizedInput.capture_paused_sources = requested.join(",");
       }
 
+      // Validate and normalize every known, unmasked setting before writing anything.
+      for (const [key, value] of Object.entries(normalizedInput)) {
+        if (!allowedKeys.has(key) || isMaskedValue(value) || value === undefined || value === null) continue;
+        const checked = validateSettingValue(key, value);
+        if (!checked.ok) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `${checked.message} (${key})`,
+          });
+        }
+        normalizedInput[key] = checked.value;
+      }
+
       // What the audit log keeps: from what to what. A secret is only named, never either of its values.
       const defaults = settingDefaults();
       const changes: Record<string, { from: string; to: string }> = {};
@@ -382,6 +398,11 @@ export const adminRouter = router({
       let afterCommit: (() => Promise<void>) | undefined;
 
       await db.transaction(async (tx) => {
+        if (input.userType === "oauth") {
+          await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("update");
+        } else {
+          await tx.select({ id: localUsers.id }).from(localUsers).where(eq(localUsers.id, input.userId)).for("update");
+        }
         if (input.plan === "free") {
           await tx
             .update(proSubscriptions)
@@ -1117,24 +1138,55 @@ export const adminRouter = router({
       } catch {
         throw new TRPCError({ code: "BAD_REQUEST", message: "عنوان الموصل لازم يكون رابط HTTPS عام وصحيح." });
       }
+      const baseSlug = input.slug.toLowerCase().trim();
+      const baseDisplayName = input.displayName.trim();
+      // Reserve room inside the 50-char column so truncated `-2`, `-10`, ... variants are always matched.
+      const searchPrefix = baseSlug.length > 44 ? baseSlug.slice(0, 44) : `${baseSlug}-`;
+      const escapedPrefix = searchPrefix.replace(/[%_\\]/g, "\\$&");
+      const existing = await db
+        .select({ slug: aiProviders.slug, displayName: aiProviders.displayName })
+        .from(aiProviders)
+        .where(or(eq(aiProviders.slug, baseSlug), like(aiProviders.slug, `${escapedPrefix}%`)));
+      const takenSlugs = new Set(existing.map((row) => row.slug));
+      let slug = baseSlug;
+      let displayName = baseDisplayName;
+      if (takenSlugs.has(slug)) {
+        let n = 2;
+        while (takenSlugs.has(`${baseSlug.slice(0, 50 - `-${n}`.length)}-${n}`)) n += 1;
+        const suffix = `-${n}`;
+        slug = `${baseSlug.slice(0, 50 - suffix.length)}${suffix}`;
+        if (existing.some((row) => row.displayName === baseDisplayName)) {
+          displayName = `${baseDisplayName.slice(0, 100 - ` (${n})`.length)} (${n})`;
+        }
+      }
+
       const encrypted = sealProviderKey(input.apiKey);
-      const [newRow] = await db.insert(aiProviders).values({
-        slug: input.slug.toLowerCase().trim(),
-        displayName: input.displayName.trim(),
-        protocol: input.protocol,
-        baseUrl,
-        apiKeyEncrypted: encrypted,
-        priority: input.priority,
-        isActive: true,
-      });
+      let newRow: { insertId: number };
+      try {
+        [newRow] = await db.insert(aiProviders).values({
+          slug,
+          displayName,
+          protocol: input.protocol,
+          baseUrl,
+          apiKeyEncrypted: encrypted,
+          priority: input.priority,
+          isActive: true,
+        });
+      } catch (err: unknown) {
+        const code = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
+        if (code === "ER_DUP_ENTRY") {
+          throw new TRPCError({ code: "CONFLICT", message: "الموصل ده اتضاف في نفس اللحظة. حدّث الصفحة وجرّب تاني." });
+        }
+        throw err;
+      }
       await invalidateAiConfig();
       await logAdminAction(ctx, {
         action: "ADD_AI_PROVIDER",
         targetType: "ai_provider",
-        targetId: input.slug,
-        details: { slug: input.slug, protocol: input.protocol },
+        targetId: slug,
+        details: { slug, protocol: input.protocol },
       });
-      return { success: true, id: newRow.insertId };
+      return { success: true, id: newRow.insertId, slug };
     }),
 
   updateAiProvider: adminProcedure

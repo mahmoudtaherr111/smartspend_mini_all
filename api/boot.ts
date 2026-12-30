@@ -29,7 +29,7 @@ import cron from "node-cron";
 import { createOriginPolicy } from "./lib/origin-policy";
 import { applyOriginSecurity } from "./lib/http-origin-security";
 import { isIpInAllowlist } from "./lib/proxy-list";
-import { databaseAnswers, db } from "./queries/connection";
+import { databaseAnswers, db, migrationsReady } from "./queries/connection";
 import { redisAnswers } from "./lib/redis-client";
 import { authChallenges } from "../db/schema";
 import { lt } from "drizzle-orm";
@@ -46,7 +46,7 @@ import {
   seedDefaultTemplates,
   checkAndTriggerSmartActivityNotifications,
 } from "./notification-engine";
-import { registerJobSchedule } from "./services/job-runs";
+import { catchUpMissedJobs, registerJobSchedule } from "./services/job-runs";
 import { watchOperations } from "./services/admin-alerts";
 import { finishScheduledJobs, withScheduledJobLock } from "./services/scheduler-lock";
 import { syncCaptureSeed } from "./lib/capture/catalog";
@@ -82,17 +82,18 @@ const storeBillingLog = createLogger("store-billing");
 const jobLog = createLogger("jobs");
 
 const cronsEnabled = env.ENABLE_CRONS === "true";
+const jobRunners = new Map<string, () => Promise<unknown>>();
 
 function scheduleProtectedJob(
   expression: string,
   jobName: string,
-  task: () => Promise<void>,
+  task: () => Promise<unknown>,
 ) {
   // Every process knows the schedule, so the console can say what should have run whichever process answers it.
   registerJobSchedule(jobName, expression);
+  jobRunners.set(jobName, task);
   if (!cronsEnabled) return;
-  // The hours below are Cairo business time (golden rule 6), not the server's clock: on a UTC host the 20:00
-  // activity reminder reached people at 23:00 in summer.
+  // The hours below are Cairo business time (golden rule 6), not the server's clock.
   cron.schedule(
     expression,
     () =>
@@ -157,14 +158,14 @@ scheduleProtectedJob(
 // it sent (api/services/coach/plans.ts#deliverDueReminders), so a restart or a second replica sends nothing twice.
 scheduleProtectedJob("*/5 * * * *", "coaching-reminders", async () => {
   const { deliverDueReminders } = await import("./services/coach/plans");
-  await deliverDueReminders();
+  return deliverDueReminders();
 });
 
 // Commitment reminders (docs/decisions/0051-commitments-ecosystem.md): days before a due date, on it, the day after and
 // weekly while unpaid; one row per date, stage and channel is claimed before sending, so nothing goes out twice.
 scheduleProtectedJob("*/5 * * * *", "commitment-reminders", async () => {
   const { deliverCommitmentReminders } = await import("./services/coach/reminders");
-  await deliverCommitmentReminders();
+  return deliverCommitmentReminders();
 });
 
 // The same durable commitment worker for typed and captured payments.
@@ -204,7 +205,7 @@ scheduleProtectedJob("* * * * *", "capture-ai-sweep", async () => {
 // A phone that stopped reporting for two days: its user is told once, in the app (decision 0034).
 scheduleProtectedJob("0 11 * * *", "capture-silent-devices", async () => {
   const { runSilentDevices } = await import("./lib/capture/care");
-  await runSilentDevices();
+  return runSilentDevices();
 });
 
 // A bank whose recordings on their own are taken back too often is asked about again (decision 0032).
@@ -231,7 +232,7 @@ scheduleProtectedJob("* * * * *", "whatsapp-inbound", async () => {
 
 scheduleProtectedJob("*/20 * * * *", "memory-embedding-backfill", async () => {
   const { backfillMemoryEmbeddings } = await import("./services/ai-memory");
-  await backfillMemoryEmbeddings({ limit: 40 });
+  return backfillMemoryEmbeddings({ limit: 40 });
 });
 
 scheduleProtectedJob("*/10 * * * *", "voice-call-memory", async () => {
@@ -262,55 +263,59 @@ scheduleProtectedJob("* * * * *", "voice-line-watch", async () => {
 // hour and runs in the Cairo hour the admin sets (memory_consolidation_hour, 3 by default), so the time needs no deploy.
 scheduleProtectedJob("10 * * * *", "memory-consolidation", async () => {
   const { runMemoryConsolidation } = await import("./services/ai-memory/consolidation");
-  await runMemoryConsolidation();
+  return runMemoryConsolidation();
 });
 
-// Daily smart inactivity and conversion notifications cron at 8:00 PM (20:00)
-scheduleProtectedJob("0 20 * * *", "smart-activity-notifications", async () => {
-  console.log("[Cron] Running daily smart activity notifications check...");
-  await checkAndTriggerSmartActivityNotifications();
+// Daily smart inactivity and conversion notifications spread over 20:00–21:59 Cairo time by account id.
+scheduleProtectedJob("* 20-21 * * *", "smart-activity-notifications", async () => {
+  return checkAndTriggerSmartActivityNotifications(new Date(), { spread: true });
 });
 
-// 1. Monthly report generation (1st of month at 2:00 AM) - §3.8
 // Hourly: each person's report goes out the day their own month closes, at the console's hour (decision 0079).
 scheduleProtectedJob("5 * * * *", "monthly-report-generation", async () => {
-  console.log("[Cron] Starting scheduled monthly report generation...");
-  await runMonthlyReportJob();
+  return runMonthlyReportJob();
 });
 
 // Hourly: a year of a paid plan is reported on its anniversary (decision 0079).
 scheduleProtectedJob("15 * * * *", "yearly-report", async () => {
   const { runYearlyReportJob } = await import("./jobs/yearly-report-job");
-  await runYearlyReportJob();
+  return runYearlyReportJob();
 });
 
-// 2. Monthly behavior snapshot generation (1st of month at 1:00 AM) - §3.8
+// Monthly behavior snapshot generation (1st of month at 1:00 AM Cairo).
 scheduleProtectedJob("0 1 1 * *", "monthly-behavior-snapshots", async () => {
-  console.log(
-    "[Cron] Starting scheduled monthly behavior snapshot generation...",
-  );
-  await runMonthlyBehaviorJob();
+  return runMonthlyBehaviorJob();
 });
 
-// 3. Nightly Rollup Reconciliation (Nightly at 4:00 AM) - §3.2 & §3.8
+// Nightly Rollup Reconciliation (Nightly at 4:00 AM Cairo).
 scheduleProtectedJob("0 4 * * *", "nightly-rollup-reconciliation", async () => {
-  console.log("[Cron] Starting nightly rollup reconciliation...");
-  await runRollupReconciliationJob();
+  return runRollupReconciliationJob();
 });
 
-// 4. Declarative Data Retention & Pruning Lifecycle (Daily at 5:00 AM) - §3.7 & §3.8
+// Declarative Data Retention & Pruning Lifecycle (Daily at 5:00 AM Cairo).
 scheduleProtectedJob("0 5 * * *", "data-retention-lifecycle", async () => {
-  console.log("[Cron] Starting declarative data retention job...");
-  await runDataRetentionJob();
+  return runDataRetentionJob();
 });
 
-// 5. Subscriptions whose period ended: the store is asked first (every hour), and the reminders before an end (daily).
+// Subscriptions whose period ended: the store is asked first (every hour), and the reminders before an end (daily).
 scheduleProtectedJob("20 * * * *", "subscription-expiry", async () => {
-  await runSubscriptionExpiryJob();
+  return runSubscriptionExpiryJob();
 });
 scheduleProtectedJob("0 6 * * *", "renewal-reminders", async () => {
-  await runRenewalReminders();
+  return runRenewalReminders();
 });
+
+// Check for fixed-schedule jobs whose latest fire time was missed while the process was down, once at boot and hourly.
+scheduleProtectedJob("7 * * * *", "job-catch-up", async () => {
+  return catchUpMissedJobs(new Date(), jobRunners, withScheduledJobLock);
+});
+if (cronsEnabled) {
+  void withScheduledJobLock("job-catch-up", () =>
+    catchUpMissedJobs(new Date(), jobRunners, withScheduledJobLock),
+  ).catch((err) => {
+    jobLog.error({ err, event: "job.catch_up_failed" }, "Startup job catch-up failed");
+  });
+}
 
 // Boot-time Redis health check (non-blocking — logs warning if unavailable)
 import { getRedisClient, getCacheRuntimeStatus } from "./lib/redis-client";
@@ -973,11 +978,11 @@ app.get("/health", (c) =>
   c.json({ status: "ok", timestamp: new Date().toISOString() }),
 );
 
-// Readiness: the database and Redis answer. A monitor outside the server and a deploy ask this one.
+// Readiness: the database, Redis, and migration journal match this build. A monitor outside the server and a deploy ask this one.
 app.get("/ready", async (c) => {
-  const [database, redis] = await Promise.all([databaseAnswers(), redisAnswers()]);
-  const ready = database && redis !== false;
-  return c.json({ status: ready ? "ready" : "not_ready", database, redis }, ready ? 200 : 503);
+  const [database, redis, migrations] = await Promise.all([databaseAnswers(), redisAnswers(), migrationsReady()]);
+  const ready = database && redis !== false && migrations;
+  return c.json({ status: ready ? "ready" : "not_ready", database, redis, migrations }, ready ? 200 : 503);
 });
 
 // Serve frontend static assets & run server in production mode

@@ -64,6 +64,8 @@ flowchart LR
     tbl_ledger_day_checks[("ledger_day_checks")]
     tbl_local_users[("local_users")]
     tbl_pending_clarifications[("pending_clarifications")]
+    tbl_recording_activity_daily[("recording_activity_daily")]
+    tbl_recording_source_daily[("recording_source_daily")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_subscription_catalog[("subscription_catalog")]
     tbl_system_settings[("system_settings")]
@@ -136,6 +138,8 @@ flowchart LR
   mod_ledger ==> tbl_ledger_commitment_jobs
   mod_ledger ==> tbl_ledger_day_checks
   mod_ledger ==> tbl_local_users
+  mod_ledger ==> tbl_recording_activity_daily
+  mod_ledger ==> tbl_recording_source_daily
   mod_ledger ==> tbl_system_settings
   mod_ledger ==> tbl_user_budgets
   mod_ledger ==> tbl_user_contacts
@@ -359,6 +363,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ledger_day_checks` | D | `ledger` | `ledger` |
 | `local_users` | A | `ledger` | `coaching`, `ledger` |
 | `pending_clarifications` | D | — | `coaching` |
+| `recording_activity_daily` | C | `ledger` | — |
+| `recording_source_daily` | C | `ledger` | — |
 | `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `ledger`, `profile.deleteContact` |
 | `subscription_catalog` | A | — | `coaching` |
 | `system_settings` | A | `ledger` | `ledger` |

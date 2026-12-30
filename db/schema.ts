@@ -62,6 +62,8 @@ export const users = mysqlTable(
     index("users_role_idx").on(t.role),
     index("users_plan_idx").on(t.plan),
     index("users_referred_by_idx").on(t.referredBy),
+    index("users_created_at_idx").on(t.createdAt),
+    index("users_last_streak_at_idx").on(t.lastStreakAt),
   ],
 );
 
@@ -98,6 +100,8 @@ export const localUsers = mysqlTable(
     index("local_users_role_idx").on(t.role),
     index("local_users_plan_idx").on(t.plan),
     index("local_users_referred_by_idx").on(t.referredBy),
+    index("local_users_created_at_idx").on(t.createdAt),
+    index("local_users_last_streak_at_idx").on(t.lastStreakAt),
   ],
 );
 
@@ -477,6 +481,7 @@ export const userAnalytics = mysqlTable(
   (t) => [
     index("analytics_user_idx").on(t.userId, t.userType),
     index("analytics_event_idx").on(t.event),
+    index("analytics_event_created_idx").on(t.event, t.createdAt),
   ],
 );
 
@@ -1930,6 +1935,7 @@ export const whatsappInbound = mysqlTable(
     uniqueIndex("whatsapp_inbound_meta_idx").on(t.metaMessageId),
     index("whatsapp_inbound_user_idx").on(t.userId, t.userType, t.status, t.receivedAt),
     index("whatsapp_inbound_due_idx").on(t.status, t.receivedAt),
+    index("whatsapp_inbound_received_at_idx").on(t.receivedAt),
   ],
 );
 
@@ -2146,6 +2152,7 @@ export const notificationLogs = mysqlTable(
   (t) => [
     index("notif_logs_user_idx").on(t.userId, t.userType),
     index("notif_logs_template_idx").on(t.templateId),
+    index("notif_logs_sent_at_idx").on(t.sentAt),
     uniqueIndex("notif_logs_send_person_unique").on(t.sendId, t.userType, t.userId),
   ]
 );
@@ -2188,6 +2195,7 @@ export const chatMessages = mysqlTable(
   },
   (t) => [
     index("chat_msg_created_idx").on(t.conversationId, t.createdAt),
+    index("chat_msg_role_created_idx").on(t.role, t.createdAt),
   ]
 );
 
@@ -2528,6 +2536,8 @@ export const expenseDailyRollups = mysqlTable(
       t.day,
     ),
     index("expense_daily_rollups_day_idx").on(t.day),
+    index("expense_daily_rollups_day_user_idx").on(t.day, t.userType, t.userId, t.txnCount),
+    index("expense_daily_rollups_user_day_txn_idx").on(t.userId, t.userType, t.day, t.txnCount),
   ],
 );
 
@@ -2540,6 +2550,31 @@ export const ledgerDayChecks = mysqlTable(
     day: date("day", { mode: "string" }).notNull(),
   },
   (t) => [primaryKey({ name: "ledger_day_checks_pk", columns: [t.userId, t.userType, t.day] })],
+);
+
+/** One row per account per Cairo day it recorded at least one ledger entry (by recording time, not entry date). */
+export const recordingActivityDaily = mysqlTable(
+  "recording_activity_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    userId: int("user_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "recording_activity_daily_pk", columns: [t.day, t.userType, t.userId] }),
+    index("recording_activity_daily_user_day_idx").on(t.userId, t.userType, t.day),
+  ],
+);
+
+/** Aggregate count of ledger entries recorded per Cairo day and source (by recording time, not entry date). */
+export const recordingSourceDaily = mysqlTable(
+  "recording_source_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    source: varchar("source", { length: 50 }).notNull(),
+    cnt: int("cnt").notNull().default(0),
+  },
+  (t) => [primaryKey({ name: "recording_source_daily_pk", columns: [t.day, t.source] })],
 );
 
 // ─── AI Cost Monthly Rollup (§3.7) ───

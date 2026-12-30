@@ -37,7 +37,7 @@ export type CaptureModelRead =
   | { outcome: "read"; check: Extract<CaptureReplyCheck, { ok: true }>; proposal: CapturePostingProposal; model: string; provider: string }
   | { outcome: "disabled" | "unpriced" | "configuration" | "capacity" | "daily_cap" | "daily_share" | "monthly_budget" | "gone" | "failed" | "invalid_reply" };
 const positive = (value: string | undefined, fallback: number, max: number) => {
-  if (value === undefined) return fallback;
+  if (value === undefined || value.trim() === "") return fallback;
   const number = Number(value); return Number.isFinite(number) && number > 0 && number <= max ? number : null;
 };
 
@@ -88,8 +88,8 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
   let tokenCap = plan === "free" ? positive(settings.capture_ai_tokens_free, 2_000_000, 2_000_000_000) : 0;
   if (plan === "free" && tokenCap !== null && tokenCap > 0) {
     const newDays = Number.parseInt(settings.free_new_account_days ?? "3", 10) || 0;
-    const newCap = positive(settings.capture_ai_tokens_free_new_account || "0", 0, 2_000_000_000);
-    if (newDays > 0 && newCap !== null && newCap < tokenCap) {
+    const newCap = positive(settings.capture_ai_tokens_free_new_account?.trim() || "0", 0, 2_000_000_000);
+    if (newDays > 0 && newCap !== null && newCap > 0 && newCap < tokenCap) {
       const { getDb } = await import("../../queries/connection");
       const { localUsers, users } = await import("../../../db/schema");
       const { eq } = await import("drizzle-orm");

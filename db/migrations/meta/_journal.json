@@ -582,6 +582,20 @@
       "when": 1798378962044,
       "tag": "0082_admin_observability_and_capture_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "5",
+      "when": 1798557212077,
+      "tag": "0083_users_last_streak_at_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "5",
+      "when": 1798593612833,
+      "tag": "0084_admin_query_indexes",
+      "breakpoints": true
     }
   ]
 }
