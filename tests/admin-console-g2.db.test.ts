@@ -28,7 +28,7 @@ import { businessDateKey, startOfBusinessDay } from "../api/lib/app-time";
 import { logApiKeyError, resolveApiKeyError } from "../api/lib/error-logger";
 import { installProviderHealthReporter, resetProviderHealthThrottle } from "../api/lib/provider-health";
 import { setKeyErrorReporter } from "../api/lib/llm-router";
-import { adminGrowthSourcesQuery } from "../api/admin-console-router";
+import { adminGrowthSourcesQuery, computeCairoCohorts } from "../api/admin-console-router";
 import { insertLedgerEntriesInTx } from "../api/services/ledger-writer";
 import { purgeUserData } from "../api/services/user-purge-service";
 import { appRouter } from "../api/router";
@@ -417,5 +417,22 @@ describeWithDatabase("admin console g2 fixes", () => {
     } finally {
       await cleanActivity();
     }
+  });
+
+  it("buckets Cairo-midnight rollovers (22:30Z) into the Cairo cohort day with age 0", () => {
+    // 2026-01-11 is Cairo Sunday; 2026-01-10T22:30:00Z is 2026-01-11 00:30 Cairo (next calendar day).
+    const cohortStart = startOfBusinessDay(new Date("2026-01-04T12:00:00Z"));
+    const signupUtc = new Date("2026-01-10T22:30:00Z"); // 2026-01-11 00:30 Cairo -> cohort week 1
+    const cohorts = computeCairoCohorts(
+      [{ id: 1, userType: "local", createdAt: signupUtc }],
+      new Map([["local:1", ["2026-01-11"]]]),
+      cohortStart,
+      "2026-01-25",
+    );
+    expect(cohorts).toHaveLength(1);
+    expect(cohorts[0].size).toBe(1);
+    expect(cohorts[0].weekStart).toBe(startOfBusinessDay(new Date("2026-01-11T12:00:00Z")).toISOString());
+    expect(cohorts[0].weeks[0]).toBe(100);
+    expect(cohorts[0].weeks[1]).toBe(0);
   });
 });

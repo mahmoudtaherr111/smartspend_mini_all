@@ -69,7 +69,7 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "94c3567e95e9",
+        "api/admin-console-router.ts": "9b3de31cfc2c",
         "api/admin-router.ts": "40ee914dab03",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
@@ -82,9 +82,9 @@
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-30 b2e71a06",
-      "arabic": "ebcb27b7f45b",
-      "arabicChecked": "2026-12-30 b2e71a06"
+      "checked": "2026-12-30 57230ded",
+      "arabic": "56011d09cd06",
+      "arabicChecked": "2026-12-30 57230ded"
     },
     "ai-center": {
       "files": {
@@ -608,7 +608,7 @@
         "api/lib/send-health.ts": "e4f8eecbb9a2",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "faac14719c8a",
+        "api/lib/system-settings-registry.ts": "ca724fba2745",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "1f1fdbf70656",
         "api/queries/connection.ts": "72538cf50e57",
@@ -660,9 +660,9 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "3158af4e6226"
       },
-      "checked": "2026-12-30 b2e71a06",
-      "arabic": "28cc54bc07ee",
-      "arabicChecked": "2026-12-30 b2e71a06"
+      "checked": "2026-12-30 57230ded",
+      "arabic": "9e01de0658ad",
+      "arabicChecked": "2026-12-30 57230ded"
     },
     "voice-calls": {
       "files": {

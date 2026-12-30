@@ -34,10 +34,10 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   النظام («التشغيل», «حالة السيرفر», «سجل الأدمن», «كل الإعدادات»). Every page keeps its address. A moderator sees
   «الدعم» only.
 - «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week (counted from
-  `expense_daily_rollups`, decision 0094, reflecting transaction dates), sign-ups, the share of
+  `recording_activity_daily` by Cairo recording day, not `expense_daily_rollups` or transaction dates), sign-ups, the share of
   last week's recorders who came back, today's three AI cost figures each against its own daily cap (general AI from `generalCostUsdSince` vs `ai_daily_cost_cap_usd`, bank messages from `capture_ai_days` vs `capture_ai_daily_cost_cap_usd` — returning `null` with a configuration warning when unreadable instead of treating it as unlimited, and live voice calls from `voiceCostUsdSince` vs `voice_daily_global_cost_cap_usd`), active store subscriptions, open tickets
   and the oldest one's age, AI calls and failures in the last hour (counted by `outcome` as well as HTTP status, with a link to `/ai/calls`), unpriced AI calls in the last day (with a link to `/ai/setup`), unresolved key errors (counted via `resolved = false` on `api_key_errors_resolved_idx`, with a link to `/ai/connectors`), and a real check of the
-  database and Redis. The heavy aggregate counts are cached for 60 seconds (`admin:today`, cleared when key errors are logged or resolved), while the daily caps and database/Redis health checks are read live on every call. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action, and the page polls every 5 minutes without polling hidden tabs or refetching on window focus (`admin/src/main.tsx`).
+  database and Redis. The heavy aggregate counts are cached for 60 seconds (`admin:today`, cleared when key errors are logged or resolved), while `activeStoreSubs`, the daily caps, and database/Redis health checks are read live on every call. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action, and the page polls every 5 minutes without polling hidden tabs or refetching on window focus (`admin/src/main.tsx`).
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
   and plan. A number typed in Arabic digits, with spaces or dashes, with the country code, or with the hidden marks a paste carries finds the same account
@@ -85,14 +85,13 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   model per plan and its fallback, and «مفاتيح السيرفر» the server's own keys, both through `admin.updateSettings`. The
   previous screen's RAG fields and processing mode were dropped: nothing reads them.
 - «النمو» (`admin/src/pages/Growth.tsx`, `adminConsole.growth`, cached 5 minutes per Cairo day and window): per Cairo day, who recorded and who signed up; the
-  share of new accounts that recorded within 24 hours; weekly cohorts of the last six weeks and the share of each
-  that recorded in each later week; how operations were recorded (by source, sampling up to 250 recently active local accounts and 250 recently active OAuth accounts ordered by most recent active day from `expense_daily_rollups` and joining `expenses` by equality on `(user_id, user_type)` with the date window, labelled as a sample in the console); people per platform in the last 7 days
+  share of new accounts that recorded on their signup Cairo day or the next Cairo day (checked via chunked `recording_activity_daily` lookups anchored at Cairo start-of-day + 36h so DST fall-back never shrinks the window); weekly cohorts of the last six weeks bucketed by Cairo calendar days and the share of each
+  that recorded in each later Cairo week; how operations were recorded (`growth.sources` returns exact `SUM(cnt)` totals by source from `recording_source_daily`, not a sample); people per platform in the last 7 days
   and the mobile versions in use, from the `app_seen` events `noteAppSeen` (`api/lib/client-platform.ts`) writes once
   per person per Cairo day from `authedProcedure`, read from the app's user agent
   (`SmartSpend-Mobile (android; production; 1.4.0)`), kept 30 days like other usage events; store subscriptions by
-  store and status.
-- The retention and activation queries name the outer table in full inside their subqueries: a bare column there
-  resolved to the subquery's own row, which made «رجعوا بعد أسبوع» and the activation counts wrong.
+  store and status. Pre-existing databases need a one-time backfill to populate the new Class C tables (`recording_activity_daily`, `recording_source_daily`) for historical days.
+- The retention query names the outer table in full inside its `EXISTS` subquery over `recording_activity_daily`, and activation/cohorts compute Cairo days in application code from chunked `recording_activity_daily` lookups instead of correlated subqueries or UTC `DATE()`.
 - «الدعم» (`admin/src/pages/Support.tsx`): the oldest waiting ticket first, how long each has waited, the person's
   message and any reply, and the reply box, 50 at a time with «هات كمان»; `support.listAll` orders the waiting ones from
   the oldest and every other view from the newest, and filters «اللي معايا» itself, so both reach every ticket; `support.listAll` and `support.respond` take `moderatorProcedure`, so

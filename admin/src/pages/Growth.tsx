@@ -77,7 +77,7 @@ export function Growth() {
 
         <Panel
           title="سجّلوا في أول يوم"
-          note={`من ${count(totalSignups)} حساب جديد في الفترة، ${count(totalActivated)} سجّلوا أول عملية خلال 24 ساعة (${share(totalActivated, totalSignups)}%). ده أهم رقم في الأسابيع الأولى.`}
+          note={`من ${count(totalSignups)} حساب جديد في الفترة، ${count(totalActivated)} سجّلوا أول عملية في أول أو تاني يوم (${share(totalActivated, totalSignups)}%). ده أهم رقم في الأسابيع الأولى.`}
         >
           <div className="h-64" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">

@@ -536,6 +536,7 @@ const STRICTLY_POSITIVE_KEYS: Readonly<Record<string, number>> = {
   capture_ai_daily_cost_cap_usd: 100_000,
   capture_ai_concurrency: 1_000,
   capture_ai_tokens_free: 2_000_000_000,
+  whatsapp_report_daily_limit: 2_000_000_000,
 };
 const MAX_NUMERIC_SETTING = 2_000_000_000;
 
@@ -561,8 +562,9 @@ export function validateSettingValue(
   }
 
   const isOptionalDecimal = key.startsWith("whatsapp_rate_usd_");
+  const isOptionalPositiveInt = key === "whatsapp_report_daily_limit";
   const isNumericDefault = /^\d+(\.\d+)?$/.test(defaultValue);
-  if (!isNumericDefault && !isOptionalDecimal) {
+  if (!isNumericDefault && !isOptionalDecimal && !isOptionalPositiveInt) {
     return { ok: true, value: rawValue };
   }
 

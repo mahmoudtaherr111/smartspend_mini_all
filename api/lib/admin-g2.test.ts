@@ -37,6 +37,12 @@ describe("settings validation and fail-closed caps", () => {
     expect(validateSettingValue("capture_ai_tokens_free", "").ok).toBe(false);
     expect(validateSettingValue("capture_ai_tokens_free", "2000000")).toEqual({ ok: true, value: "2000000" });
     expect(validateSettingValue("whatsapp_rate_usd_marketing", "")).toEqual({ ok: true, value: "" });
+    expect(validateSettingValue("whatsapp_report_daily_limit", "")).toEqual({ ok: true, value: "" });
+    expect(validateSettingValue("whatsapp_report_daily_limit", "abc").ok).toBe(false);
+    expect(validateSettingValue("whatsapp_report_daily_limit", "-1").ok).toBe(false);
+    expect(validateSettingValue("whatsapp_report_daily_limit", "0").ok).toBe(false);
+    expect(validateSettingValue("whatsapp_report_daily_limit", "10.5").ok).toBe(false);
+    expect(validateSettingValue("whatsapp_report_daily_limit", "250")).toEqual({ ok: true, value: "250" });
     expect(validateSettingValue("agent_monthly_budget_egp_free", "10.5").ok).toBe(false);
     expect(validateSettingValue("agent_monthly_budget_egp_free", "50")).toEqual({ ok: true, value: "50" });
 
