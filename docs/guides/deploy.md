@@ -13,8 +13,9 @@ process on `PORT` (default 3000) that serves
 - the admin console from `dist/admin` at /admin/;
 - `/` with `{ service, console }`, `robots.txt` refusing every crawler, and 404 for any other path. With
   `SERVE_WEB_APP=true` and a `npm run build:web` build it serves the website from `dist/public` again;
-- GET /health, which returns `{ status, timestamp }`, and GET /ready, which also stores a row in MySQL and pings
-  Redis and answers 503 when either fails to.
+- GET /health, which returns `{ status, timestamp }`, and GET /ready, which also stores a row in MySQL, pings
+  Redis and checks that no migration in `db/migrations/meta/_journal.json` is pending (`migrationsReady()` /
+  `areMigrationsCurrent()`), and answers 503 when any fails.
 
 Every route and scheduled job is listed in [entrypoints](../atlas/entrypoints.md).
 
@@ -93,9 +94,14 @@ Docker Compose, `scripts/vps/lib.sh` and `dotenv` preserve `$` and `#` identical
 a token that has `read:packages` scope (`echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin`).
 Start or update with `bash scripts/vps/update.sh`: when `SMARTSPEND_IMAGE` names a registry path (or
 `--image <repo[:tag]>` is passed), it pulls the tagged image without building on the live host; otherwise it warns and
-builds locally tagged with the current 7-character git SHA (and updates `:latest`) so the previous image stays available.
+builds locally tagged with the strictly 7-character git SHA (and updates `:latest`) so the previous image stays available.
+With `--build` and no explicit `--tag`, `update.sh` still prefers the 7-character git SHA even if `.env` sets
+`SMARTSPEND_IMAGE_TAG=latest`, and warns when the target image reference matches the active image.
 Before replacing containers, `update.sh` records the active and previous image references in `.deploy-state` so
-`scripts/vps/rollback.sh --previous` can revert cleanly. It runs `migrate` on its own while the running app goes on
+`scripts/vps/rollback.sh --previous` can revert cleanly; when `--git-ref` is omitted, `rollback.sh` checks every
+`app_stops` migration inside the target image before restoring data or switching containers, and polls `/ready` after
+switching. Set `ALERT_WEBHOOK_URL` as a GitHub Actions repository secret so `.github/workflows/ci.yml`'s `notify-failure` job can alert
+on `main` failures, and enable GitHub branch protection on `main`. It runs `migrate` on its own while the running app goes on
 answering, and replaces the containers only after it succeeded; a failed migration leaves the running release in place.
 When a waiting migration is one the running app cannot work beside, the script stops the app and the jobs first and
 people are told the server is being worked on until the new release is up. Do not update with `up -d --build`: Compose

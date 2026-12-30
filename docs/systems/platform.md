@@ -74,7 +74,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 - Server status reports `storage` as `warn` (not `fail`) when production runs without S3/R2, because only fetched service logos are kept in the persistent `app_storage` volume and receipt photos are never stored.
 - `mysqlConnectionConfig` in `db/sign-in.ts` accepts separate `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_NAME` values (passed by Compose) and skips URL parsing when all five are supplied, so database passwords containing URL-reserved characters (`$`, `#`, `/`, `@`, `?`, `%`) connect verbatim with `allowPublicKeyRetrieval` enabled.
 - `scripts/db-doctor.ts` supports `--check-journal` (verifying DB connectivity and that `__drizzle_migrations` matches a valid prefix of `db/migrations/meta/_journal.json` without comparing against future unapplied `db/schema.ts` changes) alongside `--strict` and `--strict --allow-pending`; CI continues to run plain `--strict` against `mysql:8.4` and `redis:7.4-alpine` and notifies `ALERT_WEBHOOK_URL` on `main` failures when configured.
-- Production containers run with `mem_limit` and `oom_score_adj` priorities (`mysql` and `redis` protected ahead of `app` and `worker`), share a tagged image (`${SMARTSPEND_IMAGE:-smartspend-api}:${SMARTSPEND_IMAGE_TAG:-latest}` published by `.github/workflows/docker-image.yml` after green CI on `main`), and execute as the non-root `node` user with `/app/storage/uploads` owned by `node:node`. `scripts/vps/update.sh` pulls registry images when configured (or warns and builds locally under the 7-character git SHA plus `:latest`), records `ACTIVE_IMAGE`/`PREV_IMAGE` in `.deploy-state`, and `scripts/vps/rollback.sh` supports `--previous`, verifies/pulls the target image before checkout or restore, and fails closed when a local tag is missing without `--git-ref`.
+- Production containers run with `mem_limit` and `oom_score_adj` priorities (`mysql` and `redis` protected ahead of `app` and `worker`), share a tagged image (`${SMARTSPEND_IMAGE:-smartspend-api}:${SMARTSPEND_IMAGE_TAG:-latest}` published by `.github/workflows/docker-image.yml` after green CI on `main`), and execute as the non-root `node` user with `/app/storage/uploads` owned by `node:node`. `scripts/vps/update.sh` pulls registry images when configured (or warns and builds locally under a strictly 7-character git SHA via `git rev-parse HEAD | cut -c1-7`, plus `:latest`), prefers the 7-character SHA with `--build` when no explicit `--tag` is given even if `.env` sets `SMARTSPEND_IMAGE_TAG=latest`, warns when active and target image references match, and records `ACTIVE_IMAGE`/`PREV_IMAGE` in `.deploy-state`. `scripts/vps/rollback.sh` supports `--previous`, verifies/pulls the target image before checkout or restore, checks every `app_stops` migration inside the target image when `--git-ref` is omitted, uses strictly 7-character git SHA tags, fails closed when a local tag is missing without `--git-ref`, and polls `/ready`.
 - `scripts/vps/preflight.sh` checks schema drift against the running `smartspend-app` container (`--strict`), runs `--check-journal` against the incoming image (resolved from `--image`/`--tag`, environment, running container, or `.deploy-state`), distinguishes connection failures from schema/journal mismatches, and prints the full `db-doctor` output.
 - **A database that does not finish is answered** (`api/queries/limits.ts`). A caller waits `DB_POOL_WAIT_MS` for a
   connection and `DB_STATEMENT_TIMEOUT_MS` for a statement, and at most two thirds of the pool can be writing, so
@@ -82,7 +82,10 @@ storage, the contracts shared with the web app, and the retention job that prune
   an open transaction is rolled back then; a single write or a `COMMIT` MySQL is holding still happens. So tRPC answers
   503 with "try again" for a read, and for a change asks the person to check whether it was saved first. The call's and
   the assistant's writes say the same.
-  `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write.
+  `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write, and checks
+  `migrationsReady()` (`areMigrationsCurrent()` against `db/migrations/meta/_journal.json`, checking `process.cwd()`,
+  one level up from the bundled entry under `dist/`, and two levels up from `api/queries/`) so it answers 503 while any
+  migration is pending.
 - **The wait for a connection is shared** (`fairTurns` in the same file, decision 0098). When all are taken, finding out
   whose request it is (`askingFirst`, in `api/context.ts`) goes first; then the accounts are served in a circle, whatever
   each has waiting, and the reads of one account hold at most a quarter of the pool. `askingFor` in `api/middleware.ts`
@@ -118,7 +121,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   address is refused, an error nobody caught is logged, and a server that cannot take its port ends. On SIGTERM the
   requests in hand and the running jobs finish (`finishScheduledJobs` in `api/services/scheduler-lock.ts`, 25 seconds at
   most), no new job starts, and live calls are cut at once so the phone resumes them. `/health` says the process is up;
-  `/ready` asks the database to store a row and Redis to answer. A read ends in the database after `DB_READ_TIMEOUT_MS`
+  `/ready` asks the database to store a row, Redis to answer, and `migrationsReady()` to confirm no migration is pending. A read ends in the database after `DB_READ_TIMEOUT_MS`
   (`api/queries/connection.ts`), and a Redis that stops answering is dropped after a second and a half
   (`watchRedis` in `api/lib/redis-client.ts`), so callers go on as with a dead one. Production runs the jobs in a
   process of their own ([deploy](../guides/deploy.md)).

@@ -24,8 +24,10 @@ when pulling from GHCR so nothing builds on the live host). It records the activ
 `.deploy-state`, migrates while the running release goes on answering, and replaces the containers; `up -d --build` would
 remove them first. Most migrations only add, so going back is `scripts/vps/rollback.sh --previous` or
 `scripts/vps/rollback.sh --git-ref <ref>` (optionally with `--image-tag <tag>`). It verifies or pulls the target image
-before changing git HEAD or restoring data, and fails closed when a requested local image tag is absent without
-`--git-ref`. `scripts/vps/preflight.sh` (accepting `--image` / `--tag` or defaulting to the running container's image)
+before changing git HEAD or restoring data, checks every `app_stops` migration inside the target image when `--git-ref`
+is omitted, fails closed when a requested local image tag is absent without `--git-ref`, and polls `/ready` after
+switching. Set `ALERT_WEBHOOK_URL` as a GitHub Actions repository secret so `.github/workflows/ci.yml`'s `notify-failure` job reports
+`main` failures, and enable GitHub branch protection on `main`. `scripts/vps/preflight.sh` (accepting `--image` / `--tag` or defaulting to the running container's image)
 checks, before a migration, that MySQL answers, that the copies off the server are recent, that the live database matches
 the currently running release (`--strict`), and that `__drizzle_migrations` matches a valid prefix of the incoming
 image's journal (`--check-journal`, listing any pending migrations).
@@ -75,4 +77,5 @@ the replay). It loads the copy into a scratch database, checks it and drops it; 
   server's `slow_query_log_file` setting for its path.
 - A full disk: MySQL holds writes instead of refusing them. Delete `<BACKUP_DIR>/disk.reserve` if it is still there,
   then enlarge the disk.
-- `/health` only says the process answers; `/ready` says the database stores and Redis answers.
+- `/health` only says the process answers; `/ready` checks that the database stores a row, Redis answers, and no
+  migration in `db/migrations/meta/_journal.json` is pending.

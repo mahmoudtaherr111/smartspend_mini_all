@@ -177,6 +177,7 @@ function loadExpectedMigrationWhens(): number[] | null {
   if (expectedMigrationWhens !== undefined) return expectedMigrationWhens;
   const candidates = [
     path.resolve(process.cwd(), "db/migrations/meta/_journal.json"),
+    fileURLToPath(new URL("../db/migrations/meta/_journal.json", import.meta.url)),
     fileURLToPath(new URL("../../db/migrations/meta/_journal.json", import.meta.url)),
   ];
   for (const file of candidates) {

@@ -16,7 +16,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 # shellcheck source=lib.sh
 . "${SCRIPT_DIR}/lib.sh"
 WORKER_CONTAINER="${WORKER_CONTAINER:-smartspend-worker}"
-HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/health}"
+HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/ready}"
 
 TARGET_COMMIT_OR_TAG=""
 IMAGE_TAG=""
@@ -82,6 +82,7 @@ if [ -n "${DB_BACKUP}" ]; then
   [ -f "${BACKUP_DIR}/full/${DB_BACKUP}/manifest" ] || fail "no whole full backup named ${DB_BACKUP} in ${BACKUP_DIR}/full"
 fi
 
+stops=""
 if [ -n "${TARGET_COMMIT_OR_TAG}" ] || [ -n "${IMAGE_TAG}" ]; then
   if [ -n "${DB_BACKUP}" ]; then
     stops="$(sed -n 's/^app_stop=//p' "${BACKUP_DIR}/full/${DB_BACKUP}/manifest")"
@@ -94,10 +95,6 @@ if [ -n "${TARGET_COMMIT_OR_TAG}" ] || [ -n "${IMAGE_TAG}" ]; then
       git -C "${PROJECT_ROOT}" cat-file -e "${TARGET_COMMIT_OR_TAG}:db/migrations/${stop}.sql" 2>/dev/null ||
         fail "${TARGET_COMMIT_OR_TAG} cannot read this data: it is from before ${stop}. Nothing was changed. Go back to the data from before that update too (docs/guides/vps-move-plan.md, \"Updating and going back\")"
     done
-  elif [ -n "${stops}" ]; then
-    target_source="database"
-    [ -n "${DB_BACKUP}" ] && target_source="backup ${DB_BACKUP}"
-    fail "this ${target_source} passed ${stops}; pass --git-ref alongside --image-tag so compatibility can be verified"
   fi
 fi
 
@@ -106,7 +103,7 @@ TARGET_TAG=""
 if [ -n "${IMAGE_TAG}" ]; then
   TARGET_TAG="${IMAGE_TAG}"
 elif [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
-  TARGET_TAG="$(git -C "${PROJECT_ROOT}" rev-parse --short=7 "${TARGET_COMMIT_OR_TAG}^{commit}" 2>/dev/null || true)"
+  TARGET_TAG="$(git -C "${PROJECT_ROOT}" rev-parse "${TARGET_COMMIT_OR_TAG}^{commit}" 2>/dev/null | cut -c1-7 || true)"
   TARGET_TAG="${TARGET_TAG:-latest}"
 fi
 
@@ -150,6 +147,13 @@ if [ -n "${TARGET_COMMIT_OR_TAG}" ] || [ -n "${IMAGE_TAG}" ]; then
     fail "image ${TARGET_IMAGE}:${TARGET_TAG} is not available locally; pass --git-ref to rebuild from source or use a registry image"
   else
     NEEDS_BUILD=true
+  fi
+
+  if [ -z "${TARGET_COMMIT_OR_TAG}" ] && [ -n "${stops}" ]; then
+    # Verify inside the target image before restoring data or starting containers.
+    # shellcheck disable=SC2086
+    docker run --rm --entrypoint sh "${TARGET_IMAGE}:${TARGET_TAG}" -c 'for s in "$@"; do [ -f "db/migrations/${s}.sql" ] || { echo "missing db/migrations/${s}.sql" >&2; exit 1; }; done' _ ${stops} ||
+      fail "${TARGET_IMAGE}:${TARGET_TAG} cannot read this data: it lacks a required migration (${stops//$'\n'/ }). Nothing was changed. Go back to the data from before that update too (docs/guides/vps-move-plan.md, \"Updating and going back\")"
   fi
 fi
 

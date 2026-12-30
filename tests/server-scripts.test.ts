@@ -125,6 +125,22 @@ case "$*" in
     ;;
   *"run --rm --no-deps migrate") exit "\${MIGRATION_EXIT:-0}" ;;
   *"dist/migrate.js --app-stopped") exit "\${STOPPED_MIGRATION_EXIT:-0}" ;;
+  "run --rm --entrypoint sh"*)
+    if [ -n "\${IMAGE_STOPS+x}" ]; then
+      while [ "$#" -gt 0 ] && [ "$1" != "_" ]; do shift; done
+      [ "$#" -gt 0 ] && shift
+      for s in "$@"; do
+        case " \${IMAGE_STOPS} " in
+          *" $s "*) ;;
+          *)
+            echo "missing db/migrations/\${s}.sql" >&2
+            exit 1
+            ;;
+        esac
+      done
+    fi
+    exit 0
+    ;;
   exec*mysqladmin*) exit 0 ;;
 esac`,
   );
@@ -216,12 +232,28 @@ describe("an update of the server", { timeout: 240_000 }, () => {
     expect(read("deploy-state")).toContain("ACTIVE_IMAGE=ghcr.io/example/smartspend:abc1234");
     expect(read("deploy-state")).toContain("PREV_IMAGE=ghcr.io/example/smartspend:def5678");
 
-    // Re-deploying the same image keeps the earlier PREV_IMAGE intact.
+    // Re-deploying the same image keeps the earlier PREV_IMAGE intact and warns the operator.
     const same = await bash("scripts/vps/update.sh", ["--image", "ghcr.io/example/smartspend:abc1234"], {
       RUNNING_IMAGE: "ghcr.io/example/smartspend:abc1234",
     });
     expect(same.ok, same.output).toBe(true);
+    expect(same.output).toContain("PREV_IMAGE will not change");
     expect(read("deploy-state")).toContain("PREV_IMAGE=ghcr.io/example/smartspend:def5678");
+  });
+
+  it("prefers a 7-char SHA tag for --build even when SMARTSPEND_IMAGE_TAG=latest is in env", async () => {
+    const built = await bash("scripts/vps/update.sh", ["--build"], {
+      SMARTSPEND_IMAGE: "ghcr.io/example/smartspend",
+      SMARTSPEND_IMAGE_TAG: "latest",
+      RUNNING_IMAGE: "ghcr.io/example/smartspend:1111111",
+    });
+    expect(built.ok, built.output).toBe(true);
+    const buildLine = lines("docker-compose-env").find((line) => line.includes(" build app"))!;
+    const builtRef = buildLine.split(" ")[0];
+    expect(builtRef).toMatch(/^ghcr\.io\/example\/smartspend:[0-9a-f]{7}$/);
+    expect(lines("docker")).toContain(`tag ${builtRef} ghcr.io/example/smartspend:latest`);
+    expect(read("deploy-state")).toContain(`ACTIVE_IMAGE=${builtRef}`);
+    expect(read("deploy-state")).toContain("PREV_IMAGE=ghcr.io/example/smartspend:1111111");
   });
 });
 
@@ -237,12 +269,12 @@ describe("going back to another release", { timeout: 240_000 }, () => {
       `echo "$*" >>"$STAND/git-all"
 case "$*" in
   *rev-parse*nowhere*) exit 1 ;;
-  *rev-parse*--short=7*) echo "a1b2c3d" ;;
+  *rev-parse*) echo "a1b2c3d4e5f6789012345678901234567890abcd" ;;
   *cat-file*before:db/migrations/${LEDGER}.sql) exit 1 ;;
   checkout*) echo "$*" >>"$STAND/git" ;;
 esac`,
     );
-    standIn("curl", "printf 200");
+    standIn("curl", `echo "$*" >>"$STAND/curl-calls"; printf 200`);
   });
 
   const untouched = () => {
@@ -250,14 +282,18 @@ esac`,
     expect(lines("docker").filter((line) => /^(stop|start|compose)/.test(line))).toEqual([]);
   };
 
-  it("is the code alone while the older release can read the database, using a 7-char short SHA", async () => {
+  it("is the code alone while the older release can read the database, using a strictly 7-char SHA and polling /ready", async () => {
     for (const [ref, crossed] of [["before", ""], ["with", LEDGER]]) {
       const gone = await back(["--git-ref", ref], { CROSSED: crossed });
       expect(gone.ok, gone.output).toBe(true);
       expect(read("git")).toContain(`checkout ${ref}`);
     }
-    expect(read("git-all")).toContain("rev-parse --short=7");
+    expect(read("git-all")).not.toContain("--short=7");
+    expect(read("git-all")).toContain("rev-parse before^{commit}");
     expect(read("docker-compose-env")).toContain("smartspend-api:a1b2c3d");
+    expect(read("docker-compose-env")).not.toContain("a1b2c3d4");
+    expect(read("curl-calls")).toContain("http://127.0.0.1:3000/ready");
+    expect(read("curl-calls")).not.toContain("/health");
   });
 
   it("is refused before anything changes when it cannot", async () => {
@@ -279,16 +315,35 @@ esac`,
     untouched();
   });
 
-  it("rolls back to the recorded previous image with --previous", async () => {
+  it("rolls back to the recorded previous image with --previous only when the image contains app_stops migrations", async () => {
     fs.writeFileSync(
       stateFile,
       "ACTIVE_IMAGE=ghcr.io/example/smartspend:new1234\nPREV_IMAGE=ghcr.io/example/smartspend:old5678\n",
     );
-    const gone = await back(["--previous"], { RUNNING_IMAGE: "ghcr.io/example/smartspend:new1234" });
+    const refused = await back(["--previous"], {
+      RUNNING_IMAGE: "ghcr.io/example/smartspend:new1234",
+      CROSSED: LEDGER,
+      IMAGE_STOPS: "",
+    });
+    expect(refused.ok).toBe(false);
+    expect(refused.output).toContain(`lacks a required migration (${LEDGER})`);
+    expect(lines("docker").some((line) => line.includes(" up "))).toBe(false);
+    expect(read("deploy-state")).toContain("ACTIVE_IMAGE=ghcr.io/example/smartspend:new1234");
+    expect(read("git")).toBe("");
+
+    fs.rmSync(at("docker"), { force: true });
+    fs.rmSync(at("docker-compose-env"), { force: true });
+    const gone = await back(["--previous"], {
+      RUNNING_IMAGE: "ghcr.io/example/smartspend:new1234",
+      CROSSED: LEDGER,
+      IMAGE_STOPS: LEDGER,
+    });
     expect(gone.ok, gone.output).toBe(true);
     expect(read("docker-compose-env")).toContain("ghcr.io/example/smartspend:old5678 compose -f docker-compose.prod.yml pull app");
+    expect(lines("docker").some((line) => line.includes("run --rm --entrypoint sh ghcr.io/example/smartspend:old5678"))).toBe(true);
     expect(lines("docker")).toContain("compose -f docker-compose.prod.yml up -d --no-deps --no-build app worker");
     expect(read("deploy-state")).toContain("ACTIVE_IMAGE=ghcr.io/example/smartspend:old5678");
+    expect(read("curl-calls")).toContain("http://127.0.0.1:3000/ready");
   });
 
   it("pulls the target image BEFORE git checkout so a failed pull never leaves a detached HEAD", async () => {
@@ -339,14 +394,27 @@ esac`,
     expect(refused.output).toContain(`from before ${LEDGER}`);
     untouched();
 
-    // --db-backup + --image-tag against a newer backup that crossed LEDGER still refuses without --git-ref.
+    // --db-backup + --image-tag against a newer backup that crossed LEDGER refuses when the image lacks LEDGER.
     const refusedImgNewer = await back(["--image-tag", "abc1234", "--db-backup", newer], {
       CROSSED: LEDGER,
       IMAGE_CACHED: "1",
+      IMAGE_STOPS: "",
     });
     expect(refusedImgNewer.ok).toBe(false);
-    expect(refusedImgNewer.output).toContain(`passed ${LEDGER}`);
-    untouched();
+    expect(refusedImgNewer.output).toContain(`lacks a required migration (${LEDGER})`);
+    expect(lines("docker").some((line) => line.includes(" up "))).toBe(false);
+    expect(read("git")).toBe("");
+    fs.rmSync(at("docker"), { force: true });
+
+    // And succeeds when the target image contains LEDGER.
+    const okImgNewer = await back(["--image-tag", "abc1234", "--db-backup", newer], {
+      CROSSED: LEDGER,
+      IMAGE_CACHED: "1",
+      IMAGE_STOPS: LEDGER,
+    });
+    expect(okImgNewer.ok, okImgNewer.output).toBe(true);
+    expect(lines("docker")).toContain("compose -f docker-compose.prod.yml up -d --no-deps --no-build app worker");
+    fs.rmSync(at("docker"), { force: true });
 
     // --db-backup + --image-tag against an older backup succeeds even though the LIVE database crossed LEDGER,
     // and leaves app/worker stopped during restore before starting the rolled-back image.

@@ -21,6 +21,7 @@ cd "${PROJECT_ROOT}"
 compose=(docker compose -f docker-compose.prod.yml)
 
 FORCE_BUILD=false
+EXPLICIT_TAG=false
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
     --image)
@@ -28,12 +29,16 @@ while [[ "$#" -gt 0 ]]; do
       IMAGE_ARG="$2"
       SMARTSPEND_IMAGE="$(image_repo "${IMAGE_ARG}")"
       EMBEDDED_TAG="$(image_tag "${IMAGE_ARG}")"
-      [ -n "${EMBEDDED_TAG}" ] && SMARTSPEND_IMAGE_TAG="${EMBEDDED_TAG}"
+      if [ -n "${EMBEDDED_TAG}" ]; then
+        SMARTSPEND_IMAGE_TAG="${EMBEDDED_TAG}"
+        EXPLICIT_TAG=true
+      fi
       shift 2
       ;;
     --tag)
       [ "$#" -ge 2 ] || { echo "ERROR: --tag requires a value" >&2; exit 1; }
       SMARTSPEND_IMAGE_TAG="$2"
+      EXPLICIT_TAG=true
       shift 2
       ;;
     --build)
@@ -58,11 +63,16 @@ if [ "${FORCE_BUILD}" != "true" ] && [[ "${SMARTSPEND_IMAGE}" == */* ]]; then
   PULL_MODE=true
 fi
 
+if [ "${FORCE_BUILD}" = "true" ] && [ "${EXPLICIT_TAG}" != "true" ] && { [ -z "${SMARTSPEND_IMAGE_TAG:-}" ] || [ "${SMARTSPEND_IMAGE_TAG}" = "latest" ]; }; then
+  SHA_TAG="$(git rev-parse HEAD 2>/dev/null | cut -c1-7 || true)"
+  [ -n "${SHA_TAG}" ] && SMARTSPEND_IMAGE_TAG="${SHA_TAG}"
+fi
+
 if [ -z "${SMARTSPEND_IMAGE_TAG:-}" ]; then
   if [ "${PULL_MODE}" = "true" ]; then
     SMARTSPEND_IMAGE_TAG="latest"
   else
-    SMARTSPEND_IMAGE_TAG="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
+    SMARTSPEND_IMAGE_TAG="$(git rev-parse HEAD 2>/dev/null | cut -c1-7 || true)"
     SMARTSPEND_IMAGE_TAG="${SMARTSPEND_IMAGE_TAG:-latest}"
   fi
 fi
@@ -77,6 +87,9 @@ fi
 if [ -n "${CURRENT_IMAGE}" ] && [ "${CURRENT_IMAGE}" != "${TARGET_IMAGE_REF}" ]; then
   PREV_IMAGE="${CURRENT_IMAGE}"
 else
+  if [ -n "${CURRENT_IMAGE}" ] && [ "${CURRENT_IMAGE}" = "${TARGET_IMAGE_REF}" ]; then
+    echo "WARNING: deploying the same image reference (${TARGET_IMAGE_REF}) that is already active; PREV_IMAGE will not change. Use an immutable SHA or release tag (not latest) so rollback.sh --previous can revert." >&2
+  fi
   PREV_IMAGE="$(deploy_state_get PREV_IMAGE)"
 fi
 
