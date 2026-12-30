@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { westernDigits } from "../../../contracts/arabic-text";
 import { Link } from "react-router-dom";
 import { Button } from "@admin/kit/button";
 import { Input } from "@admin/kit/input";
@@ -117,8 +118,7 @@ function Editor({ entry, value, onChange }: { entry: Entry; value: string; onCha
       onChange(raw);
       return;
     }
-    const normalized = raw.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf));
-    onChange(normalized);
+    onChange(westernDigits(raw));
   };
   const invalidNumeric = numeric && (value.trim() === "" ? entry.default !== "" : !(allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(value.trim()));
   return (
