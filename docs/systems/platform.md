@@ -162,7 +162,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 - `appConfig.get` (`api/app-config-router.ts`, public) tells a client the oldest mobile build the server works with,
   where to update, which AI features an admin stopped, where someone who cannot sign in writes to, and the Cairo date, so the app never works out a ledger month from the phone's clock.
   To the person signed in it also gives the version of their records (`ledgerVersion` in `api/lib/ledger-version.ts`, the
-  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved. Whatever
+  Redis generation their statistics are cached under) and their unread in-app notification count (`unreadNotifications`),
+  so the app asks for them again on a return only when they moved. Whatever
   changes an entry, an account, a person or a waiting question moves it (`invalidateFinanceUserCache`).
 - `system_settings` is read through `getSystemSettings()`, cached in the process for five minutes and cleared
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other

@@ -160,15 +160,16 @@ describe.runIf(ready)("a message to 3,000 people", () => {
   });
 
   it("sends a scheduled message once, though it is switched on again", async () => {
-    const [{ id }] = await db.insert(notificationTemplates).values({ name: "عرض", eventType: "manual_scheduled", titleTemplateAr: "عرض", bodyTemplateAr: "نص", sendAt: new Date(Date.now() - 60_000), isActive: true, targetSegment: JSON.stringify({ plan: "free", device: "ios" }) }).$returningId();
-    await processNotificationSends(new Date(), quick);
+    const daytime = parseBusinessInstant(`${businessDateKey()}T12:00`);
+    const [{ id }] = await db.insert(notificationTemplates).values({ name: "عرض", eventType: "manual_scheduled", titleTemplateAr: "عرض", bodyTemplateAr: "نص", sendAt: new Date(daytime.getTime() - 60_000), isActive: true, targetSegment: JSON.stringify({ plan: "free", device: "ios" }) }).$returningId();
+    await processNotificationSends(daytime, quick);
     expect([...(await bell()).values()].filter((titles) => titles.length !== 1)).toEqual([]);
     // Only iPhones were to get the push, and nobody here has one.
     expect(pushed).toHaveLength(0);
     expect((await db.select().from(notificationTemplates).where(eq(notificationTemplates.id, id)))[0].isActive).toBe(false);
     await expect(admin.toggleNotificationTemplate({ id, isActive: true })).rejects.toThrow("معاد جديد");
     await db.update(notificationTemplates).set({ isActive: true }).where(eq(notificationTemplates.id, id));
-    await processNotificationSends(new Date(), quick);
+    await processNotificationSends(daytime, quick);
     expect((await bell()).get(`local:${FIRST}`)).toEqual(["عرض"]);
   }, 120_000);
 });

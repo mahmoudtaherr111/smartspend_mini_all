@@ -115,7 +115,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/ai-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `billing`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `gemini` | `ai_summaries` | `ai_summaries` |
 | `api/ai-setup-router.ts` | `ai-providers`, `api-core`, `capture-ai-reader`, `contracts`, `database`, `platform`, `receipt-parsing`, `security`, `understanding` | — | `ai_models`, `ai_providers` | `ai_models` |
 | `api/analytics-router.ts` | `api-core`, `database` | — | — | `user_analytics` |
-| `api/app-config-router.ts` | `ai-governance`, `api-core`, `platform` | — | — | — |
+| `api/app-config-router.ts` | `ai-governance`, `api-core`, `database`, `platform` | — | `in_app_notifications` | — |
 | `api/assistant-router.ts` | `api-core`, `contracts`, `personas` | — | — | — |
 | `api/auth-router.ts` | `api-core`, `auth`, `database`, `platform` | `google-oauth` | `local_users`, `users` | `local_users`, `users` |
 | `api/budget-router.ts` | `ai-insights`, `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security`, `understanding` | — | `user_budgets` | `user_budgets` |

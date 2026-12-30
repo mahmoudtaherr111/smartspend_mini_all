@@ -10,9 +10,9 @@ import { env } from "./lib/env";
 import { businessDateKey, businessTimeLabel, parseBusinessInstant } from "./lib/app-time";
 import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
-import { notificationAllowed, notificationType } from "../contracts/notification-types";
+import { isUrgentNotificationType, notificationAllowed, notificationType } from "../contracts/notification-types";
 import { recordSends } from "./lib/send-health";
-import { stateGet, stateSet } from "./lib/redis-client";
+import { getRedisClient, stateGet, stateSet } from "./lib/redis-client";
 
 const log = createLogger("notifications");
 
@@ -170,6 +170,8 @@ export interface DeliveryReport {
   devices: number;
   sent: number;
   failed: number;
+  /** Devices held in Redis until quiet hours end (22:00-09:00 Cairo). */
+  deferred: number;
   /** Devices removed because their token is dead (the app was removed, or the token belongs to no app of ours). */
   removed: number;
   /** How many sends each refusal ended with, by code. */
@@ -178,10 +180,152 @@ export interface DeliveryReport {
   reachedUsers: Set<string>;
   /** `type:id` of each user who switched this kind of push off: nothing was sent to them. */
   muted: Set<string>;
+  /** `type:id` of each user whose push is held until quiet hours end. */
+  deferredUsers: Set<string>;
 }
 
 export function emptyDeliveryReport(): DeliveryReport {
-  return { devices: 0, sent: 0, failed: 0, removed: 0, errors: {}, reachedUsers: new Set(), muted: new Set() };
+  return { devices: 0, sent: 0, failed: 0, deferred: 0, removed: 0, errors: {}, reachedUsers: new Set(), muted: new Set(), deferredUsers: new Set() };
+}
+
+/** Non-urgent pushes are held between 22:00 and 08:59 Cairo time and delivered at 09:00. */
+export const QUIET_HOURS_START = 22;
+export const QUIET_HOURS_END = 9;
+export const QUIET_PUSH_QUEUE_KEY = "push:quiet_queue";
+const QUIET_QUEUE_TTL_SECONDS = 48 * 3600;
+const QUIET_FLUSH_BATCH = 500;
+
+interface DeferredPushEntry {
+  subId: number;
+  userId: number;
+  userType: string;
+  title: string;
+  body: string;
+  actionUrl: string;
+  type: string;
+  lang: string;
+}
+
+/** True between 22:00 and 08:59 in the configured business timezone (Cairo). */
+export function isQuietHours(now = new Date()): boolean {
+  const hour = Number(businessTimeLabel(now).slice(11, 13));
+  return hour >= QUIET_HOURS_START || hour < QUIET_HOURS_END;
+}
+
+/** The next 09:00 Cairo instant when quiet hours end; returns [now] when already outside quiet hours. */
+export function nextQuietHoursEnd(now = new Date()): Date {
+  if (!isQuietHours(now)) return now;
+  const label = businessTimeLabel(now);
+  const day = label.slice(0, 10);
+  const hour = Number(label.slice(11, 13));
+  const releaseDay = hour >= QUIET_HOURS_START ? addDays(day, 1) : day;
+  return parseBusinessInstant(`${releaseDay}T${String(QUIET_HOURS_END).padStart(2, "0")}:00`);
+}
+
+async function deferQuietPushes(
+  items: Array<PushContent & { sub: PushDevice }>,
+  releaseAt: Date,
+): Promise<boolean> {
+  try {
+    const redis = await getRedisClient();
+    if (!redis) return false;
+    const score = releaseAt.getTime();
+    const members = items.map((item) => ({
+      score,
+      value: JSON.stringify({
+        subId: item.sub.id,
+        userId: item.sub.userId,
+        userType: item.sub.userType,
+        title: item.title,
+        body: item.body,
+        actionUrl: item.actionUrl,
+        type: item.type,
+        lang: item.lang,
+      } satisfies DeferredPushEntry),
+    }));
+    await redis.zAdd(QUIET_PUSH_QUEUE_KEY, members);
+    await redis.expire(QUIET_PUSH_QUEUE_KEY, QUIET_QUEUE_TTL_SECONDS);
+    return true;
+  } catch (err) {
+    log.error({ err, event: "push.quiet_defer_failed", count: items.length }, "Could not hold pushes for quiet hours");
+    return false;
+  }
+}
+
+/**
+ * Sends pushes that were held during quiet hours once their release time (09:00 Cairo) has passed.
+ * Looks up live device rows by id and owner so signed-out or removed devices never receive stale pushes.
+ */
+export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flushed: number; sent: number }> {
+  if (isQuietHours(now)) return { flushed: 0, sent: 0 };
+  const redis = await getRedisClient().catch(() => null);
+  if (!redis) return { flushed: 0, sent: 0 };
+
+  let flushed = 0;
+  let sent = 0;
+  for (;;) {
+    const rawMembers = await redis.zRangeByScore(QUIET_PUSH_QUEUE_KEY, 0, now.getTime(), {
+      LIMIT: { offset: 0, count: QUIET_FLUSH_BATCH },
+    });
+    if (rawMembers.length === 0) break;
+
+    const claimed: DeferredPushEntry[] = [];
+    for (const raw of rawMembers) {
+      const removed = await redis.zRem(QUIET_PUSH_QUEUE_KEY, raw);
+      if (removed !== 1) continue;
+      try {
+        const parsed = JSON.parse(raw) as Partial<DeferredPushEntry>;
+        if (typeof parsed.subId === "number" && typeof parsed.userId === "number" && typeof parsed.userType === "string") {
+          claimed.push(parsed as DeferredPushEntry);
+        }
+      } catch {
+        // Ignore malformed entries removed from the queue.
+      }
+    }
+    if (claimed.length === 0) {
+      if (rawMembers.length < QUIET_FLUSH_BATCH) break;
+      continue;
+    }
+
+    const subIds = [...new Set(claimed.map((entry) => entry.subId))];
+    const liveSubs = new Map<number, PushDevice>();
+    await forIdChunks(subIds, async (chunk) => {
+      const rows = await db
+        .select({
+          id: pushSubscriptions.id,
+          userId: pushSubscriptions.userId,
+          userType: pushSubscriptions.userType,
+          fcmToken: pushSubscriptions.fcmToken,
+          endpoint: pushSubscriptions.endpoint,
+          p256dh: pushSubscriptions.p256dh,
+          auth: pushSubscriptions.auth,
+        })
+        .from(pushSubscriptions)
+        .where(inArray(pushSubscriptions.id, chunk));
+      for (const row of rows) liveSubs.set(row.id, row);
+    });
+
+    const liveItems: Array<PushContent & { sub: PushDevice }> = [];
+    for (const entry of claimed) {
+      const sub = liveSubs.get(entry.subId);
+      if (!sub || sub.userId !== entry.userId || sub.userType !== entry.userType) continue;
+      liveItems.push({
+        sub,
+        title: entry.title,
+        body: entry.body,
+        actionUrl: entry.actionUrl,
+        type: entry.type,
+        lang: entry.lang,
+      });
+    }
+    flushed += claimed.length;
+    if (liveItems.length > 0) {
+      const report = await sendPushBatch(liveItems, { now, respectQuietHours: false });
+      sent += report.sent;
+    }
+    if (rawMembers.length < QUIET_FLUSH_BATCH) break;
+  }
+  return { flushed, sent };
 }
 
 /**
@@ -283,10 +427,15 @@ async function switchedOff(notifications: Array<PushContent & { sub: PushDevice 
  *
  * Every push leaves through here, so this is where a person's switches are honoured.
  */
-export async function sendPushBatch(notifications: Array<PushContent & { sub: PushDevice }>): Promise<DeliveryReport> {
+export async function sendPushBatch(
+  notifications: Array<PushContent & { sub: PushDevice }>,
+  options: { now?: Date; respectQuietHours?: boolean } = {},
+): Promise<DeliveryReport> {
   const report = emptyDeliveryReport();
   if (notifications.length === 0) return report;
 
+  const now = options.now ?? new Date();
+  const quietNow = (options.respectQuietHours ?? true) && isQuietHours(now);
   const sentIds: number[] = [];
   const removeIds: number[] = [];
   const failedByCode = new Map<string, number[]>();
@@ -311,6 +460,7 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
 
   const fcmItems: Array<PushContent & { sub: PushDevice }> = [];
   const webItems: Array<PushContent & { sub: PushDevice }> = [];
+  const toDefer: Array<PushContent & { sub: PushDevice }> = [];
   const off = await switchedOff(notifications);
   for (const item of notifications) {
     const person = `${item.sub.userType}:${item.sub.userId}`;
@@ -318,8 +468,25 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
       report.muted.add(person);
       continue;
     }
+    if (quietNow && !isUrgentNotificationType(item.type)) {
+      toDefer.push(item);
+      continue;
+    }
     if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
     else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
+  }
+  if (toDefer.length > 0) {
+    const queued = await deferQuietPushes(toDefer, nextQuietHoursEnd(now));
+    if (queued) {
+      report.deferred += toDefer.length;
+      for (const item of toDefer) report.deferredUsers.add(`${item.sub.userType}:${item.sub.userId}`);
+      log.info({ event: "push.quiet_deferred", count: toDefer.length, releaseAt: nextQuietHoursEnd(now).toISOString() }, "Held non-urgent pushes until morning");
+    } else {
+      for (const item of toDefer) {
+        if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
+        else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
+      }
+    }
   }
   report.devices = fcmItems.length + webItems.length;
 
@@ -364,16 +531,18 @@ export async function sendPushBatch(notifications: Array<PushContent & { sub: Pu
     );
   }
 
-  await recordSends("push", report.sent, refused);
-  try {
-    await recordDeviceOutcomes(sentIds, removeIds, failedByCode);
-  } catch (err) {
-    log.error({ err, event: "push.outcome_write_failed" }, "Could not record push outcomes on the devices");
+  if (report.devices > 0 || report.failed > 0) {
+    await recordSends("push", report.sent, refused);
+    try {
+      await recordDeviceOutcomes(sentIds, removeIds, failedByCode);
+    } catch (err) {
+      log.error({ err, event: "push.outcome_write_failed" }, "Could not record push outcomes on the devices");
+    }
   }
   // Ids and counts only: a token lets anyone holding the server key push to that phone.
   const level = report.failed > report.sent ? "warn" : "info";
   log[level](
-    { event: "push.delivery", type: notifications[0]!.type, devices: report.devices, sent: report.sent, failed: report.failed, removed: report.removed, errors: report.errors },
+    { event: "push.delivery", type: notifications[0]!.type, devices: report.devices, sent: report.sent, failed: report.failed, deferred: report.deferred, removed: report.removed, errors: report.errors },
     "Push delivery",
   );
   return report;
@@ -595,10 +764,29 @@ async function markUnreachedLogs(
   users: Array<{ id: number; type: string }>,
   report: DeliveryReport,
 ) {
-  const unreached = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`));
+  const after = new Date(since.getTime() - 1000);
+  const deferred = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`) && report.deferredUsers.has(`${user.type}:${user.id}`));
+  if (deferred.length > 0) {
+    for (const userType of ["oauth", "local"]) {
+      const ids = deferred.filter((user) => user.type === userType).map((user) => user.id);
+      await forIdChunks(ids, (chunk) =>
+        db
+          .update(notificationLogs)
+          .set({ status: "queued" })
+          .where(
+            and(
+              templateId === null ? isNull(notificationLogs.templateId) : eq(notificationLogs.templateId, templateId),
+              eq(notificationLogs.userType, userType),
+              inArray(notificationLogs.userId, chunk),
+              gte(notificationLogs.sentAt, after),
+            ),
+          ),
+      );
+    }
+  }
+  const unreached = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`) && !report.deferredUsers.has(`${user.type}:${user.id}`));
   if (unreached.length === 0) return;
   const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
-  const after = new Date(since.getTime() - 1000);
   for (const userType of ["oauth", "local"]) {
     const ids = unreached.filter((user) => user.type === userType).map((user) => user.id);
     await forIdChunks(ids, (chunk) =>
@@ -699,14 +887,15 @@ export async function triggerEventNotification(
     );
     const report = await sendPushBatch(subs.map((sub) => ({ sub, title, body, actionUrl, type: eventType, lang })));
     const reached = report.reachedUsers.size > 0;
+    const deferredOnly = !reached && report.deferred > 0 && report.devices === 0;
 
     await db.insert(notificationLogs).values({
       templateId: template.id,
       userId: user.id,
       userType: user.type,
       sentVia: subs.length > 0 ? "push" : "in_app",
-      status: subs.length > 0 && !reached ? "failed" : "sent",
-      errorMessage: subs.length > 0 && !reached
+      status: subs.length > 0 && !reached ? (deferredOnly ? "queued" : "failed") : "sent",
+      errorMessage: subs.length > 0 && !reached && !deferredOnly
         ? Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null
         : null,
       ...(options?.sentAt ? { sentAt: options.sentAt } : {}),

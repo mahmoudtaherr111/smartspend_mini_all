@@ -17,11 +17,11 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-27 01c0ae35 | 2026-12-29 af4f41e9 | 17 | — | — | 8 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-27 398b73bb | 2026-12-27 58abec9d | 17 | **1** | — | 6 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 7 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-30 9f4f378e | 2026-12-29 c286fffd | 10 | — | — | 8 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-30 86ac9ac0 | 2026-12-30 86ac9ac0 | 7 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-30 86ac9ac0 | 2026-12-30 86ac9ac0 | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-27 398b73bb | 2026-12-27 6a829724 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-29 3c3cb2ed | 2026-12-27 6a829724 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-30 6f5f6155 | 2026-12-30 6f5f6155 | 11 | — | — | — | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-30 86ac9ac0 | 2026-12-30 86ac9ac0 | 11 | — | — | — | 5 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 
@@ -104,7 +104,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 
 **Notifications and WhatsApp** — [docs/systems/notifications.md](../../systems/notifications.md)
 - No outbox for event pushes: each is sent by the code that caused it. A refused send is not retried (a busy Firebase loses it), and two sends of one event for one person are not stopped by a key. Planned: one notification outbox with a dedupe key and a dispatcher job, like the WhatsApp outbox.
-- No limit per person per day and no quiet hours; reminders and admin messages are not held at night.
+- No limit per person per day for non-urgent notifications yet; quiet hours (22:00–09:00 Cairo) now hold non-urgent pushes until 09:00 Cairo.
 - Devices not seen for a long time are never pruned (Firebase suggests a month for staleness; Android expires a token after 270 days); a dead token is removed only when a send finds it dead.
 - Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
 - The logging reminder reaches whoever last recorded yesterday, so someone who signed up and never recorded gets none.

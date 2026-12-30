@@ -1,14 +1,35 @@
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { inAppNotifications } from "../db/schema";
+import { ADMIN_ALERT_URL } from "./services/admin-alerts";
 import { businessDateKey } from "./lib/app-time";
 import { env } from "./lib/env";
 import { aiSwitchesOff } from "./lib/feature-switches";
 import { ledgerVersion } from "./lib/ledger-version";
 import { getSystemSettings } from "./lib/settings-cache";
 import { publicProcedure, router } from "./middleware";
+import { db } from "./queries/connection";
+
+async function unreadNotificationCount(user: { id: number; type: string; role?: string | null }): Promise<number> {
+  const scope = and(
+    eq(inAppNotifications.userId, user.id),
+    eq(inAppNotifications.userType, user.type),
+    eq(inAppNotifications.isRead, false),
+    user.role === "admin"
+      ? undefined
+      : or(isNull(inAppNotifications.actionUrl), ne(inAppNotifications.actionUrl, ADMIN_ALERT_URL)),
+  );
+  const [row] = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(inAppNotifications)
+    .where(scope);
+  return Number(row?.count ?? 0);
+}
 
 export const appConfigRouter = router({
   // What a client needs before anyone signs in: the oldest build the server still works with, where to update, and
   // what an admin stopped. It is public: it holds nothing about a person, only, for the one signed in, the version of
-  // their records, which the app compares when it comes back to know whether anything changed meanwhile.
+  // their records and unread notification count, which the app compares when it comes back to know whether anything
+  // changed meanwhile.
   get: publicProcedure.query(async ({ ctx }) => {
     const settings = await getSystemSettings();
     return {
@@ -26,6 +47,9 @@ export const appConfigRouter = router({
       // The Cairo day, so no client works out a ledger month from its own clock (golden rule 6).
       today: businessDateKey(),
       ledgerVersion: ctx.user ? await ledgerVersion(ctx.user.type, ctx.user.id) : null,
+      unreadNotifications: ctx.user
+        ? await unreadNotificationCount({ id: ctx.user.id as number, type: ctx.user.type, role: ctx.user.role })
+        : null,
     };
   }),
 });

@@ -1209,6 +1209,7 @@ model {
   smartspend.api.trpc.aiSetup.test -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.aiSetup.test -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.analytics.trackEvent -[writes]-> smartspend.mysql.user_analytics
+  smartspend.api.trpc.appConfig.get -[reads]-> smartspend.mysql.in_app_notifications
   smartspend.api.trpc.appConfig.get -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.appConfig.get -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.assistant.get -[uses]-> smartspend.api.modules.personas

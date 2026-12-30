@@ -973,6 +973,7 @@
   "notificationPermissionOff": "الإشعارات مقفولة على الموبايل ده. عشان توصلك تنبيهات الميزانية والتذكير، الموبايل هيسألك عن الإشعارات.",
   "notificationPermissionContinue": "متابعة",
   "notificationPermissionStillOff": "الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.",
+  "notificationPermissionOpenSettings": "افتح إعدادات الإشعارات",
   "helpCenterTitle": "المساعدة والدعم",
   "helpFaqSection": "الأسئلة الشائعة",
   "helpTicketSection": "كلّم الدعم",

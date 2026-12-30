@@ -279,7 +279,7 @@
         "api/boot.ts#POST /api/webhooks/apple-asn": "1020d3786d29",
         "api/boot.ts#POST /api/webhooks/google-play": "60e295bf5110",
         "api/boot.ts#POST /api/webhooks/paymob": "a2a247160b33",
-        "api/boot.ts#job:renewal-reminders": "f696d2a030ff",
+        "api/boot.ts#job:renewal-reminders": "991033461573",
         "api/boot.ts#job:subscription-expiry": "e3b19f926b32",
         "api/jobs/subscription-expiry-job.ts": "9feb1fd6b2d1",
         "api/lib/paymob.ts": "026fedc0cf46",
@@ -300,9 +300,9 @@
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-12-29 c286fffd",
-      "arabic": "be060ac08787",
-      "arabicChecked": "2026-12-29 c286fffd"
+      "checked": "2026-12-30 86ac9ac0",
+      "arabic": "a95339063b40",
+      "arabicChecked": "2026-12-30 86ac9ac0"
     },
     "expense-capture": {
       "files": {
@@ -559,24 +559,24 @@
         "api/lib/whatsapp/outbox.ts": "7f97901f3f45",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "710d02b12fd0",
-        "api/notification-engine.ts": "0d4e3f94bba3",
+        "api/notification-engine.ts": "e83e65d06940",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
         "api/profile-router.ts#profile.savePushSubscription": "63bb841fff10",
         "api/profile-router.ts#rest-of-file": "dadb4cbdcac7",
         "api/services/firebase.ts": "2181d9177c35",
-        "api/services/notification-sends.ts": "b9126def65a3",
+        "api/services/notification-sends.ts": "dc6e76426974",
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-30 9f4f378e",
-      "arabic": "35bb4c895724",
-      "arabicChecked": "2026-12-29 c286fffd"
+      "checked": "2026-12-30 86ac9ac0",
+      "arabic": "9c56b36905e8",
+      "arabicChecked": "2026-12-30 86ac9ac0"
     },
     "platform": {
       "files": {
-        "api/app-config-router.ts": "d127cdcc8187",
+        "api/app-config-router.ts": "fbf90da6f122",
         "api/boot.ts#ALL /api/trpc/*": "a193c2a6ee2e",
         "api/boot.ts#GET /": "613133d48b50",
         "api/boot.ts#GET /health": "c7c09b6177c9",
@@ -641,7 +641,7 @@
         "contracts/ledger-movement.ts": "ec9f52ce671b",
         "contracts/market.ts": "a4620299ad38",
         "contracts/mobile-outputs.ts": "9004fbc62b25",
-        "contracts/notification-types.ts": "8e191897d4f6",
+        "contracts/notification-types.ts": "1ab2b14a9f7d",
         "contracts/personas.ts": "db88c0f12f90",
         "contracts/plan-features.ts": "81311c018630",
         "contracts/plans.ts": "bc4731dd42e6",
@@ -659,9 +659,9 @@
         "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "069ec8eaaad5"
       },
-      "checked": "2026-12-30 6f5f6155",
-      "arabic": "719733da90cf",
-      "arabicChecked": "2026-12-30 6f5f6155"
+      "checked": "2026-12-30 86ac9ac0",
+      "arabic": "88341a642217",
+      "arabicChecked": "2026-12-30 86ac9ac0"
     },
     "voice-calls": {
       "files": {

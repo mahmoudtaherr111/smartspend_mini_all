@@ -18,6 +18,8 @@ export interface NotificationTypeInfo {
   kind: NotificationKind;
   /** The switch that stops its push; none for what always arrives. */
   switch?: NotificationSwitch;
+  /** Sent right away even during quiet hours (22:00-09:00 Cairo). */
+  urgent?: true;
   /** Where opening it goes: always a page that shows what the notification is about. */
   destination: string;
 }
@@ -37,13 +39,13 @@ export const NOTIFICATION_TYPES = {
   dormant_reactivation: { kind: "reminder", destination: "/dashboard?tab=record", switch: "daily" },
   coach_reminder: { kind: "plan", destination: "/calendar", switch: "payments" },
   commitment_due: { kind: "reminder", destination: "/commitments", switch: "payments" },
-  bank_capture_stopped: { kind: "reminder", destination: "/more/capture" },
-  voice_line_free: { kind: "reminder", destination: "/ai" },
-  biometric_suggestion: { kind: "security", destination: "/settings/security?highlight=biometric" },
+  bank_capture_stopped: { kind: "reminder", destination: "/more/capture", urgent: true },
+  voice_line_free: { kind: "reminder", destination: "/ai", urgent: true },
+  biometric_suggestion: { kind: "security", destination: "/settings/security?highlight=biometric", urgent: true },
   manual_scheduled: { kind: "general", destination: NOTIFICATION_CENTER_PATH, switch: "offers" },
   admin_broadcast: { kind: "general", destination: NOTIFICATION_CENTER_PATH, switch: "offers" },
   /** A message from the team about the service itself (an outage, a change that touches the account). */
-  service_notice: { kind: "general", destination: NOTIFICATION_CENTER_PATH },
+  service_notice: { kind: "general", destination: NOTIFICATION_CENTER_PATH, urgent: true },
 } as const satisfies Record<string, NotificationTypeInfo>;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
@@ -53,6 +55,13 @@ export function notificationType(type: string): NotificationTypeInfo {
     kind: "general",
     destination: NOTIFICATION_CENTER_PATH,
   };
+}
+
+/** Whether a notification must be sent right away, even during quiet hours (22:00-09:00 Cairo). */
+export function isUrgentNotificationType(type: string): boolean {
+  if (notificationType(type).urgent) return true;
+  if (type.startsWith("expense_receipt") || type === "support_reply" || type === "general") return true;
+  return type.includes("security") || type.includes("auth") || type.includes("biometric");
 }
 
 /** The profile preference a switch is saved as: `notifyBudgets`, `notifyOffers` and so on. */

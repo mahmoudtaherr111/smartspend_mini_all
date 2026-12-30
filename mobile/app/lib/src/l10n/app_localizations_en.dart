@@ -1877,6 +1877,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Notifications are still off. Turn them on for SmartSpend in the phone\'s settings.';
 
   @override
+  String get notificationPermissionOpenSettings => 'Open notification settings';
+
+  @override
   String get helpCenterTitle => 'Help & Support';
 
   @override

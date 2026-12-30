@@ -98,12 +98,28 @@ jobs:
           fi
 
       - name: Configure Firebase (google-services.json)
+        shell: bash
         env:
+          STORE_RUN: ${{ github.event_name == 'push' || inputs.store_build == true }}
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ' | base64 --decode > app/android/app/google-services.json
+          set -euo pipefail
+          CLEAN_B64="$(printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ')"
+          if [ -n "$CLEAN_B64" ]; then
+            OUT="app/android/app/google-services.json"
+            printf '%s' "$CLEAN_B64" | base64 --decode > "$OUT"
+            python3 - "$OUT" <<'PY'
+          import json, sys
+          path = sys.argv[1]
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+          if not isinstance(data, dict) or not data.get("project_info") or not data.get("client"):
+              raise SystemExit("::error::google-services.json is missing project_info or client.")
+          PY
             echo "google-services.json configured."
+          elif [ "$STORE_RUN" = "true" ]; then
+            echo "::error::A store build requires GOOGLE_SERVICES_JSON_B64 to provide app/android/app/google-services.json."
+            exit 1
           else
             echo "No GOOGLE_SERVICES_JSON_B64 secret detected. Building without Firebase config."
           fi

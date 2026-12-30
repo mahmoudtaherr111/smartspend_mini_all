@@ -8,6 +8,7 @@ import '../features/ai/voice/voice_call_bar.dart';
 import '../features/commitments/due_prompt.dart';
 import '../features/limits/limits_api.dart';
 import '../features/more/more_screen.dart';
+import '../features/notifications/notification_providers.dart';
 import '../features/plans/plan_providers.dart';
 import '../l10n/app_localizations.dart';
 import 'app_router.dart';
@@ -45,6 +46,7 @@ class AppShell extends ConsumerWidget {
       // Calls and bank payments use up the plan while this tab is kept in the background.
       if (appTabs[index].path == MoreScreen.path) {
         ref.invalidate(planAllowancesProvider);
+        ref.invalidate(inAppNotificationsProvider);
       }
       navigationShell.goBranch(
         index,

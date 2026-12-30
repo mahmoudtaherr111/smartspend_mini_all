@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
@@ -124,6 +125,22 @@ class PushNotificationService {
       if (kDebugMode) {
         print('PushNotificationService requestPermission note: $e');
       }
+      return false;
+    }
+  }
+
+  static const _notificationsChannel = MethodChannel(
+    'com.smartspend.app/notifications',
+  );
+
+  /// Opens the phone's notification settings screen for this app.
+  Future<bool> openNotificationSettings() async {
+    try {
+      final opened = await _notificationsChannel.invokeMethod<bool>(
+        'openNotificationSettings',
+      );
+      return opened ?? false;
+    } on Object {
       return false;
     }
   }

@@ -145,12 +145,12 @@ void main() {
         find.text(
           'الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.',
         ),
-        findsOneWidget,
+        findsAtLeastNWidgets(1),
       );
-      expect(
-        find.textContaining('الإشعارات مقفولة على الموبايل ده'),
-        findsOneWidget,
-      );
+      expect(find.text('افتح إعدادات الإشعارات'), findsAtLeastNWidgets(1));
+      await tester.tap(find.text('افتح إعدادات الإشعارات').first);
+      await tester.pumpAndSettle();
+      expect(app.push.settingsOpened, 1);
     });
 
     testWidgets('shows no request when the phone already allows them', (

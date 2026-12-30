@@ -5,7 +5,7 @@ import {
 } from "../api/jobs/data-retention-job";
 import { TABLE_CLASSES } from "../db/table-classes";
 import { eq } from "drizzle-orm";
-import { classificationLogs } from "../db/schema";
+import { classificationLogs, whatsappMessages } from "../db/schema";
 import { db } from "../api/queries/connection";
 
 describe("Data Retention & Lifecycle (P4)", () => {
@@ -60,4 +60,32 @@ describe("Data Retention & Lifecycle (P4)", () => {
     expect(left.filter((log) => log.reasoningTraceLight !== null || log.aiResult !== null)).toHaveLength(1);
     await db.delete(classificationLogs).where(eq(classificationLogs.userId, userId));
   }, 60_000);
+
+  it.runIf(process.env.RUN_DB_INTEGRATION === "1")("clears every WhatsApp message recipient past 30 days in a single run, beyond one chunk", async () => {
+    const userId = 88_903;
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const row = (days: number, idx: number) => ({
+      userId,
+      userType: "local",
+      purpose: "reply",
+      recipient: `20100000${String(idx).padStart(4, "0")}`,
+      status: "sent",
+      createdAt: at(days),
+    });
+    await db.delete(whatsappMessages).where(eq(whatsappMessages.userId, userId));
+    for (let batch = 0; batch < 12; batch++) {
+      await db.insert(whatsappMessages).values(Array.from({ length: 1_000 }, (_, i) => row(40, batch * 1_000 + i)));
+    }
+    await db.insert(whatsappMessages).values([row(5, 9991), row(100, 9992)]);
+
+    await runDataRetentionJob();
+
+    const left = await db
+      .select({ recipient: whatsappMessages.recipient, createdAt: whatsappMessages.createdAt })
+      .from(whatsappMessages)
+      .where(eq(whatsappMessages.userId, userId));
+    expect(left).toHaveLength(12_001);
+    expect(left.filter((msg) => msg.recipient !== null)).toHaveLength(1);
+    await db.delete(whatsappMessages).where(eq(whatsappMessages.userId, userId));
+  }, 120_000);
 });

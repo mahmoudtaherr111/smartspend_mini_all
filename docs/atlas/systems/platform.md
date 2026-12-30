@@ -330,6 +330,7 @@ flowchart LR
   mod_storage --> mod_platform
   router_appConfig --> mod_platform
   router_appConfig --> sys_ai_platform
+  router_appConfig -.-> tbl_in_app_notifications
 ```
 
 ## Code modules
@@ -348,7 +349,7 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `appConfig.get` | query | `publicProcedure` | — | — | `app: AppUpdateScreen`, `app: DataStoredScreen`, `app: NetworkRetryBanner` |
+| `appConfig.get` | query | `publicProcedure` | `in_app_notifications` | — | `app: AppUpdateScreen`, `app: DataStoredScreen`, `app: NetworkRetryBanner` |
 | `clientReport.crash` | mutation | `publicProcedure` | — | — | `app: Bootstrap` |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -413,7 +414,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expenses` | B | — | `api-routers`, `jobs` |
 | `financial_goals` | C | `api-routers` | `api-routers` |
 | `goal_contributions` | C | `api-routers` | `api-routers` |
-| `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `platform` |
+| `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `appConfig.get`, `platform` |
 | `installment_plans` | C | `api-routers` | — |
 | `ledger_day_checks` | D | `jobs` | `jobs` |
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |

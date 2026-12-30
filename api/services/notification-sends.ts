@@ -12,10 +12,10 @@
  */
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { expenseDailyRollups, inAppNotifications, localUsers, notificationLogs, notificationSends, notificationTemplates, users } from "../../db/schema";
-import { notificationType } from "../../contracts/notification-types";
+import { isUrgentNotificationType, notificationType } from "../../contracts/notification-types";
 import { savedAppLanguages } from "../lib/app-language-choice";
 import { createLogger } from "../lib/log";
-import { devicesOf, emptyDeliveryReport, parseSegment, sendPushBatch } from "../notification-engine";
+import { devicesOf, emptyDeliveryReport, flushDeferredQuietPushes, isQuietHours, parseSegment, sendPushBatch } from "../notification-engine";
 import { db } from "../queries/connection";
 import { schedulerIsStopping } from "./scheduler-lock";
 
@@ -207,10 +207,17 @@ export async function runSend(id: number, options: { pauseMs?: number } = {}): P
 
 /** The job `scheduled-notifications`, every minute: what is due now, then whatever is not finished, oldest first. */
 export async function processNotificationSends(now = new Date(), options: { pauseMs?: number } = {}): Promise<void> {
+  const quiet = isQuietHours(now);
+  if (!quiet) {
+    await flushDeferredQuietPushes(now).catch((err) => {
+      log.error({ err, event: "notification_sends.quiet_flush_failed" }, "Could not flush pushes held for quiet hours");
+    });
+  }
   await queueScheduled(now);
-  const open = await db.select({ id: notificationSends.id }).from(notificationSends).where(inArray(notificationSends.status, ["queued", "sending"])).orderBy(asc(notificationSends.id));
-  for (const { id } of open) {
+  const open = await db.select({ id: notificationSends.id, type: notificationSends.type }).from(notificationSends).where(inArray(notificationSends.status, ["queued", "sending"])).orderBy(asc(notificationSends.id));
+  for (const { id, type } of open) {
     if (schedulerIsStopping()) return;
+    if (quiet && !isUrgentNotificationType(type)) continue;
     try {
       await runSend(id, options);
     } catch (err) {

@@ -81,7 +81,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `monthly-report-generation` | `5 * * * *` | `api/jobs/monthly-report-job.ts` | `local_users`, `monthly_reports`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `monthly_reports` |
 | `nightly-rollup-reconciliation` | `0 4 * * *` | `api/jobs/rollup-reconciliation-job.ts` | `ledger_day_checks` | `ledger_day_checks` |
 | `ops-watch` | `*/15 * * * *` | `api/services/admin-alerts.ts` | — | — |
-| `renewal-reminders` | `0 6 * * *` | `api/jobs/subscription-expiry-job.ts` | `notification_logs`, `notification_templates`, `pro_subscriptions`, `store_purchases` | — |
+| `renewal-reminders` | `0 9 * * *` | `api/jobs/subscription-expiry-job.ts` | `notification_logs`, `notification_templates`, `pro_subscriptions`, `store_purchases` | — |
 | `scheduled-notifications` | `* * * * *` | `api/services/notification-sends.ts` | — | — |
 | `seed-capture-catalog` | once at boot | `api/lib/capture/brand-logos.ts`, `api/lib/capture/catalog.ts` | — | — |
 | `seed-default-templates` | once at boot | `api/notification-engine.ts` | — | — |

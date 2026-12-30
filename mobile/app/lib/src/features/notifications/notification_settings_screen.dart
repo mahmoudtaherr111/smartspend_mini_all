@@ -37,6 +37,7 @@ class _NotificationSettingsScreenState
   /// What the phone allows; it can be off while the account's alerts are on.
   PushPermission? _permission;
   bool _asking = false;
+  bool _denied = false;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -57,7 +58,15 @@ class _NotificationSettingsScreenState
     final permission = await ref
         .read(pushNotificationServiceProvider)
         .permission();
-    if (mounted) setState(() => _permission = permission);
+    if (!mounted) return;
+    setState(() {
+      _permission = permission;
+      if (permission == PushPermission.granted) _denied = false;
+    });
+  }
+
+  Future<void> _openNotificationSettings() async {
+    await ref.read(pushNotificationServiceProvider).openNotificationSettings();
   }
 
   /// The phone does not let the app notify: ask it (iOS, and Android 13 and newer).
@@ -69,12 +78,20 @@ class _NotificationSettingsScreenState
     if (!mounted) return;
     setState(() {
       _asking = false;
-      if (granted) _permission = PushPermission.granted;
+      if (granted) {
+        _permission = PushPermission.granted;
+        _denied = false;
+      } else {
+        _denied = true;
+      }
     });
     if (!granted) {
+      final l10n = AppLocalizations.of(context);
       showSmartSpendNotice(
         context,
-        AppLocalizations.of(context).notificationPermissionStillOff,
+        l10n.notificationPermissionStillOff,
+        actionLabel: l10n.notificationPermissionOpenSettings,
+        onAction: _openNotificationSettings,
       );
     }
   }
@@ -151,14 +168,18 @@ class _NotificationSettingsScreenState
           children: [
             if (_permission == PushPermission.notGranted) ...[
               InlineMessage(
-                l10n.notificationPermissionOff,
+                _denied
+                    ? l10n.notificationPermissionStillOff
+                    : l10n.notificationPermissionOff,
                 tone: MessageTone.warning,
               ),
               const SizedBox(height: SmartSpendSpacing.sm),
               SmartSpendButton(
-                label: l10n.notificationPermissionContinue,
+                label: _denied
+                    ? l10n.notificationPermissionOpenSettings
+                    : l10n.notificationPermissionContinue,
                 busy: _asking,
-                onPressed: _askPermission,
+                onPressed: _denied ? _openNotificationSettings : _askPermission,
               ),
               const SizedBox(height: SmartSpendSpacing.lg),
             ],

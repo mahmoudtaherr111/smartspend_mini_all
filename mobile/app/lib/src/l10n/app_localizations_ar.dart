@@ -1868,6 +1868,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.';
 
   @override
+  String get notificationPermissionOpenSettings => 'افتح إعدادات الإشعارات';
+
+  @override
   String get helpCenterTitle => 'المساعدة والدعم';
 
   @override

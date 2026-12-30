@@ -60,7 +60,12 @@ Future<void> offerPushAfterSave(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
   final granted = await push.requestPermission();
   if (!granted && context.mounted) {
-    showSmartSpendNotice(context, l10n.notificationPermissionStillOff);
+    showSmartSpendNotice(
+      context,
+      l10n.notificationPermissionStillOff,
+      actionLabel: l10n.notificationPermissionOpenSettings,
+      onAction: () => unawaited(push.openNotificationSettings()),
+    );
   }
 }
 

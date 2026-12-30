@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +17,7 @@ import '../capture/capture_review_screen.dart';
 import '../capture/capture_senders.dart';
 import '../capture/capture_settings_screen.dart';
 import '../capture/ios_setup_screen.dart';
+import '../notifications/push_permission_offer.dart';
 import 'ios_bank_entry.dart';
 
 /// Bank and wallet message capture on this phone (decision 0028): turning it on (consent, a device token, the
@@ -149,8 +152,11 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
         showSmartSpendNotice(context, l10n.captureUnavailable);
       } else {
         final status = await ref.read(bankCaptureProvider).status();
+        if (!mounted) return;
         if (status.access != CaptureAccess.granted) {
           await ref.read(bankCaptureProvider).openAccessSettings();
+        } else {
+          unawaited(offerPushAfterSave(context, ref));
         }
       }
     } on ApiException catch (error) {

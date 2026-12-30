@@ -4,7 +4,7 @@
  * admins' notice are fakes.
  */
 import { and, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushed: Array<{ token: string; title: string; url: string }> = [];
 const fcm = vi.hoisted(() => {
@@ -88,8 +88,13 @@ const agreed = () => db.insert(whatsappContacts).values({ ...person, waNumber: p
 
 describe("what a person agreed to receive", () => {
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-30T10:00:00Z")); // 12:00 Cairo (outside quiet hours)
     await clean();
     await account();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
   afterAll(clean);
 

@@ -7,7 +7,7 @@ store="$1"
 shift
 missing=()
 for name in "$@"; do
-  [ -n "${!name:-}" ] || missing+=("$name")
+  [ -n "$(printf '%s' "${!name:-}" | tr -d '[:space:]')" ] || missing+=("$name")
 done
 [ ${#missing[@]} -eq 0 ] && exit 0
 if [ "$store" = "true" ]; then

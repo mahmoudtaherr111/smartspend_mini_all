@@ -6,6 +6,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import '../../core/cairo_time.dart';
 import '../../core/preferences.dart';
 import '../../core/providers.dart';
+import '../infrastructure/remote_config.dart';
 
 final class InAppNotificationItem {
   const InAppNotificationItem({
@@ -94,6 +95,7 @@ final inAppNotificationsProvider =
 final notificationInboxProvider = inAppNotificationsProvider;
 
 final unreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
-  final list = ref.watch(inAppNotificationsProvider).value ?? const [];
-  return list.where((item) => !item.isRead).length;
+  final loaded = ref.watch(inAppNotificationsProvider).value;
+  if (loaded != null) return loaded.where((item) => !item.isRead).length;
+  return ref.watch(remoteConfigProvider).value?.unreadNotifications ?? 0;
 });

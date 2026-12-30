@@ -214,6 +214,7 @@ jobs:
       - name: Configure iOS Google Sign-In & optional Firebase plist
         shell: bash
         env:
+          STORE_RUN: ${{ steps.config.outputs.store_run }}
           GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
           GOOGLE_REVERSED_CLIENT_ID: ${{ vars.GOOGLE_REVERSED_CLIENT_ID }}
           GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
@@ -231,9 +232,17 @@ jobs:
             echo "Configured GOOGLE_REVERSED_CLIENT_ID in mobile/app/ios/Flutter/GoogleSignIn.xcconfig."
           fi
 
-          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ]; then
+          CLEAN_PLIST_B64="$(printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_B64" | tr -d '\r\n ')"
+          if [ -n "$CLEAN_PLIST_B64" ]; then
             PLIST_PATH="mobile/app/ios/Runner/GoogleService-Info.plist"
-            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_B64" | tr -d '\r\n ' | base64 --decode > "$PLIST_PATH"
+            printf '%s' "$CLEAN_PLIST_B64" | base64 --decode > "$PLIST_PATH"
+            python3 - "$PLIST_PATH" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              data = plistlib.load(f)
+          if not isinstance(data, dict) or not data.get("GOOGLE_APP_ID") or not data.get("PROJECT_ID"):
+              raise SystemExit("::error::GoogleService-Info.plist is missing GOOGLE_APP_ID or PROJECT_ID.")
+          PY
             python3 - <<'PY'
           pbx_path = "mobile/app/ios/Runner.xcodeproj/project.pbxproj"
           with open(pbx_path, "r", encoding="utf-8") as f:
@@ -266,6 +275,9 @@ jobs:
                   f.write(text)
               print("Registered GoogleService-Info.plist in Runner.xcodeproj.")
           PY
+          elif [ "$STORE_RUN" = "true" ]; then
+            echo "::error::A store build requires GOOGLE_SERVICE_INFO_PLIST_B64 to provide mobile/app/ios/Runner/GoogleService-Info.plist."
+            exit 1
           else
             echo "GOOGLE_SERVICE_INFO_PLIST_B64 secret not set; skipping iOS Firebase plist."
           fi
