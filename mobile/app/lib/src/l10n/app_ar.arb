@@ -4230,5 +4230,26 @@
   "goalContributionLabel": "حوّشت كام؟",
   "goalContributionAdd": "ضيف للهدف",
   "goalContributionAmount": "اكتب المبلغ.",
-  "goalContributionRemove": "امسح المبلغ ده"
+  "goalContributionRemove": "امسح المبلغ ده",
+  "editCommitmentTrimmed": "اتعدّلت العملية، واتظبط اللي اتحسب على «{title}» لـ {amount}.",
+  "@editCommitmentTrimmed": {
+    "placeholders": {
+      "title": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+  "editCommitmentUnlinked": "اتعدّلت العملية، واتشال ربطها عن «{title}».",
+  "@editCommitmentUnlinked": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "editCommitmentsAdjusted": "اتعدّلت العملية، واتظبط السداد المربوط على {count} التزامات (منهم «{title}» بـ {amount}).",
+  "@editCommitmentsAdjusted": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "title": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  }
 }

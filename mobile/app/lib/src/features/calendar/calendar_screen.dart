@@ -167,6 +167,7 @@ class CalendarScreen extends ConsumerWidget {
                     data: (overview) => _HeroPaydayPlan(
                       overview: overview,
                       salaryDay: salaryDay,
+                      commitmentsOn: commitmentsOn,
                     ),
                     loading: () => const _HeroLoadingPlaceholder(),
                     // A failed load must end in a way forward, never in a spinner that never stops.
@@ -356,10 +357,15 @@ class _PaydayMonthBannerState extends ConsumerState<_PaydayMonthBanner> {
 
 /// Hero section answering "Am I going to be OK until payday?" (CAL-02).
 class _HeroPaydayPlan extends StatelessWidget {
-  const _HeroPaydayPlan({required this.overview, this.salaryDay});
+  const _HeroPaydayPlan({
+    required this.overview,
+    this.salaryDay,
+    this.commitmentsOn = true,
+  });
 
   final CoachOverviewData overview;
   final int? salaryDay;
+  final bool commitmentsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -368,8 +374,9 @@ class _HeroPaydayPlan extends StatelessWidget {
     final pos = overview.position;
 
     final l10n = AppLocalizations.of(context);
-    // With no known balance the headline is what is due: what would be left is unknown.
+    // With no known balance the headline is what is due (when commitments are on): what would be left is unknown.
     final free = pos.freeBeforeIncome;
+    final showDuesHeadline = commitmentsOn && free == null;
     final heroColor = free == null
         ? colors.foreground
         : free >= 0
@@ -377,11 +384,11 @@ class _HeroPaydayPlan extends StatelessWidget {
         : colors.danger;
 
     final days = '${pos.days}';
-    final explanationSentence = switch ((pos.untilIsPayday, free)) {
-      (true, null) => l10n.calDaysToPaydayDues(days, '${salaryDay ?? 1}'),
-      (false, null) => l10n.calDaysToMonthEndDues(days),
-      (true, _) => l10n.calP0DaysToPaydayDay(days, '${salaryDay ?? 1}'),
-      (false, _) => l10n.calP0DaysToTheEnd(days),
+    final explanationSentence = switch ((pos.untilIsPayday, showDuesHeadline)) {
+      (true, true) => l10n.calDaysToPaydayDues(days, '${salaryDay ?? 1}'),
+      (false, true) => l10n.calDaysToMonthEndDues(days),
+      (true, false) => l10n.calP0DaysToPaydayDay(days, '${salaryDay ?? 1}'),
+      (false, false) => l10n.calP0DaysToTheEnd(days),
     };
 
     return Container(
@@ -403,7 +410,7 @@ class _HeroPaydayPlan extends StatelessWidget {
               const SizedBox(width: SmartSpendSpacing.xs),
               Expanded(
                 child: Text(
-                  free == null
+                  showDuesHeadline
                       ? l10n.calDueUntilPayday
                       : l10n.calLeftUntilPayday,
                   style: textTheme.labelLarge?.copyWith(
@@ -423,7 +430,11 @@ class _HeroPaydayPlan extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
             child: Text(
-              moneyText(context, free ?? pos.duesKnown),
+              free != null
+                  ? moneyText(context, free)
+                  : commitmentsOn
+                  ? moneyText(context, pos.duesKnown)
+                  : l10n.calNotRecorded,
               style: textTheme.displaySmall?.copyWith(color: heroColor),
             ),
           ),
@@ -435,10 +446,10 @@ class _HeroPaydayPlan extends StatelessWidget {
           for (final note in [
             if (free != null && pos.unknownBalanceAge)
               AppLocalizations.of(context).calOneBalanceHasNoKnown,
-            if (pos.unknownAmounts.isNotEmpty)
+            if (commitmentsOn && pos.unknownAmounts.isNotEmpty)
               AppLocalizations.of(context)
                   .calCommitmentsWithNoKnownAmount(pos.unknownAmounts),
-            if (pos.undatedItems.isNotEmpty)
+            if (commitmentsOn && pos.undatedItems.isNotEmpty)
               AppLocalizations.of(context)
                   .calCommitmentsWithNoDateSo(pos.undatedItems),
           ])
@@ -464,11 +475,11 @@ class _HeroPaydayPlan extends StatelessWidget {
               ),
             ),
           if ((free != null && pos.unknownBalanceAge) ||
-              pos.unknownAmounts.isNotEmpty ||
-              pos.undatedItems.isNotEmpty)
+              (commitmentsOn && pos.unknownAmounts.isNotEmpty) ||
+              (commitmentsOn && pos.undatedItems.isNotEmpty))
             const SizedBox(height: SmartSpendSpacing.xs),
 
-          if (pos.unmarkedCount > 0)
+          if (commitmentsOn && pos.unmarkedCount > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
               child: InlineMessage(
@@ -536,14 +547,15 @@ class _HeroPaydayPlan extends StatelessWidget {
             spacing: SmartSpendSpacing.md,
             runSpacing: SmartSpendSpacing.sm,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 130),
-                child: _MetricItem(
-                  label: AppLocalizations.of(context).calTotalCommitments,
-                  value: moneyText(context, pos.duesKnown),
-                  icon: Icons.assignment_outlined,
+              if (commitmentsOn)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 130),
+                  child: _MetricItem(
+                    label: AppLocalizations.of(context).calTotalCommitments,
+                    value: moneyText(context, pos.duesKnown),
+                    icon: Icons.assignment_outlined,
+                  ),
                 ),
-              ),
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 130),
                 child: _MetricItem(

@@ -124,12 +124,13 @@ function isHomeRentOnly(tokens: string[], commitment: MatchCommitment): boolean 
     ...HOME_RENT_WORDS,
     ...matchTokens(commitment.title),
     ...matchTokens(commitment.contactName ?? ""),
+    ...matchTokens(commitment.beneficiaryName ?? ""),
     ...matchTokens(commitment.provider ?? ""),
   ]);
   for (const token of tokens) {
     if (/^\d+$/.test(token)) continue;
     if (said(token, allowed)) continue;
-    if (token.length >= 4 && /^[وبلف]/u.test(token)) {
+    if (token.length >= 3 && /^[وبلف]/u.test(token)) {
       const stripped = token.slice(1).replace(/^(ال)(?=\p{L}{3,})/u, "");
       if (said(stripped, allowed)) continue;
     }
@@ -263,11 +264,16 @@ function score(commitment: MatchCommitment, payment: MatchPayment, tokens: strin
     strong = true;
     total += 3;
   }
+  const rentExtraNoun = commitment.kind === "rent" && !isHomeRentOnly(tokens, commitment);
   for (const hint of commitment.hints) {
     if (hint.weight <= 0) continue;
     if (hint.kind === "phrase" && tokensIn(hint.value.split(" "), words)) {
-      strong = true;
-      total += 3;
+      const hintTokens = new Set(hint.value.split(" "));
+      const rentCovered = !rentExtraNoun || tokens.every((token) => /^\d+$/.test(token) || said(token, hintTokens));
+      if (rentCovered) {
+        strong = true;
+        total += 3;
+      }
     }
     if (hint.kind === "sender" && payment.sender && hint.value === payment.sender) {
       // A bank's sender can be shared by every payment it reports.
@@ -280,12 +286,18 @@ function score(commitment: MatchCommitment, payment: MatchPayment, tokens: strin
   const suggested = payment.suggestedCashflowId === commitment.id && !needsCue;
   if (!needsCue && (namedIn(commitment.title, words) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words))
     || runNamed([commitment.title, ...(commitment.aliases ?? [])], payment.text))) {
-    strong = true;
-    total += 3;
+    // Rent titles like «إيجار» or «إيجار الشقة» must still pass `isHomeRentOnly` so extra nouns or other landlords
+    // («إيجار شقة الساحل», «إيجار المحل», «إيجار الشقة لعم أحمد») ask instead of auto-linking.
+    if (rentExtraNoun) {
+      total += 1;
+    } else {
+      strong = true;
+      total += 3;
+    }
   } else if (commitment.kind === "rent" && [...RENT_WORDS].some((word) => words.has(word))) {
     // «دفعت الإيجار» names the home rent only when nothing else follows it besides home words, the month or the
     // landlord; «ايجار العربية» or «ايجار المحل» is a weaker sign that asks rather than auto-linking.
-    if (isHomeRentOnly(tokens, commitment)) {
+    if (!rentExtraNoun) {
       strong = true;
       total += 3;
     } else {

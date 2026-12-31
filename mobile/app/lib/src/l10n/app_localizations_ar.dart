@@ -8006,4 +8006,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get goalContributionRemove => 'امسح المبلغ ده';
+
+  @override
+  String editCommitmentTrimmed(String title, String amount) {
+    return 'اتعدّلت العملية، واتظبط اللي اتحسب على «$title» لـ $amount.';
+  }
+
+  @override
+  String editCommitmentUnlinked(String title) {
+    return 'اتعدّلت العملية، واتشال ربطها عن «$title».';
+  }
+
+  @override
+  String editCommitmentsAdjusted(int count, String title, String amount) {
+    return 'اتعدّلت العملية، واتظبط السداد المربوط على $count التزامات (منهم «$title» بـ $amount).';
+  }
 }

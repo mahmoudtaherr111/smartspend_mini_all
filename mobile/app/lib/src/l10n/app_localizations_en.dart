@@ -8058,4 +8058,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goalContributionRemove => 'Remove this amount';
+
+  @override
+  String editCommitmentTrimmed(String title, String amount) {
+    return 'Updated. Your payment toward $title was adjusted to $amount.';
+  }
+
+  @override
+  String editCommitmentUnlinked(String title) {
+    return 'Updated. The payment link to $title was removed.';
+  }
+
+  @override
+  String editCommitmentsAdjusted(int count, String title, String amount) {
+    return 'Updated. Linked payments on $count commitments were adjusted ($title: $amount).';
+  }
 }

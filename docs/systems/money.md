@@ -353,7 +353,7 @@ identify one before preparing a draft. An unknown person's name is retained in t
   asked about, never owed or overdue, and earlier ones are not tracked. Deleting a paying expense releases its
   settlements inside the same transaction; editing a paying expense downwards trims its valid settlements to the new
   amount (clearing `closesDue` so the date becomes partly paid, and returning `adjustedCommitments` from
-  `expense.update`) rather than dropping the link. Edits that change the contact, kind, scope
+  `expense.update`, which the mobile edit sheet displays in a notice naming the commitment and trimmed amount) rather than dropping the link. Edits that change the contact, kind, scope
   or direction also release incompatible links (`releaseSettlementsOf`,
   `reconcileSettlementsOf`, called from `expense.delete`, `expense.update` and the action runtime's undo).
   A commitment's contact is evidence, not a requirement: a payment with no contact may pay it, and a payment naming
@@ -362,8 +362,8 @@ identify one before preparing a draft. An unknown person's name is retained in t
   writes no ledger row; on a debt it brings the person's balance down like any repayment. Changing a schedule so an existing payment
   no longer fits, reducing a one-off or debt below the paid amount, or moving a paid date on a one-off commitment or fixed-date schedule
   is refused until its settlements are unlinked. Moving the due day of a repeating commitment (`recurring`, `fixed`, `gam3eya`, or a debt in installments)
-  keeps paid historical dates on their original days (`historicalSettledDays`) and applies the new due day from the next unpaid date onward (`nextDueAfter`),
-  preserving total installment counts on counted plans.
+  keeps paid historical dates on their original days (`historicalSettledDays`) and applies the new due day from the next unpaid date onward (`nextDueAfter`, advancing to the next month for monthly rules when moved forward inside an already-paid month),
+  preserving total installment counts on counted plans; unrelated edits (such as renaming) leave `startDay` and unpaid dates untouched, and windowed readers load pre-`startDay` settlements of counted rows (`listSettlementsForSchedules` / `historicalSettlementConditions`) so moved counted plans never produce extra dates. Ended commitments refuse new settlements in `payDue` and `settleInTx` until reopened.
   A repeating commitment's new price applies to every unpaid date (past, today and future): `updateCashflow` pins only
   dates that already have a settlement to the price they were billed at (an `amount` override via `planRepriceOverrides`),
   clears any stale unpaid `amount` override up to today, so a raise never reopens paid months, a lower price never
@@ -459,7 +459,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
   one row per commitment, leaving out a commitment that is already waiting, then every active and paused commitment's
   card; ended commitments are included in `commitmentsOverview` (excluded from active dues, monthly totals and remaining
-  installments) and can be opened from the hub's «منتهية» filter to review their payment history or reopen them. A
+  installments) and can be opened from the hub's «منتهية» filter to review their payment history or reopen them (while hiding pay buttons, say-to-pay hints, reminder controls and open-date mutations until reopened). A
   commitment saved without a picked brand gets one when its title or company names a catalog entry of a fitting kind in any form («اشتراك تشات جي بي تي» is ChatGPT; a debt, rent or salary never gets one; a tie gets none; `api/services/coach/commitment-brand.ts`, decision 0074). A
   subscription can carry a `catalogSlug` from `subscription_catalog` (and is then filed under the catalog's own subcategory, «منصات مشاهدة» for Netflix, by `catalogFiling`, unless the person chose a category) (name, Arabic name, match tokens, brand colour
   and real logo, `commitments.subscriptions`, in the seed's order with its section as `group`). A debt can say what
@@ -495,7 +495,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   bank's message had recorded, `samePayments`: the app says it and asks nothing more; `commitments.linksFor` reads the
   result again for a save whose answer was lost, or came without them because an earlier request had saved some of its rows): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
   or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
-  matching contact; or, for rent, the word «إيجار» accompanied only by home words, a month, or the commitment's own title/landlord — sentences naming another rent such as a car, shop or pitch ask instead of auto-linking), no rival is named too (a commitment whose own amount is known and
+  matching contact; or, for rent, the word «إيجار» accompanied only by home words, a month, or the commitment's own title/landlord (`isHomeRentOnly`, checked even when the title such as «إيجار» or «إيجار الشقة» or a learned phrase matches — sentences naming extra nouns or another landlord such as a car, shop, pitch, beach flat or different person ask instead of auto-linking), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
   amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; any part of a debt repaid by its contact, however early, over its installments from the nearest and never above what is left; any amount for a bill that varies; a subscription or bill price that moved by at
   most 15%, which that date takes, and `priceChange` is returned for the app to offer the new price),
@@ -561,7 +561,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `originExpenseId` makes that payment pay the first date), a subscription picked from the catalog with its logo (else its initials on its brand colour,
   `mobile/app/lib/src/features/commitments/subscription_brands.dart`); the calendar's day cells with the first commitment's mark and the day's sheet with
   «دفعته», and its list of due dates, which pays, unlinks and stops through the same `commitments.*` procedures (its grid
-  shows a calendar month whatever the payday is); the record flow's notice after a certain link (undo unlinks; at a moved price it offers «خليه السعر
+  shows a calendar month whatever the payday is; when the plan's `commitments` feature is off, the calendar hero hides the commitments total and `DayTransactionsSheet` skips `commitments.month` and hides dues); the record flow's notice after a certain link (undo unlinks; at a moved price it offers «خليه السعر
   الجديد», which updates the commitment's price from the next date), or a notice with «اختار» that opens the question
   sheet only when tapped (nothing opens on its own; an unanswered choice waits on the commitments page), and the
   «دفعت Netflix · 240 ج.م» button on a clarification. `CommitmentPromptHost` in the app shell asks the open-app

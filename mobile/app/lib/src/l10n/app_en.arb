@@ -2494,5 +2494,26 @@
   "goalContributionLabel": "How much did you put aside?",
   "goalContributionAdd": "Add to goal",
   "goalContributionAmount": "Enter the amount.",
-  "goalContributionRemove": "Remove this amount"
+  "goalContributionRemove": "Remove this amount",
+  "editCommitmentTrimmed": "Updated. Your payment toward {title} was adjusted to {amount}.",
+  "@editCommitmentTrimmed": {
+    "placeholders": {
+      "title": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+  "editCommitmentUnlinked": "Updated. The payment link to {title} was removed.",
+  "@editCommitmentUnlinked": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "editCommitmentsAdjusted": "Updated. Linked payments on {count} commitments were adjusted ({title}: {amount}).",
+  "@editCommitmentsAdjusted": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "title": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  }
 }

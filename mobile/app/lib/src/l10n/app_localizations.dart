@@ -13753,6 +13753,24 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'امسح المبلغ ده'**
   String get goalContributionRemove;
+
+  /// No description provided for @editCommitmentTrimmed.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتعدّلت العملية، واتظبط اللي اتحسب على «{title}» لـ {amount}.'**
+  String editCommitmentTrimmed(String title, String amount);
+
+  /// No description provided for @editCommitmentUnlinked.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتعدّلت العملية، واتشال ربطها عن «{title}».'**
+  String editCommitmentUnlinked(String title);
+
+  /// No description provided for @editCommitmentsAdjusted.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتعدّلت العملية، واتظبط السداد المربوط على {count} التزامات (منهم «{title}» بـ {amount}).'**
+  String editCommitmentsAdjusted(int count, String title, String amount);
 }
 
 class _AppLocalizationsDelegate

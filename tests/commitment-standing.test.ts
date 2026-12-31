@@ -583,11 +583,16 @@ describe("ended commitments, due-day changes, downward edits, rent matching, due
     expect(overview.summary.installmentsLeft).toBe(0);
     // Detail still shows full payment history.
     expect((await commitments.detail({ id })).dates.filter((d) => d.status === "paid")).toHaveLength(1);
+    // Ended commitments refuse new settlements until reopened.
+    const nextDue = (await commitments.detail({ id })).dates.find((d) => d.status !== "paid")!.dueDay;
+    await expect(commitments.pay({ cashflowId: id, dueDay: nextDue, record: false })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(coach.settle({ cashflowId: id, dueDay: nextDue })).rejects.toMatchObject({ code: "CONFLICT" });
 
     await commitments.setStatus({ id, status: "active" });
     const reopened = await commitments.overview();
     expect(reopened.items.find((item) => item.id === id)?.status).toBe("active");
     expect(reopened.summary.installmentsLeft).toBe(9000);
+    await expect(commitments.pay({ cashflowId: id, dueDay: nextDue, record: false })).resolves.toMatchObject({ expenseId: null });
   });
 
   itWithDatabase("asks instead of auto-linking and refiling when a rent sentence names a car, shop or pitch", async () => {
@@ -653,6 +658,46 @@ describe("ended commitments, due-day changes, downward edits, rent matching, due
       ["2027-04-05", 6, 6, "2027-04-05" < today ? "overdue" : "due"],
     ]);
     expect(planDetail.commitment.progress).toMatchObject({ paidCount: 1, totalCount: 6, remainingAmount: 5000 });
+  });
+
+  itWithDatabase("keeps startDay and unpaid months intact when renaming after a prior due-day move", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: "2026-11-22" });
+    await addedAgo(id, 60);
+    await commitments.pay({ cashflowId: id, dueDay: "2026-11-22", record: false });
+    // Move due day from 22nd to 5th -> startDay becomes 2026-12-05.
+    await commitments.update({ id, startDay: "2026-12-05" });
+    expect((await commitments.detail({ id })).commitment.startDay).toBe("2026-12-05");
+
+    // Leave 2026-12-05 unpaid and pay 2027-01-05, then perform an unrelated rename.
+    await commitments.pay({ cashflowId: id, dueDay: "2027-01-05", record: false });
+    await commitments.update({ id, title: "إيجار شقة المعادي" });
+
+    const detail = await commitments.detail({ id });
+    expect(detail.commitment.title).toBe("إيجار شقة المعادي");
+    expect(detail.commitment.startDay).toBe("2026-12-05");
+    expect(detail.dates.slice(0, 3).map((d) => [d.dueDay, d.status])).toEqual([
+      ["2026-11-22", "paid"],
+      ["2026-12-05", "2026-12-05" < today ? "overdue" : "due"],
+      ["2027-01-05", "paid"],
+    ]);
+  });
+
+  itWithDatabase("advances to the next month when moving a monthly due day forward within an already-paid month", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: "2026-10-05" });
+    await addedAgo(id, 90);
+    await commitments.pay({ cashflowId: id, dueDay: "2026-10-05", record: false });
+    await commitments.pay({ cashflowId: id, dueDay: "2026-11-05", record: false });
+
+    // Moving the due day forward from the 5th to the 22nd must not create a second November due date on 2026-11-22.
+    await commitments.update({ id, startDay: "2026-10-22" });
+    const detail = await commitments.detail({ id });
+    expect(detail.commitment.startDay).toBe("2026-12-22");
+    expect(detail.dates.slice(0, 4).map((d) => [d.dueDay, d.status])).toEqual([
+      ["2026-10-05", "paid"],
+      ["2026-11-05", "paid"],
+      ["2026-12-22", "2026-12-22" < today ? "overdue" : "due"],
+      ["2027-01-22", "2027-01-22" < today ? "overdue" : "due"],
+    ]);
   });
 
   itWithDatabase("never asks 'did you pay?' on the due day itself, asks the day after, and re-asks once after «لسه»", async () => {

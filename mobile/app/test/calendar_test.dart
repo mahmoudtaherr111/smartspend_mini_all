@@ -610,7 +610,17 @@ void main() {
 
       expect(find.byTooltip('ضيف التزام أو دخل'), findsNothing);
       expect(find.text('الالتزامات والدخل المتوقع'), findsNothing);
+      expect(find.text('إجمالي الالتزامات'), findsNothing);
       expect(api.paths, isNot(contains('commitments.month')));
+
+      // Opening a day's transactions sheet must also skip commitments.month and hide dues.
+      await tester.tap(find.text('12').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DayTransactionsSheet), findsOneWidget);
+      expect(api.paths, isNot(contains('commitments.month')));
+      expect(find.text('عليك تدفع اليوم ده'), findsNothing);
+      expect(find.text('اتدفع اليوم ده'), findsNothing);
     },
   );
 }

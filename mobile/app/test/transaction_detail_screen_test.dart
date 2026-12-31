@@ -257,4 +257,48 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'editing a transaction downwards shows the adjusted commitment notice when settlements are trimmed',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.update',
+        (_) => {
+          'success': true,
+          'adjustedCommitments': [
+            {
+              'cashflowId': 1,
+              'title': 'إيجار الشقة',
+              'dueDay': '2026-11-01',
+              'previousAmount': 4000,
+              'amount': 3900,
+            },
+          ],
+        },
+      );
+      final app = await _openAppWithSample(tester, api);
+      await _openTransactionDetail(tester, app, 9);
+
+      await tester.ensureVisible(find.text('تعديل العملية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تعديل العملية'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextField, 'المبلغ'), '3900');
+      await tester.ensureVisible(find.text('احفظ التعديل'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('احفظ التعديل'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'اتعدّلت العملية، واتظبط اللي اتحسب على «إيجار الشقة» لـ 3,900 ج.م.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('اتعدّلت العملية.'), findsNothing);
+    },
+  );
 }

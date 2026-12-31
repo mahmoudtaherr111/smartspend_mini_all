@@ -1580,10 +1580,24 @@ void main() {
       await tester.tap(endedCard);
       await tester.pumpAndSettle();
 
-      // Payment history and reopen button are both available on its page.
+      // Payment history and reopen button are available, while active-only pay/reminder/hint controls stay hidden.
       expect(find.textContaining('اتحسب لوحده'), findsOneWidget);
+      expect(find.text('دفعته'), findsNothing);
+      expect(find.text('التذكير'), findsNothing);
+      expect(find.textContaining('لما تدفعه قول'), findsNothing);
+
+      // Tapping an open date on an ended commitment does not open mutation actions.
+      final openDate = find.byKey(const ValueKey('date-2026-11-05'));
+      if (openDate.evaluate().isNotEmpty) {
+        await tester.ensureVisible(openDate);
+        await tester.tap(openDate);
+        await tester.pumpAndSettle();
+        expect(find.byType(DateActionsSheet), findsNothing);
+      }
+
       final reopen = find.byKey(const ValueKey('commitment-resume'));
       expect(reopen, findsOneWidget);
+      await tester.ensureVisible(reopen);
       await tester.tap(reopen);
       await tester.pumpAndSettle();
       expect(api.lastInput('commitments.setStatus'), {

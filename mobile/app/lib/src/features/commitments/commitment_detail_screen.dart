@@ -162,6 +162,7 @@ class _DetailBody extends ConsumerWidget {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final item = detail.commitment;
+    final isEnded = item.status == 'ended';
     final progress = item.progress;
     final fraction = progress.fraction;
     final mine = detail.dates
@@ -270,49 +271,57 @@ class _DetailBody extends ConsumerWidget {
             ),
           ),
         ],
-        if (item.sayHint != null) ...[
+        if (!isEnded && item.sayHint != null) ...[
           const SizedBox(height: SmartSpendSpacing.sm),
           InlineMessage(l10n.cmSayToPay(item.sayHint!), tone: MessageTone.info),
         ],
-        GroupedSection(
-          children: [
-            GroupedRow(
-              icon: Icons.notifications_active_outlined,
-              title: l10n.cmReminder,
-              subtitle: reminderLine(
-                context,
-                item,
-                defaultDays: defaults?.days ?? 3,
-              ),
-              onTap: () => ReminderSheet.show(context, item),
-            ),
-            if (detail.filingCategory != null)
-              GroupedRow(
-                icon: Icons.folder_open_outlined,
-                title: l10n.cmFiledUnder,
-                subtitle: detail.filingSubCategory == null
-                    ? detail.filingCategory!
-                    : '${detail.filingCategory} › ${detail.filingSubCategory}',
-              ),
-            for (final payout in payouts)
-              GroupedRow(
-                icon: Icons.savings_outlined,
-                title: l10n.cmYourPayout,
-                subtitle: l10n.cmPayoutLine(
-                  commitmentDayLabel(context, payout.day),
-                  payout.amount == null
-                      ? l10n.cmAmountUnknown
-                      : moneyText(context, payout.amount!),
+        if (!isEnded || detail.filingCategory != null || payouts.isNotEmpty)
+          GroupedSection(
+            children: [
+              if (!isEnded)
+                GroupedRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: l10n.cmReminder,
+                  subtitle: reminderLine(
+                    context,
+                    item,
+                    defaultDays: defaults?.days ?? 3,
+                  ),
+                  onTap: () => ReminderSheet.show(context, item),
                 ),
-                value: StatusTag(
-                  dueStatusLook(context, payout).$1,
-                  color: dueStatusLook(context, payout).$2,
+              if (detail.filingCategory != null)
+                GroupedRow(
+                  icon: Icons.folder_open_outlined,
+                  title: l10n.cmFiledUnder,
+                  subtitle: detail.filingSubCategory == null
+                      ? detail.filingCategory!
+                      : '${detail.filingCategory} › ${detail.filingSubCategory}',
                 ),
-                onTap: () =>
-                    DateActionsSheet.show(context, item, payout, detail.today),
-              ),
-          ],
-        ),
+              for (final payout in payouts)
+                GroupedRow(
+                  icon: Icons.savings_outlined,
+                  title: l10n.cmYourPayout,
+                  subtitle: l10n.cmPayoutLine(
+                    commitmentDayLabel(context, payout.day),
+                    payout.amount == null
+                        ? l10n.cmAmountUnknown
+                        : moneyText(context, payout.amount!),
+                  ),
+                  value: StatusTag(
+                    dueStatusLook(context, payout).$1,
+                    color: dueStatusLook(context, payout).$2,
+                  ),
+                  onTap: isEnded
+                      ? null
+                      : () => DateActionsSheet.show(
+                          context,
+                          item,
+                          payout,
+                          detail.today,
+                        ),
+                ),
+            ],
+          ),
         if (open.isNotEmpty) ...[
           SectionHeader(l10n.cmOpenDates),
           _DateList(item: item, dates: open, today: detail.today),
@@ -352,6 +361,7 @@ class _DateListState extends State<_DateList> {
   @override
   Widget build(BuildContext context) {
     final rest = widget.dates.length - _shown;
+    final isEnded = widget.item.status == 'ended';
     return GroupedCard(
       child: Column(
         children: [
@@ -359,13 +369,15 @@ class _DateListState extends State<_DateList> {
             DueRow(
               key: ValueKey('date-${due.dueDay}'),
               due: due,
-              showPay: !widget.done,
-              onTap: () => DateActionsSheet.show(
-                context,
-                widget.item,
-                due,
-                widget.today,
-              ),
+              showPay: !widget.done && !isEnded,
+              onTap: isEnded
+                  ? null
+                  : () => DateActionsSheet.show(
+                      context,
+                      widget.item,
+                      due,
+                      widget.today,
+                    ),
             ),
             for (final payment in due.settlements)
               if (widget.done) _PaymentLine(payment: payment),
@@ -580,7 +592,8 @@ class _DateActionsSheetState extends ConsumerState<DateActionsSheet> {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final due = widget.due;
-    final canChange = !due.undated && due.settlements.isEmpty;
+    final isEnded = widget.item.status == 'ended';
+    final canChange = !isEnded && !due.undated && due.settlements.isEmpty;
     final amountChanged =
         (widget.item.shape == CommitmentShape.recurring ||
             widget.item.shape == CommitmentShape.fixed) &&
@@ -614,7 +627,7 @@ class _DateActionsSheetState extends ConsumerState<DateActionsSheet> {
             style: textTheme.bodySmall,
           ),
           const SizedBox(height: SmartSpendSpacing.md),
-          if (due.isOpen) ...[
+          if (!isEnded && due.isOpen) ...[
             SmartSpendButton(
               label: due.isIncome ? l10n.cmGotIt : l10n.cmPaidIt,
               icon: Icons.check_rounded,

@@ -6,7 +6,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import Decimal from "decimal.js";
-import { and, desc, eq, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
 import { balanceGiven } from "../../lib/capture/wallet-links";
@@ -172,23 +172,18 @@ export async function listCashflows(
 }
 
 /**
- * Reads active/paused schedules and settlements from `fromDay` once each, reusing those settlements for varying-bill
- * averages so opening the calendar never queries `scheduled_cashflows` or `cashflow_settlements` more than once.
+ * Reads active/paused schedules and settlements from `fromDay` once each, including pre-`startDay` settlements of
+ * counted repeating rows and reusing those settlements for varying-bill averages so opening the calendar never queries
+ * `scheduled_cashflows` or `cashflow_settlements` more than once.
  */
 export async function loadCashflowsAndSettlements(user: CoachUser, fromDay: string) {
-  const [rawRows, settlements] = await Promise.all([
-    db.select({ schedule: scheduledCashflows, contactName: userContacts.name }).from(scheduledCashflows)
-      .leftJoin(userContacts, and(eq(userContacts.id, scheduledCashflows.contactId), eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType)))
-      .where(and(scope(user), inArray(scheduledCashflows.status, ["active", "paused"])))
-      .orderBy(desc(scheduledCashflows.createdAt)).limit(200),
-    listSettlements(user, fromDay),
-  ]);
-  const schedules = await withScheduleDetails(
-    user,
-    rawRows.map((row) => toScheduleRow(row.schedule, row.contactName)),
-    db,
-    settlements,
-  );
+  const rawRows = await db.select({ schedule: scheduledCashflows, contactName: userContacts.name }).from(scheduledCashflows)
+    .leftJoin(userContacts, and(eq(userContacts.id, scheduledCashflows.contactId), eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType)))
+    .where(and(scope(user), inArray(scheduledCashflows.status, ["active", "paused"])))
+    .orderBy(desc(scheduledCashflows.createdAt)).limit(200);
+  const baseRows = rawRows.map((row) => toScheduleRow(row.schedule, row.contactName));
+  const settlements = await listSettlementsForSchedules(user, baseRows, fromDay);
+  const schedules = await withScheduleDetails(user, baseRows, db, settlements);
   return { schedules, settlements };
 }
 
@@ -358,7 +353,7 @@ async function linkRepayments(tx: CashflowTx, user: CoachUser, cashflowId: numbe
     for (const date of open) {
       const part = Decimal.min(free, date.left);
       if (part.lte(0)) continue;
-      await settleInTx(tx, user, { cashflowId, dueDay: date.dueDay, expenseId: repayment.id, amount: part.toNumber(), matchedBy: "auto" });
+      await settleInTx(tx, user, { cashflowId, dueDay: date.dueDay, expenseId: repayment.id, amount: part.toNumber(), matchedBy: "auto" }, false, true);
       date.left = date.left.minus(part);
       free = free.minus(part);
     }
@@ -463,11 +458,22 @@ export async function updateCashflow(
     const allocations = await tx.select().from(cashflowSettlements).where(and(
       eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.cashflowId, id),
     ));
+    const scheduleChanged = (set.startDay !== undefined && set.startDay !== row.startDay)
+      || (set.recurrence !== undefined && set.recurrence !== row.recurrence)
+      || (set.intervalCount !== undefined && set.intervalCount !== row.intervalCount)
+      || (set.endDay !== undefined && set.endDay !== row.endDay)
+      || (set.occurrenceCount !== undefined && set.occurrenceCount !== row.occurrenceCount);
     const paidByDay = new Map<string, Decimal>();
     let hasOffRuleSettlement = false;
     for (const allocation of allocations) {
       paidByDay.set(allocation.dueDay, (paidByDay.get(allocation.dueDay) ?? new Decimal(0)).plus(allocation.amount));
-      if (!dueDays(changed, allocation.dueDay, allocation.dueDay).length) hasOffRuleSettlement = true;
+      if (scheduleChanged) {
+        const wasHistorical = Boolean(row.startDay && allocation.dueDay < row.startDay);
+        const staysHistorical = Boolean(wasHistorical && changed.startDay && allocation.dueDay < changed.startDay);
+        if (!staysHistorical && !dueDays(changed, allocation.dueDay, allocation.dueDay).length) {
+          hasOffRuleSettlement = true;
+        }
+      }
       if (allocation.expenseId !== null) {
         const [payment] = await tx.select().from(expenses).where(and(eq(expenses.id, allocation.expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType))).limit(1);
         if (!payment || !canPayCashflow(changed, payment, allocation.matchedBy !== "auto")) throw new TRPCError({ code: "CONFLICT", message: "التعديل ده مش متوافق مع السداد المربوط. فكّ ربط السداد الأول." });
@@ -482,19 +488,22 @@ export async function updateCashflow(
       }
       const lastPaidDay = [...paidByDay.keys()].sort().at(-1)!;
       if (changed.startDay <= lastPaidDay) {
-        const nextStart = nextDueAfter(changed, lastPaidDay);
+        let nextStart = nextDueAfter(changed, lastPaidDay);
+        if (nextStart && changed.recurrence === "monthly" && nextStart.slice(0, 7) === lastPaidDay.slice(0, 7)) {
+          nextStart = nextDueAfter(changed, nextStart);
+        }
         if (!nextStart) throw new TRPCError({ code: "CONFLICT", message: "فيه سداد مربوط بالميعاد القديم. فكّ ربطه قبل تغيير الميعاد." });
         set.startDay = nextStart;
         changed.startDay = nextStart;
       }
       assertDates(changed);
-      if (changed.occurrenceCount != null) {
-        const allowed = changed.shape === "gam3eya"
-          ? changed.occurrenceCount
-          : changed.occurrenceCount - Math.max(0, changed.paidBeforeCount ?? 0);
-        if (paidByDay.size > allowed) {
-          throw new TRPCError({ code: "CONFLICT", message: "عدد الأقساط الجديد أقل من اللي اتدفع بالفعل." });
-        }
+    }
+    if ((scheduleChanged || set.paidBeforeCount !== undefined) && changed.occurrenceCount != null) {
+      const allowed = changed.shape === "gam3eya"
+        ? changed.occurrenceCount
+        : changed.occurrenceCount - Math.max(0, changed.paidBeforeCount ?? 0);
+      if (paidByDay.size > allowed) {
+        throw new TRPCError({ code: "CONFLICT", message: "عدد الأقساط الجديد أقل من اللي اتدفع بالفعل." });
       }
     }
     if (changed.shape === "balance" && changed.totalAmount != null && [...paidByDay.values()].reduce((sum, paid) => sum.plus(paid), new Decimal(0)).gt(changed.totalAmount)) {
@@ -656,9 +665,12 @@ export async function settleMatchedPayment(user: CoachUser, cashflowId: number, 
  * (`acceptMore`); an estimate, or an amount nobody knows, takes whatever was paid, because a guess is never a limit. A payment the person links by hand is the whole of a subscription's or a bill's date whatever its size,
  * and of any other date when it is close to its amount; a debt never is, since its repayments come in parts.
  */
-export async function settleInTx(tx: CashflowTx, user: CoachUser, input: SettlementInput, requireUnallocated = false) {
+export async function settleInTx(tx: CashflowTx, user: CoachUser, input: SettlementInput, requireUnallocated = false, allowEnded = false) {
   const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, input.cashflowId))).limit(1).for("update");
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
+  if (row.status === "ended" && !allowEnded) {
+    throw new TRPCError({ code: "CONFLICT", message: "الالتزام ده منتهي. رجّعه شغّال الأول عشان تسجّل عليه سداد." });
+  }
   const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
   const allPaidRows = await tx.select().from(cashflowSettlements).where(and(
     eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
@@ -767,9 +779,53 @@ export async function listSettlements(user: CoachUser, fromDay: string, toDay?: 
   ));
 }
 
+/**
+ * SQL predicates matching historical pre-`startDay` settlements of counted repeating schedules so windowed callers of
+ * `occurrences()` keep accurate installment counts after a due-day move.
+ */
+export function historicalSettlementConditions(
+  rows: ReadonlyArray<Pick<ScheduleRow, "id" | "recurrence" | "startDay" | "shape" | "occurrenceCount">>,
+): SQL[] {
+  return rows
+    .filter((row) => row.occurrenceCount != null && row.startDay && isCalendarDay(row.startDay) && row.recurrence !== "once" && row.shape !== "schedule")
+    .map((row) => and(eq(cashflowSettlements.cashflowId, row.id), lt(cashflowSettlements.dueDay, row.startDay!))!);
+}
+
+/**
+ * Settlements in `[fromDay, toDay]` plus any pre-`startDay` settlements of counted repeating schedules and any dates
+ * moved into the window by an override, in a single query.
+ */
+export async function listSettlementsForSchedules(
+  user: CoachUser,
+  rows: ReadonlyArray<Pick<ScheduleRow, "id" | "recurrence" | "startDay" | "shape" | "occurrenceCount" | "overrides">>,
+  fromDay: string,
+  toDay?: string,
+) {
+  const windowCond = toDay
+    ? and(gte(cashflowSettlements.dueDay, fromDay), lte(cashflowSettlements.dueDay, toDay))!
+    : gte(cashflowSettlements.dueDay, fromDay);
+  const extra: SQL[] = [
+    ...historicalSettlementConditions(rows),
+    ...rows.flatMap((row) =>
+      (row.overrides ?? [])
+        .filter((item) => item.action === "move" && item.dueDay && isCalendarDay(item.dueDay) && item.newDay && item.newDay >= fromDay && (!toDay || item.newDay <= toDay))
+        .map((item) => and(eq(cashflowSettlements.cashflowId, row.id), eq(cashflowSettlements.dueDay, item.dueDay))!),
+    ),
+  ];
+  return db.select({
+    id: cashflowSettlements.id, source: cashflowSettlements.source,
+    cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay, amount: cashflowSettlements.amount, expenseId: cashflowSettlements.expenseId,
+    closesDue: cashflowSettlements.closesDue,
+  }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    extra.length ? or(windowCond, ...extra) : windowCond,
+  ));
+}
+
 /** The due dates in [from, to] with what was paid toward each. */
 export async function upcoming(user: CoachUser, from: string, to: string, today = businessDateKey()): Promise<Occurrence[]> {
-  const [rows, settlements] = await Promise.all([listCashflows(user), listSettlements(user, from, to)]);
+  const rows = await listCashflows(user);
+  const settlements = await listSettlementsForSchedules(user, rows, from, to);
   return occurrences(rows, settlements, from, to, today);
 }
 
@@ -791,9 +847,8 @@ export const POSITION_LOOKBACK_DAYS = 410;
 export async function position(user: CoachUser, now = new Date(), read?: { rows: ScheduleRow[]; settlements: SettlementRow[] }): Promise<CashPosition> {
   const today = businessDateKey(now);
   const policy = (await getSystemSettings()).capture_financial_version === "cashflow-v1" ? await walletBalancePolicies(user) : null;
-  const [rows, settlements, unpaid, wallets, profile] = await Promise.all([
-    read?.rows ?? listCashflows(user),
-    read?.settlements ?? listSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS)),
+  const [loaded, unpaid, wallets, profile] = await Promise.all([
+    read ? Promise.resolve({ schedules: read.rows, settlements: read.settlements }) : loadCashflowsAndSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS)),
     db.select({ cashflowId: commitmentQuestions.cashflowId, dueDay: commitmentQuestions.dueDay }).from(commitmentQuestions).where(and(
       eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.status, "skipped"),
       inArray(commitmentQuestions.answer, ["not_yet", "not_yet_final"]), gte(commitmentQuestions.dueDay, addDays(today, -POSITION_LOOKBACK_DAYS)),
@@ -802,6 +857,7 @@ export async function position(user: CoachUser, now = new Date(), read?: { rows:
       .where(and(eq(userWallets.userId, user.userId), eq(userWallets.userType, user.userType))),
     getProfileSnapshot({ userId: user.userId, userType: user.userType }).catch(() => null),
   ]);
+  const { schedules: rows, settlements } = loaded;
   return cashPosition({
     today, salaryDay: profile?.salaryDay ?? null, rows, settlements,
     // Each balance as it stands now: the last one known moved by the transactions after it (services/wallet-balance-now.ts).

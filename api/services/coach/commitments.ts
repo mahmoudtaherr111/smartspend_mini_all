@@ -53,7 +53,7 @@ import {
   canPayCashflow,
   cashflowByRequest,
   createCashflow,
-  listSettlements,
+  listSettlementsForSchedules,
   recognizeOpening,
   reopenPrice,
   settle,
@@ -705,10 +705,9 @@ function schedulesOf(rows: CommitmentRow[], settled: Awaited<ReturnType<typeof s
   return new Map(rows.map((row) => [row.id, wholeSchedule(row, paid.get(row.id)!, today, aheadDays)]));
 }
 
-/** What was paid toward the dates `occurrences` finds between two days: their own days, and those moved in from outside. */
+/** What was paid toward the dates `occurrences` finds between two days: their own days, moved dates, and historical installments of counted rows. */
 function settlementsBetween(user: CoachUser, rows: CommitmentRow[], from: string, to: string) {
-  const moved = rows.flatMap((row) => (row.overrides ?? []).flatMap((item) => (item.action === "move" ? [item.dueDay] : [])));
-  return listSettlements(user, [from, ...moved].sort()[0], [to, ...moved].sort().at(-1));
+  return listSettlementsForSchedules(user, rows, from, to);
 }
 
 /** How far ahead the list of commitments shows dates. */
@@ -897,6 +896,9 @@ export interface PaymentInput {
  */
 export async function payDue(user: CoachUser, input: PaymentInput): Promise<{ expenseId: number | null; settlementId: number }> {
   const row = await ownedRow(user, input.cashflowId);
+  if (row.status === "ended") {
+    throw new TRPCError({ code: "CONFLICT", message: "الالتزام ده منتهي. رجّعه شغّال الأول عشان تسجّل عليه سداد." });
+  }
   const owner = { userId: user.userId, userType: user.userType };
   const key = input.clientRequestId?.trim() || null;
   if (key && input.record !== false) {

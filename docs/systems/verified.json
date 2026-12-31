@@ -160,7 +160,7 @@
         "api/services/finance-semantic-layer/chart-artifacts.ts": "3592cb1c5709",
         "api/services/finance-semantic-layer/index.ts": "7ab91330161b",
         "api/services/finance-semantic-layer/ledger-explore.ts": "aa600049b4a0",
-        "api/services/finance-semantic-layer/money-picture.ts": "122bfad76146",
+        "api/services/finance-semantic-layer/money-picture.ts": "797c4b94af06",
         "api/services/finance-semantic-layer/monthly-report-facts.ts": "1f86f3883d2b",
         "api/services/finance-semantic-layer/period-resolver.ts": "f39cef75b98a",
         "api/services/finance-semantic-layer/proactive-insights.ts": "50334e5f7d01",
@@ -181,7 +181,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-27 cba41798",
+      "checked": "2026-12-31 1d4806f6",
       "arabic": "4754fd38453f",
       "arabicChecked": "2026-12-30 b2e71a06"
     },
@@ -382,7 +382,7 @@
         "api/lib/taxonomy-ssot.ts": "fb99f8118120",
         "api/lib/text-normalizer.ts": "5d701421d89d",
         "api/lib/understanding/bridge.ts": "70e3206cbbfd",
-        "api/lib/understanding/context.ts": "43d61d6f0149",
+        "api/lib/understanding/context.ts": "09a2910e43ec",
         "api/lib/understanding/contract.ts": "4c57ed36e2b1",
         "api/lib/understanding/currency.ts": "d747d23ecbab",
         "api/lib/understanding/engine.ts": "7aca02e344b4",
@@ -413,7 +413,7 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-30 203c5a47",
+      "checked": "2026-12-31 1d4806f6",
       "arabic": "85c7507fe6de",
       "arabicChecked": "2026-12-26 132776d9"
     },
@@ -493,10 +493,10 @@
         "api/profile-router.ts#profile.updateContact": "7f1751654639",
         "api/profile-router.ts#rest-of-file": "dadb4cbdcac7",
         "api/services/budget-status.ts": "f1cb1f34aa11",
-        "api/services/coach/cashflows.ts": "a59f0368ccb1",
+        "api/services/coach/cashflows.ts": "ac7664cf51cd",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
-        "api/services/coach/commitments.ts": "9092a6578d8c",
-        "api/services/coach/matcher.ts": "ee1edf72e2bc",
+        "api/services/coach/commitments.ts": "fdc4d27dc836",
+        "api/services/coach/matcher.ts": "5c59e2e7d938",
         "api/services/coach/plans.ts": "7a515f444d13",
         "api/services/coach/recording-narration.ts": "21924f74becb",
         "api/services/coach/reminders.ts": "ba92b676d1ea",
@@ -540,9 +540,9 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-30 203c5a47",
-      "arabic": "13c5259dbcb1",
-      "arabicChecked": "2026-12-30 203c5a47"
+      "checked": "2026-12-31 1d4806f6",
+      "arabic": "3904edac4492",
+      "arabicChecked": "2026-12-31 1d4806f6"
     },
     "notifications": {
       "files": {
@@ -701,7 +701,7 @@
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
         "api/services/voice/brain/said-numbers.ts": "89d241b09484",
-        "api/services/voice/brain/snapshot.ts": "41ff3bf1ffaf",
+        "api/services/voice/brain/snapshot.ts": "d287588c7b7c",
         "api/services/voice/brain/spoken.ts": "36dd823360f0",
         "api/services/voice/brain/tools/action-fields.ts": "f072094f5bd4",
         "api/services/voice/brain/tools/analyze.ts": "c2c058c13a43",
@@ -739,7 +739,7 @@
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-27 cba41798",
+      "checked": "2026-12-31 1d4806f6",
       "arabic": "6f1b61623863",
       "arabicChecked": "2026-12-27 cba41798"
     },
