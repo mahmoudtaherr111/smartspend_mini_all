@@ -286,11 +286,31 @@ export function extractEntrypoints(
   const text = ctx.sf.getFullText();
   const switches = ["ENABLE_CRONS", "ENABLE_WHATSAPP"].filter((name) => text.includes(name));
 
+  const mergedJobs = new Map<string, (typeof jobs)[number]>();
+  for (const job of jobs) {
+    const existing = mergedJobs.get(job.name);
+    if (!existing) {
+      mergedJobs.set(job.name, { ...job });
+      continue;
+    }
+    const schedules = existing.schedule.split(", ");
+    if (!schedules.includes(job.schedule)) schedules.push(job.schedule);
+    mergedJobs.set(job.name, {
+      ...existing,
+      schedule: schedules.join(", "),
+      line: Math.min(existing.line, job.line),
+      endLine: Math.max(existing.endLine, job.endLine),
+      uses: uniqSorted([...existing.uses, ...job.uses]),
+      read: uniqSorted([...existing.read, ...job.read]),
+      write: uniqSorted([...existing.write, ...job.write]),
+    });
+  }
+
   return {
     appFile,
     routes: routes.sort((a, b) => compareStrings(a.path, b.path) || compareStrings(a.method, b.method)),
     middleware: middleware.sort((a, b) => a.line - b.line),
-    jobs: jobs.sort(byKey((job) => job.name)),
+    jobs: [...mergedJobs.values()].sort(byKey((job) => job.name)),
     websockets: websockets.sort((a, b) => compareStrings(a.file, b.file) || compareStrings(a.pathPrefix, b.pathPrefix)),
     switches,
   };

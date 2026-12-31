@@ -127,7 +127,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/coach-router.ts` | `api-core`, `coaching`, `contracts`, `platform` | — | — | — |
 | `api/commitments-router.ts` | `api-core`, `coaching`, `contracts`, `platform` | — | — | — |
 | `api/expense-router.ts` | `ai-consent`, `ai-insights`, `api-core`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding` | — | `business_categories`, `classification_logs`, `expense_categories`, `expense_daily_rollups`, `expenses`, `pending_clarifications`, `user_businesses`, `user_contacts`, `user_wallets` | `classification_logs`, `expense_categories`, `installment_plans`, `pending_clarifications` |
-| `api/export-router.ts` | `ai-insights`, `api-core`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `ai_summaries`, `expenses`, `local_users`, `users` | — |
+| `api/export-router.ts` | `ai-insights`, `api-core`, `contracts`, `database`, `ledger`, `platform`, `security`, `understanding` | — | `ai_summaries`, `expenses`, `local_users`, `user_businesses`, `user_contacts`, `user_wallets`, `users` | — |
 | `api/goals-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `financial_goals`, `goal_contributions` | `financial_goals`, `goal_contributions`, `user_budgets` |
 | `api/image-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `contracts`, `ledger`, `platform`, `receipt-parsing`, `security` | — | — | — |
 | `api/local-auth-router.ts` | `api-core`, `auth`, `contracts`, `database`, `platform`, `security` | — | `local_users` | `local_users` |

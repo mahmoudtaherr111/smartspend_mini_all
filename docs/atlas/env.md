@@ -8,7 +8,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 
 | Variable | Required | Default | Read by |
 | --- | --- | --- | --- |
-| `ADMIN_ALLOWED_IPS` | no | — | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
+| `ADMIN_ALLOWED_IPS` | no | — | `api/boot.ts`, `api/export-router.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | no | — | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts`, `api/services/server-status.ts` |
 | `AI_GATEWAY_SECRET_PREVIOUS` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts` |

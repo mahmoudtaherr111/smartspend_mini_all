@@ -21,6 +21,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
+    http__api_admin["POST /api/admin/export/users"]
     router_adminConsole["adminConsole API · 23 procedures"]
     router_admin["admin API · 32 procedures"]
     router_ads["ads API · 7 procedures"]
@@ -60,6 +61,7 @@ flowchart LR
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
+  http__api_admin --> sys_platform
   page_Support --> router_seo
   page_Support --> router_support
   router_admin --> sys_accounts
@@ -209,13 +211,13 @@ _None._
 | `aiSetup.saveModel` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | `ai_models` | `admin: AiSetup`, `admin: ModelDialog` |
 | `aiSetup.test` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | — | `admin: AiSetup` |
 | `analytics.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | — |
-| `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | `admin: People` |
+| `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | — |
 | `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | — |
 | `staffAccess.beginSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
 | `staffAccess.confirmSetup` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
 | `staffAccess.lock` | mutation | `staffDoorProcedure` | — | — | — |
 | `staffAccess.resetForStaff` | mutation | `adminProcedure` | — | `staff_second_steps` | — |
-| `staffAccess.status` | query | `staffDoorProcedure` | `staff_second_steps` | — | `admin: App`, `admin: SignIn` |
+| `staffAccess.status` | query | `staffDoorProcedure` | `staff_second_steps` | — | `admin: App`, `admin: People`, `admin: SignIn` |
 | `staffAccess.verify` | mutation | `staffDoorProcedure` | `staff_second_steps` | `staff_second_steps` | `admin: SignIn` |
 | `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | `admin: Support` |
 | `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `admin: Support`, `app: HelpCenterScreen` |
@@ -229,6 +231,7 @@ _None._
 | Entry point | Kind | Declared in |
 | --- | --- | --- |
 | `GET /admin` | http | `api/boot.ts` |
+| `POST /api/admin/export/users` | http | `api/boot.ts` |
 
 ## Data
 
@@ -293,7 +296,7 @@ _None._
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/admin.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>12 files and declarations</summary>
+<details><summary>13 files and declarations</summary>
 
 - `api/admin-console-router.ts`
 - `api/admin-router.ts`
@@ -301,6 +304,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/ai-setup-router.ts`
 - `api/analytics-router.ts`
 - `api/boot.ts#GET /admin`
+- `api/boot.ts#POST /api/admin/export/users`
 - `api/export-router.ts#export.allUsers`
 - `api/export-router.ts#rest-of-file`
 - `api/seo-router.ts`

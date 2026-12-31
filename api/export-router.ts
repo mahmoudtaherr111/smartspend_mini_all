@@ -1,22 +1,29 @@
+import type { Context as HonoContext } from "hono";
 import { TRPCError } from "@trpc/server";
+import type { Context } from "./context";
 import { logAdminAction } from "./lib/admin-audit";
+import { env } from "./lib/env";
+import { isIpInAllowlist } from "./lib/proxy-list";
 import { z } from "zod";
 import {
   router,
   authedProcedure,
   adminProcedure,
+  hasOpenStaffSession,
   proReportProcedure,
+  userRateLimiter,
 } from "./middleware";
+import { askingFor } from "./queries/limits";
 import { wrapReportAsPrintableHtml } from "./services/pro-report-engine";
 import { loadMonthlyReportFigures, presentReport, readStoredReport } from "./services/monthly-report";
 import { monthlySummaryPeriod } from "./services/report-language";
 import { getSmartProfile } from "./services/user-profile-service";
 import { translateText } from "./lib/messages/translate";
 import { db } from "./queries/connection";
-import { aiSummaries, expenses, users, localUsers } from "../db/schema";
-import { eq, and, desc, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
-import { businessDateKey } from "./lib/app-time";
-import { XlsxWriter } from "./lib/xlsx-writer";
+import { aiSummaries, expenses, localUsers, userBusinesses, userContacts, userWallets, users } from "../db/schema";
+import { eq, and, asc, desc, gt, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
+import { businessTimeLabel } from "./lib/app-time";
+import { XlsxWriter, type XlsxWriterOptions } from "./lib/xlsx-writer";
 import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { entryExportColumns } from "./services/ledger-columns";
@@ -65,25 +72,33 @@ const sheetCells = (headers: readonly string[], row: Record<string, unknown>) =>
     return typeof value === "number" || value === null || value === undefined ? value : String(value);
   });
 
-/** A right-to-left Excel file of `rows`, as base64. */
+/** An Excel file of `rows`, as base64; defaults to right-to-left. */
 export async function generateExcelBuffer(
   sheetName: string,
   rows: Record<string, unknown>[],
+  options?: XlsxWriterOptions,
 ): Promise<string> {
   const headers = Object.keys(rows[0] ?? {});
-  const sheet = new XlsxWriter(sheetName, headers);
+  const sheet = new XlsxWriter(sheetName, headers, options);
   await sheet.addRows(rows.map((row) => sheetCells(headers, row)));
   return (await sheet.finish()).toString("base64");
 }
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS_AR: Record<string, string> = {
   income: "دخل",
   expense: "مصروف",
   transfer: "تحويل",
   investment: "استثمار",
 };
 
-const SOURCE_LABELS: Record<string, string> = {
+const TYPE_LABELS_EN: Record<string, string> = {
+  income: "Income",
+  expense: "Expense",
+  transfer: "Transfer",
+  investment: "Investment",
+};
+
+const SOURCE_LABELS_AR: Record<string, string> = {
   manual: "يدوي",
   ai_parsed: "مكتوب",
   voice: "صوت",
@@ -91,38 +106,133 @@ const SOURCE_LABELS: Record<string, string> = {
   sms: "رسالة بنك",
 };
 
+const SOURCE_LABELS_EN: Record<string, string> = {
+  manual: "Manual",
+  ai_parsed: "Typed",
+  voice: "Voice",
+  image: "Receipt",
+  sms: "Bank message",
+};
+
 /** The columns of the file, in order. */
-const EXPORT_HEADERS = ["التاريخ", "النوع", "المبلغ", "الفئة", "الفئة الفرعية", "الوصف", "المكان", "طريقة الدفع", "المصدر"] as const;
-type ExportedRow = Record<(typeof EXPORT_HEADERS)[number], string | number>;
+export const EXPORT_HEADERS = [
+  "التاريخ",
+  "الوقت",
+  "النوع",
+  "المبلغ",
+  "الفئة",
+  "الفئة الفرعية",
+  "الوصف",
+  "المكان",
+  "طريقة الدفع",
+  "الحساب",
+  "الشخص",
+  "النطاق",
+  "المصدر",
+] as const;
+
+export const EXPORT_HEADERS_EN = [
+  "Date",
+  "Time",
+  "Type",
+  "Amount",
+  "Category",
+  "Subcategory",
+  "Description",
+  "Place",
+  "Payment method",
+  "Account",
+  "Person",
+  "Scope",
+  "Source",
+] as const;
+
+const USER_EXPORT_HEADERS = [
+  "النوع",
+  "الاسم",
+  "التليفون",
+  "الايميل",
+  "الدور",
+  "الخطة",
+  "آخر دخول",
+] as const;
+
+export interface ExportRowOptions {
+  language?: "ar" | "en";
+  wallets?: ReadonlyMap<number, string>;
+  contacts?: ReadonlyMap<number, string>;
+  businesses?: ReadonlyMap<number, string>;
+}
+
+type ExportedRow = Record<string, string | number>;
 
 /**
- * One exported row. The day is Cairo's (golden rule 6), a transfer or an investment is named as such rather than as
- * spending, a refund (an expense saved negative, decision 0010) is named مرتجع with its signed amount so a column sum
- * is still the net, and every source keeps its own name.
+ * One exported row. The day and time are Cairo's (golden rule 6), a transfer or an investment is named as such rather
+ * than as spending, a refund (an expense saved negative, decision 0010) is named مرتجع / Refund with its signed amount
+ * so a column sum is still the net, and every source keeps its own name.
  */
-export function exportRow(e: PurposeColumns & StoredMovement & {
-  date: Date;
-  type: string;
-  amount: string | number;
-  category: string;
-  subCategory?: string | null;
-  description?: string | null;
-  placeHint?: string | null;
-  paymentMethod?: string | null;
-  source?: string | null;
-}): ExportedRow {
+export function exportRow(
+  e: PurposeColumns & StoredMovement & {
+    date: Date;
+    type: string;
+    amount: string | number;
+    category: string;
+    subCategory?: string | null;
+    description?: string | null;
+    placeHint?: string | null;
+    paymentMethod?: string | null;
+    source?: string | null;
+    walletId?: number | null;
+    contactId?: number | null;
+    businessId?: number | null;
+  },
+  options: ExportRowOptions = {},
+): ExportedRow {
+  const language = options.language ?? "ar";
   const amount = Number(e.amount);
   const purpose = labelsFromColumns(e);
+  const timestamp = businessTimeLabel(e.date);
+  const date = timestamp.slice(0, 10);
+  const time = timestamp.slice(11);
+  const account = e.walletId ? (options.wallets?.get(e.walletId) ?? "") : "";
+  const person = e.contactId ? (options.contacts?.get(e.contactId) ?? "") : "";
+  const isPersonal = !e.businessId || e.businessId === 0;
+  const scope = isPersonal
+    ? (language === "en" ? "Personal" : "شخصي")
+    : (options.businesses?.get(e.businessId!) ?? (language === "en" ? "Business" : "شغل"));
+
+  if (language === "en") {
+    return {
+      Date: date,
+      Time: time,
+      Type: e.type === "expense" && amount < 0 ? "Refund" : (TYPE_LABELS_EN[financialBucket(e)] ?? e.type),
+      Amount: amount,
+      Category: purpose?.categoryEn ?? e.category,
+      Subcategory: purpose?.subEn ?? (e.subCategory || ""),
+      Description: e.description || "",
+      Place: e.placeHint || "",
+      "Payment method": e.paymentMethod || "",
+      Account: account,
+      Person: person,
+      Scope: scope,
+      Source: SOURCE_LABELS_EN[e.source ?? "manual"] ?? e.source ?? "",
+    };
+  }
+
   return {
-    التاريخ: businessDateKey(e.date),
-    النوع: e.type === "expense" && amount < 0 ? "مرتجع" : (TYPE_LABELS[financialBucket(e)] ?? e.type),
+    التاريخ: date,
+    الوقت: time,
+    النوع: e.type === "expense" && amount < 0 ? "مرتجع" : (TYPE_LABELS_AR[financialBucket(e)] ?? e.type),
     المبلغ: amount,
     الفئة: purpose?.categoryAr ?? e.category,
     "الفئة الفرعية": purpose?.subAr ?? (e.subCategory || ""),
     الوصف: e.description || "",
     المكان: e.placeHint || "",
     "طريقة الدفع": e.paymentMethod || "",
-    المصدر: SOURCE_LABELS[e.source ?? "manual"] ?? e.source ?? "",
+    الحساب: account,
+    الشخص: person,
+    النطاق: scope,
+    المصدر: SOURCE_LABELS_AR[e.source ?? "manual"] ?? e.source ?? "",
   };
 }
 
@@ -130,7 +240,7 @@ export function exportRow(e: PurposeColumns & StoredMovement & {
 const EXPORT_PAGE = 1_000;
 
 /** Every matching entry, newest first, a page at a time until none is left. Nothing caps it: a file is all or an error. */
-async function* exportPages(conditions: SQL[]) {
+async function* exportPages(conditions: SQL[], options: ExportRowOptions) {
   let last: { id: number; date: Date } | undefined;
   while (true) {
     const page = await db
@@ -143,27 +253,366 @@ async function* exportPages(conditions: SQL[]) {
       ))
       .orderBy(desc(expenses.date), desc(expenses.id))
       .limit(EXPORT_PAGE);
-    if (page.length) yield page.map(exportRow);
+    if (page.length) yield page.map((row) => exportRow(row, options));
     if (page.length < EXPORT_PAGE) return;
     last = page[page.length - 1];
   }
 }
 
-/** Files being prepared in this process: each holds its text in memory, so the others wait their turn. */
-const EXPORTS_AT_ONCE = 3;
+/** Every user account (OAuth then local), ordered by id, a page at a time until none is left. */
+async function* exportUserPages() {
+  let lastOAuthId = 0;
+  while (true) {
+    const page = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        plan: users.plan,
+        lastSignInAt: users.lastSignInAt,
+      })
+      .from(users)
+      .where(gt(users.id, lastOAuthId))
+      .orderBy(asc(users.id))
+      .limit(EXPORT_PAGE);
+    if (page.length) {
+      yield page.map((u) => ({
+        النوع: "OAuth",
+        الاسم: u.name,
+        التليفون: "",
+        الايميل: u.email || "",
+        الدور: u.role,
+        الخطة: u.plan,
+        "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
+      }));
+    }
+    if (page.length < EXPORT_PAGE) break;
+    lastOAuthId = page[page.length - 1].id;
+  }
+
+  let lastLocalId = 0;
+  while (true) {
+    const page = await db
+      .select({
+        id: localUsers.id,
+        name: localUsers.name,
+        phone: localUsers.phone,
+        email: localUsers.email,
+        role: localUsers.role,
+        plan: localUsers.plan,
+        lastSignInAt: localUsers.lastSignInAt,
+      })
+      .from(localUsers)
+      .where(gt(localUsers.id, lastLocalId))
+      .orderBy(asc(localUsers.id))
+      .limit(EXPORT_PAGE);
+    if (page.length) {
+      yield page.map((u) => ({
+        النوع: "Local",
+        الاسم: u.name,
+        التليفون: u.phone,
+        الايميل: u.email || "",
+        الدور: u.role,
+        الخطة: u.plan,
+        "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
+      }));
+    }
+    if (page.length < EXPORT_PAGE) break;
+    lastLocalId = page[page.length - 1].id;
+  }
+}
+
+/** Files being prepared in this process: each holds work in flight, so the others wait their turn. */
+export const EXPORTS_AT_ONCE = 3;
+export const MAX_EXPORT_WAITERS = 10;
+const EXPORT_QUEUE_FULL_MESSAGE = "في طلبات تصدير كتير دلوقتي، برجاء المحاولة بعد لحظات.";
+
+export class ExportAbortedError extends Error {
+  constructor() {
+    super("Export aborted");
+    this.name = "ExportAbortedError";
+  }
+}
+
+export class ExportQueueFullError extends Error {
+  constructor(message = EXPORT_QUEUE_FULL_MESSAGE) {
+    super(message);
+    this.name = "ExportQueueFullError";
+  }
+}
+
+interface ExportWaiter {
+  resolve: () => void;
+  reject: (error: Error) => void;
+  signal?: AbortSignal;
+  onAbort?: () => void;
+}
+
 let running = 0;
-const waiting: (() => void)[] = [];
+const waiting: ExportWaiter[] = [];
+
+function createSlotRelease(): () => void {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    // The place goes to the next waiting caller whose signal is still active, or is free again.
+    while (waiting.length > 0) {
+      const next = waiting.shift()!;
+      if (next.signal && next.onAbort) {
+        next.signal.removeEventListener("abort", next.onAbort);
+      }
+      if (next.signal?.aborted) {
+        next.reject(new ExportAbortedError());
+        continue;
+      }
+      next.resolve();
+      return;
+    }
+    running -= 1;
+  };
+}
+
+export async function acquireExportSlot(signal?: AbortSignal): Promise<() => void> {
+  if (signal?.aborted) {
+    throw new ExportAbortedError();
+  }
+  if (running < EXPORTS_AT_ONCE) {
+    running += 1;
+  } else {
+    if (waiting.length >= MAX_EXPORT_WAITERS) {
+      throw new ExportQueueFullError();
+    }
+    await new Promise<void>((resolve, reject) => {
+      const waiter: ExportWaiter = { resolve, reject, signal };
+      if (signal) {
+        const onAbort = () => {
+          const index = waiting.indexOf(waiter);
+          if (index !== -1) {
+            waiting.splice(index, 1);
+            reject(new ExportAbortedError());
+          }
+        };
+        waiter.onAbort = onAbort;
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      waiting.push(waiter);
+    });
+  }
+
+  const release = createSlotRelease();
+  if (signal?.aborted) {
+    release();
+    throw new ExportAbortedError();
+  }
+  return release;
+}
 
 async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (running >= EXPORTS_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
-  else running += 1;
+  let release: () => void;
+  try {
+    release = await acquireExportSlot();
+  } catch (error) {
+    if (error instanceof ExportQueueFullError) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+    }
+    throw error;
+  }
   try {
     return await work();
   } finally {
-    // The place goes to the next in line, or is free again.
-    const next = waiting.shift();
-    if (next) next();
-    else running -= 1;
+    release();
+  }
+}
+
+const STREAM_ENCODER = new TextEncoder();
+
+/**
+ * Authenticated admin HTTP streaming download (`POST /api/admin/export/users?format=csv|json`).
+ * Applies the same staff role, network allowlist, second-step session and rate-limit checks as `adminProcedure`,
+ * logs `EXPORT_ALL_USERS`, runs each `exportUserPages()` page under `askingFor`, and streams directly with backpressure.
+ */
+export async function streamAdminUsersExport(c: HonoContext, ctx: Context): Promise<Response> {
+  if (!ctx.user) {
+    return c.json({ error: { code: "UNAUTHORIZED", message: "يجب تسجيل الدخول أولاً" } }, 401);
+  }
+  const adminUser = ctx.user;
+  if (adminUser.role !== "admin") {
+    return c.json({ error: { code: "FORBIDDEN", message: "الصفحة دي للأدمن بس" } }, 403);
+  }
+  if (!isIpInAllowlist(ctx.ip, env.ADMIN_ALLOWED_IPS)) {
+    return c.json(
+      { error: { code: "FORBIDDEN", limitKind: "admin_network", message: "مش مسموح تفتح لوحة الإدارة من الشبكة دي." } },
+      403,
+    );
+  }
+  if (!hasOpenStaffSession(adminUser)) {
+    return c.json(
+      {
+        error: {
+          code: "FORBIDDEN",
+          limitKind: "staff_second_step",
+          message: "لازم تأكد دخولك بالخطوة التانية عشان تفتح لوحة الإدارة.",
+        },
+      },
+      403,
+    );
+  }
+
+  try {
+    await userRateLimiter.hit(
+      `usr:${adminUser.type}:${adminUser.id}`,
+      "طلبات كتير جداً! اهدى شوية واستنى شوية.",
+    );
+  } catch (error) {
+    return c.json(
+      {
+        error: {
+          code: "TOO_MANY_REQUESTS",
+          message: error instanceof Error ? error.message : "طلبات كتير جداً! اهدى شوية واستنى شوية.",
+        },
+      },
+      429,
+    );
+  }
+
+  const format = c.req.query("format") ?? "csv";
+  if (format !== "csv" && format !== "json") {
+    return c.json({ error: { code: "BAD_REQUEST", message: "صيغة التصدير غير مدعومة" } }, 400);
+  }
+
+  const signal = c.req.raw.signal;
+  if (signal?.aborted) {
+    return new Response(null, { status: 499 });
+  }
+
+  let release: () => void;
+  try {
+    release = await acquireExportSlot(signal);
+  } catch (error) {
+    if (error instanceof ExportAbortedError) {
+      return new Response(null, { status: 499 });
+    }
+    if (error instanceof ExportQueueFullError) {
+      return c.json({ error: { code: "TOO_MANY_REQUESTS", message: error.message } }, 429);
+    }
+    return c.json(
+      { error: { code: "INTERNAL_SERVER_ERROR", message: "حصلت مشكلة عندنا. جرّب تاني." } },
+      500,
+    );
+  }
+
+  try {
+    if (signal?.aborted) {
+      release();
+      return new Response(null, { status: 499 });
+    }
+
+    await askingFor(adminUser, () =>
+      logAdminAction(ctx, {
+        action: "EXPORT_ALL_USERS",
+        targetType: "users",
+        targetId: "all",
+        details: { format, streaming: true },
+      }),
+    );
+
+    if (signal?.aborted) {
+      release();
+      return new Response(null, { status: 499 });
+    }
+
+    const pages = exportUserPages();
+    let started = false;
+    let wroteJsonRow = false;
+
+    const onAbort = () => {
+      release();
+      void pages.return(undefined).catch(() => {});
+    };
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+      release();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (signal?.aborted) {
+          cleanup();
+          await pages.return(undefined).catch(() => {});
+          controller.close();
+          return;
+        }
+        try {
+          if (!started) {
+            started = true;
+            if (format === "csv") {
+              controller.enqueue(STREAM_ENCODER.encode(`\uFEFF${csvLines(USER_EXPORT_HEADERS, [], true)}`));
+              return;
+            }
+            controller.enqueue(STREAM_ENCODER.encode("["));
+            return;
+          }
+          while (true) {
+            if (signal?.aborted) {
+              cleanup();
+              await pages.return(undefined).catch(() => {});
+              controller.close();
+              return;
+            }
+            const next = await askingFor(adminUser, () => pages.next());
+            if (next.done) {
+              if (format === "json") controller.enqueue(STREAM_ENCODER.encode("]"));
+              controller.close();
+              cleanup();
+              return;
+            }
+            const rows = next.value;
+            if (rows.length === 0) continue;
+            if (format === "csv") {
+              controller.enqueue(STREAM_ENCODER.encode(`\r\n${csvLines(USER_EXPORT_HEADERS, rows, false)}`));
+            } else {
+              const prefix = wroteJsonRow ? "," : "";
+              wroteJsonRow = true;
+              controller.enqueue(STREAM_ENCODER.encode(prefix + rows.map((row) => JSON.stringify(row)).join(",")));
+            }
+            return;
+          }
+        } catch (error) {
+          cleanup();
+          await pages.return(undefined).catch(() => {});
+          controller.error(error);
+        }
+      },
+      async cancel() {
+        cleanup();
+        await pages.return(undefined).catch(() => {});
+      },
+    });
+
+    if (signal?.aborted) {
+      cleanup();
+      await pages.return(undefined).catch(() => {});
+      return new Response(null, { status: 499 });
+    }
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="users_export.${format}"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch {
+    release();
+    return c.json(
+      { error: { code: "INTERNAL_SERVER_ERROR", message: "حصلت مشكلة عندنا. جرّب تاني." } },
+      500,
+    );
   }
 }
 
@@ -189,23 +638,47 @@ export const exportRouter = router({
       if (input.businessId === null) conditions.push(or(isNull(expenses.businessId), eq(expenses.businessId, 0))!);
       else if (input.businessId !== undefined) conditions.push(eq(expenses.businessId, input.businessId));
 
+      const language = ctx.language === "en" ? "en" : "ar";
+      const headers = language === "en" ? EXPORT_HEADERS_EN : EXPORT_HEADERS;
+      const sheetName = language === "en" ? "Expenses" : "المصاريف";
       const filename = `expenses_${ctx.user.id}.${input.format}`;
       return inTurn(async () => {
+        const [walletRows, contactRows, businessRows] = await Promise.all([
+          db
+            .select({ id: userWallets.id, name: userWallets.name })
+            .from(userWallets)
+            .where(and(eq(userWallets.userId, ctx.user.id), eq(userWallets.userType, ctx.user.type))),
+          db
+            .select({ id: userContacts.id, name: userContacts.name })
+            .from(userContacts)
+            .where(and(eq(userContacts.userId, ctx.user.id), eq(userContacts.userType, ctx.user.type))),
+          db
+            .select({ id: userBusinesses.id, name: userBusinesses.name })
+            .from(userBusinesses)
+            .where(and(eq(userBusinesses.userId, ctx.user.id), eq(userBusinesses.userType, ctx.user.type))),
+        ]);
+        const rowOptions: ExportRowOptions = {
+          language,
+          wallets: new Map(walletRows.map((w) => [w.id, w.name])),
+          contacts: new Map(contactRows.map((c) => [c.id, c.name])),
+          businesses: new Map(businessRows.map((b) => [b.id, b.name])),
+        };
+
         if (input.format === "json") {
           const data: ExportedRow[] = [];
-          for await (const rows of exportPages(conditions)) for (const row of rows) data.push(row);
+          for await (const rows of exportPages(conditions, rowOptions)) for (const row of rows) data.push(row);
           return { format: "json" as const, data, filename };
         }
 
         if (input.format === "csv") {
-          const parts = [csvLines(EXPORT_HEADERS, [], true)];
-          for await (const rows of exportPages(conditions)) parts.push(csvLines(EXPORT_HEADERS, rows, false));
+          const parts = [csvLines(headers, [], true)];
+          for await (const rows of exportPages(conditions, rowOptions)) parts.push(csvLines(headers, rows, false));
           return { format: "csv" as const, data: parts.join("\r\n"), filename };
         }
 
-        const sheet = new XlsxWriter("المصاريف", [...EXPORT_HEADERS]);
-        for await (const rows of exportPages(conditions)) {
-          await sheet.addRows(rows.map((row) => sheetCells(EXPORT_HEADERS, row)));
+        const sheet = new XlsxWriter(sheetName, [...headers], { rightToLeft: language !== "en" });
+        for await (const rows of exportPages(conditions, rowOptions)) {
+          await sheet.addRows(rows.map((row) => sheetCells(headers, row)));
         }
         return { format: "xlsx" as const, data: (await sheet.finish()).toString("base64"), filename };
       });
@@ -276,72 +749,37 @@ export const exportRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Names, phone numbers and emails leave the server here, so every export is in the audit log.
       await logAdminAction(ctx, { action: "EXPORT_ALL_USERS", targetType: "users", targetId: "all", details: { format: input.format } });
-      const oauthUsers = await db
-        .select({
-          name: users.name,
-          email: users.email,
-          role: users.role,
-          plan: users.plan,
-          lastSignInAt: users.lastSignInAt,
-        })
-        .from(users)
-        .limit(5000);
 
-      const localUsersList = await db
-        .select({
-          name: localUsers.name,
-          phone: localUsers.phone,
-          email: localUsers.email,
-          role: localUsers.role,
-          plan: localUsers.plan,
-          lastSignInAt: localUsers.lastSignInAt,
-        })
-        .from(localUsers)
-        .limit(5000);
+      return inTurn(async () => {
+        if (input.format === "json") {
+          const data: Record<string, string>[] = [];
+          for await (const rows of exportUserPages()) for (const row of rows) data.push(row);
+          return {
+            format: "json" as const,
+            data,
+            filename: "users_export.json",
+          };
+        }
 
-      // Every row carries every column, in this order: the file's headings are read off the first row.
-      const formatted = [
-        ...oauthUsers.map((u) => ({
-          النوع: "OAuth",
-          الاسم: u.name,
-          التليفون: "",
-          الايميل: u.email || "",
-          الدور: u.role,
-          الخطة: u.plan,
-          "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
-        })),
-        ...localUsersList.map((u) => ({
-          النوع: "Local",
-          الاسم: u.name,
-          التليفون: u.phone,
-          الايميل: u.email || "",
-          الدور: u.role,
-          الخطة: u.plan,
-          "آخر دخول": u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : "",
-        })),
-      ];
+        if (input.format === "csv") {
+          const parts = [csvLines(USER_EXPORT_HEADERS, [], true)];
+          for await (const rows of exportUserPages()) parts.push(csvLines(USER_EXPORT_HEADERS, rows, false));
+          return {
+            format: "csv" as const,
+            data: parts.join("\r\n"),
+            filename: "users_export.csv",
+          };
+        }
 
-      if (input.format === "json") {
+        const sheet = new XlsxWriter("المستخدمين", [...USER_EXPORT_HEADERS]);
+        for await (const rows of exportUserPages()) {
+          await sheet.addRows(rows.map((row) => sheetCells(USER_EXPORT_HEADERS, row)));
+        }
         return {
-          format: "json" as const,
-          data: formatted,
-          filename: "users_export.json",
+          format: "xlsx" as const,
+          data: (await sheet.finish()).toString("base64"),
+          filename: "users_export.xlsx",
         };
-      }
-
-      if (input.format === "csv") {
-        return {
-          format: "csv" as const,
-          data: generateCsv(formatted),
-          filename: "users_export.csv",
-        };
-      }
-
-      const base64Data = await generateExcelBuffer("المستخدمين", formatted);
-      return {
-        format: "xlsx" as const,
-        data: base64Data,
-        filename: "users_export.xlsx",
-      };
+      });
     }),
 });

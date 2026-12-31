@@ -21,6 +21,8 @@ model {
   smartspend.api.http.get_sw_js -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.http.post_admin_export_users -[uses]-> smartspend.api.modules.api-core
+  smartspend.api.http.post_admin_export_users -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.platform
@@ -310,6 +312,7 @@ model {
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.coaching
+  smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.database
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.notifications
@@ -1586,6 +1589,9 @@ model {
   smartspend.api.trpc.export.monthlyReportHtml -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.export.monthlyReportHtml -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.expenses
+  smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.user_businesses
+  smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.export.myExpenses -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.export.myExpenses -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.export.myExpenses -[uses]-> smartspend.api.modules.understanding

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
 import '../account/smart_profile.dart';
 import '../auth/session_controller.dart';
@@ -280,8 +281,7 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
     DateTime date,
     ({String startDay, String endDay}) range,
   ) {
-    final key =
-        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final key = formatCairoIsoDate(cairoNow(date));
     return key.compareTo(range.startDay) >= 0 &&
         key.compareTo(range.endDay) <= 0;
   }

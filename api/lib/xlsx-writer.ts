@@ -95,18 +95,25 @@ function entryFields(part: { name: Uint8Array; crc: number; size: number; data: 
   return fields;
 }
 
+export interface XlsxWriterOptions {
+  /** Whether Excel opens the sheet right-to-left. Defaults to `true` for Arabic exports. */
+  rightToLeft?: boolean;
+}
+
 export class XlsxWriter {
   private readonly sheet = new ZipPart("xl/worksheets/sheet1.xml");
   private readonly started: Promise<void>;
   private readonly columns: string[];
   private rowCount = 0;
 
-  /** The sheet reads right to left, with [headers] as its first row. */
-  constructor(private readonly sheetName: string, headers: string[]) {
+  /** Writes a single worksheet with [headers] as its first row; defaults to right-to-left. */
+  constructor(private readonly sheetName: string, headers: string[], options: XlsxWriterOptions = {}) {
+    const rtl = options.rightToLeft ?? true;
+    const rtlAttr = rtl ? ' rightToLeft="1"' : "";
     this.columns = headers.map((_, i) => columnName(i));
     const columns = headers.map((header, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.max(header.length * 3, 16)}" customWidth="1"/>`).join("");
     this.started = this.sheet.write(
-      `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>${columns ? `<cols>${columns}</cols>` : ""}<sheetData>${headers.length ? rowXml(headers, (this.rowCount += 1), this.columns, 1) : ""}`,
+      `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView${rtlAttr} workbookViewId="0"/></sheetViews>${columns ? `<cols>${columns}</cols>` : ""}<sheetData>${headers.length ? rowXml(headers, (this.rowCount += 1), this.columns, 1) : ""}`,
     );
   }
 

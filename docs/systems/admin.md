@@ -41,9 +41,9 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, newest first, 50 at a time with «هات كمان», with filters by role (the whole team, admins, support)
   and plan. A number typed in Arabic digits, with spaces or dashes, with the country code, or with the hidden marks a paste carries finds the same account
-  (`phoneSearchText`). It downloads everyone as CSV, the same columns on every row, after a warning that it is personal
-  data (`export.allUsers`, which
-  now writes `EXPORT_ALL_USERS` to the audit log). A person's page (`admin/src/pages/Person.tsx`, `adminConsole.person`) shows their numbers this
+  (`phoneSearchText`). It downloads everyone as CSV or JSON, the same columns on every row, after a warning that it is personal
+  data (`POST /api/admin/export/users?format=csv|json`, streamed directly over HTTP with staff second-step, network and
+  rate-limit checks, writing `EXPORT_ALL_USERS` to the audit log; `export.allUsers` remains available for programmatic callers). A person's page (`admin/src/pages/Person.tsx`, `adminConsole.person`) shows their numbers this
   month, their general AI tokens this Cairo month against the plan's or their own limit (`used / limit`, read from the
   ledger by `getMonthlyGeneralUsage`, recordings, bank messages and the live call left out), their AI use this Cairo
   month by purpose and model (`adminConsole.personUsage`: calls, failures, input, cached and output tokens and the
@@ -220,7 +220,7 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 | Ads | `api/ads-router.ts`, `mobile/app/lib/src/features/ads/sponsored_card.dart` | Campaigns and the sponsored card in the app |
 | SEO | `api/seo-router.ts` | The title and description of a public page, and a sitemap |
 | Usage events | `api/analytics-router.ts` | Events the app records in `user_analytics` |
-| User export | `export.allUsers` in `api/export-router.ts` | Every account as JSON, CSV or Excel |
+| User export | `POST /api/admin/export/users` (`streamAdminUsersExport`) and `export.allUsers` in `api/export-router.ts` | Every account (OAuth then local) paged 1,000 at a time by id (`exportUserPages`) with phone numbers preserved for local accounts: `POST /api/admin/export/users` streams CSV or JSON directly over HTTP for the console download; `export.allUsers` returns a buffered JSON, CSV or Excel payload over tRPC |
 
 The legacy web-app admin page and tab components were deleted once every workflow moved to `admin/`; visiting `/admin` in the parked website (`src/App.tsx`) redirects verified admins to `/admin/` ([decision 0050](../decisions/0050-backend-and-console-without-the-website.md)).
 

@@ -640,6 +640,13 @@ app.post("/api/chat/stream", async (c) => {
   return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null), ctx.language ?? "ar");
 });
 
+// ─── Streamed admin export of every user account (CSV or JSON) ───
+app.post("/api/admin/export/users", async (c) => {
+  const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
+  const { streamAdminUsersExport } = await import("./export-router");
+  return streamAdminUsersExport(c, ctx);
+});
+
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
 

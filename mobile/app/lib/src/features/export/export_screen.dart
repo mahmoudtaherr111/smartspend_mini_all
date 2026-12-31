@@ -8,6 +8,9 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../business/business_providers.dart';
+import '../ledger/ledger_api.dart';
+import '../ledger/ledger_providers.dart';
+import '../stats/stats_providers.dart';
 import 'export_api.dart';
 import 'export_models.dart';
 
@@ -24,10 +27,23 @@ class ExportScreen extends ConsumerStatefulWidget {
 class _ExportScreenState extends ConsumerState<ExportScreen> {
   ExportPeriod _period = ExportPeriod.thisMonth;
   ExportFormat _format = ExportFormat.xlsx;
+  ExportScope? _scopeOverride;
+  int _selectedYear = cairoNowDate().year;
 
   bool _loading = false;
   String? _error;
   File? _exportedFile;
+
+  ExportScope _effectiveScope(int? activeBusinessId) {
+    final override = _scopeOverride;
+    if (override == ExportScope.activeBusiness && activeBusinessId == null) {
+      return ExportScope.personal;
+    }
+    return override ??
+        (activeBusinessId != null
+            ? ExportScope.activeBusiness
+            : ExportScope.personal);
+  }
 
   Future<void> _runExport() async {
     setState(() {
@@ -37,15 +53,37 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
 
     final now = cairoNowDate();
+    final salaryDay = await ref
+        .read(salaryDayProvider.future)
+        .catchError((_) => null);
+    if (!mounted) return;
     DateTime? startDate;
     DateTime? endDate = now;
 
     switch (_period) {
       case ExportPeriod.thisMonth:
-        startDate = DateTime(now.year, now.month, 1);
+        final monthKey = currentMonthKey(now, salaryDay: salaryDay);
+        final range = financialMonthDayRange(monthKey, salaryDay: salaryDay);
+        startDate = parseCairoIsoDate(range.startDay);
+        endDate = parseCairoIsoDate(range.endDay) ?? now;
         break;
       case ExportPeriod.lastThreeMonths:
-        startDate = DateTime(now.year, now.month - 2, 1);
+        final currentKey = currentMonthKey(now, salaryDay: salaryDay);
+        final startKey = monthBefore(currentKey, 2);
+        final startRange = financialMonthDayRange(
+          startKey,
+          salaryDay: salaryDay,
+        );
+        final endRange = financialMonthDayRange(
+          currentKey,
+          salaryDay: salaryDay,
+        );
+        startDate = parseCairoIsoDate(startRange.startDay);
+        endDate = parseCairoIsoDate(endRange.endDay) ?? now;
+        break;
+      case ExportPeriod.specificYear:
+        startDate = DateTime(_selectedYear, 1, 1);
+        endDate = DateTime(_selectedYear, 12, 31);
         break;
       case ExportPeriod.allTime:
         startDate = null;
@@ -55,13 +93,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     try {
       final api = ref.read(exportApiProvider);
-      final businessId = ref.read(activeBusinessIdProvider);
+      final activeBusinessId = ref.read(activeBusinessIdProvider);
+      final scope = _effectiveScope(activeBusinessId);
       final file = await api.exportExpenses(
         format: _format,
         startDate: startDate,
         endDate: endDate,
-        businessId: businessId,
-        personalOnly: businessId == null,
+        businessId: scope == ExportScope.activeBusiness
+            ? activeBusinessId
+            : null,
+        personalOnly: scope == ExportScope.personal,
       );
       if (!mounted) return;
       setState(() {
@@ -81,6 +122,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final l10n = AppLocalizations.of(context);
+    final activeBusinessId = ref.watch(activeBusinessIdProvider);
+    final currentScope = _effectiveScope(activeBusinessId);
+    final currentYear = cairoNowDate().year;
+    final years = [for (var y = currentYear; y >= 2016; y--) y];
+    final scopes = [
+      ExportScope.personal,
+      if (activeBusinessId != null) ExportScope.activeBusiness,
+      ExportScope.all,
+    ];
 
     return Scaffold(
       appBar: AppBar(title: Text(AppLocalizations.of(context).appExportMyData)),
@@ -168,11 +218,89 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                           switch (p) {
                             ExportPeriod.thisMonth => l10n.appThisMonth,
                             ExportPeriod.lastThreeMonths => l10n.appLast3Months,
+                            ExportPeriod.specificYear =>
+                              l10n.exportSpecificYear,
                             ExportPeriod.allTime =>
                               l10n.appEverythingFromTheStart,
                           },
                           style:
                               (_period == p
+                                      ? Theme.of(context).textTheme.titleSmall
+                                      : Theme.of(context).textTheme.bodyMedium)!
+                                  .copyWith(color: colors.foreground),
+                        ),
+                        activeColor: colors.accent,
+                      ),
+                    ),
+                  ),
+                ],
+                if (_period == ExportPeriod.specificYear) ...[
+                  const SizedBox(height: SmartSpendSpacing.xs),
+                  DropdownButtonFormField<int>(
+                    key: ValueKey('export-year-$_selectedYear'),
+                    initialValue: years.contains(_selectedYear)
+                        ? _selectedYear
+                        : currentYear,
+                    decoration: InputDecoration(
+                      labelText: l10n.exportSpecificYear,
+                    ),
+                    items: [
+                      for (final y in years)
+                        DropdownMenuItem<int>(value: y, child: Text('$y')),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (y) {
+                            if (y != null) setState(() => _selectedYear = y);
+                          },
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: SmartSpendSpacing.lg),
+          Text(
+            l10n.exportScopeTitle,
+            style: Theme.of(context).textTheme.titleMedium!
+                .copyWith(color: colors.foreground),
+          ),
+          const SizedBox(height: SmartSpendSpacing.sm),
+          RadioGroup<ExportScope>(
+            groupValue: currentScope,
+            onChanged: (v) {
+              if (_loading || v == null) return;
+              setState(() => _scopeOverride = v);
+            },
+            child: Column(
+              children: [
+                for (final s in scopes) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: SmartSpendSpacing.xs,
+                    ),
+                    child: Material(
+                      color: currentScope == s
+                          ? colors.accent.withValues(alpha: 0.08)
+                          : colors.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+                        side: BorderSide(
+                          color: currentScope == s
+                              ? colors.accent
+                              : colors.border,
+                        ),
+                      ),
+                      child: RadioListTile<ExportScope>(
+                        value: s,
+                        title: Text(
+                          switch (s) {
+                            ExportScope.personal => l10n.exportScopePersonal,
+                            ExportScope.activeBusiness =>
+                              l10n.exportScopeBusiness,
+                            ExportScope.all => l10n.exportScopeAll,
+                          },
+                          style:
+                              (currentScope == s
                                       ? Theme.of(context).textTheme.titleSmall
                                       : Theme.of(context).textTheme.bodyMedium)!
                                   .copyWith(color: colors.foreground),

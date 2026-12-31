@@ -14,8 +14,10 @@ int _lastWeekdayDayOfMonth(int year, int month, int weekday) {
 
 /// Returns Egypt's UTC offset (+02:00 EET, or +03:00 EEST during DST from the
 /// last Friday of April at 00:00 EET through the last Thursday of October at 24:00 EEST).
+/// Egypt did not observe DST from 2015 through 2022.
 Duration cairoUtcOffset([DateTime? instant]) {
   final utc = (instant ?? clock.now()).toUtc();
+  if (utc.year >= 2015 && utc.year <= 2022) return _eetOffset;
   final dstStartDay = _lastWeekdayDayOfMonth(utc.year, 4, DateTime.friday);
   final dstEndDay = _lastWeekdayDayOfMonth(utc.year, 10, DateTime.thursday);
   final dstStartUtc = DateTime.utc(

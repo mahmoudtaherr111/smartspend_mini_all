@@ -140,7 +140,7 @@ records, spending and largest category, and returns per-user `failed` counts alo
   subscriptions), onboarding answers, inferred attributes and preferences, plus older columns for income, goal and
   personality.
 - **Reading** (`api/services/user-profile-service.ts#getSmartProfile`): the row merged over defaults, the streaks from
-  the user table, and the user's contacts. The first read of a profile copies the people named in older profile lists
+  the user table (returning `0` for `currentStreak` when `lastStreakAt` is older than yesterday in Cairo time while keeping `highestStreak`), and the user's contacts. The first read of a profile copies the people named in older profile lists
   into `user_contacts` and marks the profile as migrated; after that every read loads the contacts from
   `user_contacts` and blanks the older lists. The five latest learning events are returned as `aiInferredAttributes.recentLearningEvents`,
   and `summarizeProfileForAI` gives them to classification prompts on their own line. They are never stored:

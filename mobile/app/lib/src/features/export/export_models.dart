@@ -19,7 +19,9 @@ class ExportResult {
   );
 }
 
-enum ExportPeriod { thisMonth, lastThreeMonths, allTime }
+enum ExportPeriod { thisMonth, lastThreeMonths, specificYear, allTime }
+
+enum ExportScope { all, personal, activeBusiness }
 
 enum ExportFormat {
   csv('csv'),

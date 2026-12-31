@@ -13,6 +13,7 @@ import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-res
 import { foldName } from "../lib/names/name-key";
 import { contactKey, givenName, nameWithRelation, pickContact, withoutLeadIn } from "../lib/names/contact-name";
 import { createLogger } from "../lib/log";
+import { businessDayRange } from "../lib/app-time";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer/cache";
 
 // A profile holds income, goals and the names of the people in someone's life: log counts and ids only
@@ -350,13 +351,19 @@ export async function getSmartProfile(
     row = legacyRows[0];
   }
 
-  // Fetch streak from the user identity table (users or localUsers)
+  // Fetch streak from the user identity table (users or localUsers).
+  // A streak only stays alive if the user recorded today or yesterday in Cairo business time.
+  const todayRange = businessDayRange();
+  const yesterdayRange = businessDayRange(new Date(todayRange.start.getTime() - 1));
+  const aliveStreak = (stored: number | null | undefined, lastAt: Date | null | undefined) =>
+    lastAt && lastAt >= yesterdayRange.start ? (stored || 0) : 0;
+
   let currentStreak = 0;
   let highestStreak = 0;
   if (userType === "oauth") {
     const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
     if (u) {
-      currentStreak = u.currentStreak || 0;
+      currentStreak = aliveStreak(u.currentStreak, u.lastStreakAt);
       highestStreak = u.highestStreak || 0;
     }
   } else {
@@ -364,7 +371,7 @@ export async function getSmartProfile(
       where: eq(localUsers.id, userId),
     });
     if (u) {
-      currentStreak = u.currentStreak || 0;
+      currentStreak = aliveStreak(u.currentStreak, u.lastStreakAt);
       highestStreak = u.highestStreak || 0;
     }
   }

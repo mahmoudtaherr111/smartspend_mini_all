@@ -3786,6 +3786,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appLast3Months => 'آخر 3 شهور';
 
   @override
+  String get exportSpecificYear => 'سنة معينة';
+
+  @override
+  String get exportScopeTitle => 'نطاق التصدير';
+
+  @override
+  String get exportScopeAll => 'كل العمليات (شخصي وشغل)';
+
+  @override
+  String get exportScopePersonal => 'شخصي بس';
+
+  @override
+  String get exportScopeBusiness => 'الشغل الحالي بس';
+
+  @override
   String get appEverythingFromTheStart => 'كل العمليات من الأول';
 
   @override

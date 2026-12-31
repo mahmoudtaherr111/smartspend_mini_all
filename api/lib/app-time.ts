@@ -1,6 +1,7 @@
 import { env } from "./env";
 
 const DATE_PARTS_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
+const DATE_TIME_PARTS_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>();
 
 function datePartsFormatter(timeZone = env.APP_TIMEZONE): Intl.DateTimeFormat {
   const cached = DATE_PARTS_FORMATTER_CACHE.get(timeZone);
@@ -15,6 +16,22 @@ function datePartsFormatter(timeZone = env.APP_TIMEZONE): Intl.DateTimeFormat {
   return formatter;
 }
 
+function dateTimePartsFormatter(timeZone = env.APP_TIMEZONE): Intl.DateTimeFormat {
+  const cached = DATE_TIME_PARTS_FORMATTER_CACHE.get(timeZone);
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  DATE_TIME_PARTS_FORMATTER_CACHE.set(timeZone, formatter);
+  return formatter;
+}
+
 /** YYYY-MM-DD in the explicit business timezone, independent of host UTC. */
 export function businessDateKey(value = new Date(), timeZone = env.APP_TIMEZONE): string {
   const parts = datePartsFormatter(timeZone).formatToParts(value);
@@ -24,9 +41,19 @@ export function businessDateKey(value = new Date(), timeZone = env.APP_TIMEZONE)
 
 /** "YYYY-MM-DD HH:mm" in the business timezone: a moment as the user's own clock shows it. */
 export function businessTimeLabel(value = new Date(), timeZone = env.APP_TIMEZONE): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(value);
-  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${businessDateKey(value, timeZone)} ${byType.hour}:${byType.minute}`;
+  let year = "";
+  let month = "";
+  let day = "";
+  let hour = "";
+  let minute = "";
+  for (const part of dateTimePartsFormatter(timeZone).formatToParts(value)) {
+    if (part.type === "year") year = part.value;
+    else if (part.type === "month") month = part.value;
+    else if (part.type === "day") day = part.value;
+    else if (part.type === "hour") hour = part.value;
+    else if (part.type === "minute") minute = part.value;
+  }
+  return `${year}-${month}-${day} ${hour}:${minute}`;
 }
 
 /**

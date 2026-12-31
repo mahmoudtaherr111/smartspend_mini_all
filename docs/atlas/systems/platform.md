@@ -161,6 +161,7 @@ flowchart LR
   mod_api_routers --> ext_gemini
   mod_api_routers --> ext_google_oauth
   mod_api_routers --> mod_contracts
+  mod_api_routers --> mod_database
   mod_api_routers --> mod_platform
   mod_api_routers --> sys_accounts
   mod_api_routers --> sys_ai_center
@@ -350,8 +351,7 @@ flowchart LR
 | `GET /sitemap.xml` | http | `api/boot.ts` |
 | `GET /sw.js` | http | `api/boot.ts` |
 | `data-retention-lifecycle` | job, `0 5 * * *` | `api/boot.ts` |
-| `job-catch-up` | job, `7 * * * *` | `api/boot.ts` |
-| `job-catch-up` | job, once at boot | `api/boot.ts` |
+| `job-catch-up` | job, `7 * * * *, once at boot` | `api/boot.ts` |
 | `ops-watch` | job, `*/15 * * * *` | `api/boot.ts` |
 
 ## Data
@@ -469,7 +469,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
-| `ADMIN_ALLOWED_IPS` | yes | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
+| `ADMIN_ALLOWED_IPS` | yes | `api/boot.ts`, `api/export-router.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | yes | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | yes | `api/services/server-status.ts` |
 | `ALERT_WEBHOOK_URL` | yes | `api/services/admin-alerts.ts` |

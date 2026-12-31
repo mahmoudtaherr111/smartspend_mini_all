@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/streak/streak_badge.dart';
 
 import 'support/test_app.dart';
@@ -60,6 +61,40 @@ void main() {
 
       expect(find.byType(StreakBadge), findsOneWidget);
       expect(find.text('14 يوم ورا بعض'), findsOneWidget);
+      expect(
+        api.paths.where((path) => path == 'profile.getSmartProfile'),
+        hasLength(1),
+      );
     });
+
+    testWidgets(
+      'StreakBadge refreshes silently after ledger writes invalidate the container',
+      (tester) async {
+        var streak = 3;
+        final api = FakeApi();
+        api
+          ..answer('localAuth.me', (_) => phoneUser())
+          ..answer(
+            'profile.getSmartProfile',
+            (_) => sampleSmartProfile(currentStreak: streak),
+          );
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+        await tester.pumpAndSettle();
+
+        expect(find.text('3 يوم ورا بعض'), findsOneWidget);
+
+        streak = 4;
+        invalidateLedgerContainer(app.container);
+        await tester.pumpAndSettle();
+
+        expect(find.text('4 يوم ورا بعض'), findsOneWidget);
+        expect(
+          api.paths.where((path) => path == 'profile.getSmartProfile'),
+          hasLength(2),
+        );
+      },
+    );
   });
 }

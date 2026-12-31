@@ -30,6 +30,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/admin` | http | `api/boot.ts` | — | — | — |
+| POST | `/api/admin/export/users` | http | `api/boot.ts` | `api/context.ts`, `api/export-router.ts` | — | — |
 | GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/auth-router.ts`, `api/context.ts`, `api/lib/env.ts`, `api/lib/get-client-ip.ts`, `api/local-auth-utils.ts` | — | — |
 | GET | `/api/auth/google/start` | http | `api/boot.ts` | `api/auth-router.ts`, `api/lib/env.ts` | — | — |
 | GET | `/api/brand-logos/:file` | http | `api/boot.ts` | `api/lib/capture/brand-logos.ts`, `api/services/storage/index.ts` | — | — |
@@ -73,8 +74,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `commitment-reminders` | `*/5 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `daily-auth-cleanup` | `0 0 * * *` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — | `auth_challenges` |
 | `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_impressions`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_drop_days`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `commitment_questions`, `commitment_reminders`, `in_app_notifications`, `notification_logs`, `notification_sends`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_line_stats`, `voice_usage`, `whatsapp_inbound`, `whatsapp_messages` |
-| `job-catch-up` | `7 * * * *` | `api/services/job-runs.ts`, `api/services/scheduler-lock.ts` | — | — |
-| `job-catch-up` | once at boot | `api/services/job-runs.ts`, `api/services/scheduler-lock.ts` | — | — |
+| `job-catch-up` | `7 * * * *, once at boot` | `api/services/job-runs.ts`, `api/services/scheduler-lock.ts` | — | — |
 | `memory-consolidation` | `10 * * * *` | `api/services/ai-memory/consolidation.ts` | — | — |
 | `memory-embedding-backfill` | `*/20 * * * *` | `api/services/ai-memory/index.ts` | — | — |
 | `monthly-behavior-snapshots` | `0 1 1 * *` | `api/jobs/monthly-behavior-job.ts` | — | — |
