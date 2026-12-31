@@ -139,8 +139,8 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 | `ai.getAllowances` | query | `authedProcedure` | — | — | `app: LimitsCard` |
 | `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | — |
 | `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | — |
-| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
-| `pro.planCatalog` | query | `authedProcedure` | — | — | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.planCatalog` | query | `authedProcedure` | — | — | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
 | `pro.storeBilling` | query | `authedProcedure` | — | — | `app: PlanScreen` |
 | `pro.upgrade` | mutation | `authedProcedure` | — | — | — |
 | `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | `app: PlanScreen` |
@@ -152,7 +152,7 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 | `POST /api/webhooks/apple-asn` | webhook | `api/boot.ts` |
 | `POST /api/webhooks/google-play` | webhook | `api/boot.ts` |
 | `POST /api/webhooks/paymob` | webhook | `api/boot.ts` |
-| `renewal-reminders` | job, `0 6 * * *` | `api/boot.ts` |
+| `renewal-reminders` | job, `0 9 * * *` | `api/boot.ts` |
 | `subscription-expiry` | job, `20 * * * *` | `api/boot.ts` |
 
 ## Data

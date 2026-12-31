@@ -25,10 +25,22 @@ void main() {
       'minVersion': {'android': '2.0.0', 'ios': '3.0.0'},
       'storeUrl': {'android': 'https://play.example', 'ios': ''},
       'aiOff': ['speech'],
+      'unreadNotifications': 3,
     }, 'android');
     expect(config.minVersion, '2.0.0');
     expect(config.storeUrl, 'https://play.example');
     expect(config.aiOff, {'speech'});
+    expect(config.unreadNotifications, 3);
+    expect(
+      config ==
+          const RemoteConfig(
+            minVersion: '2.0.0',
+            storeUrl: 'https://play.example',
+            aiOff: {'speech'},
+            unreadNotifications: 9,
+          ),
+      isTrue,
+    );
   });
 
   testWidgets('a stopped feature leaves the record tab', (tester) async {

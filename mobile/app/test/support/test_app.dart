@@ -327,6 +327,7 @@ final class FakePushService implements PushNotificationService {
   /// What the phone answers when asked.
   bool grantOnRequest = true;
   int requests = 0;
+  int settingsOpened = 0;
   int initializations = 0;
 
   /// How many times an account left and its push token was deleted.
@@ -350,6 +351,12 @@ final class FakePushService implements PushNotificationService {
     requests++;
     if (grantOnRequest) permissionNow = PushPermission.granted;
     return grantOnRequest;
+  }
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    settingsOpened++;
+    return true;
   }
 
   @override

@@ -59,8 +59,17 @@ Future<void> offerPushAfterSave(BuildContext context, WidgetRef ref) async {
   if (accepted != true || !context.mounted) return;
   final l10n = AppLocalizations.of(context);
   final granted = await push.requestPermission();
+  final latest = await store.read();
+  if (latest.pushPermissionDenied != !granted) {
+    await store.write(latest.copyWith(pushPermissionDenied: !granted));
+  }
   if (!granted && context.mounted) {
-    showSmartSpendNotice(context, l10n.notificationPermissionStillOff);
+    showSmartSpendNotice(
+      context,
+      l10n.notificationPermissionStillOff,
+      actionLabel: l10n.notificationPermissionOpenSettings,
+      onAction: () => unawaited(push.openNotificationSettings()),
+    );
   }
 }
 

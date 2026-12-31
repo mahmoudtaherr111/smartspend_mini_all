@@ -9,7 +9,8 @@ import { commitmentsRouter } from "../api/commitments-router";
 import { coachRouter } from "../api/coach-router";
 import { expenseRouter } from "../api/expense-router";
 import { addDays } from "../api/services/coach/schedule";
-import { businessDateKey } from "../api/lib/app-time";
+import { businessDateKey, shiftMonthKey } from "../api/lib/app-time";
+import { upcoming } from "../api/services/coach/cashflows";
 import { deliverCommitmentReminders } from "../api/services/coach/reminders";
 import * as samePayment from "../api/lib/capture/same-payment";
 import { DatabaseBusyError } from "../api/queries/limits";
@@ -121,18 +122,21 @@ describe("the commitments ecosystem (docs/decisions/0051-commitments-ecosystem.m
     await expect(commitments.create({ shape: "balance", kind: "debt", contactName: "خالد", totalAmount: 500, paidSoFar: 500, repayment: "flexible" })).rejects.toThrow();
   });
 
-  itWithDatabase("asks «اتدفع؟» for a due date without a payment; «لسه» keeps it unpaid and stops asking; «دفعته» records it", async () => {
-    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: today });
-    const gym = await commitments.create({ shape: "recurring", kind: "subscription", title: "الجيم", amount: 500, startDay: today });
+  itWithDatabase("asks «اتدفع؟» only after a due date passes; «لسه» snoozes and asks once more; «دفعته» records it", async () => {
+    const yesterday = addDays(today, -1);
+    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: yesterday });
+    const gym = await commitments.create({ shape: "recurring", kind: "subscription", title: "الجيم", amount: 500, startDay: yesterday });
+    const dueToday = await commitments.create({ shape: "recurring", kind: "bill", title: "النت", amount: 350, startDay: today });
     const { dueChecks } = await commitments.questions();
     expect(dueChecks.map((item) => item.cashflowId).sort()).toEqual([rent.id, gym.id].sort());
-    await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "not_yet" });
-    const paid = await commitments.pay({ cashflowId: gym.id, dueDay: today });
+    expect(dueChecks.map((item) => item.cashflowId)).not.toContain(dueToday.id);
+    await commitments.answer({ key: `due:${rent.id}:${yesterday}`, answer: "not_yet" });
+    const paid = await commitments.pay({ cashflowId: gym.id, dueDay: yesterday });
     const [row] = await db.select().from(expenses).where(eq(expenses.id, paid.expenseId!));
     expect([row.category, row.subCategory, Math.abs(Number(row.amount))]).toEqual(["اشتراكات", "عام", 500]);
     expect((await commitments.questions()).dueChecks).toEqual([]);
     const overview = await commitments.overview();
-    expect(overview.due.find((item) => item.cashflowId === rent.id)?.status).toBe("due");
+    expect(overview.due.find((item) => item.cashflowId === rent.id)?.status).toBe("unconfirmed");
   });
 
   itWithDatabase("sets up a gam3eya with its payout on the user's turn", async () => {
@@ -394,5 +398,44 @@ describe("the 2026-12 commitment fixes: the person as evidence, the month paid, 
     await commitments.update({ id, amount: 700 });
     const month = await commitments.month({ month: today.slice(0, 7) });
     expect(month.find((item) => item.cashflowId === id && item.dueDay === today)).toMatchObject({ status: "due", amount: 700, remaining: 700 });
+  });
+
+  itWithDatabase("preserves pre-startDay historical settlements in windowed queries so moved counted plans never invent phantom installments", async () => {
+    // Fixed dates: 6-installment plan with 2 historical Nov/Dec 2025 payments moved to Jan–Apr 2026, all 6 paid.
+    const fixed = await commitments.create({
+      shape: "fixed", kind: "installment", title: "لابتوب", amount: 1000,
+      startDay: "2025-11-22", occurrenceCount: 6, remainingCount: 6,
+    });
+    await commitments.pay({ cashflowId: fixed.id, dueDay: "2025-11-22", record: false });
+    await commitments.pay({ cashflowId: fixed.id, dueDay: "2025-12-22", record: false });
+    await commitments.update({ id: fixed.id, startDay: "2026-01-05" });
+    for (const day of ["2026-01-05", "2026-02-05", "2026-03-05", "2026-04-05"]) {
+      await commitments.pay({ cashflowId: fixed.id, dueDay: day, record: false });
+    }
+    const fixedWindow = await upcoming(user, "2026-05-01", "2026-06-30", "2026-05-10");
+    expect(fixedWindow.filter((item) => item.cashflowId === fixed.id)).toEqual([]);
+
+    // Relative to today: 6 installments (-7..-2 months) with 2 historical payments well before the 60-day window.
+    const monthAt = (delta: number) => shiftMonthKey(today.slice(0, 7), delta);
+    const live = await commitments.create({
+      shape: "fixed", kind: "installment", title: "موبايل", amount: 1000,
+      startDay: `${monthAt(-7)}-22`, occurrenceCount: 6, remainingCount: 6,
+    });
+    await commitments.pay({ cashflowId: live.id, dueDay: `${monthAt(-7)}-22`, record: false });
+    await commitments.pay({ cashflowId: live.id, dueDay: `${monthAt(-6)}-22`, record: false });
+    await commitments.update({ id: live.id, startDay: `${monthAt(-5)}-05` });
+    for (const delta of [-5, -4, -3, -2]) {
+      await commitments.pay({ cashflowId: live.id, dueDay: `${monthAt(delta)}-05`, record: false });
+    }
+
+    const questions = await commitments.questions();
+    expect(questions.dueChecks.filter((item) => item.cashflowId === live.id)).toEqual([]);
+
+    const recentUpcoming = await upcoming(user, addDays(today, -60), addDays(today, 60), today);
+    expect(recentUpcoming.filter((item) => item.cashflowId === live.id && item.status !== "paid")).toEqual([]);
+
+    const overview = await coach.overview();
+    expect(overview.due.filter((item) => item.cashflowId === live.id && item.status !== "paid")).toEqual([]);
+    expect(overview.position.occurrences.filter((item) => item.cashflowId === live.id)).toEqual([]);
   });
 });

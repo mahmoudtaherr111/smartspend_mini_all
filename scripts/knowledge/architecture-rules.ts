@@ -10,6 +10,7 @@ import type { AtlasGraph } from "../atlas/graph";
 import { resolveSpecifier } from "../atlas/lib/project";
 import { REPO_ROOT } from "../atlas/lib/util";
 import { guardedAccessWrites } from "./access-writes";
+import { directEnvReadViolations } from "./env-reads";
 import { unparenthesizedOrFragments } from "./sql-fragments";
 import type { RuleResult } from "./types";
 
@@ -158,11 +159,20 @@ const RULES: RuleDefinition[] = [
   {
     id: "env-validated",
     title: "rule 8: server configuration is read through api/lib/env.ts",
-    fix: "Declare the variable in api/lib/env.ts and read it from `env`.",
-    check: (graph) =>
-      graph.env.server
+    fix: "Declare the variable in api/lib/env.ts and read it from `env` instead of `process.env`.",
+    check: (graph, root) => {
+      const undeclared = graph.env.server
         .filter((variable) => !variable.declared && !UNVALIDATED_ENV.includes(variable.name))
-        .map((variable) => `${variable.name} (${variable.usedBy.join(", ")})`),
+        .map((variable) => `${variable.name} (${variable.usedBy.join(", ")})`);
+      const directReads = graph.modules
+        .filter((module) => /^(api|db|contracts)\//.test(module.file))
+        .flatMap((module) =>
+          directEnvReadViolations(module.file, source(root, module.file), {
+            unvalidatedEnv: UNVALIDATED_ENV,
+          }),
+        );
+      return [...new Set([...undeclared, ...directReads])];
+    },
   },
   {
     id: "access-writes-owned",

@@ -17,7 +17,7 @@ import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
 import { arabicDisplayName, canonicalCategoryId } from "../../lib/category-registry";
 import { goalFigures, savedByGoal } from "../goal-savings";
 import { db } from "../../queries/connection";
-import { listCashflows, listSettlements } from "../coach/cashflows";
+import { listCashflows, listSettlementsForSchedules } from "../coach/cashflows";
 import { addDays, daysBetween, occurrences } from "../coach/schedule";
 import type { FactLedger } from "../voice/brain/facts";
 import { financeCacheKey, withFinanceCache } from "./cache";
@@ -432,7 +432,7 @@ export async function getMoneyPicture(
   const saved = await savedByGoal(user.userId, user.userType, activeGoals.map((goal) => goal.id));
   const wholeMonths = await wholeMonthsLeft(ctx, start, profile.monthlyIncome, first).catch(() => []);
   const nextEnd = addDays(payday, Math.max(27, daysBetween(start, end)));
-  const settlements = cashflows ? await listSettlements(user, today, nextEnd).catch(() => []) : [];
+  const settlements = cashflows ? await listSettlementsForSchedules(user, cashflows, today, nextEnd).catch(() => []) : [];
   const due = cashflows ? occurrences(cashflows, settlements, today, nextEnd, today) : [];
   const unpaidOut = due.filter((item) => item.direction === "out" && item.status !== "paid" && item.status !== "skipped");
   const owed = (item: (typeof unpaidOut)[number]) => item.remaining ?? item.amount ?? 0;

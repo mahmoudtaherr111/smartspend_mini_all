@@ -24,11 +24,11 @@ Read `smart-pipeline.ts` before changing any stage.
 
 ## Rules
 1. Categories and subcategories come from `category-registry.ts`; `taxonomy-ssot.ts` is only a view of
-   it. Do not write new category strings in code.
+   it. Do not write new category strings in code. (unenforced)
 2. Match on normalized text (`unified-normalizer.ts`). It folds ى to ي and ة to ه, so pass literal
-   markers through the same function.
+   markers through the same function. (unenforced)
 3. Arabic has no working `\b`: JavaScript word boundaries ignore Arabic letters, and substring markers
-   misfire (`كنت ه` also matches `كنت هناك`). Match tokens with `arabic-token-match.ts`.
+   misfire (`كنت ه` also matches `كنت هناك`). Match tokens with `arabic-token-match.ts`. (unenforced)
 4. A change to how a sentence is read must keep `api/qa/understanding/replay.test.ts` green: a real model's recorded
    answers through the parser, guard, policy and bridge, against `api/qa/understanding/replay-baseline.json`. `npm run eval:understand:replay`
    lists what changed; after reviewing it, add `-- --freeze`. New instructions need a new `PROMPT_VERSION` and a real run
@@ -37,8 +37,8 @@ Read `smart-pipeline.ts` before changing any stage.
 5. Correction learning (`recordCorrection`) runs from `expense.update`, called by the edit dialog of a saved
    item, and from a save whose category differs from the parse it came from (`learnFromReview` in
    `api/expense-router.ts`). In a several-item sentence an item teaches from its own `clause`, never from the
-   whole sentence.
-6. Model ids through `model-mapper.ts`; admin-configured providers and keys through `ai-gateway.ts`.
+   whole sentence. (unenforced)
+6. Model ids through `model-mapper.ts`; admin-configured providers and keys through `ai-gateway.ts`. (unenforced)
 7. A cache follows `docs/decisions/0013-caching-as-one-system.md`: its key holds what the answer depends on,
    it stores and returns copies, and it never keeps a degraded answer. Adding an input to the pipeline means
    adding it to the result cache key. (`api/lib/classification-cache-invalidation.test.ts`)

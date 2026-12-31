@@ -200,7 +200,7 @@ function countLimit(row: DueRow): number {
   return count;
 }
 
-function dueEntries(row: DueRow, from: string, to: string): DueEntry[] {
+function dueEntries(row: DueRow, from: string, to: string, indexOffset = 0): DueEntry[] {
   if (!isCalendarDay(from) || !isCalendarDay(to) || to < from) return [];
   if (row.shape === "schedule") {
     const days = [...new Set((row.items ?? []).map((item) => item.dueDay).filter(isCalendarDay))].sort();
@@ -214,10 +214,11 @@ function dueEntries(row: DueRow, from: string, to: string): DueEntry[] {
   if (!row.startDay || !isCalendarDay(row.startDay) || (row.endDay && !isCalendarDay(row.endDay))) return [];
   const last = row.endDay && row.endDay < to ? row.endDay : to;
   const step = Math.max(1, Math.floor(row.intervalCount ?? 1));
-  const limit = countLimit(row);
+  const rawLimit = countLimit(row);
+  const limit = Number.isFinite(rawLimit) ? Math.max(0, rawLimit - indexOffset) : rawLimit;
   const out: DueEntry[] = [];
   const push = (day: string, index: number) => {
-    if (day >= from && day <= last && day >= row.startDay!) out.push({ day, index });
+    if (day >= from && day <= last && day >= row.startDay!) out.push({ day, index: index + indexOffset });
   };
   if (row.recurrence === "once") {
     if (limit > 0) push(row.startDay, 0);
@@ -239,6 +240,45 @@ function dueEntries(row: DueRow, from: string, to: string): DueEntry[] {
     push(day, index);
   }
   return out;
+}
+
+/**
+ * The first date of a repeating rule strictly after `afterDay`, preserving the rule's anchor day (e.g. the 5th or the
+ * 31st). Used when a due day moves on a commitment that already has paid months behind it.
+ */
+export function nextDueAfter(row: DueRow, afterDay: string): string | null {
+  if (!row.startDay || !isCalendarDay(row.startDay) || !isCalendarDay(afterDay) || row.recurrence === "once" || row.shape === "schedule") {
+    return null;
+  }
+  if (row.startDay > afterDay) return row.startDay;
+  const step = Math.max(1, Math.floor(row.intervalCount ?? 1));
+  const [sy, sm] = parts(row.startDay);
+  const [ay, am] = parts(afterDay);
+  const units = row.recurrence === "weekly" ? Math.floor(daysBetween(row.startDay, afterDay) / 7)
+    : row.recurrence === "monthly" ? (ay - sy) * 12 + (am - sm)
+    : ay - sy;
+  const start = Math.max(0, Math.floor((units - 1) / step));
+  for (let index = start; index < start + 2000; index += 1) {
+    const day = nthDue(row, index, step);
+    if (!day) return null;
+    if (day > afterDay) return day;
+  }
+  return null;
+}
+
+/**
+ * Settled dates of a repeating schedule that precede its current `startDay`: kept when the user moves the due day so
+ * paid months stay paid and counted plans keep their total count.
+ */
+export function historicalSettledDays(row: Pick<ScheduleRow, "id" | "recurrence" | "startDay" | "shape">, settlements: SettlementRow[]): string[] {
+  if (!row.startDay || !isCalendarDay(row.startDay) || row.recurrence === "once" || row.shape === "schedule") return [];
+  const days = new Set<string>();
+  for (const settlement of settlements) {
+    if (settlement.cashflowId === row.id && isCalendarDay(settlement.dueDay) && settlement.dueDay < row.startDay) {
+      days.add(settlement.dueDay);
+    }
+  }
+  return [...days].sort();
 }
 
 /** Every due day of a schedule in [from, to], both included: the dates its rule computes, before any override. */
@@ -387,12 +427,16 @@ export function occurrences(
     const trackedFrom = owedFromStart(row) ? null : row.trackedFrom;
     const lastBefore = trackedFrom ? dueDays(row, addDays(trackedFrom, -45), addDays(trackedFrom, -1)).at(-1) ?? null : null;
     const overrides = overridesOf(row);
-    const entries = dueEntries(row, from, to);
+    const historical = historicalSettledDays(row, settlements);
+    const entries: DueEntry[] = [
+      ...historical.map((day, index) => ({ day, index })),
+      ...dueEntries(row, from, to, historical.length),
+    ];
     // A date moved into the window from outside it.
     for (const change of overrides.values()) {
       if (change.action !== "move" || !change.newDay || change.newDay < from || change.newDay > to) continue;
       if (entries.some((entry) => entry.day === change.dueDay)) continue;
-      entries.push(...dueEntries(row, change.dueDay, change.dueDay));
+      entries.push(...dueEntries(row, change.dueDay, change.dueDay, historical.length));
     }
     for (const entry of entries) {
       const change = overrides.get(entry.day);
@@ -412,7 +456,9 @@ export function occurrences(
  * a payment looks up. Null when the rule has no such date.
  */
 export function occurrenceOn(row: ScheduleRow, settlements: SettlementRow[], dueDay: string, today: string): Occurrence | null {
-  const [entry] = dueEntries(row, dueDay, dueDay);
+  const historical = historicalSettledDays(row, settlements);
+  const histIndex = historical.indexOf(dueDay);
+  const entry = histIndex >= 0 ? { day: dueDay, index: histIndex } : dueEntries(row, dueDay, dueDay, historical.length)[0];
   if (!entry) return null;
   const paid = paidPerDate(settlements.filter((item) => item.cashflowId === row.id)).get(`${row.id}:${dueDay}`) ?? NOTHING_PAID;
   return occurrenceAt(row, entry, { change: overridesOf(row).get(dueDay), paid, today, untracked: false });
@@ -431,7 +477,8 @@ const FURTHEST_DAY = "2999-12-31";
  */
 export function wholeSchedule(row: ScheduleRow, settlements: SettlementRow[], today: string, aheadDays = OPEN_ENDED_DAYS): Occurrence[] {
   const moved = (row.overrides ?? []).flatMap((item) => (item.action === "move" && item.newDay && isCalendarDay(item.newDay) ? [item.newDay] : []));
-  const firsts = [row.startDay, row.trackedFrom, ...(row.items ?? []).map((item) => item.dueDay), ...moved]
+  const settledDays = settlements.filter((item) => item.cashflowId === row.id).map((item) => item.dueDay);
+  const firsts = [row.startDay, row.trackedFrom, ...(row.items ?? []).map((item) => item.dueDay), ...moved, ...settledDays]
     .filter((day): day is string => !!day && isCalendarDay(day)).sort();
   if (!firsts.length) return [];
   const datesTo = (to: string) => {

@@ -215,6 +215,9 @@ void main() {
       expect(find.text('مكتبة وتجزئة'), findsOneWidget);
       expect(find.text('كتب وأدوات'), findsOneWidget);
       expect(find.byType(Switch), findsOneWidget);
+      // Unwired business supplier/customer linking card is not shown.
+      expect(find.text('ناس وموردين المشروع'), findsNothing);
+      expect(find.text('إدارة جهات الاتصال والموردين'), findsNothing);
     });
 
     testWidgets(

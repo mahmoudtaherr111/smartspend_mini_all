@@ -2,16 +2,20 @@ package com.smartspend.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.smartspend.app/share"
+    private val notificationsChannelName = "com.smartspend.app/notifications"
     private var sharedText: String? = null
     private var pendingRoute: String? = null
 
@@ -92,6 +96,38 @@ class MainActivity : FlutterActivity() {
             if (call.method == "getSharedText") {
                 result.success(sharedText)
                 sharedText = null
+            } else {
+                result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannelName).setMethodCallHandler { call, result ->
+            if (call.method == "openNotificationSettings") {
+                val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                val primaryIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                } else {
+                    appDetailsIntent
+                }
+                val opened = try {
+                    startActivity(primaryIntent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    if (primaryIntent !== appDetailsIntent) {
+                        try {
+                            startActivity(appDetailsIntent)
+                            true
+                        } catch (_: ActivityNotFoundException) {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }
+                result.success(opened)
             } else {
                 result.notImplemented()
             }

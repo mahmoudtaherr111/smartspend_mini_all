@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../notifications/push_permission_offer.dart';
 import '../privacy/ai_consent.dart';
 import 'whatsapp_api.dart';
 
@@ -125,6 +128,17 @@ class _WhatsAppScreenState extends ConsumerState<WhatsAppScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    ref.listen<AsyncValue<WhatsAppStatus>>(whatsappStatusProvider, (
+      prev,
+      next,
+    ) {
+      final wasLinked = prev?.value?.linked ?? false;
+      final nowLinked = next.value?.linked ?? false;
+      if (!wasLinked && nowLinked && _pendingCode != null && mounted) {
+        _pendingCode = null;
+        unawaited(offerPushAfterSave(context, ref));
+      }
+    });
     final statusAsync = ref.watch(whatsappStatusProvider);
 
     return Scaffold(

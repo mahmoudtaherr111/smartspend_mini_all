@@ -11,6 +11,7 @@ import '../capture/capture_activity_providers.dart';
 import '../capture/capture_controller.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart' show connectivityProvider;
+import '../notifications/notification_providers.dart';
 import '../plans/plan_providers.dart';
 import 'remote_config.dart';
 
@@ -122,9 +123,21 @@ class ReturnRefresh {
         ..invalidate(smartProfileProvider)
         ..invalidate(userPlanProvider)
         ..invalidate(captureServerStatusProvider)
-        ..invalidate(captureActivityProvider);
+        ..invalidate(captureActivityProvider)
+        ..invalidate(inAppNotificationsProvider);
       invalidateLedgerContainer(_ref.container);
       return;
+    }
+    if (config.unreadNotifications != null &&
+        _ref.exists(inAppNotificationsProvider)) {
+      final shownUnread = _ref
+          .read(inAppNotificationsProvider)
+          .value
+          ?.where((item) => !item.isRead)
+          .length;
+      if (shownUnread != config.unreadNotifications) {
+        _ref.invalidate(inAppNotificationsProvider);
+      }
     }
     // Nobody signed in has no records.
     if (config.ledgerVersion == null) return;

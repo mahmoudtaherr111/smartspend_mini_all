@@ -89,7 +89,7 @@ The journey is drawn as `flow_paymob_upgrade` in `docs/architecture/flows/paymob
   period keep the plan for 48 hours past the date (`RENEWAL_MARGIN_MS`, which covers the day Google retries a declined
   renewal without a notice), and a cancelled one ends on its date (`grantsAccess`). Each affected store purchase's plan is then set
   from everything the person still pays for (`endStorePurchase`), with the auth version bumped.
-- `renewal-reminders` runs at 06:00, paging through all matching `pro_subscriptions` rows within a five-minute time budget, and reminds holders whose plan ends in three days, and
+- `renewal-reminders` runs at 09:00, paging through all matching `pro_subscriptions` rows within a five-minute time budget, and reminds holders whose plan ends in three days, and
   again on its last day (`runRenewalReminders`, event `subscription_ending`, opening the plans screen), unless a paid
   renewal already runs past it or a `subscription_ending` entry already exists in `notification_logs` for that Cairo
   business day (keeping catch-up retries idempotent).

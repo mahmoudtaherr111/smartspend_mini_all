@@ -21,10 +21,11 @@
    `projects/smartspend-prod/topics/play-billing-rtdn`
 2. منح حساب Google Play التالي دور الناشر (Pub/Sub Publisher):
    `google-play-developer-notifications@system.gserviceaccount.com`
-3. إنشاء اشتراك (Push Subscription) متصل بالـ Topic برابط Webhook الخادم:
-   `https://api.smartspend.ai/api/webhooks/google-play`
+3. إنشاء اشتراك (Push Subscription) متصل بالـ Topic برابط Webhook الخادم (`SMARTSPEND_DOMAIN` نفس الدومين الموحّد في `docs/guides/deploy.md` وخطوط الإصدار):
+   `https://<SMARTSPEND_DOMAIN>/api/webhooks/google-play`
 4. في Google Play Console > **Monetization setup** > **Real-time developer notifications**:
-   - إدخال اسم الـ Topic الكامل وحفظ الإعدادات وإرسال إشعار اختباري للتأكد من وصوله بنجاح إلى الخادم.
+   - إدخال اسم الـ Topic الكامل وحفظ الإعدادات وإرسال إشعار اختباري، ثم التحقق من وصول الصف إلى جدول `store_events` على الخادم الفعلي الذي يتصل به التطبيق.
+5. ضبط متغيرات البيئة على الخادم: `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`، و`GOOGLE_PLAY_PACKAGE_NAME` (الافتراضي `com.smartspend.app`)، و`GOOGLE_PLAY_PUBSUB_AUDIENCE`، و`GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT`.
 
 #### 3. إعداد منتجات الاشتراكات (In-App Subscriptions)
 1. الانتقال إلى **Monetize** > **Subscriptions**.
@@ -48,17 +49,20 @@
 
 #### 2. إعداد إشعارات خادم المتجر (App Store Server Notifications v2)
 1. في صفحة التطبيق في App Store Connect، الانتقال إلى **App Information** > **App Store Server Notifications**.
-2. ضبط رابط خادم الإشعارات للبيئة الإنتاجية وبيئة الاختبار (Sandbox):
-   - **Production Server URL:** `https://api.smartspend.ai/api/webhooks/apple-asn`
-   - **Sandbox Server URL:** `https://api.smartspend.ai/api/webhooks/apple-asn`
+2. ضبط رابط خادم الإشعارات للبيئة الإنتاجية وبيئة الاختبار (Sandbox) بنفس الدومين الموحّد في `docs/guides/deploy.md` وخطوط الإصدار:
+   - **Production Server URL:** `https://<SMARTSPEND_DOMAIN>/api/webhooks/apple-asn`
+   - **Sandbox Server URL:** `https://<SMARTSPEND_DOMAIN>/api/webhooks/apple-asn`
    - **Version:** Version 2 (StoreKit 2 ES256 Signed JWS).
+3. إرسال إشعار اختباري (Test Notification) من App Store Connect والتحقق من وصول الصف إلى جدول `store_events` على الخادم الفعلي.
 
 #### 3. توليد مفاتيح الوصول لخادم التطبيق (In-App Purchase Server API Key)
 1. في App Store Connect > **Users and Access** > **Integrations** > **In-App Purchase**.
 2. إنشاء مفتاح جديد، وتحميل ملف المفتاح الخاص (`AuthKey_XXXXXXXXXX.p8`).
-3. تسجيل القيم التالية في متغيرات البيئة للخادم:
-   - `APPLE_KEY_ID`: معرّف المفتاح.
-   - `APPLE_ISSUER_ID`: معرّف المصدر (Issuer UUID).
+3. تسجيل القيم التالية في متغيرات البيئة للخادم (`api/lib/env.ts`):
+   - `APPLE_STORE_BILLING_ENABLED`: `true` لتفعيل التحقق.
+   - `APPLE_IAP_KEY_ID`: معرّف المفتاح.
+   - `APPLE_IAP_ISSUER_ID`: معرّف المصدر (Issuer UUID).
+   - `APPLE_IAP_PRIVATE_KEY`: محتوى ملف `.p8` (يمكن كتابة الأسطر الجديدة كـ `\n`).
    - `APPLE_BUNDLE_ID`: `com.smartspend.app`.
 
 #### 4. حسابات الاختبار (Sandbox Testers)

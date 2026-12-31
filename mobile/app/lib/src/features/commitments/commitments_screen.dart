@@ -24,6 +24,7 @@ class CommitmentsScreen extends ConsumerStatefulWidget {
 
 class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
   CommitmentGroup? _group;
+  bool _showEnded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +61,15 @@ class _CommitmentsScreenState extends ConsumerState<CommitmentsScreen> {
           data: (data) => _Hub(
             overview: data,
             group: _group,
-            onGroup: (group) => setState(() => _group = group),
+            showEnded: _showEnded,
+            onGroup: (group) => setState(() {
+              _group = group;
+              _showEnded = false;
+            }),
+            onShowEnded: () => setState(() {
+              _showEnded = true;
+              _group = null;
+            }),
           ),
         ),
       ),
@@ -72,12 +81,16 @@ class _Hub extends StatelessWidget {
   const _Hub({
     required this.overview,
     required this.group,
+    required this.showEnded,
     required this.onGroup,
+    required this.onShowEnded,
   });
 
   final CommitmentsOverview overview;
   final CommitmentGroup? group;
+  final bool showEnded;
   final ValueChanged<CommitmentGroup?> onGroup;
+  final VoidCallback onShowEnded;
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +100,10 @@ class _Hub extends StatelessWidget {
     final items = overview.items
         .where((item) => item.status != 'ended')
         .toList();
-    if (items.isEmpty) {
+    final ended = overview.items
+        .where((item) => item.status == 'ended')
+        .toList();
+    if (items.isEmpty && ended.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(SmartSpendSpacing.screen),
@@ -124,7 +140,10 @@ class _Hub extends StatelessWidget {
     }
     final groups = {for (final item in items) item.group}.toList()
       ..sort((a, b) => a.index.compareTo(b.index));
-    final shown = group == null
+    final viewingEnded = ended.isNotEmpty && (showEnded || items.isEmpty);
+    final shown = viewingEnded
+        ? ended
+        : group == null
         ? items
         : items.where((item) => item.group == group).toList();
     return ListView(
@@ -199,21 +218,30 @@ class _Hub extends StatelessWidget {
           ),
         ],
         SectionHeader(l10n.cmAll),
-        if (groups.length > 1)
+        if (groups.length > 1 || ended.isNotEmpty)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _GroupChip(
-                  label: l10n.cmAllGroups,
-                  selected: group == null,
-                  onTap: () => onGroup(null),
-                ),
-                for (final value in groups)
+                if (items.isNotEmpty)
                   _GroupChip(
-                    label: commitmentGroupLabel(l10n, value),
-                    selected: group == value,
-                    onTap: () => onGroup(value),
+                    label: l10n.cmAllGroups,
+                    selected: !viewingEnded && group == null,
+                    onTap: () => onGroup(null),
+                  ),
+                if (groups.length > 1)
+                  for (final value in groups)
+                    _GroupChip(
+                      label: commitmentGroupLabel(l10n, value),
+                      selected: !viewingEnded && group == value,
+                      onTap: () => onGroup(value),
+                    ),
+                if (ended.isNotEmpty)
+                  _GroupChip(
+                    key: const ValueKey('filter-ended'),
+                    label: l10n.cmGroupEnded,
+                    selected: viewingEnded,
+                    onTap: onShowEnded,
                   ),
               ],
             ),
@@ -252,6 +280,7 @@ class _Hub extends StatelessWidget {
 
 class _GroupChip extends StatelessWidget {
   const _GroupChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -298,7 +327,9 @@ class CommitmentCard extends StatelessWidget {
     final progress = item.progress;
     final next = progress.next;
     final fraction = progress.fraction;
-    final nextLine = next == null
+    final nextLine = item.status == 'ended'
+        ? l10n.cmEnded
+        : next == null
         ? (item.status == 'paused' ? l10n.cmPaused : l10n.cmNothingOpen)
         : next.undated
         ? l10n.cmNoDate
@@ -335,13 +366,19 @@ class CommitmentCard extends StatelessWidget {
                                   color: colors.mutedForeground,
                                 ),
                               ),
-                              if (progress.overdue > 0)
+                              if (item.status != 'ended' &&
+                                  progress.overdue > 0)
                                 StatusTag(
                                   l10n.cmOverdueCount(progress.overdue),
                                   color: colors.danger,
                                 ),
                               if (item.status == 'paused')
                                 StatusTag(l10n.cmPaused, color: colors.warning),
+                              if (item.status == 'ended')
+                                StatusTag(
+                                  l10n.cmEnded,
+                                  color: colors.mutedForeground,
+                                ),
                             ],
                           ),
                         ],

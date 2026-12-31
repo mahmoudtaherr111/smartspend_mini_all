@@ -198,8 +198,8 @@ class _Filled extends ConsumerWidget {
 
   Future<void> _edit(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
-    final saved = await showEditTransactionSheet(context, entry: entry);
-    if (saved && context.mounted) {
+    final adjusted = await showEditTransactionSheet(context, entry: entry);
+    if (adjusted != null && adjusted.isEmpty && context.mounted) {
       showSmartSpendNotice(context, l10n.editSaved);
     }
   }

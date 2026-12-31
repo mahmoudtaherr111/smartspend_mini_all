@@ -40,7 +40,7 @@ export async function tellAccount(
     .insert(inAppNotifications)
     .values({ ...owner, ...notice })
     .catch(() => undefined);
-  await sendPushToUser(owner.userId, owner.userType, { ...notice, type: "general" }).catch(() => undefined);
+  await sendPushToUser(owner.userId, owner.userType, { ...notice, type: "account_security" }).catch(() => undefined);
 }
 
 // ─── A number that moves to whoever proved it ──────────────────────────────────────────────────────────────────────

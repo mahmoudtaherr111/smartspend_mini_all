@@ -47,6 +47,7 @@ enum SmartSpendShareBridge {
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var shareChannel: FlutterMethodChannel?
+  private var notificationsChannel: FlutterMethodChannel?
   private var becameActiveObserver: NSObjectProtocol?
 
   override func application(
@@ -100,6 +101,34 @@ enum SmartSpendShareBridge {
         }
       }
       shareChannel = channel
+    }
+
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SmartSpendNotificationsChannel") {
+      let channel = FlutterMethodChannel(
+        name: "com.smartspend.app/notifications",
+        binaryMessenger: registrar.messenger()
+      )
+      channel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "openNotificationSettings":
+          let urlString: String
+          if #available(iOS 16.0, *) {
+            urlString = UIApplication.openNotificationSettingsURLString
+          } else {
+            urlString = UIApplication.openSettingsURLString
+          }
+          guard let url = URL(string: urlString) else {
+            result(false)
+            return
+          }
+          UIApplication.shared.open(url, options: [:]) { ok in
+            result(ok)
+          }
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+      notificationsChannel = channel
     }
   }
 }
