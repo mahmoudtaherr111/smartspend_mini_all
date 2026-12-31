@@ -475,7 +475,7 @@
         "api/expense-router.ts#expense.listInstallmentPlans": "318c44cb9f2c",
         "api/expense-router.ts#expense.previewCategory": "1d3de4f289e3",
         "api/expense-router.ts#expense.searchTransactions": "04fbc093852f",
-        "api/expense-router.ts#expense.update": "3e32da5cadc3",
+        "api/expense-router.ts#expense.update": "2938ec81d7a7",
         "api/expense-router.ts#rest-of-file": "eb94a5bd83c2",
         "api/export-router.ts#export.myExpenses": "57fe48bf4e33",
         "api/export-router.ts#rest-of-file": "a420c0a006f2",
@@ -493,7 +493,7 @@
         "api/profile-router.ts#profile.updateContact": "7f1751654639",
         "api/profile-router.ts#rest-of-file": "dadb4cbdcac7",
         "api/services/budget-status.ts": "f1cb1f34aa11",
-        "api/services/coach/cashflows.ts": "ac7664cf51cd",
+        "api/services/coach/cashflows.ts": "af9dedf9601b",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
         "api/services/coach/commitments.ts": "fdc4d27dc836",
         "api/services/coach/matcher.ts": "5c59e2e7d938",
@@ -540,7 +540,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-31 1d4806f6",
+      "checked": "2026-12-31 34cc933b",
       "arabic": "3904edac4492",
       "arabicChecked": "2026-12-31 1d4806f6"
     },

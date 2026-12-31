@@ -487,8 +487,9 @@ export async function updateCashflow(
         throw new TRPCError({ code: "CONFLICT", message: "فيه سداد مربوط بالميعاد القديم. فكّ ربطه قبل تغيير الميعاد." });
       }
       const lastPaidDay = [...paidByDay.keys()].sort().at(-1)!;
-      if (changed.startDay <= lastPaidDay) {
-        let nextStart = nextDueAfter(changed, lastPaidDay);
+      const samePaidMonth = changed.recurrence === "monthly" && changed.startDay.slice(0, 7) === lastPaidDay.slice(0, 7);
+      if (changed.startDay <= lastPaidDay || samePaidMonth) {
+        let nextStart = nextDueAfter(changed, changed.startDay <= lastPaidDay ? lastPaidDay : changed.startDay);
         if (nextStart && changed.recurrence === "monthly" && nextStart.slice(0, 7) === lastPaidDay.slice(0, 7)) {
           nextStart = nextDueAfter(changed, nextStart);
         }

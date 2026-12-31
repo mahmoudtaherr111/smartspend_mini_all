@@ -700,6 +700,22 @@ describe("ended commitments, due-day changes, downward edits, rent matching, due
     ]);
   });
 
+  itWithDatabase("advances across Dec to Jan when moving a monthly due day forward in the sole paid month", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", amount: 4000, startDay: "2026-12-05" });
+    await addedAgo(id, 40);
+    await commitments.pay({ cashflowId: id, dueDay: "2026-12-05", record: false });
+
+    // Moving the due day forward from 2026-12-05 to 2026-12-22 must roll over to January instead of duplicating December.
+    await commitments.update({ id, startDay: "2026-12-22" });
+    const detail = await commitments.detail({ id });
+    expect(detail.commitment.startDay).toBe("2027-01-22");
+    expect(detail.dates.slice(0, 3).map((d) => [d.dueDay, d.status])).toEqual([
+      ["2026-12-05", "paid"],
+      ["2027-01-22", "2027-01-22" < today ? "overdue" : "due"],
+      ["2027-02-22", "2027-02-22" < today ? "overdue" : "due"],
+    ]);
+  });
+
   itWithDatabase("never asks 'did you pay?' on the due day itself, asks the day after, and re-asks once after «لسه»", async () => {
     const dueToday = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار اليوم", amount: 4000, startDay: today });
     const dueYesterday = await commitments.create({ shape: "recurring", kind: "bill", title: "فاتورة امبارح", amount: 300, startDay: ago(1) });

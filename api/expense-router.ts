@@ -1837,6 +1837,7 @@ export const expenseRouter = router({
             eq(cashflowSettlements.userType, userType),
             eq(cashflowSettlements.expenseId, input.id),
           ))
+          .orderBy(cashflowSettlements.dueDay, cashflowSettlements.id)
         : [];
 
       // The row, its stored sign, what it paid toward and its rollup move in one transaction; then muscle
