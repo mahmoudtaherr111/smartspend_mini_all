@@ -599,6 +599,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
           OutboxView(
             items: state.value?.items ?? const [],
             recoveredBooking: outcome,
+            discardedFromOtherAccount: _discardedFromOtherAccount,
           ),
         );
       }
