@@ -1035,4 +1035,6 @@ export const ENGLISH: Record<string, string> = {
   "النسبة لازم تكون بين 0 و1.": "The ratio must be between 0 and 1.",
   "السقف لازم يكون بين 0 و100000 دولار.": "The cap must be between 0 and 100000 USD.",
   "سعر الرسالة لازم يكون بين 0 و100 دولار.": "The message rate must be between 0 and 100 USD.",
+  // api/export-router.ts
+  "صيغة التصدير غير مدعومة": "Export format isn't supported.",
 };
