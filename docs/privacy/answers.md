@@ -52,7 +52,7 @@ against actual deployment configuration, enabled providers, and third-party term
 | Store subscriptions & purchase receipts | Google Play (`google-play`) / Apple App Store (`app-store`) | Purchase/event ledger in `store_purchases` / `store_events` | User initiates purchase |
 | Web checkout (parked website only) | Paymob (`paymob`) | Not used by the Flutter mobile app (`docs/systems/billing.md`) | Parked (`SERVE_WEB_APP=false`) |
 | Market reference prices (gold, FX) | `gold-api`, `exchange-rates` | Public reference rate fetches; no user data sent | Server-side fetch only |
-| Public brand logos | `object-storage` (local disk or S3/R2 when configured) | Stores only public service and bank brand logos (`brand-logos/`); no user personal data | Admin asset upload only |
+| Public brand logos | `object-storage` (local disk or S3/R2 when configured) | Stores only public service and bank brand logos (`brand-logos/`); no user personal data | Server-side logo fetch (daily job & admin refresh) |
 | First-party in-app sponsored ads & usage telemetry | Our server (`mysql`) via `ads.list`, `ads.recordImpression`, `ads.click` | Records `ad_impressions` (user id/type + client IP), `ad_clicks` (user id/type), and `ai_usage_logs`; no third-party ad network | Controlled per plan by `feature_ads_<plan>` |
 | Third-party ads / marketing analytics SDKs | None wired in `mobile/app/pubspec.yaml` | Confirm before adding any ad/analytics SDK | — |
 
