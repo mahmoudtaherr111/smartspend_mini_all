@@ -95,7 +95,6 @@ describe("retired procedures are no longer mounted on appRouter", () => {
     "capture.autoOffers",
     "capture.setAuto",
     "capture.walletOffers",
-    "captureAdmin.timeline",
     "localAuth.deleteUser",
     "localAuth.getStats",
     "localAuth.listUsers",

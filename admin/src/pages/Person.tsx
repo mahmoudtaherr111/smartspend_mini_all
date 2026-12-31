@@ -8,6 +8,7 @@ import { Input } from "@admin/kit/input";
 import { Label } from "@admin/kit/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@admin/kit/select";
 import { trpc } from "@admin/lib/trpc";
+import { westernDigits } from "../../../contracts/arabic-text";
 import { Confirm } from "../ui/Confirm";
 import { LoadError, Loading } from "../ui/states";
 import { UserLimits } from "./plans/voice/UserLimits";
@@ -413,7 +414,7 @@ export function Person() {
                 dir="ltr"
                 placeholder="مثلًا 200000"
                 value={limit}
-                onChange={(event) => setLimit(event.target.value.replace(/[^\d]/g, ""))}
+                onChange={(event) => setLimit(westernDigits(event.target.value).replace(/[^\d]/g, ""))}
               />
               <Button variant="outline" disabled={!limit} onClick={() => setPending({ kind: "limit", scope: "general", value: Number(limit) })}>
                 احفظ
@@ -441,7 +442,7 @@ export function Person() {
                 dir="ltr"
                 placeholder="مثلًا 250000"
                 value={recordingLimit}
-                onChange={(event) => setRecordingLimit(event.target.value.replace(/[^\d]/g, ""))}
+                onChange={(event) => setRecordingLimit(westernDigits(event.target.value).replace(/[^\d]/g, ""))}
               />
               <Button
                 variant="outline"

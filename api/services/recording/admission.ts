@@ -65,6 +65,23 @@ export async function recordRecordingRefusal(owner: Pick<Owner, "id" | "type">, 
   }
 }
 
+export async function recordRefusalFromError(owner: Pick<Owner, "id" | "type">, error: unknown) {
+  if (!(error instanceof TRPCError)) return;
+  const kind = (error.cause as { limitKind?: string } | undefined)?.limitKind;
+  if (kind === "ai_tokens") {
+    await recordRecordingRefusal(owner, "recording_tokens");
+  } else if (kind === "feature_disabled") {
+    await recordRecordingRefusal(owner, "feature_parse");
+  } else if (
+    kind === "daily_recordings" ||
+    kind === "monthly_recordings" ||
+    kind === "recording_tokens" ||
+    kind === "feature_parse"
+  ) {
+    await recordRecordingRefusal(owner, kind);
+  }
+}
+
 export function recordingLimits(settings: Record<string, string>, owner: Owner) {
   const plan = asPlan(owner.plan);
   const daily = { free: 10, pro: 100, ultra: 500 }[plan];
@@ -314,12 +331,7 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
       return { lease: { owner, id: Number(insert.insertId), attempt: 1, charged: 0 }, plan } as const;
     });
   } catch (error) {
-    if (error instanceof TRPCError) {
-      const kind = (error.cause as { limitKind?: string } | undefined)?.limitKind;
-      if (kind === "daily_recordings" || kind === "monthly_recordings" || kind === "recording_tokens" || kind === "feature_parse") {
-        await recordRecordingRefusal(owner, kind);
-      }
-    }
+    await recordRefusalFromError(owner, error);
     throw error;
   }
 }
@@ -329,21 +341,26 @@ const leaseScope = (lease: RecordingLease) => and(ownerScope(lease.owner), eq(re
 
 /** Settle speech and reserve the next provider stage without giving another request its balance. */
 export async function advanceRecording<T>(lease: RecordingLease, settings: Record<string, string>, stageTokens: number, planTokens: TokenPlan<T>) {
-  return getDb().transaction(async tx => {
-    await lockOwner(tx, lease.owner);
-    const [row] = await tx.select().from(recordingRequests).where(leaseScope(lease));
-    if (!row) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE, cause: TRY_AGAIN });
-    const limits = recordingLimits(settings, lease.owner);
-    const usage = await monthUsage(tx, lease.owner, row.month, row.day, settings);
-    const remaining = limits.tokens - usage.chargedTokens - usage.reservedTokens + row.reservedTokens - stageTokens;
-    assertRecordingTokens(limits.tokens, remaining, 0);
-    const { reservedTokens, plan } = planTokens(remaining);
-    assertRecordingTokens(limits.tokens, remaining, reservedTokens);
-    await tx.update(recordingRequests)
-      .set({ reservedTokens, chargedTokens: row.chargedTokens + stageTokens }).where(leaseScope(lease));
-    await adjustMonthlyCounters(tx, lease.owner, row.month, stageTokens, reservedTokens - row.reservedTokens);
-    return plan;
-  });
+  try {
+    return await getDb().transaction(async tx => {
+      await lockOwner(tx, lease.owner);
+      const [row] = await tx.select().from(recordingRequests).where(leaseScope(lease));
+      if (!row) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE, cause: TRY_AGAIN });
+      const limits = recordingLimits(settings, lease.owner);
+      const usage = await monthUsage(tx, lease.owner, row.month, row.day, settings);
+      const remaining = limits.tokens - usage.chargedTokens - usage.reservedTokens + row.reservedTokens - stageTokens;
+      assertRecordingTokens(limits.tokens, remaining, 0);
+      const { reservedTokens, plan } = planTokens(remaining);
+      assertRecordingTokens(limits.tokens, remaining, reservedTokens);
+      await tx.update(recordingRequests)
+        .set({ reservedTokens, chargedTokens: row.chargedTokens + stageTokens }).where(leaseScope(lease));
+      await adjustMonthlyCounters(tx, lease.owner, row.month, stageTokens, reservedTokens - row.reservedTokens);
+      return plan;
+    });
+  } catch (error) {
+    await recordRefusalFromError(lease.owner, error);
+    throw error;
+  }
 }
 
 export async function settleRecording(lease: RecordingLease, tokens: number | null, response?: ParseResponse) {

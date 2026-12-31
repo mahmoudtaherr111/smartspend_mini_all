@@ -1,7 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "../api/queries/connection";
-import { expenses, localUsers } from "../db/schema";
+import { expenses, localUsers, systemSettings } from "../db/schema";
+import {
+  generalUsageResetKey,
+  recordingUsageResetKey,
+  userLimitKey,
+  userRecordingLimitKey,
+} from "../api/lib/ai-usage-policy";
+import { getSystemSettings, invalidateSettingsCache } from "../api/lib/settings-cache";
 import { profileRouter } from "../api/profile-router";
 import { hashPassword } from "../api/local-auth-utils";
 import { isAccountDeletionConfirmed } from "../contracts/account-deletion";
@@ -41,9 +48,19 @@ describe("deleting your own account", () => {
   async function clean() {
     const rows = await db.select({ id: localUsers.id }).from(localUsers).where(eq(localUsers.phone, phone));
     for (const row of rows) {
+      const owner = { id: row.id, type: "local" as const };
+      await db.delete(systemSettings).where(
+        inArray(systemSettings.key, [
+          userLimitKey(owner),
+          userRecordingLimitKey(owner),
+          generalUsageResetKey(owner),
+          recordingUsageResetKey(owner),
+        ]),
+      );
       await db.delete(expenses).where(eq(expenses.userId, row.id));
       await db.delete(localUsers).where(eq(localUsers.id, row.id));
     }
+    invalidateSettingsCache();
   }
 
   beforeEach(async () => {
@@ -93,10 +110,29 @@ describe("deleting your own account", () => {
   });
 
   itWithDatabase("removes the account and what it owns", async () => {
+    const owner = { id: userId, type: "local" as const };
+    const perUserKeys = [
+      userLimitKey(owner),
+      userRecordingLimitKey(owner),
+      generalUsageResetKey(owner),
+      recordingUsageResetKey(owner),
+    ];
+    await db.insert(systemSettings).values([
+      { key: perUserKeys[0], value: "100000" },
+      { key: perUserKeys[1], value: "120000" },
+      { key: perUserKeys[2], value: "2026-04:10" },
+      { key: perUserKeys[3], value: "2026-04:2026-04-10:1:500:1" },
+    ]);
+    invalidateSettingsCache();
+    expect((await getSystemSettings())[perUserKeys[0]]).toBe("100000");
+
     await expect(
       caller().deleteMyAccount({ confirmation: "احذف حسابي", password: "correct-password" }),
     ).resolves.toEqual({ success: true });
     expect(await db.select().from(localUsers).where(eq(localUsers.id, userId))).toHaveLength(0);
     expect(await db.select().from(expenses).where(eq(expenses.userId, userId))).toHaveLength(0);
+    expect(await db.select().from(systemSettings).where(inArray(systemSettings.key, perUserKeys))).toHaveLength(0);
+    const freshSettings = await getSystemSettings();
+    for (const key of perUserKeys) expect(freshSettings[key]).toBeUndefined();
   });
 });

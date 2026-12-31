@@ -11,7 +11,7 @@ import { LoadError, Loading } from "../../ui/states";
 import { dayTime } from "../../ui/words";
 
 const MESSAGE_STATUS: Record<string, string> = { queued: "في الطابور", sending: "بيتبعت", sent: "اتبعت", delivered: "وصل", read: "اتقرا", failed: "ماوصلش" };
-const PURPOSE: Record<string, string> = { verification: "كود تحقق", report: "التقرير الشهري", reminder: "تذكير", reply: "رد من اللوحة", marketing: "تسويق" };
+const PURPOSE: Record<string, string> = { verification: "كود تحقق", report: "التقرير الشهري", reminder: "تذكير", reply: "رد من اللوحة", admin_direct: "رد مباشر من اللوحة", marketing: "تسويق" };
 const TEMPLATE_STATUS: Record<string, string> = { APPROVED: "Meta وافقت", PENDING: "مستنية موافقة Meta", REJECTED: "Meta رفضت", LOCAL_ONLY: "لسه مااتبعتتش لـ Meta" };
 const TEMPLATE_NAME: Record<string, string> = { smartspend_payment_reminder: "تذكير بالدفع", smartspend_verification: "كود التحقق", smartspend_monthly_report: "التقرير الشهري" };
 

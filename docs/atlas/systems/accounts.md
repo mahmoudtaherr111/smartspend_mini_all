@@ -109,6 +109,7 @@ flowchart LR
     tbl_store_purchases[("store_purchases")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
+    tbl_system_settings[("system_settings")]
     tbl_user_analytics[("user_analytics")]
     tbl_user_budgets[("user_budgets")]
     tbl_user_businesses[("user_businesses")]
@@ -133,6 +134,7 @@ flowchart LR
   ext_google_oauth{{"Google OAuth 2.0"}}
   ext_turnstile{{"Cloudflare Turnstile"}}
   sys_ai_center[["AI Center (system)"]]
+  sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
@@ -144,7 +146,9 @@ flowchart LR
   http__api_auth --> sys_platform
   job_daily_auth_cleanup --> mod_auth
   job_daily_auth_cleanup ==> tbl_auth_challenges
+  mod_accounts --> sys_ai_platform
   mod_accounts --> sys_bank_messages
+  mod_accounts --> sys_platform
   mod_accounts ==> tbl_ad_clicks
   mod_accounts ==> tbl_ad_impressions
   mod_accounts ==> tbl_ai_action_audit_logs
@@ -212,6 +216,7 @@ flowchart LR
   mod_accounts ==> tbl_store_purchases
   mod_accounts ==> tbl_support_assignments
   mod_accounts ==> tbl_support_tickets
+  mod_accounts ==> tbl_system_settings
   mod_accounts ==> tbl_user_analytics
   mod_accounts ==> tbl_user_budgets
   mod_accounts ==> tbl_user_businesses
@@ -440,6 +445,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `store_purchases` | A | `accounts` | — |
 | `support_assignments` | A | `accounts` | — |
 | `support_tickets` | A | `accounts` | `accounts` |
+| `system_settings` | A | `accounts` | — |
 | `user_analytics` | E | `accounts` | — |
 | `user_budgets` | C | `accounts` | — |
 | `user_businesses` | A | `accounts` | `accounts`, `security` |

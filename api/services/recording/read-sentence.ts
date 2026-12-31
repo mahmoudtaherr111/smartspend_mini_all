@@ -45,7 +45,7 @@ import { recordAICostMetric } from "../ai-cost-policy";
 import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
-import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordRecordingRefusal, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
+import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordRecordingRefusal, recordRefusalFromError, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
 import type { ParseDecision, ParseResponse, RecordedItem, UnderstandingTrace } from "./types";
 
 const log = createLogger("recording.read-sentence");
@@ -399,9 +399,15 @@ async function readWithReservation(
       cause: { limitKind: "daily_recordings" },
     });
   }
-  const budget = await assertAiBudget(user as AiUsageUser, "parse", estimateTokensFromText(text), settings, {
-    recordingQuality: true, ...(input.captureContinuation ? {} : { recordingBudget: { limit: limits.tokens, used: 0 } }),
-  });
+  let budget: AiBudget;
+  try {
+    budget = await assertAiBudget(user as AiUsageUser, "parse", estimateTokensFromText(text), settings, {
+      recordingQuality: true, ...(input.captureContinuation ? {} : { recordingBudget: { limit: limits.tokens, used: 0 } }),
+    });
+  } catch (error) {
+    if (!input.captureContinuation) await recordRefusalFromError(user, error);
+    throw error;
+  }
 
   const [context, businessId] = await Promise.all([contextLoad, businessLoad]);
   const resolvedRoutes = await resolveRoutes(planOf(user), settings);

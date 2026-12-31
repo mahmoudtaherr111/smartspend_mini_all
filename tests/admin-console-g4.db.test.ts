@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   adminAuditLogs,
+  aiConsents,
   captureDevices,
   localUsers,
   proSubscriptions,
@@ -23,15 +24,19 @@ import {
 } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { businessDateKey } from "../api/lib/app-time";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { getSystemSettings, invalidateSettingsCache } from "../api/lib/settings-cache";
 import { env } from "../api/lib/env";
 import {
+  assertAiBudgetRemaining,
+  generalUsageResetKey,
   recordingUsageResetKey,
   userLimitKey,
   userRecordingLimitKey,
 } from "../api/lib/ai-usage-policy";
 import { cacheDel } from "../api/lib/redis-client";
-import { reserveRecording } from "../api/services/recording/admission";
+import { advanceRecording, reserveRecording } from "../api/services/recording/admission";
+import { readSentence } from "../api/services/recording/read-sentence";
 import { appRouter } from "../api/router";
 
 const describeWithDatabase = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -41,7 +46,8 @@ const BLOCKED_USER = 93_602;
 const STORE_USER = 93_603;
 const GOOGLE_WA_USER = 93_604;
 const OLD_WA_USER = 93_605;
-const LOCAL_IDS = [ADMIN, BLOCKED_USER, STORE_USER];
+const REFUSAL_USER = 93_606;
+const LOCAL_IDS = [ADMIN, BLOCKED_USER, STORE_USER, REFUSAL_USER];
 const OAUTH_IDS = [GOOGLE_WA_USER, OLD_WA_USER];
 const ALL_IDS = [...LOCAL_IDS, ...OAUTH_IDS];
 
@@ -63,15 +69,21 @@ const SETTING_KEYS = [
   userLimitKey({ id: BLOCKED_USER, type: "local" }),
   userRecordingLimitKey({ id: BLOCKED_USER, type: "local" }),
   recordingUsageResetKey({ id: BLOCKED_USER, type: "local" }),
-  `user_token_reset_local_${BLOCKED_USER}`,
+  generalUsageResetKey({ id: BLOCKED_USER, type: "local" }),
   userLimitKey({ id: STORE_USER, type: "local" }),
   userRecordingLimitKey({ id: STORE_USER, type: "local" }),
+  userLimitKey({ id: REFUSAL_USER, type: "local" }),
+  userRecordingLimitKey({ id: REFUSAL_USER, type: "local" }),
+  recordingUsageResetKey({ id: REFUSAL_USER, type: "local" }),
+  generalUsageResetKey({ id: REFUSAL_USER, type: "local" }),
+  "ai_off_parse",
 ];
 
 async function clean() {
   await db.delete(whatsappMessages).where(inArray(whatsappMessages.userId, ALL_IDS));
   await db.delete(whatsappContacts).where(inArray(whatsappContacts.userId, ALL_IDS));
   await db.delete(captureDevices).where(inArray(captureDevices.userId, ALL_IDS));
+  await db.delete(aiConsents).where(inArray(aiConsents.userId, ALL_IDS));
   await db.delete(recordingRequests).where(inArray(recordingRequests.userId, ALL_IDS));
   await db.delete(recordingUsageMonthly).where(inArray(recordingUsageMonthly.userId, ALL_IDS));
   await db.delete(storePurchases).where(inArray(storePurchases.userId, ALL_IDS));
@@ -109,6 +121,7 @@ describe("console safeguards and procedure hygiene", () => {
     expect(waPage).toContain("confirmOtpOff");
     expect(waPage).toContain("getOpenConversations");
     expect(waPage).toContain("userId: selected.userId, userType: selected.userType");
+    expect(waPage).toContain("admin_direct");
 
     const personPage = readFileSync(resolve("admin/src/pages/Person.tsx"), "utf8");
     expect(personPage).toContain("captureAdmin.timeline");
@@ -117,6 +130,10 @@ describe("console safeguards and procedure hygiene", () => {
     expect(personPage).toContain('scope: "recording"');
     expect(personPage).toContain('scope: "general"');
     expect(personPage).toContain("رجّع لحد الباقة");
+    expect(personPage).toContain("westernDigits");
+
+    const todayPage = readFileSync(resolve("admin/src/pages/Today.tsx"), "utf8");
+    expect(todayPage).toContain("اترفض النهارده");
   });
 });
 
@@ -127,6 +144,7 @@ describeWithDatabase("admin console person controls, refusals, and WhatsApp repl
       { id: ADMIN, name: "G4 admin", phone: "01000093601", password: "x", role: "admin", plan: "free" },
       { id: BLOCKED_USER, name: "Blocked person", phone: "01000093602", password: "x", role: "user", plan: "free", aiTokensUsed: 1500 },
       { id: STORE_USER, name: "Store subscriber", phone: "01000093603", password: "x", role: "user", plan: "ultra" },
+      { id: REFUSAL_USER, name: "Refusal person", phone: "01000093606", password: "x", role: "user", plan: "free" },
     ] as never);
     await db.insert(users).values([
       { id: GOOGLE_WA_USER, unionId: `g4-${GOOGLE_WA_USER}`, name: "Google WA user", email: "g4_wa@example.invalid", plan: "free" },
@@ -287,20 +305,126 @@ describeWithDatabase("admin console person controls, refusals, and WhatsApp repl
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
+  it("records recording_tokens refusals when planTokens throws ai_tokens, and surfaces ai_consent and ai_off_parse blockers", async () => {
+    const now = new Date();
+    const day = businessDateKey(now);
+    const month = day.slice(0, 7);
+    const owner = { id: REFUSAL_USER, type: "local" as const, plan: "free" };
+
+    // 1. Positive remainder below one call's budget (49,500 / 50,000) -> planTokens throws ai_tokens.
+    await db.insert(recordingUsageMonthly).values({
+      userId: REFUSAL_USER,
+      userType: "local",
+      month,
+      requests: 1,
+      chargedTokens: 49_500,
+      reservedTokens: 0,
+      currentDay: day,
+      dailyRequests: 1,
+    });
+
+    await expect(
+      reserveRecording(
+        owner,
+        `g4-plan-tokens-${Date.now()}`,
+        {},
+        (remaining) => {
+          assertAiBudgetRemaining({ limit: 50_000, used: 49_500, remaining, plan: "free", perRequestMax: 1_024 }, 2_000);
+          return { reservedTokens: 2_000, plan: null };
+        },
+        now,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "ai_tokens" } });
+
+    const reserveRefusals = await db
+      .select()
+      .from(userAnalytics)
+      .where(and(eq(userAnalytics.userId, REFUSAL_USER), eq(userAnalytics.event, "recording_refused")));
+    expect(reserveRefusals).toHaveLength(1);
+    expect(reserveRefusals[0].metadata).toMatchObject({ reason: "recording_tokens" });
+
+    // 2. advanceRecording also records recording_tokens refusal when planTokens throws ai_tokens.
+    const admitted = await reserveRecording(
+      owner,
+      `g4-advance-tokens-${Date.now()}`,
+      {},
+      () => ({ reservedTokens: 200, plan: null }),
+      now,
+    );
+    expect("lease" in admitted && admitted.lease).toBeTruthy();
+    if ("lease" in admitted && admitted.lease) {
+      await expect(
+        advanceRecording(admitted.lease, {}, 100, (remaining) => {
+          assertAiBudgetRemaining({ limit: 50_000, used: 49_600, remaining, plan: "free", perRequestMax: 1_024 }, 2_000);
+          return { reservedTokens: 2_000, plan: null };
+        }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "ai_tokens" } });
+    }
+    const afterAdvanceRefusals = await db
+      .select()
+      .from(userAnalytics)
+      .where(and(eq(userAnalytics.userId, REFUSAL_USER), eq(userAnalytics.event, "recording_refused")));
+    expect(afterAdvanceRefusals).toHaveLength(2);
+    expect(afterAdvanceRefusals.every((r) => (r.metadata as { reason?: string })?.reason === "recording_tokens")).toBe(true);
+
+    // 3. readSentence records feature_parse when limits.tokens === 0 (assertAiBudget throws feature_disabled).
+    await db
+      .insert(systemSettings)
+      .values({ key: userRecordingLimitKey(owner), value: "0" })
+      .onDuplicateKeyUpdate({ set: { value: "0" } });
+    invalidateSettingsCache();
+    await expect(
+      readSentence(
+        { user: owner, text: "دفعت 50 جنيه أكل", channel: "text" },
+        { loadContext: async () => ({ today: day, weekday: "", wallets: [], people: [], businesses: [], rules: [], categories: [], goals: [], commitments: [], recent: [] } as never) },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "feature_disabled" } });
+    const afterZeroTokens = await db
+      .select()
+      .from(userAnalytics)
+      .where(and(eq(userAnalytics.userId, REFUSAL_USER), eq(userAnalytics.event, "recording_refused")));
+    expect(afterZeroTokens.some((r) => (r.metadata as { reason?: string })?.reason === "feature_parse")).toBe(true);
+    await db.delete(systemSettings).where(eq(systemSettings.key, userRecordingLimitKey(owner)));
+    invalidateSettingsCache();
+
+    // 4. adminConsole.person surfaces ai_consent (off -> on) and global ai_off_parse === "true".
+    const withoutConsent = await admin().adminConsole.person({ type: "local", id: REFUSAL_USER });
+    expect(withoutConsent!.blockedReasons.map((r) => r.kind)).toContain("ai_consent");
+
+    await setAiConsent(owner, true);
+    const withConsent = await admin().adminConsole.person({ type: "local", id: REFUSAL_USER });
+    expect(withConsent!.blockedReasons.map((r) => r.kind)).not.toContain("ai_consent");
+    expect(withConsent!.blockedReasons.map((r) => r.kind)).not.toContain("feature_parse");
+
+    await db
+      .insert(systemSettings)
+      .values({ key: "ai_off_parse", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+    try {
+      const globalOff = await admin().adminConsole.person({ type: "local", id: REFUSAL_USER });
+      expect(globalOff!.blockedReasons.map((r) => r.kind)).toContain("feature_parse");
+    } finally {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "ai_off_parse"));
+      invalidateSettingsCache();
+    }
+  });
+
   it("lists open 24-hour WhatsApp conversations and replies to linked Google accounts", async () => {
     const now = Date.now();
     await db.insert(whatsappContacts).values([
+      // Insert the stale row first with the same waNumber to verify deterministic ordering picks the active row.
+      {
+        userId: OLD_WA_USER,
+        userType: "oauth",
+        waNumber: "201000093699",
+        lastInboundAt: new Date(now - 48 * 60 * 60 * 1000),
+      },
       {
         userId: GOOGLE_WA_USER,
         userType: "oauth",
         waNumber: "201000093699",
         lastInboundAt: new Date(now - 60 * 60 * 1000),
-      },
-      {
-        userId: OLD_WA_USER,
-        userType: "oauth",
-        waNumber: "201000093688",
-        lastInboundAt: new Date(now - 48 * 60 * 60 * 1000),
       },
     ]);
 

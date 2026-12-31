@@ -300,6 +300,7 @@ export const adminWhatsappRouter = router({
           })
           .from(whatsappContacts)
           .where(eq(whatsappContacts.waNumber, intl))
+          .orderBy(desc(whatsappContacts.lastInboundAt))
           .limit(1);
         if (linked) {
           owner = { userId: linked.userId, userType: linked.userType as "oauth" | "local" };

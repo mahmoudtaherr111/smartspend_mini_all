@@ -168,6 +168,7 @@ export const adminRouter = router({
         await assertOtherAdminRemains({ userType, userId }, tx);
         await purgeUserData(tx, userId, userType);
       });
+      invalidateSettingsCache();
       // The rows are gone, but a principal resolved a minute ago is still cached: without this the deleted
       // account keeps answering for up to fifteen minutes.
       await invalidatePrincipal(userType, userId);

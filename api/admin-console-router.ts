@@ -25,6 +25,7 @@ import {
   users,
   whatsappMessages,
 } from "../db/schema";
+import { hasAiConsent } from "./lib/ai-consent";
 import { cachedInputShareSince, generalCostUsdSince, voiceCostUsdSince } from "./lib/ai-ledger";
 import { captureDailyCaps } from "./lib/capture/model-reader";
 import { arabicToEnglishNumbers } from "./lib/text-normalizer";
@@ -327,7 +328,7 @@ export const adminConsoleRouter = router({
             count: count(),
           })
           .from(userAnalytics)
-          .where(and(eq(userAnalytics.event, "recording_refused"), gte(userAnalytics.createdAt, new Date(now.getTime() - DAY_MS))))
+          .where(and(eq(userAnalytics.event, "recording_refused"), gte(userAnalytics.createdAt, today)))
           .groupBy(sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.reason')), 'unknown')`)
           .then((rows) => {
             const byReason: Record<string, number> = {};
@@ -501,7 +502,7 @@ export const adminConsoleRouter = router({
     const recordingOwner = { id: input.id, type: input.type, plan: profile.plan ?? undefined };
     const now = new Date();
     const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
-    const [recent, totals, monthCount, aiMonth, aiCalls, devices, captures, purchases, manualSubscriptions, tickets, settings, recentRefusals] = await Promise.all([
+    const [recent, totals, monthCount, aiMonth, aiCalls, devices, captures, purchases, manualSubscriptions, tickets, settings, recentRefusals, aiConsentGranted] = await Promise.all([
       db
         .select({
           id: expenses.id,
@@ -598,6 +599,7 @@ export const adminConsoleRouter = router({
         .orderBy(desc(userAnalytics.createdAt))
         .limit(50)
         .catch(() => [] as { createdAt: Date; reason: string }[]),
+      hasAiConsent({ id: input.id, type: input.type }),
     ]);
 
     const recordingUsage = await getRecordingUsage(recordingOwner, now, settings);
@@ -633,8 +635,17 @@ export const adminConsoleRouter = router({
     }
 
     const blockedReasons: { kind: string; label: string }[] = [];
-    if (settings[`${userPlan}_ai_parse`] === "false" || recLimits.tokens === 0) {
-      blockedReasons.push({ kind: "feature_parse", label: "التسجيل الذكي مقفول على باقته دلوقتي" });
+    if (!aiConsentGranted) {
+      blockedReasons.push({ kind: "ai_consent", label: "ما وافقش على قراءة الذكاء الاصطناعي لبياناته (الموافقة مقفولة)" });
+    }
+    if (settings.ai_off_parse === "true" || settings[`${userPlan}_ai_parse`] === "false" || recLimits.tokens === 0) {
+      blockedReasons.push({
+        kind: "feature_parse",
+        label:
+          settings.ai_off_parse === "true"
+            ? "التسجيل الذكي مقفول على مستوى النظام دلوقتي"
+            : "التسجيل الذكي مقفول على باقته دلوقتي",
+      });
     }
     if (recLimits.daily > 0 && recordingUsage.daily >= recLimits.daily) {
       blockedReasons.push({ kind: "daily_recordings", label: `وصل لحد التسجيلات اليومية (${recordingUsage.daily} / ${recLimits.daily})` });

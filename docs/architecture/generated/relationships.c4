@@ -34,7 +34,9 @@ model {
   smartspend.api.http.post_webhooks_whatsapp -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.http.post_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.post_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.modules.accounts -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.accounts -[imports]-> smartspend.api.modules.capture-intake
+  smartspend.api.modules.accounts -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.accounts -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.accounts -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.accounts -[reads]-> smartspend.mysql.support_tickets
@@ -107,6 +109,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.store_purchases
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.support_assignments
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.support_tickets
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.system_settings
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_analytics
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_budgets
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_businesses
@@ -968,6 +971,7 @@ model {
   smartspend.api.trpc.admin.deleteNotificationTemplate -[writes]-> smartspend.mysql.notification_templates
   smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.accounts
   smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.getAiModels -[reads]-> smartspend.mysql.ai_models
   smartspend.api.trpc.admin.getAiProviders -[reads]-> smartspend.mysql.ai_providers
@@ -1096,6 +1100,7 @@ model {
   smartspend.api.trpc.adminConsole.person -[reads]-> smartspend.mysql.support_tickets
   smartspend.api.trpc.adminConsole.person -[reads]-> smartspend.mysql.user_analytics
   smartspend.api.trpc.adminConsole.person -[reads]-> smartspend.mysql.users
+  smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.ai-consent
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.billing
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.platform

@@ -161,7 +161,7 @@ export function Today() {
       <Task
         key="recording-refusals"
         icon={<CircleAlert className="size-5 text-amber-600" aria-hidden />}
-        text={`${n(d.recordingRefusalsDay.total)} تسجيل ذكي اترفض في آخر 24 ساعة (${breakdown})`}
+        text={`${n(d.recordingRefusalsDay.total)} تسجيل ذكي اترفض النهارده (${breakdown})`}
         action={
           <Button asChild size="sm" variant="outline">
             <Link to="/people">افتح الناس</Link>

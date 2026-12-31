@@ -1,5 +1,12 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
+import {
+  generalUsageResetKey,
+  recordingUsageResetKey,
+  userLimitKey,
+  userRecordingLimitKey,
+} from "../lib/ai-usage-policy";
 import { optionalCaptureTables } from "../lib/capture/schema-state";
+import { invalidateSettingsCache } from "../lib/settings-cache";
 import {
   adClicks,
   adImpressions,
@@ -46,6 +53,7 @@ import {
   sessions,
   supportAssignments,
   supportTickets,
+  systemSettings,
   userAnalytics,
   userBudgets,
   installmentPlans,
@@ -247,6 +255,17 @@ export async function purgeUserData(
     ),
   );
 
+  const owner = { id: userId, type: userType };
+  await tx.delete(systemSettings).where(
+    inArray(systemSettings.key, [
+      userLimitKey(owner),
+      userRecordingLimitKey(owner),
+      generalUsageResetKey(owner),
+      recordingUsageResetKey(owner),
+    ]),
+  );
+
   const identityTable = userType === "oauth" ? users : localUsers;
   await tx.delete(identityTable).where(eq(identityTable.id, userId));
+  invalidateSettingsCache();
 }
