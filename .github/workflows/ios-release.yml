@@ -232,7 +232,7 @@ jobs:
             echo "Configured GOOGLE_REVERSED_CLIENT_ID in mobile/app/ios/Flutter/GoogleSignIn.xcconfig."
           fi
 
-          CLEAN_PLIST_B64="$(printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_B64" | tr -d '\r\n ')"
+          CLEAN_PLIST_B64="$(printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_B64" | tr -d '[:space:]')"
           if [ -n "$CLEAN_PLIST_B64" ]; then
             PLIST_PATH="mobile/app/ios/Runner/GoogleService-Info.plist"
             printf '%s' "$CLEAN_PLIST_B64" | base64 --decode > "$PLIST_PATH"

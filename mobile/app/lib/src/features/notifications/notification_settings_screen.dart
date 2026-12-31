@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../account/account_providers.dart';
@@ -58,10 +59,17 @@ class _NotificationSettingsScreenState
     final permission = await ref
         .read(pushNotificationServiceProvider)
         .permission();
+    final store = ref.read(preferencesStoreProvider);
+    final prefs = await store.read();
+    var denied = prefs.pushPermissionDenied;
+    if (permission == PushPermission.granted && denied) {
+      denied = false;
+      await store.write(prefs.copyWith(pushPermissionDenied: false));
+    }
     if (!mounted) return;
     setState(() {
       _permission = permission;
-      if (permission == PushPermission.granted) _denied = false;
+      _denied = permission == PushPermission.notGranted && denied;
     });
   }
 
@@ -75,6 +83,11 @@ class _NotificationSettingsScreenState
     final granted = await ref
         .read(pushNotificationServiceProvider)
         .requestPermission();
+    final store = ref.read(preferencesStoreProvider);
+    final prefs = await store.read();
+    if (prefs.pushPermissionDenied != !granted) {
+      await store.write(prefs.copyWith(pushPermissionDenied: !granted));
+    }
     if (!mounted) return;
     setState(() {
       _asking = false;

@@ -42,6 +42,7 @@ export const NOTIFICATION_TYPES = {
   bank_capture_stopped: { kind: "reminder", destination: "/more/capture", urgent: true },
   voice_line_free: { kind: "reminder", destination: "/ai", urgent: true },
   biometric_suggestion: { kind: "security", destination: "/settings/security?highlight=biometric", urgent: true },
+  account_security: { kind: "security", destination: "/settings/security", urgent: true },
   manual_scheduled: { kind: "general", destination: NOTIFICATION_CENTER_PATH, switch: "offers" },
   admin_broadcast: { kind: "general", destination: NOTIFICATION_CENTER_PATH, switch: "offers" },
   /** A message from the team about the service itself (an outage, a change that touches the account). */
@@ -60,8 +61,14 @@ export function notificationType(type: string): NotificationTypeInfo {
 /** Whether a notification must be sent right away, even during quiet hours (22:00-09:00 Cairo). */
 export function isUrgentNotificationType(type: string): boolean {
   if (notificationType(type).urgent) return true;
-  if (type.startsWith("expense_receipt") || type === "support_reply" || type === "general") return true;
+  if (type.startsWith("expense_receipt") || type === "support_reply") return true;
   return type.includes("security") || type.includes("auth") || type.includes("biometric");
+}
+
+/** Whether a non-urgent notification counts toward the per-user daily reminder push cap. */
+export function isDailyCappedReminderType(type: string): boolean {
+  if (isUrgentNotificationType(type)) return false;
+  return notificationType(type).kind === "reminder";
 }
 
 /** The profile preference a switch is saved as: `notifyBudgets`, `notifyOffers` and so on. */

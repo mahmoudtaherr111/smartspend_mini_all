@@ -1,3 +1,4 @@
+import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
@@ -151,6 +152,14 @@ void main() {
       await tester.tap(find.text('افتح إعدادات الإشعارات').first);
       await tester.pumpAndSettle();
       expect(app.push.settingsOpened, 1);
+
+      // Reopening Settings › Notifications remembers the refusal and shows the settings link directly.
+      app.container.read(routerProvider).go(MoreScreen.path);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _openSettings(app, tester);
+      expect(find.text('افتح إعدادات الإشعارات'), findsOneWidget);
+      expect(find.text('متابعة'), findsNothing);
     });
 
     testWidgets('shows no request when the phone already allows them', (
@@ -350,10 +359,74 @@ void main() {
     test('the phone keeps when it was offered', () {
       final at = DateTime.utc(2026, 12, 19, 12);
       final back = DevicePreferences.fromJson(
-        DevicePreferences(pushOfferCount: 2, pushOfferedAt: at).toJson(),
+        DevicePreferences(
+          pushOfferCount: 2,
+          pushOfferedAt: at,
+          pushPermissionDenied: true,
+        ).toJson(),
       );
       expect(back.pushOfferCount, 2);
       expect(back.pushOfferedAt, at);
+      expect(back.pushPermissionDenied, isTrue);
     });
+
+    testWidgets(
+      'returning from Android notification access settings with access granted offers push once',
+      (tester) async {
+        final api = _api()
+          ..answer(
+            'capture.status',
+            (_) => {
+              'consented': true,
+              'aiReading': true,
+              'automatic': true,
+              'consentTextVersion': 'v1',
+              'companies': <String>[],
+              'limit': 0,
+              'used': 0,
+              'held': 0,
+              'questions': false,
+              'questionsEnabled': false,
+              'samples': false,
+              'samplesOffered': false,
+            },
+          )
+          ..answer('capture.pending', (_) => <Object?>[]);
+        final app = TestApp(token: 'session-token', api: api);
+        app.push.permissionNow = PushPermission.notGranted;
+        app.bankCapture
+          ..method = CaptureMethod.notificationListener
+          ..access = CaptureAccess.notGranted
+          ..setup = CaptureSetup(
+            baseUrl: 'http://localhost:3000',
+            deviceToken: 'dev-token',
+            ownerKey: 'local:42',
+            language: 'ar',
+          );
+        await app.pump(tester);
+        app.container.read(routerProvider).go(MoreScreen.path);
+        await tester.pumpAndSettle();
+
+        expect(find.text('نفكّرك ونتابع ميزانيتك؟'), findsNothing);
+
+        // User grants Android notification listener access and returns to SmartSpend.
+        app.bankCapture.access = CaptureAccess.granted;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('نفكّرك ونتابع ميزانيتك؟'), findsOneWidget);
+        await tester.tap(find.text('مش دلوقتي'));
+        await tester.pumpAndSettle();
+
+        // A second resume does not offer again in the same session.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('نفكّرك ونتابع ميزانيتك؟'), findsNothing);
+      },
+    );
   });
 }

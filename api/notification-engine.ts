@@ -10,9 +10,10 @@ import { env } from "./lib/env";
 import { businessDateKey, businessTimeLabel, parseBusinessInstant } from "./lib/app-time";
 import { addDays } from "./services/coach/schedule";
 import { createLogger } from "./lib/log";
-import { isUrgentNotificationType, notificationAllowed, notificationType } from "../contracts/notification-types";
+import { isDailyCappedReminderType, isUrgentNotificationType, notificationAllowed, notificationType } from "../contracts/notification-types";
 import { recordSends } from "./lib/send-health";
 import { getRedisClient, stateGet, stateSet } from "./lib/redis-client";
+import { schedulerIsStopping } from "./services/scheduler-lock";
 
 const log = createLogger("notifications");
 
@@ -172,6 +173,8 @@ export interface DeliveryReport {
   failed: number;
   /** Devices held in Redis until quiet hours end (22:00-09:00 Cairo). */
   deferred: number;
+  /** Devices skipped because the user already reached today's non-urgent reminder cap. */
+  capped: number;
   /** Devices removed because their token is dead (the app was removed, or the token belongs to no app of ours). */
   removed: number;
   /** How many sends each refusal ended with, by code. */
@@ -182,10 +185,27 @@ export interface DeliveryReport {
   muted: Set<string>;
   /** `type:id` of each user whose push is held until quiet hours end. */
   deferredUsers: Set<string>;
+  /** `type:id` of each user whose non-urgent reminder was skipped by the daily reminder cap. */
+  cappedUsers: Set<string>;
+  /** Device ids whose send ended with a transient failure (`retry` or `config`) and may be retried. */
+  transientFailedSubIds: Set<number>;
 }
 
 export function emptyDeliveryReport(): DeliveryReport {
-  return { devices: 0, sent: 0, failed: 0, deferred: 0, removed: 0, errors: {}, reachedUsers: new Set(), muted: new Set(), deferredUsers: new Set() };
+  return {
+    devices: 0,
+    sent: 0,
+    failed: 0,
+    deferred: 0,
+    capped: 0,
+    removed: 0,
+    errors: {},
+    reachedUsers: new Set(),
+    muted: new Set(),
+    deferredUsers: new Set(),
+    cappedUsers: new Set(),
+    transientFailedSubIds: new Set(),
+  };
 }
 
 /** Non-urgent pushes are held between 22:00 and 08:59 Cairo time and delivered at 09:00. */
@@ -194,6 +214,45 @@ export const QUIET_HOURS_END = 9;
 export const QUIET_PUSH_QUEUE_KEY = "push:quiet_queue";
 const QUIET_QUEUE_TTL_SECONDS = 48 * 3600;
 const QUIET_FLUSH_BATCH = 500;
+const MAX_QUIET_FLUSH_ATTEMPTS = 3;
+const QUIET_RETRY_BACKOFF_MS = 5 * 60_000;
+
+/** Maximum non-urgent reminder pushes per `(userId, userType)` per Cairo business day. */
+export const DAILY_REMINDER_PUSH_CAP = 2;
+
+export function dailyReminderCapKey(userType: string, userId: number, cairoDay: string): string {
+  return `push:daily_reminders:${cairoDay}:${userType}:${userId}`;
+}
+
+const DAILY_REMINDER_CAP_LUA = `
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+if current >= tonumber(ARGV[1]) then
+  return 0
+end
+local next = redis.call('INCR', KEYS[1])
+if next == 1 or redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+end
+return 1
+`;
+
+async function claimDailyReminderSlot(userType: string, userId: number, now: Date): Promise<boolean> {
+  try {
+    const redis = await getRedisClient();
+    if (!redis) return true;
+    const cairoDay = businessDateKey(now);
+    const nextMidnight = parseBusinessInstant(addDays(cairoDay, 1));
+    const ttlSeconds = Math.max(60, Math.ceil((nextMidnight.getTime() - now.getTime()) / 1000));
+    const allowed = await redis.eval(DAILY_REMINDER_CAP_LUA, {
+      keys: [dailyReminderCapKey(userType, userId, cairoDay)],
+      arguments: [String(DAILY_REMINDER_PUSH_CAP), String(ttlSeconds)],
+    });
+    return Number(allowed) === 1;
+  } catch (err) {
+    log.warn({ err, event: "push.daily_reminder_cap_unavailable", userType, userId }, "Could not check daily reminder cap; allowing daytime delivery");
+    return true;
+  }
+}
 
 interface DeferredPushEntry {
   subId: number;
@@ -204,6 +263,10 @@ interface DeferredPushEntry {
   actionUrl: string;
   type: string;
   lang: string;
+  attempts?: number;
+  sendId?: number | null;
+  templateId?: number | null;
+  queuedAt?: number;
 }
 
 /** True between 22:00 and 08:59 in the configured business timezone (Cairo). */
@@ -225,6 +288,7 @@ export function nextQuietHoursEnd(now = new Date()): Date {
 async function deferQuietPushes(
   items: Array<PushContent & { sub: PushDevice }>,
   releaseAt: Date,
+  meta: { sendId?: number | null; templateId?: number | null; queuedAt?: number } = {},
 ): Promise<boolean> {
   try {
     const redis = await getRedisClient();
@@ -241,6 +305,9 @@ async function deferQuietPushes(
         actionUrl: item.actionUrl,
         type: item.type,
         lang: item.lang,
+        ...(meta.sendId != null ? { sendId: meta.sendId } : {}),
+        ...(meta.templateId != null ? { templateId: meta.templateId } : {}),
+        ...(meta.queuedAt != null ? { queuedAt: meta.queuedAt } : {}),
       } satisfies DeferredPushEntry),
     }));
     await redis.zAdd(QUIET_PUSH_QUEUE_KEY, members);
@@ -252,42 +319,107 @@ async function deferQuietPushes(
   }
 }
 
+async function reconcileDeferredLogs(
+  entries: DeferredPushEntry[],
+  report: DeliveryReport,
+  retryingLogKeys: Set<string>,
+): Promise<void> {
+  const groups = new Map<
+    string,
+    { sendId: number | null; templateId: number | null; users: Map<string, { userId: number; userType: string }> }
+  >();
+  for (const entry of entries) {
+    const sendId = typeof entry.sendId === "number" ? entry.sendId : null;
+    const templateId = typeof entry.templateId === "number" ? entry.templateId : null;
+    if (sendId === null && templateId === null) continue;
+    const groupKey = sendId !== null ? `send:${sendId}` : `template:${templateId}`;
+    let group = groups.get(groupKey);
+    if (!group) {
+      group = { sendId, templateId, users: new Map() };
+      groups.set(groupKey, group);
+    }
+    group.users.set(`${entry.userType}:${entry.userId}`, { userId: entry.userId, userType: entry.userType });
+  }
+  if (groups.size === 0) return;
+
+  const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
+  for (const [groupKey, group] of groups) {
+    const sentUsers: Array<{ userId: number; userType: string }> = [];
+    const inAppUsers: Array<{ userId: number; userType: string }> = [];
+    const failedUsers: Array<{ userId: number; userType: string }> = [];
+    for (const [person, target] of group.users) {
+      if (report.reachedUsers.has(person)) sentUsers.push(target);
+      else if (report.muted.has(person) || report.cappedUsers.has(person)) inAppUsers.push(target);
+      else if (!retryingLogKeys.has(`${groupKey}:${person}`)) failedUsers.push(target);
+    }
+    const baseFilter = group.sendId !== null
+      ? eq(notificationLogs.sendId, group.sendId)
+      : eq(notificationLogs.templateId, group.templateId!);
+    const updateFor = async (
+      targets: Array<{ userId: number; userType: string }>,
+      set: Partial<typeof notificationLogs.$inferInsert>,
+    ) => {
+      if (targets.length === 0) return;
+      for (const userType of ["oauth", "local"]) {
+        const ids = targets.filter((t) => t.userType === userType).map((t) => t.userId);
+        await forIdChunks(ids, (chunk) =>
+          db
+            .update(notificationLogs)
+            .set(set)
+            .where(
+              and(
+                baseFilter,
+                eq(notificationLogs.status, "queued"),
+                eq(notificationLogs.userType, userType),
+                inArray(notificationLogs.userId, chunk),
+              ),
+            ),
+        );
+      }
+    };
+    await updateFor(sentUsers, { status: "sent", errorMessage: null });
+    await updateFor(inAppUsers, { status: "sent", sentVia: "in_app", errorMessage: null });
+    await updateFor(failedUsers, { status: "failed", errorMessage });
+  }
+}
+
 /**
  * Sends pushes that were held during quiet hours once their release time (09:00 Cairo) has passed.
  * Looks up live device rows by id and owner so signed-out or removed devices never receive stale pushes.
+ * Delivers before removing from Redis so crashes never drop queued notices, keeps transient failures for
+ * bounded retry, batches Redis removals, stops early during shutdown, and reconciles queued log rows.
  */
 export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flushed: number; sent: number }> {
-  if (isQuietHours(now)) return { flushed: 0, sent: 0 };
+  if (isQuietHours(now) || schedulerIsStopping()) return { flushed: 0, sent: 0 };
   const redis = await getRedisClient().catch(() => null);
   if (!redis) return { flushed: 0, sent: 0 };
 
   let flushed = 0;
   let sent = 0;
   for (;;) {
+    if (schedulerIsStopping()) break;
     const rawMembers = await redis.zRangeByScore(QUIET_PUSH_QUEUE_KEY, 0, now.getTime(), {
       LIMIT: { offset: 0, count: QUIET_FLUSH_BATCH },
     });
     if (rawMembers.length === 0) break;
 
-    const claimed: DeferredPushEntry[] = [];
+    const toRemoveRaw: string[] = [];
+    const toRequeue: Array<{ score: number; value: string }> = [];
+    const parsed: Array<{ raw: string; entry: DeferredPushEntry }> = [];
     for (const raw of rawMembers) {
-      const removed = await redis.zRem(QUIET_PUSH_QUEUE_KEY, raw);
-      if (removed !== 1) continue;
       try {
-        const parsed = JSON.parse(raw) as Partial<DeferredPushEntry>;
-        if (typeof parsed.subId === "number" && typeof parsed.userId === "number" && typeof parsed.userType === "string") {
-          claimed.push(parsed as DeferredPushEntry);
+        const entry = JSON.parse(raw) as Partial<DeferredPushEntry>;
+        if (typeof entry.subId === "number" && typeof entry.userId === "number" && typeof entry.userType === "string") {
+          parsed.push({ raw, entry: entry as DeferredPushEntry });
+        } else {
+          toRemoveRaw.push(raw);
         }
       } catch {
-        // Ignore malformed entries removed from the queue.
+        toRemoveRaw.push(raw);
       }
     }
-    if (claimed.length === 0) {
-      if (rawMembers.length < QUIET_FLUSH_BATCH) break;
-      continue;
-    }
 
-    const subIds = [...new Set(claimed.map((entry) => entry.subId))];
+    const subIds = [...new Set(parsed.map(({ entry }) => entry.subId))];
     const liveSubs = new Map<number, PushDevice>();
     await forIdChunks(subIds, async (chunk) => {
       const rows = await db
@@ -305,23 +437,75 @@ export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flus
       for (const row of rows) liveSubs.set(row.id, row);
     });
 
-    const liveItems: Array<PushContent & { sub: PushDevice }> = [];
-    for (const entry of claimed) {
-      const sub = liveSubs.get(entry.subId);
-      if (!sub || sub.userId !== entry.userId || sub.userType !== entry.userType) continue;
-      liveItems.push({
-        sub,
-        title: entry.title,
-        body: entry.body,
-        actionUrl: entry.actionUrl,
-        type: entry.type,
-        lang: entry.lang,
-      });
+    const deliverable: Array<{ raw: string; entry: DeferredPushEntry; sub: PushDevice }> = [];
+    const reconciledEntries: DeferredPushEntry[] = [];
+    for (const item of parsed) {
+      const sub = liveSubs.get(item.entry.subId);
+      if (!sub || sub.userId !== item.entry.userId || sub.userType !== item.entry.userType) {
+        toRemoveRaw.push(item.raw);
+        flushed += 1;
+        reconciledEntries.push(item.entry);
+        continue;
+      }
+      deliverable.push({ raw: item.raw, entry: item.entry, sub });
+      reconciledEntries.push(item.entry);
     }
-    flushed += claimed.length;
-    if (liveItems.length > 0) {
-      const report = await sendPushBatch(liveItems, { now, respectQuietHours: false });
+
+    let report = emptyDeliveryReport();
+    const retryingLogKeys = new Set<string>();
+    if (deliverable.length > 0) {
+      report = await sendPushBatch(
+        deliverable.map(({ entry, sub }) => ({
+          sub,
+          title: entry.title,
+          body: entry.body,
+          actionUrl: entry.actionUrl,
+          type: entry.type,
+          lang: entry.lang,
+        })),
+        { now, respectQuietHours: false },
+      );
       sent += report.sent;
+
+      for (const { raw, entry, sub } of deliverable) {
+        toRemoveRaw.push(raw);
+        if (report.transientFailedSubIds.has(sub.id)) {
+          const nextAttempts = (entry.attempts ?? 0) + 1;
+          if (nextAttempts < MAX_QUIET_FLUSH_ATTEMPTS) {
+            toRequeue.push({
+              score: now.getTime() + QUIET_RETRY_BACKOFF_MS * nextAttempts,
+              value: JSON.stringify({ ...entry, attempts: nextAttempts } satisfies DeferredPushEntry),
+            });
+            const groupKey = typeof entry.sendId === "number"
+              ? `send:${entry.sendId}`
+              : typeof entry.templateId === "number"
+                ? `template:${entry.templateId}`
+                : null;
+            if (groupKey) retryingLogKeys.add(`${groupKey}:${entry.userType}:${entry.userId}`);
+          } else {
+            flushed += 1;
+          }
+        } else {
+          flushed += 1;
+        }
+      }
+    }
+
+    if (toRequeue.length > 0) {
+      await redis.zAdd(QUIET_PUSH_QUEUE_KEY, toRequeue);
+      await redis.expire(QUIET_PUSH_QUEUE_KEY, QUIET_QUEUE_TTL_SECONDS);
+    }
+    if (toRemoveRaw.length > 0) {
+      for (let i = 0; i < toRemoveRaw.length; i += QUIET_FLUSH_BATCH) {
+        await redis.zRem(QUIET_PUSH_QUEUE_KEY, toRemoveRaw.slice(i, i + QUIET_FLUSH_BATCH));
+      }
+    }
+    if (reconciledEntries.length > 0) {
+      try {
+        await reconcileDeferredLogs(reconciledEntries, report, retryingLogKeys);
+      } catch (err) {
+        log.error({ err, event: "push.quiet_log_reconcile_failed" }, "Could not update notification logs after quiet flush");
+      }
     }
     if (rawMembers.length < QUIET_FLUSH_BATCH) break;
   }
@@ -429,7 +613,7 @@ async function switchedOff(notifications: Array<PushContent & { sub: PushDevice 
  */
 export async function sendPushBatch(
   notifications: Array<PushContent & { sub: PushDevice }>,
-  options: { now?: Date; respectQuietHours?: boolean } = {},
+  options: { now?: Date; respectQuietHours?: boolean; sendId?: number | null; templateId?: number | null } = {},
 ): Promise<DeliveryReport> {
   const report = emptyDeliveryReport();
   if (notifications.length === 0) return report;
@@ -449,6 +633,7 @@ export async function sendPushBatch(
       removeIds.push(sub.id);
       report.removed += 1;
     } else {
+      if (kind === "retry" || kind === "config") report.transientFailedSubIds.add(sub.id);
       failedByCode.set(code, [...(failedByCode.get(code) ?? []), sub.id]);
     }
   };
@@ -461,6 +646,7 @@ export async function sendPushBatch(
   const fcmItems: Array<PushContent & { sub: PushDevice }> = [];
   const webItems: Array<PushContent & { sub: PushDevice }> = [];
   const toDefer: Array<PushContent & { sub: PushDevice }> = [];
+  const reminderCapDecisions = new Map<string, boolean>();
   const off = await switchedOff(notifications);
   for (const item of notifications) {
     const person = `${item.sub.userType}:${item.sub.userId}`;
@@ -472,20 +658,40 @@ export async function sendPushBatch(
       toDefer.push(item);
       continue;
     }
-    if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
-    else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
+    const canSendFcm = Boolean(isFirebaseInitialized && messaging && item.sub.fcmToken);
+    const canSendWeb = !canSendFcm && Boolean(item.sub.endpoint && item.sub.p256dh && item.sub.auth);
+    if (!canSendFcm && !canSendWeb) continue;
+    if (isDailyCappedReminderType(item.type)) {
+      const noticeKey = `${person}\0${item.type}\0${item.title}\0${item.body}`;
+      let allowed = reminderCapDecisions.get(noticeKey);
+      if (allowed === undefined) {
+        allowed = await claimDailyReminderSlot(item.sub.userType, item.sub.userId, now);
+        reminderCapDecisions.set(noticeKey, allowed);
+      }
+      if (!allowed) {
+        report.capped += 1;
+        report.cappedUsers.add(person);
+        continue;
+      }
+    }
+    if (canSendFcm) fcmItems.push(item);
+    else webItems.push(item);
   }
   if (toDefer.length > 0) {
-    const queued = await deferQuietPushes(toDefer, nextQuietHoursEnd(now));
+    const releaseAt = nextQuietHoursEnd(now);
+    const queued = await deferQuietPushes(toDefer, releaseAt, {
+      sendId: options.sendId ?? null,
+      templateId: options.templateId ?? null,
+      queuedAt: now.getTime(),
+    });
     if (queued) {
       report.deferred += toDefer.length;
       for (const item of toDefer) report.deferredUsers.add(`${item.sub.userType}:${item.sub.userId}`);
-      log.info({ event: "push.quiet_deferred", count: toDefer.length, releaseAt: nextQuietHoursEnd(now).toISOString() }, "Held non-urgent pushes until morning");
+      log.info({ event: "push.quiet_deferred", count: toDefer.length, releaseAt: releaseAt.toISOString() }, "Held non-urgent pushes until morning");
     } else {
-      for (const item of toDefer) {
-        if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
-        else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
-      }
+      report.failed += toDefer.length;
+      report.errors["quiet_hours/redis_unavailable"] = (report.errors["quiet_hours/redis_unavailable"] ?? 0) + toDefer.length;
+      log.warn({ event: "push.quiet_defer_dropped", count: toDefer.length }, "Skipped non-urgent pushes during quiet hours because Redis is unavailable");
     }
   }
   report.devices = fcmItems.length + webItems.length;
@@ -531,7 +737,7 @@ export async function sendPushBatch(
     );
   }
 
-  if (report.devices > 0 || report.failed > 0) {
+  if (report.devices > 0 || Object.keys(refused).length > 0) {
     await recordSends("push", report.sent, refused);
     try {
       await recordDeviceOutcomes(sentIds, removeIds, failedByCode);
@@ -542,7 +748,7 @@ export async function sendPushBatch(
   // Ids and counts only: a token lets anyone holding the server key push to that phone.
   const level = report.failed > report.sent ? "warn" : "info";
   log[level](
-    { event: "push.delivery", type: notifications[0]!.type, devices: report.devices, sent: report.sent, failed: report.failed, deferred: report.deferred, removed: report.removed, errors: report.errors },
+    { event: "push.delivery", type: notifications[0]!.type, devices: report.devices, sent: report.sent, failed: report.failed, deferred: report.deferred, capped: report.capped, removed: report.removed, errors: report.errors },
     "Push delivery",
   );
   return report;
@@ -751,7 +957,7 @@ async function triggerTemplateNotificationsBatch(
 
   // Bulk send push notifications
   if (pushBatchList.length > 0) {
-    const report = await sendPushBatch(pushBatchList);
+    const report = await sendPushBatch(pushBatchList, { templateId: template.id });
     await markUnreachedLogs(template.id, runStartedAt, pushedUsers, report);
   }
   return inAppInserts.length;
@@ -784,7 +990,26 @@ async function markUnreachedLogs(
       );
     }
   }
-  const unreached = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`) && !report.deferredUsers.has(`${user.type}:${user.id}`));
+  const capped = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`) && !report.deferredUsers.has(`${user.type}:${user.id}`) && report.cappedUsers.has(`${user.type}:${user.id}`));
+  if (capped.length > 0) {
+    for (const userType of ["oauth", "local"]) {
+      const ids = capped.filter((user) => user.type === userType).map((user) => user.id);
+      await forIdChunks(ids, (chunk) =>
+        db
+          .update(notificationLogs)
+          .set({ status: "sent", sentVia: "in_app" })
+          .where(
+            and(
+              templateId === null ? isNull(notificationLogs.templateId) : eq(notificationLogs.templateId, templateId),
+              eq(notificationLogs.userType, userType),
+              inArray(notificationLogs.userId, chunk),
+              gte(notificationLogs.sentAt, after),
+            ),
+          ),
+      );
+    }
+  }
+  const unreached = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`) && !report.deferredUsers.has(`${user.type}:${user.id}`) && !report.cappedUsers.has(`${user.type}:${user.id}`));
   if (unreached.length === 0) return;
   const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
   for (const userType of ["oauth", "local"]) {
@@ -885,17 +1110,21 @@ export async function triggerEventNotification(
     const subs = await db.select().from(pushSubscriptions).where(
         and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.userType, user.type))
     );
-    const report = await sendPushBatch(subs.map((sub) => ({ sub, title, body, actionUrl, type: eventType, lang })));
+    const report = await sendPushBatch(
+      subs.map((sub) => ({ sub, title, body, actionUrl, type: eventType, lang })),
+      { templateId: template.id },
+    );
     const reached = report.reachedUsers.size > 0;
     const deferredOnly = !reached && report.deferred > 0 && report.devices === 0;
+    const cappedOnly = !reached && !deferredOnly && report.capped > 0 && report.devices === 0;
 
     await db.insert(notificationLogs).values({
       templateId: template.id,
       userId: user.id,
       userType: user.type,
-      sentVia: subs.length > 0 ? "push" : "in_app",
-      status: subs.length > 0 && !reached ? (deferredOnly ? "queued" : "failed") : "sent",
-      errorMessage: subs.length > 0 && !reached && !deferredOnly
+      sentVia: subs.length > 0 && !cappedOnly ? "push" : "in_app",
+      status: subs.length > 0 && !reached && !cappedOnly ? (deferredOnly ? "queued" : "failed") : "sent",
+      errorMessage: subs.length > 0 && !reached && !deferredOnly && !cappedOnly
         ? Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null
         : null,
       ...(options?.sentAt ? { sentAt: options.sentAt } : {}),

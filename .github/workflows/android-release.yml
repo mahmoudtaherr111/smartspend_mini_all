@@ -104,7 +104,7 @@ jobs:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           set -euo pipefail
-          CLEAN_B64="$(printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\r\n ')"
+          CLEAN_B64="$(printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '[:space:]')"
           if [ -n "$CLEAN_B64" ]; then
             OUT="app/android/app/google-services.json"
             printf '%s' "$CLEAN_B64" | base64 --decode > "$OUT"

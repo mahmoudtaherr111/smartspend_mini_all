@@ -4,7 +4,7 @@
  * admins' notice are fakes.
  */
 import { and, eq, inArray } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushed: Array<{ token: string; title: string; url: string }> = [];
 const fcm = vi.hoisted(() => {
@@ -37,9 +37,10 @@ vi.mock("../api/services/firebase", () => ({
 }));
 
 const { coachingPlans, coachingSteps, inAppNotifications, localUsers, pushSubscriptions, systemSettings, userProfiles, whatsappContacts, whatsappMessages } = await import("../db/schema");
+const { businessDateKey, parseBusinessInstant } = await import("../api/lib/app-time");
 const { invalidateSettingsCache } = await import("../api/lib/settings-cache");
 const { db } = await import("../api/queries/connection");
-const { sendPushToUser } = await import("../api/notification-engine");
+const { dailyReminderCapKey, sendPushToUser } = await import("../api/notification-engine");
 const { deliverDueReminders } = await import("../api/services/coach/plans");
 const { applyStatus, enqueueMessage, processOutbox, recordInbound } = await import("../api/lib/whatsapp/outbox");
 const { watchOperations } = await import("../api/services/admin-alerts");
@@ -68,7 +69,27 @@ async function clean() {
   await db.delete(whatsappMessages).where(inArray(whatsappMessages.recipient, [phone]));
   await db.delete(localUsers).where(eq(localUsers.id, person.userId));
   const redis = await getRedisClient();
-  if (redis) for (const key of await redis.keys("health:*")) await redis.del(key);
+  if (redis) {
+    for (const key of await redis.keys("health:*")) await redis.del(key);
+    for (const key of await redis.keys(`push:daily_reminders:*:${person.userType}:${person.userId}`)) await redis.del(key);
+  }
+}
+
+async function clearDailyReminderCap() {
+  const redis = await getRedisClient();
+  if (!redis) return;
+  await redis.del(dailyReminderCapKey(person.userType, person.userId, businessDateKey()));
+}
+
+async function withDaytimeCairo(run: () => Promise<void>) {
+  const daytime = parseBusinessInstant(`${businessDateKey()}T12:00`);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(daytime);
+  try {
+    await run();
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 const account = () =>
@@ -88,48 +109,50 @@ const agreed = () => db.insert(whatsappContacts).values({ ...person, waNumber: p
 
 describe("what a person agreed to receive", () => {
   beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-30T10:00:00Z")); // 12:00 Cairo (outside quiet hours)
     await clean();
     await account();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
   });
   afterAll(clean);
 
   itWithDatabase("a default account gets no offer and no announcement on its phone, and everything about itself", async () => {
-    await device();
-    for (const type of ["pro_conversion_streak", "admin_broadcast", "manual_scheduled"]) await push(type);
-    expect(pushed).toEqual([]);
-    for (const type of ["service_notice", "subscription_ending", "expense_receipt", "commitment_due", "inactivity_reminder", "budget_exceeded"]) await push(type);
-    expect(pushed.map((item) => item.title)).toEqual(["service_notice", "subscription_ending", "expense_receipt", "commitment_due", "inactivity_reminder", "budget_exceeded"]);
+    await withDaytimeCairo(async () => {
+      await device();
+      for (const type of ["pro_conversion_streak", "admin_broadcast", "manual_scheduled"]) await push(type);
+      expect(pushed).toEqual([]);
+      for (const type of ["service_notice", "subscription_ending", "expense_receipt", "commitment_due", "inactivity_reminder", "budget_exceeded"]) await push(type);
+      expect(pushed.map((item) => item.title)).toEqual(["service_notice", "subscription_ending", "expense_receipt", "commitment_due", "inactivity_reminder", "budget_exceeded"]);
+    });
   });
 
   itWithDatabase("each switch stops its own notices and no other", async () => {
-    await device();
-    const types = ["budget_near_limit", "commitment_due", "coach_reminder", "dormant_reactivation", "admin_broadcast", "subscription_ending"];
-    const expected: Record<string, string[]> = {
-      notifyBudgets: ["budget_near_limit"],
-      notifyPayments: ["commitment_due", "coach_reminder"],
-      notifyDaily: ["dormant_reactivation"],
-      notifyOffers: ["admin_broadcast"],
-    };
-    for (const [preference, stopped] of Object.entries(expected)) {
-      await prefer({ notifyOffers: true, [preference]: false });
-      pushed.length = 0;
-      for (const type of types) await push(type);
-      expect(types.filter((type) => !pushed.some((item) => item.title === type)), preference).toEqual(stopped);
-    }
+    await withDaytimeCairo(async () => {
+      await device();
+      const types = ["budget_near_limit", "commitment_due", "coach_reminder", "dormant_reactivation", "admin_broadcast", "subscription_ending"];
+      const expected: Record<string, string[]> = {
+        notifyBudgets: ["budget_near_limit"],
+        notifyPayments: ["commitment_due", "coach_reminder"],
+        notifyDaily: ["dormant_reactivation"],
+        notifyOffers: ["admin_broadcast"],
+      };
+      for (const [preference, stopped] of Object.entries(expected)) {
+        await clearDailyReminderCap();
+        await prefer({ notifyOffers: true, [preference]: false });
+        pushed.length = 0;
+        for (const type of types) await push(type);
+        expect(types.filter((type) => !pushed.some((item) => item.title === type)), preference).toEqual(stopped);
+      }
+    });
   });
 
   itWithDatabase("a plan step's reminder is pushed once and opens the calendar", async () => {
-    await device();
-    const [{ id: planId }] = await db.insert(coachingPlans).values({ ...person, title: "خطة", status: "active", source: "chat" } as never).$returningId();
-    await db.insert(coachingSteps).values({ ...person, planId, title: "خطوة", position: 1, status: "pending", remindAt: new Date(Date.now() - 1000), reminderStatus: "scheduled", reminderRevision: 1 } as never);
-    await deliverDueReminders();
-    await deliverDueReminders();
-    expect(pushed).toMatchObject([{ title: "تذكير بخطتك", url: "/calendar" }]);
+    await withDaytimeCairo(async () => {
+      await device();
+      const [{ id: planId }] = await db.insert(coachingPlans).values({ ...person, title: "خطة", status: "active", source: "chat" } as never).$returningId();
+      await db.insert(coachingSteps).values({ ...person, planId, title: "خطوة", position: 1, status: "pending", remindAt: new Date(Date.now() - 1000), reminderStatus: "scheduled", reminderRevision: 1 } as never);
+      await deliverDueReminders();
+      await deliverDueReminders();
+      expect(pushed).toMatchObject([{ title: "تذكير بخطتك", url: "/calendar" }]);
+    });
   });
 
   itWithDatabase("a stop sentence stops offers only; stopping everything is asked first, then done", async () => {

@@ -124,7 +124,7 @@ async function wordsFor(send: Send, people: Person[]) {
 }
 
 /** Sends the push of people whose row is queued, and writes on each row and on the send what became of it. */
-async function push(send: Send, people: Person[]): Promise<number> {
+async function push(send: Send, people: Person[], now?: Date): Promise<number> {
   if (!people.length) return 0;
   const rowsOf = (list: Person[], status: string) => and(eq(notificationLogs.sendId, send.id), eq(notificationLogs.status, status),
     or(...(["oauth", "local"] as const).map((type) => {
@@ -137,13 +137,24 @@ async function push(send: Send, people: Person[]): Promise<number> {
   const wordsOf = await wordsFor(send, people);
   const reachable = new Map(people.map((person) => [personKey(person), (devices.get(personKey(person)) ?? []).filter((sub) => !device || device === "all" || sub.deviceType === device)]));
   const items = people.flatMap((person) => reachable.get(personKey(person))!.map((sub) => ({ ...wordsOf(person), actionUrl: send.actionUrl, type: send.type, sub })));
-  const report = items.length ? await sendPushBatch(items) : emptyDeliveryReport();
-  // Someone who switched this kind off has it in the bell only, like someone with no phone.
-  const bellOnly = (person: Person) => reachable.get(personKey(person))!.length === 0 || report.muted.has(personKey(person));
-  const missed = people.filter((person) => !bellOnly(person) && !report.reachedUsers.has(personKey(person)));
+  const report = items.length
+    ? await sendPushBatch(items, { now, sendId: send.id, templateId: send.templateId })
+    : emptyDeliveryReport();
+  // Someone who switched this kind off (or reached today's reminder cap) has it in the bell only, like someone with no phone.
+  const bellOnly = (person: Person) =>
+    reachable.get(personKey(person))!.length === 0 ||
+    report.muted.has(personKey(person)) ||
+    report.cappedUsers.has(personKey(person));
+  const deferred = people.filter(
+    (person) => !bellOnly(person) && !report.reachedUsers.has(personKey(person)) && report.deferredUsers.has(personKey(person)),
+  );
+  const missed = people.filter(
+    (person) => !bellOnly(person) && !report.reachedUsers.has(personKey(person)) && !report.deferredUsers.has(personKey(person)),
+  );
   const inBellOnly = people.filter(bellOnly);
   const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
   await db.transaction(async (tx) => {
+    if (deferred.length) await tx.update(notificationLogs).set({ status: "queued" }).where(rowsOf(deferred, "sending"));
     if (missed.length) await tx.update(notificationLogs).set({ status: "failed", errorMessage }).where(rowsOf(missed, "sending"));
     if (inBellOnly.length) await tx.update(notificationLogs).set({ status: "sent", sentVia: "in_app" }).where(rowsOf(inBellOnly, "sending"));
     await tx.update(notificationLogs).set({ status: "sent" }).where(rowsOf(people, "sending"));
@@ -157,7 +168,7 @@ async function push(send: Send, people: Person[]): Promise<number> {
 }
 
 /** Sends one message to its end, or until the server stops. Nothing when another process holds it. */
-export async function runSend(id: number, options: { pauseMs?: number } = {}): Promise<void> {
+export async function runSend(id: number, options: { pauseMs?: number; now?: Date } = {}): Promise<void> {
   const free = or(isNull(notificationSends.leaseUntil), lte(notificationSends.leaseUntil, new Date()));
   const taken = await db.update(notificationSends).set({ status: "sending", leaseUntil: new Date(Date.now() + LEASE_MS) })
     .where(and(eq(notificationSends.id, id), inArray(notificationSends.status, ["queued", "sending"]), free));
@@ -168,7 +179,7 @@ export async function runSend(id: number, options: { pauseMs?: number } = {}): P
   const ofState = (status: string) => and(eq(notificationLogs.sendId, id), eq(notificationLogs.status, status));
   await db.update(notificationLogs).set({ status: "failed", errorMessage: "interrupted" }).where(ofState("sending"));
   const waiting = await db.select({ userId: notificationLogs.userId, userType: notificationLogs.userType }).from(notificationLogs).where(ofState("queued"));
-  await push(send, waiting as Person[]);
+  await push(send, waiting as Person[], options.now);
 
   const audience = send.audience as SendAudience;
   let position: { type: "oauth" | "local"; id: number } = { type: send.cursorType === "local" ? "local" : "oauth", id: send.cursorId };
@@ -198,7 +209,7 @@ export async function runSend(id: number, options: { pauseMs?: number } = {}): P
     });
     if (!mine) return;
     position = next;
-    const devices = await push(send, people);
+    const devices = await push(send, people, options.now);
     if (devices > 0 && people.length === PEOPLE_PER_BATCH) await new Promise((resolve) => setTimeout(resolve, options.pauseMs ?? BATCH_PAUSE_MS));
   }
   // Stopping: the next run takes it at once.
@@ -219,7 +230,7 @@ export async function processNotificationSends(now = new Date(), options: { paus
     if (schedulerIsStopping()) return;
     if (quiet && !isUrgentNotificationType(type)) continue;
     try {
-      await runSend(id, options);
+      await runSend(id, { ...options, now });
     } catch (err) {
       // It keeps its position; the next run goes on from there. The others are not held back by it.
       log.error({ err, event: "notification_sends.failed", sendId: id }, "A message to many people stopped before its end");

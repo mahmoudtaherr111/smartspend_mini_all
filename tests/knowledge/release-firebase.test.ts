@@ -34,6 +34,7 @@ describe("release Firebase config checks", () => {
     expect(text).toContain("GOOGLE_SERVICES_JSON_B64");
     expect(text).toContain("google-services.json");
     expect(text).toContain("project_info");
+    expect(text).toContain('tr -d \'[:space:]\'');
     expect(text).toContain('elif [ "$STORE_RUN" = "true" ]; then');
   });
 
@@ -42,6 +43,7 @@ describe("release Firebase config checks", () => {
     expect(text).toContain("GOOGLE_SERVICE_INFO_PLIST_B64");
     expect(text).toContain("GoogleService-Info.plist");
     expect(text).toContain("GOOGLE_APP_ID");
+    expect(text).toContain('tr -d \'[:space:]\'');
     expect(text).toContain('elif [ "$STORE_RUN" = "true" ]; then');
   });
 });

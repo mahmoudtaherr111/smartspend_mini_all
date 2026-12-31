@@ -37,15 +37,35 @@ class BankCaptureCard extends ConsumerStatefulWidget {
 
 class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
   late final AppLifecycleListener _lifecycle;
+  CaptureAccess? _lastAccess;
+  bool _offeredPushThisSession = false;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(
-      onResume: () => ref
-        ..invalidate(captureStatusProvider)
-        ..invalidate(capturePendingProvider),
-    );
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
+  }
+
+  Future<void> _onResume() async {
+    final wasNotGranted =
+        _lastAccess != null && _lastAccess != CaptureAccess.granted;
+    ref
+      ..invalidate(captureStatusProvider)
+      ..invalidate(capturePendingProvider);
+    if (!wasNotGranted || _offeredPushThisSession) return;
+    try {
+      final updated = await ref.read(captureStatusProvider.future);
+      if (!mounted) return;
+      _lastAccess = updated.access;
+      if (updated.connected &&
+          updated.access == CaptureAccess.granted &&
+          !_offeredPushThisSession) {
+        _offeredPushThisSession = true;
+        unawaited(offerPushAfterSave(context, ref));
+      }
+    } on Object {
+      // Status errors are surfaced by the card itself.
+    }
   }
 
   @override
@@ -60,6 +80,11 @@ class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
     final status = ref.watch(captureStatusProvider);
     final server = ref.watch(captureServerStatusProvider).value;
     final value = status.value;
+    if (value != null && _lastAccess == null) {
+      _lastAccess = value.access;
+    } else if (value != null && value.access != CaptureAccess.granted) {
+      _lastAccess = value.access;
+    }
     // An iPhone's More tab shows one entry that says what is next (decision 0069); the full card stays on the bank
     // messages page, with the switches.
     if (widget.compactWhenOn &&
@@ -241,7 +266,14 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
             SmartSpendButton(
               label: l10n.iosShortcutsConnectAction,
               busy: _busy,
-              onPressed: () => context.push(IosSetupScreen.path),
+              onPressed: () async {
+                await context.push(IosSetupScreen.path);
+                if (!context.mounted) return;
+                final updated = await ref.read(bankCaptureProvider).status();
+                if (context.mounted && updated.connected) {
+                  unawaited(offerPushAfterSave(context, ref));
+                }
+              },
             ),
           ] else ...[
             // The shortcuts are set up, added to and updated in their own steps (decision 0069).

@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { inAppNotifications } from "../db/schema";
 import { ADMIN_ALERT_URL } from "./services/admin-alerts";
 import { businessDateKey } from "./lib/app-time";
@@ -9,20 +9,41 @@ import { getSystemSettings } from "./lib/settings-cache";
 import { publicProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
 
+const PERSONAL_INBOX_WINDOW = 50;
+const ADMIN_INBOX_WINDOW = 30;
+
+async function countUnreadInWindow(scope: ReturnType<typeof and>, limit: number): Promise<number> {
+  const latest = db
+    .select({ isRead: inAppNotifications.isRead })
+    .from(inAppNotifications)
+    .where(scope)
+    .orderBy(desc(inAppNotifications.createdAt))
+    .limit(limit)
+    .as("latest_notifications");
+  const [row] = await db
+    .select({ count: sql<number>`COALESCE(SUM(CASE WHEN ${latest.isRead} = false THEN 1 ELSE 0 END), 0)` })
+    .from(latest);
+  return Number(row?.count ?? 0);
+}
+
 async function unreadNotificationCount(user: { id: number; type: string; role?: string | null }): Promise<number> {
-  const scope = and(
+  const ownerScope = and(
     eq(inAppNotifications.userId, user.id),
     eq(inAppNotifications.userType, user.type),
-    eq(inAppNotifications.isRead, false),
-    user.role === "admin"
-      ? undefined
-      : or(isNull(inAppNotifications.actionUrl), ne(inAppNotifications.actionUrl, ADMIN_ALERT_URL)),
   );
-  const [row] = await db
-    .select({ count: sql<number>`COUNT(*)` })
-    .from(inAppNotifications)
-    .where(scope);
-  return Number(row?.count ?? 0);
+  const personalScope = and(
+    ownerScope,
+    or(isNull(inAppNotifications.actionUrl), ne(inAppNotifications.actionUrl, ADMIN_ALERT_URL)),
+  );
+  if (user.role !== "admin") {
+    return countUnreadInWindow(personalScope, PERSONAL_INBOX_WINDOW);
+  }
+  const adminScope = and(ownerScope, eq(inAppNotifications.actionUrl, ADMIN_ALERT_URL));
+  const [personalUnread, adminUnread] = await Promise.all([
+    countUnreadInWindow(personalScope, PERSONAL_INBOX_WINDOW),
+    countUnreadInWindow(adminScope, ADMIN_INBOX_WINDOW),
+  ]);
+  return personalUnread + adminUnread;
 }
 
 export const appConfigRouter = router({

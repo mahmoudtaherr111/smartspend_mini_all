@@ -2,6 +2,7 @@ package com.smartspend.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -101,17 +102,32 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notificationsChannelName).setMethodCallHandler { call, result ->
             if (call.method == "openNotificationSettings") {
-                val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                val primaryIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                         putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                     }
                 } else {
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.fromParts("package", packageName, null)
+                    appDetailsIntent
+                }
+                val opened = try {
+                    startActivity(primaryIntent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    if (primaryIntent !== appDetailsIntent) {
+                        try {
+                            startActivity(appDetailsIntent)
+                            true
+                        } catch (_: ActivityNotFoundException) {
+                            false
+                        }
+                    } else {
+                        false
                     }
                 }
-                startActivity(settingsIntent)
-                result.success(true)
+                result.success(opened)
             } else {
                 result.notImplemented()
             }
