@@ -3685,18 +3685,10 @@ model {
       }
     }
     job-catch-up = job 'job-catch-up' {
-      technology 'cron 7 * * * *'
+      technology 'cron 7 * * * *, once at boot'
       description 'Scheduled in api/boot.ts.'
       metadata {
-        schedule '7 * * * *'
-        file 'api/boot.ts'
-      }
-    }
-    job-catch-up = job 'job-catch-up' {
-      technology 'once at boot'
-      description 'Scheduled in api/boot.ts.'
-      metadata {
-        schedule 'once at boot'
+        schedule '7 * * * *, once at boot'
         file 'api/boot.ts'
       }
     }
