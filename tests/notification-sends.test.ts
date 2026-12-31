@@ -35,10 +35,11 @@ vi.mock("../api/notification-engine", async (original) => {
 const { adminAuditLogs, inAppNotifications, localUsers, notificationLogs, notificationSends, notificationTemplates, pushSubscriptions, userProfiles, users } = await import("../db/schema");
 const { adminRouter } = await import("../api/admin-router");
 const { businessDateKey, parseBusinessInstant } = await import("../api/lib/app-time");
-const { checkAndTriggerSmartActivityNotifications } = await import("../api/notification-engine");
+const { checkAndTriggerSmartActivityNotifications, QUIET_PUSH_QUEUE_KEY } = await import("../api/notification-engine");
+const { getRedisClient } = await import("../api/lib/redis-client");
 const { db } = await import("../api/queries/connection");
 const { addDays } = await import("../api/services/coach/schedule");
-const { processNotificationSends } = await import("../api/services/notification-sends");
+const { processNotificationSends, queueSend, runSend } = await import("../api/services/notification-sends");
 
 const PEOPLE = 3000;
 const FIRST = 7_400_001;
@@ -159,16 +160,37 @@ describe.runIf(ready)("a message to 3,000 people", () => {
     expect([...(await bell()).keys()]).toEqual([`local:${FIRST}`]);
   });
 
+  it("writes status queued rather than failed when runSend defers a non-urgent send during quiet hours", async () => {
+    const sendId = await queueSend({
+      requestKey: "synthetic-quiet-log-1",
+      type: "admin_broadcast",
+      titleAr: "عرض",
+      bodyAr: "تفاصيل",
+      actionUrl: "/notifications",
+      audience: { person: { userId: FIRST + 2, userType: "local" } },
+    });
+    await db.insert(userProfiles).values({ userId: FIRST + 2, userType: "local", preferences: { notifyOffers: true } });
+    const at0300 = parseBusinessInstant(`${businessDateKey()}T03:00`);
+    await runSend(sendId, { pauseMs: 0, now: at0300 });
+    expect(pushed).toHaveLength(0);
+    const [logRow] = await db.select().from(notificationLogs).where(eq(notificationLogs.sendId, sendId));
+    expect(logRow).toMatchObject({ status: "queued" });
+    const redis = await getRedisClient();
+    if (redis) await redis.del(QUIET_PUSH_QUEUE_KEY);
+    await db.delete(userProfiles).where(and(eq(userProfiles.userId, FIRST + 2), eq(userProfiles.userType, "local")));
+  });
+
   it("sends a scheduled message once, though it is switched on again", async () => {
-    const [{ id }] = await db.insert(notificationTemplates).values({ name: "عرض", eventType: "manual_scheduled", titleTemplateAr: "عرض", bodyTemplateAr: "نص", sendAt: new Date(Date.now() - 60_000), isActive: true, targetSegment: JSON.stringify({ plan: "free", device: "ios" }) }).$returningId();
-    await processNotificationSends(new Date(), quick);
+    const daytime = parseBusinessInstant(`${businessDateKey()}T12:00`);
+    const [{ id }] = await db.insert(notificationTemplates).values({ name: "عرض", eventType: "manual_scheduled", titleTemplateAr: "عرض", bodyTemplateAr: "نص", sendAt: new Date(daytime.getTime() - 60_000), isActive: true, targetSegment: JSON.stringify({ plan: "free", device: "ios" }) }).$returningId();
+    await processNotificationSends(daytime, quick);
     expect([...(await bell()).values()].filter((titles) => titles.length !== 1)).toEqual([]);
     // Only iPhones were to get the push, and nobody here has one.
     expect(pushed).toHaveLength(0);
     expect((await db.select().from(notificationTemplates).where(eq(notificationTemplates.id, id)))[0].isActive).toBe(false);
     await expect(admin.toggleNotificationTemplate({ id, isActive: true })).rejects.toThrow("معاد جديد");
     await db.update(notificationTemplates).set({ isActive: true }).where(eq(notificationTemplates.id, id));
-    await processNotificationSends(new Date(), quick);
+    await processNotificationSends(daytime, quick);
     expect((await bell()).get(`local:${FIRST}`)).toEqual(["عرض"]);
   }, 120_000);
 });

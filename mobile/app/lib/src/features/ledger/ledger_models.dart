@@ -1061,3 +1061,31 @@ final class CategoryPreview {
   final String subCategory;
   final int itemCount;
 }
+
+/// A linked commitment settlement adjusted when its transaction's amount was lowered (`expense.update`).
+final class AdjustedCommitment {
+  const AdjustedCommitment({
+    required this.cashflowId,
+    required this.title,
+    required this.dueDay,
+    required this.previousAmount,
+    required this.amount,
+  });
+
+  factory AdjustedCommitment.fromJson(Map<String, Object?> json) =>
+      AdjustedCommitment(
+        cashflowId:
+            optionalInt(json, 'cashflowId', type: 'AdjustedCommitment') ?? 0,
+        title: optionalString(json, 'title', type: 'AdjustedCommitment') ?? '',
+        dueDay:
+            optionalString(json, 'dueDay', type: 'AdjustedCommitment') ?? '',
+        previousAmount: readAmount(json['previousAmount']) ?? 0,
+        amount: readAmount(json['amount']) ?? 0,
+      );
+
+  final int cashflowId;
+  final String title;
+  final String dueDay;
+  final num previousAmount;
+  final num amount;
+}

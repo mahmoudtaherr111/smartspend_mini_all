@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
@@ -33,31 +34,59 @@ class _NotificationInboxScreenState
 
   String _dateGroupKey(DateTime dt, AppLocalizations l10n) {
     final now = cairoNow();
-    final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(dt.year, dt.month, dt.day);
+    final itemTime = cairoNow(dt);
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final target = DateTime.utc(itemTime.year, itemTime.month, itemTime.day);
     final diff = today.difference(target).inDays;
 
-    if (diff == 0) return l10n.notificationsToday;
+    if (diff <= 0) return l10n.notificationsToday;
     if (diff == 1) return l10n.notificationsYesterday;
     if (diff <= 7) return l10n.notificationsThisWeek;
     return l10n.notificationsOlder;
   }
 
-  Future<void> _handleTap(InAppNotificationItem item) async {
-    if (!item.isRead) {
-      await ref.read(notificationsRepositoryProvider).markRead(item.id);
-      ref.invalidate(inAppNotificationsProvider);
+  Future<void> _markReadInBackground(
+    NotificationsRepository repo,
+    ProviderContainer container,
+    int id,
+  ) async {
+    try {
+      await repo.markRead(id);
+      container.invalidate(inAppNotificationsProvider);
+    } on Object {
+      // Offline or transient failure: navigation already happened, and the item stays unread for the next tap.
     }
+  }
 
+  void _handleTap(InAppNotificationItem item) {
+    final repo = ref.read(notificationsRepositoryProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     final targetRoute = resolveAppRoute(item.actionUrl);
-    if (!mounted || targetRoute == null) return;
-
-    openAppRoute(GoRouter.of(context), targetRoute);
+    if (targetRoute != null) {
+      openAppRoute(GoRouter.of(context), targetRoute);
+    }
+    if (!item.isRead) {
+      unawaited(_markReadInBackground(repo, container, item.id));
+    }
   }
 
   Future<void> _markAllRead() async {
-    await ref.read(notificationsRepositoryProvider).markAllRead();
-    ref.invalidate(inAppNotificationsProvider);
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref.read(notificationsRepositoryProvider).markAllRead();
+      if (mounted) ref.invalidate(inAppNotificationsProvider);
+    } on ApiNetworkException catch (e) {
+      if (mounted) showSmartSpendNotice(context, e.message);
+    } on ApiException catch (e) {
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          e.message.isNotEmpty ? e.message : l10n.genericActionFailed,
+        );
+      }
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
+    }
   }
 
   @override
@@ -213,7 +242,7 @@ class _NotificationInboxScreenState
                                   item.actionUrl,
                                 );
                                 final clockLabel = words.clock(
-                                  item.createdAt.toLocal(),
+                                  cairoNow(item.createdAt),
                                 );
 
                                 return ListTile(

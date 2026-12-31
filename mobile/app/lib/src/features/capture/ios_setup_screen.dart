@@ -13,6 +13,7 @@ import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../infrastructure/data_stored_screen.dart';
+import '../notifications/push_permission_offer.dart';
 import '../wallets/wallets_screen.dart';
 import 'capture_api.dart';
 import 'capture_consent_text.dart';
@@ -55,6 +56,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
   final Set<String> _picked = {};
   bool _awaitingReturn = false;
   bool _busy = false;
+  bool _offeredPush = false;
   late final AppLifecycleListener _lifecycle;
 
   String? get _word => _index < _queue.length ? _queue[_index] : null;
@@ -239,14 +241,19 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
       turnedOn: {...preferences.iosShortcutsTurnedOn, word}.toList(),
     );
     if (!mounted) return;
+    final completed = _index + 1 >= _queue.length;
     setState(() {
-      if (_index + 1 < _queue.length) {
+      if (!completed) {
         _index++;
         _step = _Step.add;
       } else {
         _step = _Step.done;
       }
     });
+    if (completed && !_offeredPush) {
+      _offeredPush = true;
+      unawaited(offerPushAfterSave(context, ref));
+    }
   }
 
   @override

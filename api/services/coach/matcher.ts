@@ -59,6 +59,7 @@ export interface MatchCommitment {
   title: string;
   kind: string;
   contactId: number | null;
+  contactName?: string | null;
   beneficiaryName?: string | null;
   provider?: string | null;
   /** Other names of the same thing: a known subscription's English and Arabic names and statement tokens. */
@@ -103,6 +104,40 @@ const PRICE_DRIFT = new Decimal("0.15");
 const PRICED_KINDS = new Set(["subscription", "bill"]);
 /** The word that names rent whoever the landlord is. */
 const RENT_WORDS = new Set(["ايجار", "اجار", "rent"]);
+/** Words that can accompany «إيجار» and still mean the home rent (not a car, shop or pitch). */
+const HOME_RENT_WORDS = new Set([
+  "شقه", "شقتي", "شقتنا", "بيت", "بيتي", "بيتنا", "منزل", "سكن", "سكني", "صاحب", "مالك",
+  "apartment", "flat", "home", "house", "housing",
+  "يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يونيه", "يوليو", "يوليه", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر",
+  "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+]);
+
+/**
+ * Whether a sentence that contains «إيجار» names nothing other than home rent, a month, or this rent's own title /
+ * landlord. «ايجار العربية في الساحل», «ايجار المحل» or «ايجار ملعب الكورة» carry other nouns, so they ask instead of
+ * auto-linking to home rent.
+ */
+function isHomeRentOnly(tokens: string[], commitment: MatchCommitment): boolean {
+  const allowed = new Set<string>([
+    ...RENT_WORDS,
+    ...HOME_RENT_WORDS,
+    ...matchTokens(commitment.title),
+    ...matchTokens(commitment.contactName ?? ""),
+    ...matchTokens(commitment.beneficiaryName ?? ""),
+    ...matchTokens(commitment.provider ?? ""),
+  ]);
+  for (const token of tokens) {
+    if (/^\d+$/.test(token)) continue;
+    if (said(token, allowed)) continue;
+    if (token.length >= 3 && /^[وبلف]/u.test(token)) {
+      const stripped = token.slice(1).replace(/^(ال)(?=\p{L}{3,})/u, "");
+      if (said(stripped, allowed)) continue;
+    }
+    return false;
+  }
+  return true;
+}
 
 /** Kinds whose name is an ordinary noun ("الشقة", "التلاجة"): the sentence must also say it is an installment. */
 const INSTALLMENT_KINDS = new Set(["installment", "loan", "property"]);
@@ -218,7 +253,7 @@ function nearestOpen(eligible: OpenDue[], day: string): OpenDue | undefined {
   return near[0] ?? eligible[0];
 }
 
-function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<string>): Scored {
+function score(commitment: MatchCommitment, payment: MatchPayment, tokens: string[], words: Set<string>): Scored {
   // Rule 5: open, up to ten days early or any time late; an undated debt is always open.
   const latest = addDays(payment.day, 10);
   const byPerson = commitment.kind === "debt" && commitmentPersonMatched(commitment, payment);
@@ -229,11 +264,16 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
     strong = true;
     total += 3;
   }
+  const rentExtraNoun = commitment.kind === "rent" && !isHomeRentOnly(tokens, commitment);
   for (const hint of commitment.hints) {
     if (hint.weight <= 0) continue;
     if (hint.kind === "phrase" && tokensIn(hint.value.split(" "), words)) {
-      strong = true;
-      total += 3;
+      const hintTokens = new Set(hint.value.split(" "));
+      const rentCovered = !rentExtraNoun || tokens.every((token) => /^\d+$/.test(token) || said(token, hintTokens));
+      if (rentCovered) {
+        strong = true;
+        total += 3;
+      }
     }
     if (hint.kind === "sender" && payment.sender && hint.value === payment.sender) {
       // A bank's sender can be shared by every payment it reports.
@@ -246,12 +286,23 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
   const suggested = payment.suggestedCashflowId === commitment.id && !needsCue;
   if (!needsCue && (namedIn(commitment.title, words) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words))
     || runNamed([commitment.title, ...(commitment.aliases ?? [])], payment.text))) {
-    strong = true;
-    total += 3;
+    // Rent titles like «إيجار» or «إيجار الشقة» must still pass `isHomeRentOnly` so extra nouns or other landlords
+    // («إيجار شقة الساحل», «إيجار المحل», «إيجار الشقة لعم أحمد») ask instead of auto-linking.
+    if (rentExtraNoun) {
+      total += 1;
+    } else {
+      strong = true;
+      total += 3;
+    }
   } else if (commitment.kind === "rent" && [...RENT_WORDS].some((word) => words.has(word))) {
-    // «دفعت الإيجار» names the rent; the caller already refused a payment to a different person (`canPayCashflow`).
-    strong = true;
-    total += 3;
+    // «دفعت الإيجار» names the home rent only when nothing else follows it besides home words, the month or the
+    // landlord; «ايجار العربية» or «ايجار المحل» is a weaker sign that asks rather than auto-linking.
+    if (!rentExtraNoun) {
+      strong = true;
+      total += 3;
+    } else {
+      total += 1;
+    }
   } else if (titleTokens.some((token) => said(token, words))) {
     total += 1;
   }
@@ -286,7 +337,7 @@ export function decideMatch(payment: MatchPayment, commitments: MatchCommitment[
   const amount = cents(payment.amount);
   if (amount.lte(0)) return { status: "none" };
   const fits = (due: OpenDue | undefined) => due?.remaining != null && cents(due.remaining).eq(amount);
-  const scored = commitments.map((commitment) => score(commitment, payment, words)).filter((item) => item.eligible.length > 0);
+  const scored = commitments.map((commitment) => score(commitment, payment, tokens, words)).filter((item) => item.eligible.length > 0);
   // Rule 1: among commitments with an equal sign, the one whose amount is exactly the payment comes first.
   const signed = scored.filter((item) => item.score > 0 || item.suggested)
     .map((item) => ({ ...item, nearest: nearestOpen(item.eligible, payment.day)! }))

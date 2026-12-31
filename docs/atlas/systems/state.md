@@ -10,18 +10,18 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-29 3c3cb2ed | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-31 1d4806f6 | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-29 3d72fff1 | 2026-12-29 c286fffd | 11 | — | — | 9 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-27 cba41798 | 2026-12-27 cba41798 | 13 | — | — | 8 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 cba41798 | 2026-12-30 b2e71a06 | 14 | — | — | 2 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-31 1d4806f6 | 2026-12-27 cba41798 | 13 | — | — | 8 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-31 1d4806f6 | 2026-12-30 b2e71a06 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-30 036def78 | 2026-12-30 39deb1e0 | 12 | — | — | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-30 036def78 | 2026-12-30 39deb1e0 | 17 | — | — | 8 | — |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-30 b2e71a06 | 2026-12-30 b2e71a06 | 17 | **1** | — | 6 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 7 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-30 9f4f378e | 2026-12-29 c286fffd | 10 | — | — | 8 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-31 a30aaf22 | 2026-12-31 1d4806f6 | 17 | — | — | 8 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-31 af62d2cb | 2026-12-30 b2e71a06 | 17 | **1** | — | 6 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-30 86ac9ac0 | 2026-12-30 86ac9ac0 | 7 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-31 50ddb81a | 2026-12-31 50ddb81a | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-31 2b5003ae | 2026-12-30 39deb1e0 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-29 3d72fff1 | 2026-12-29 3d72fff1 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-31 2b5003ae | 2026-12-30 31b73b3c | 11 | — | — | — | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-31 af62d2cb | 2026-12-31 af62d2cb | 11 | — | — | — | 5 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 
@@ -104,7 +104,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 
 **Notifications and WhatsApp** — [docs/systems/notifications.md](../../systems/notifications.md)
 - No outbox for event pushes: each is sent by the code that caused it. A refused send is not retried (a busy Firebase loses it), and two sends of one event for one person are not stopped by a key. Planned: one notification outbox with a dedupe key and a dispatcher job, like the WhatsApp outbox.
-- No limit per person per day and no quiet hours; reminders and admin messages are not held at night.
+- Non-urgent reminder pushes are capped at 2 per user per Cairo day and held during quiet hours (22:00–09:00 Cairo), while non-reminder pushes (such as multiple distinct budget alerts or admin messages) have no combined daily cap yet.
 - Devices not seen for a long time are never pruned (Firebase suggests a month for staleness; Android expires a token after 270 days); a dead token is removed only when a send finds it dead.
 - Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
 - The logging reminder reaches whoever last recorded yesterday, so someone who signed up and never recorded gets none.

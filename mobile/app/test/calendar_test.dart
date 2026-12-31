@@ -583,4 +583,44 @@ void main() {
     expect(find.text(line), findsNothing);
     expect(app.preferences.preferences.paydayTip.done, isTrue);
   });
+
+  testWidgets(
+    'when commitments are turned off for the plan, the calendar hides commitment actions and does not query commitments.month',
+    (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(800, 1400);
+      final api = FakeApi();
+      _answerCalendarData(api);
+      api.answer(
+        'pro.myPlan',
+        (_) => {
+          'plan': 'free',
+          'role': 'user',
+          'features': {'commitments': false},
+        },
+      );
+      final app = TestApp(token: 'stored-token', api: api);
+      await app.pump(tester);
+      await tester.tap(find.text('تقويم').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('ضيف التزام أو دخل'), findsNothing);
+      expect(find.text('الالتزامات والدخل المتوقع'), findsNothing);
+      expect(find.text('إجمالي الالتزامات'), findsNothing);
+      expect(api.paths, isNot(contains('commitments.month')));
+
+      // Opening a day's transactions sheet must also skip commitments.month and hide dues.
+      await tester.tap(find.text('12').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DayTransactionsSheet), findsOneWidget);
+      expect(api.paths, isNot(contains('commitments.month')));
+      expect(find.text('عليك تدفع اليوم ده'), findsNothing);
+      expect(find.text('اتدفع اليوم ده'), findsNothing);
+    },
+  );
 }

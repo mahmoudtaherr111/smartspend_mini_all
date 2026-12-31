@@ -277,7 +277,7 @@ class LedgerApi {
     return data is List<Object?> ? samePaymentIn(data) : null;
   }
 
-  Future<void> update({
+  Future<List<AdjustedCommitment>> update({
     required int id,
     num? amount,
     String? type,
@@ -319,7 +319,15 @@ class LedgerApi {
         'personRelationship': ?relinkPerson.relationship,
       },
     };
-    await _client.mutate(Procedures.expense.update, input: input);
+    final data = await _client.mutate(Procedures.expense.update, input: input);
+    if (data is Map<String, Object?> &&
+        data['adjustedCommitments'] is List<Object?>) {
+      return [
+        for (final item in data['adjustedCommitments']! as List<Object?>)
+          if (item is Map<String, Object?>) AdjustedCommitment.fromJson(item),
+      ];
+    }
+    return const [];
   }
 
   /// Removes a saved transaction: `expense.delete`.

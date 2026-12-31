@@ -8,6 +8,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
+import '../commitments/commitment_api.dart';
 import '../wallets/wallet_models.dart';
 import '../wallets/wallet_providers.dart';
 import 'category_names.dart';
@@ -16,19 +17,40 @@ import 'ledger_providers.dart';
 import 'purpose_picker.dart';
 import 'taxonomy_catalog.dart';
 
-/// Opens the sheet that edits [entry] (REC-07 in .agents/mobile-program/features.json). Returns true when changes
-/// were saved on the server.
-Future<bool> showEditTransactionSheet(
+/// Opens the sheet that edits [entry] (REC-07 in .agents/mobile-program/features.json). Returns the adjusted linked
+/// commitments when saved on the server (empty when none were affected), or null when cancelled.
+Future<List<AdjustedCommitment>?> showEditTransactionSheet(
   BuildContext context, {
   required LedgerEntry entry,
 }) async {
-  final saved = await showSmartSpendSheet<bool>(
+  final adjusted = await showSmartSpendSheet<List<AdjustedCommitment>>(
     context: context,
     // The person opened the sheet to edit the amount: numbers show even while privacy mode hides amounts elsewhere.
     builder: (_) =>
         MoneyPrivacy(hidden: false, child: _EditTransactionSheet(entry: entry)),
   );
-  return saved ?? false;
+  if (adjusted != null && adjusted.isNotEmpty && context.mounted) {
+    showSmartSpendNotice(
+      context,
+      _adjustedCommitmentsNotice(context, adjusted),
+    );
+  }
+  return adjusted;
+}
+
+String _adjustedCommitmentsNotice(
+  BuildContext context,
+  List<AdjustedCommitment> adjusted,
+) {
+  final l10n = AppLocalizations.of(context);
+  final first = adjusted.first;
+  final amountText = moneyText(context, first.amount);
+  if (adjusted.length == 1) {
+    return first.amount > 0
+        ? l10n.editCommitmentTrimmed(first.title, amountText)
+        : l10n.editCommitmentUnlinked(first.title);
+  }
+  return l10n.editCommitmentsAdjusted(adjusted.length, first.title, amountText);
 }
 
 class _EditTransactionSheet extends ConsumerStatefulWidget {
@@ -249,7 +271,7 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                     0,
                   ).toIso8601String())
           : null;
-      await ref
+      final adjusted = await ref
           .read(ledgerApiProvider)
           .update(
             id: widget.entry.id,
@@ -292,7 +314,10 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
           );
       unawaited(SmartSpendHaptics.success());
       refreshLedger(ref);
-      if (mounted) Navigator.of(context).pop(true);
+      if (adjusted.isNotEmpty) {
+        refreshCommitments(ref);
+      }
+      if (mounted) Navigator.of(context).pop(adjusted);
     } on ApiException catch (error) {
       unawaited(SmartSpendHaptics.error());
       if (mounted) {
@@ -394,7 +419,7 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
         if (didPop) return;
         final discard = await _confirmDiscard(context);
         if (discard && context.mounted) {
-          Navigator.of(context).pop(false);
+          Navigator.of(context).pop();
         }
       },
       child: SmartSpendKeyboardAccessory(
@@ -623,7 +648,7 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                 variant: ButtonVariant.quiet,
                 onPressed: _saving
                     ? null
-                    : () => Navigator.of(context).maybePop(false),
+                    : () => Navigator.of(context).maybePop(),
               ),
             ],
           ),

@@ -20,7 +20,7 @@ import { honorificFor } from "./honorific";
 import { lastAskedAt, nextCallQuestion, questionLine } from "./profile-questions";
 import type { AdaptiveQuestion } from "../../adaptive-question-engine";
 import { spellDays, spellRelativeDay } from "./spoken";
-import { listCashflows, listSettlements } from "../../coach/cashflows";
+import { listCashflows, listSettlementsForSchedules } from "../../coach/cashflows";
 import { addDays, occurrences } from "../../coach/schedule";
 import { extractSpokenNumbers } from "./validator";
 
@@ -128,7 +128,7 @@ export async function loadCallSnapshot(
   const todayKey = businessDateKey(now);
   const cycleInput = { period: "salary_cycle" as const };
   const before = comparableBefore(cycleInput, ctx);
-  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier, picture, todayLines, yesterday] = await Promise.all([
+  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, commitmentWindow, top, earlier, picture, todayLines, yesterday] = await Promise.all([
     capture(() => firstNameOf(identity)),
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
@@ -141,8 +141,11 @@ export async function loadCallSnapshot(
     textMode ? Promise.resolve(null) : capture(() => lastAskedAt(identity.userId, identity.userType)),
     // Recorded commitments: tells the assistant what is actually in «التزاماتي» (versus unrecorded notes in memory)
     // and powers the upcoming-week due item without querying `scheduled_cashflows` twice.
-    capture(() => listCashflows(base)),
-    capture(() => listSettlements(base, todayKey, addDays(todayKey, 7))),
+    capture(async () => {
+      const rows = await listCashflows(base);
+      const dueSettlements = await listSettlementsForSchedules(base, rows, todayKey, addDays(todayKey, 7));
+      return { rows, dueSettlements };
+    }),
     // The questions nearly every money call asks (where it went, more than before?) answered here, each saves the
     // model a tool call and so a whole response that re-reads the context.
     // Every line, merged by category below: the breakdown names purposes, and «أكل برّه» alone is not the food total.
@@ -160,10 +163,10 @@ export async function loadCallSnapshot(
     // «وامبارح؟» comes right after today; without the figure the chat said nothing was recorded.
     textMode ? capture(() => getFinanceSummary(ctx, { period: "yesterday" })) : Promise.resolve(null),
   ]);
-  const dueSoon =
-    cashflows && dueSettlements
-      ? occurrences(cashflows, dueSettlements, todayKey, addDays(todayKey, 7), todayKey)
-      : null;
+  const cashflows = commitmentWindow?.rows ?? null;
+  const dueSoon = commitmentWindow
+    ? occurrences(commitmentWindow.rows, commitmentWindow.dueSettlements, todayKey, addDays(todayKey, 7), todayKey)
+    : null;
 
   const weekday = WEEKDAYS[new Date(`${todayKey}T12:00:00Z`).getUTCDay()];
   const title = honorificFor(profile?.basicInfo?.profession as string | undefined);

@@ -342,6 +342,7 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_markers
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_signals
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_sources
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.chat_messages
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.classification_logs
@@ -1228,6 +1229,7 @@ model {
   smartspend.api.trpc.aiSetup.test -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.aiSetup.test -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.analytics.trackEvent -[writes]-> smartspend.mysql.user_analytics
+  smartspend.api.trpc.appConfig.get -[reads]-> smartspend.mysql.in_app_notifications
   smartspend.api.trpc.appConfig.get -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.appConfig.get -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.assistant.get -[uses]-> smartspend.api.modules.personas
@@ -1555,7 +1557,9 @@ model {
   smartspend.api.trpc.expense.searchTransactions -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.searchTransactions -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.searchTransactions -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.expense.update -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.trpc.expense.update -[reads]-> smartspend.mysql.classification_logs
+  smartspend.api.trpc.expense.update -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.trpc.expense.update -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.expense.update -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.expense.update -[uses]-> smartspend.api.modules.classification

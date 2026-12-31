@@ -6,15 +6,16 @@
  */
 import { z } from "zod";
 import { coachOverviewOutputSchema } from "../contracts/mobile-outputs";
+import { isPlanFeatureEnabled } from "../contracts/plan-features";
 import { router, authedProcedure, commitmentsProcedure } from "./middleware";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
+import { getSystemSettings } from "./lib/settings-cache";
 import {
   CASHFLOW_KINDS,
   POSITION_LOOKBACK_DAYS,
   createCashflow,
-  listCashflows,
-  listSettlements,
+  loadCashflowsAndSettlements,
   position,
   settle,
   suggestPayments,
@@ -49,13 +50,22 @@ export const coachRouter = router({
     const user = me(ctx);
     const today = businessDateKey();
     const [from, to] = [addDays(today, -45), addDays(today, 45)];
-    // The schedules and what paid them are read once: the position looks the furthest back.
-    const [plan, schedules, settled] = await Promise.all([activePlan(user), listCashflows(user), listSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS))]);
+    const settings = ctx.user.role === "admin" ? null : await getSystemSettings().catch(() => ({} as Record<string, string>));
+    const commitmentsOn = ctx.user.role === "admin" || isPlanFeatureEnabled(settings ?? {}, ctx.user.plan, "commitments");
+    // The schedules and what paid them are read once: the position looks the furthest back, and when the commitments
+    // feature is switched off for this plan, no commitments are read or returned.
+    const [plan, loaded] = await Promise.all([
+      activePlan(user),
+      commitmentsOn
+        ? loadCashflowsAndSettlements(user, addDays(today, -POSITION_LOOKBACK_DAYS))
+        : Promise.resolve({ schedules: [], settlements: [] }),
+    ]);
+    const { schedules, settlements: settled } = loaded;
     return {
       today, plan, schedules,
-      due: occurrences(schedules, settled, from, to, today),
+      due: commitmentsOn ? occurrences(schedules, settled, from, to, today) : [],
       position: await position(user, new Date(), { rows: schedules, settlements: settled }),
-      settlements: settled.filter((item) => item.dueDay >= from && item.dueDay <= to),
+      settlements: commitmentsOn ? settled.filter((item) => item.dueDay >= from && item.dueDay <= to) : [],
     };
   }),
 

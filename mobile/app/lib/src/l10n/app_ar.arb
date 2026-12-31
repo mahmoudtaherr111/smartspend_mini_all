@@ -973,6 +973,7 @@
   "notificationPermissionOff": "الإشعارات مقفولة على الموبايل ده. عشان توصلك تنبيهات الميزانية والتذكير، الموبايل هيسألك عن الإشعارات.",
   "notificationPermissionContinue": "متابعة",
   "notificationPermissionStillOff": "الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.",
+  "notificationPermissionOpenSettings": "افتح إعدادات الإشعارات",
   "helpCenterTitle": "المساعدة والدعم",
   "helpFaqSection": "الأسئلة الشائعة",
   "helpTicketSection": "كلّم الدعم",
@@ -2682,8 +2683,11 @@
   "cmGroupDebts": "ديون وسلف",
   "cmGroupGam3eya": "جمعيات",
   "cmGroupIncome": "دخل",
+  "cmGroupEnded": "منتهية",
   "cmPaused": "متوقف مؤقتًا",
   "cmPausedNote": "الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.",
+  "cmEnded": "منتهي",
+  "cmEndedNote": "الالتزام ده منتهي، ومش بيتحسب في مواعيدك. تقدر ترجّعه في أي وقت.",
   "cmNothingOpen": "مفيش مواعيد مفتوحة",
   "cmNextOn": "الجاي {p0}",
   "@cmNextOn": {
@@ -4227,5 +4231,26 @@
   "goalContributionLabel": "حوّشت كام؟",
   "goalContributionAdd": "ضيف للهدف",
   "goalContributionAmount": "اكتب المبلغ.",
-  "goalContributionRemove": "امسح المبلغ ده"
+  "goalContributionRemove": "امسح المبلغ ده",
+  "editCommitmentTrimmed": "اتعدّلت العملية، واتظبط اللي اتحسب على «{title}» لـ {amount}.",
+  "@editCommitmentTrimmed": {
+    "placeholders": {
+      "title": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  },
+  "editCommitmentUnlinked": "اتعدّلت العملية، واتشال ربطها عن «{title}».",
+  "@editCommitmentUnlinked": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "editCommitmentsAdjusted": "اتعدّلت العملية، واتظبط السداد المربوط على {count} التزامات (منهم «{title}» بـ {amount}).",
+  "@editCommitmentsAdjusted": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "title": { "type": "String" },
+      "amount": { "type": "String" }
+    }
+  }
 }
