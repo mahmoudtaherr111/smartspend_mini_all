@@ -803,6 +803,11 @@ interface CallAudioHostApi {
   fun play(pcm16: ByteArray)
   /** Drops everything queued and stops at once (the person interrupted). */
   fun flushPlayback()
+  /**
+   * Reclaims audio focus or reactivates the audio session after an interruption (for example when another app took
+   * permanent focus on Android). True when the microphone can continue.
+   */
+  fun resumeAudio(): Boolean
 
   companion object {
     /** The codec used by CallAudioHostApi. */
@@ -974,6 +979,21 @@ interface CallAudioHostApi {
             val wrapped: List<Any?> = try {
               api.flushPlayback()
               listOf(null)
+            } catch (exception: Throwable) {
+              CallAudioApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.smartspend_call_audio.CallAudioHostApi.resumeAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.resumeAudio())
             } catch (exception: Throwable) {
               CallAudioApiPigeonUtils.wrapError(exception)
             }

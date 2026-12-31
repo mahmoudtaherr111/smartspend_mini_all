@@ -111,4 +111,8 @@ public class CallAudioPlugin: NSObject, FlutterPlugin, CallAudioHostApi {
   func flushPlayback() throws {
     engine?.flushPlayback()
   }
+
+  func resumeAudio() throws -> Bool {
+    return engine?.resumeAudio() ?? false
+  }
 }

@@ -119,6 +119,10 @@ void main() {
       await audio.setRoute(CallAudioRoute.earpiece);
       await audio.flushPlayback();
 
+      final resumed = answer('resumeAudio', true);
+      expect(await audio.resumeAudio(), isTrue);
+      expect(resumed, hasLength(1));
+
       expect((played.single! as List<Object?>).single, [1, 2, 3, 4]);
       expect((muted.single! as List<Object?>).single, true);
       expect((routed.single! as List<Object?>).single, CallAudioRoute.earpiece);

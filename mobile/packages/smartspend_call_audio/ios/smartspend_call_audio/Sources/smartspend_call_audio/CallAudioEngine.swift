@@ -130,6 +130,20 @@ final class CallAudioEngine {
     muted.value = value
   }
 
+  func resumeAudio() -> Bool {
+    guard running else { return false }
+    if !interrupted.value { return true }
+    do {
+      try AVAudioSession.sharedInstance().setActive(true)
+    } catch {
+      return false
+    }
+    interrupted.value = false
+    restartEngine(rebuild: false)
+    emit(InterruptionEvent(began: false))
+    return true
+  }
+
   // MARK: Session and engine
 
   private func configureSession(_ config: CallAudioConfig) throws {

@@ -101,6 +101,7 @@ void main() {
         VoiceServerState.thinking,
         VoiceServerState.speaking,
         VoiceServerState.awaitingConfirmation,
+        VoiceServerState.paused,
         VoiceServerState.reconnecting,
       });
       expect(states.map((s) => s.detail).whereType<VoiceWaitDetail>(), [
@@ -141,6 +142,8 @@ void main() {
       expect(pending.status, VoiceDraftStatus.pending);
       expect(pending.total, 120);
       expect(pending.items.last.detail, 'محل الفول');
+      expect(pending.items.last.date, '2026-12-09');
+      expect(pending.items.last.account, 'فودافون كاش');
       expect(pending.expiresAt, DateTime.utc(2026, 12, 10, 12, 5));
 
       final done = cards[2] as VoiceDraftCard;
@@ -336,6 +339,14 @@ void main() {
       expect(
         decode(VoiceClientMessages.cancel('draft_0123456789')),
         _examples(client, 'cancel').single,
+      );
+      expect(
+        decode(VoiceClientMessages.pause()),
+        _examples(client, 'pause').single,
+      );
+      expect(
+        decode(VoiceClientMessages.resume()),
+        _examples(client, 'resume').single,
       );
       expect(
         decode(VoiceClientMessages.end()),

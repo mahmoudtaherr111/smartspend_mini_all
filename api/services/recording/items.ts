@@ -26,6 +26,8 @@ export const SHOWN_CONFIDENCE = 60;
 export interface ItemContext {
   /** The user's people as the reading context offered them: a named one is saved under their own name. */
   people: readonly PromptPerson[];
+  /** Wallet names by id from the reading context, so draft cards and confirmations can show the matched account. */
+  walletNames?: ReadonlyMap<number, string>;
   /** Set in business mode when the user has an active business. */
   businessId?: number | null;
   /** Current Cairo business day ("YYYY-MM-DD"): a sentence naming today keeps the real instant instead of noon UTC. */
@@ -68,6 +70,10 @@ export function toParsedItem(event: UnderstoodEvent, ctx: ItemContext, sentenceR
     reading: readingSummaryOf(event),
   };
   if (event.stored.direction) item.direction = event.stored.direction;
+  if (event.walletId !== null && ctx.walletNames) {
+    const walletName = ctx.walletNames.get(event.walletId);
+    if (walletName) item.walletName = walletName;
+  }
   const purposeLabels = purposeLabelsFor(event);
   if (purposeLabels) item.purposeLabels = purposeLabels;
   if (!clean) item.reviewReasons = reasons;

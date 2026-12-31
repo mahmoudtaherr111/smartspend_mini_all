@@ -165,6 +165,18 @@ class CallAudioEngine(
         }
     }
 
+    /** Reclaims audio focus after a permanent or transient loss (e.g. another app played media). */
+    fun resumeAudio(): Boolean {
+        if (!running) return false
+        if (!interrupted) return true
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        if (!requestFocus()) return false
+        interrupted = false
+        applyRoute(desiredRoute)
+        emit(InterruptionEvent(began = false))
+        return true
+    }
+
     fun setRoute(route: CallAudioRoute) {
         desiredRoute = if (route == CallAudioRoute.SPEAKER || route == CallAudioRoute.EARPIECE) route else desiredRoute
         applyRoute(route)
@@ -264,33 +276,36 @@ class CallAudioEngine(
         }
     }
 
-    private fun requestFocus() {
-        val listener = AudioManager.OnAudioFocusChangeListener { change ->
+    private fun requestFocus(): Boolean {
+        val listener = focusListener ?: AudioManager.OnAudioFocusChangeListener { change ->
             when (change) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     interrupted = false
+                    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                    applyRoute(desiredRoute)
                     emit(InterruptionEvent(began = false))
                 }
                 AudioManager.AUDIOFOCUS_LOSS,
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     interrupted = true
+                    flushPlayback()
                     emit(InterruptionEvent(began = true))
                 }
                 // Ducking by another app: a call is speech, so it keeps going.
                 else -> Unit
             }
-        }
-        focusListener = listener
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val attributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(attributes)
+        }.also { focusListener = it }
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
                 .setOnAudioFocusChangeListener(listener, main)
                 .build()
-            focusRequest = request
+                .also { focusRequest = it }
             audioManager.requestAudioFocus(request)
         } else {
             @Suppress("DEPRECATION")
@@ -300,6 +315,7 @@ class CallAudioEngine(
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
             )
         }
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
     private fun teardown() {

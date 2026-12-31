@@ -24,6 +24,7 @@ enum VoiceServerState {
   thinking('thinking'),
   speaking('speaking'),
   awaitingConfirmation('awaiting_confirmation'),
+  paused('paused'),
   reconnecting('reconnecting'),
   unknown('');
 
@@ -180,11 +181,23 @@ final class VoiceFactCard extends VoiceCard {
 }
 
 final class VoiceDraftItem {
-  const VoiceDraftItem({required this.label, this.amount, this.detail});
+  const VoiceDraftItem({
+    required this.label,
+    this.amount,
+    this.detail,
+    this.date,
+    this.account,
+  });
 
   final String label;
   final double? amount;
   final String? detail;
+
+  /// Cairo business day (`YYYY-MM-DD`) when the entry is not for today.
+  final String? date;
+
+  /// Wallet or account name matched by the reader, when any.
+  final String? account;
 }
 
 final class VoiceDraftCard extends VoiceCard {
@@ -301,6 +314,8 @@ VoiceCard? parseVoiceCard(Object? json) {
                 label: _string(item['label'])!,
                 amount: _number(item['amount']),
                 detail: _string(item['detail']),
+                date: _string(item['date']),
+                account: _string(item['account']),
               ),
         ],
       );
@@ -555,6 +570,10 @@ abstract final class VoiceClientMessages {
 
   static String cancel(String draftId) =>
       jsonEncode({'type': 'cancel', 'draftId': draftId});
+
+  static String pause() => jsonEncode({'type': 'pause'});
+
+  static String resume() => jsonEncode({'type': 'resume'});
 
   static String end() => jsonEncode({'type': 'end'});
 

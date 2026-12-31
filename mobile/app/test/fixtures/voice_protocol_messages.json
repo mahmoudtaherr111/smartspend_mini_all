@@ -28,6 +28,7 @@
       { "type": "state", "state": "thinking", "detail": "search" },
       { "type": "state", "state": "speaking" },
       { "type": "state", "state": "awaiting_confirmation" },
+      { "type": "state", "state": "paused" },
       { "type": "state", "state": "reconnecting" }
     ],
     "caption": [
@@ -57,7 +58,7 @@
           "title": "مصروفين",
           "items": [
             { "label": "مواصلات", "amount": 50 },
-            { "label": "فطار", "amount": 70, "detail": "محل الفول" }
+            { "label": "فطار", "amount": 70, "detail": "محل الفول", "date": "2026-12-09", "account": "فودافون كاش" }
           ],
           "total": 120,
           "status": "pending",
@@ -140,6 +141,8 @@
     "text": [{ "type": "text", "text": "عايز أسجل مصروف" }],
     "confirm": [{ "type": "confirm", "draftId": "draft_0123456789" }],
     "cancel": [{ "type": "cancel", "draftId": "draft_0123456789" }],
+    "pause": [{ "type": "pause" }],
+    "resume": [{ "type": "resume" }],
     "end": [{ "type": "end" }],
     "ping": [{ "type": "ping", "t": 1765360000000 }],
     "audio_issue": [{ "type": "audio_issue", "code": "audio-start-failed:engine-start:com.apple.coreaudio.avfaudio:-10875" }],

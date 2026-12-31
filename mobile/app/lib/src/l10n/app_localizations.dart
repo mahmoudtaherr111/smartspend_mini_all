@@ -11942,6 +11942,12 @@ abstract class AppLocalizations {
   /// **'في مسودة مستنية ردّك'**
   String get callStatusAwaiting;
 
+  /// No description provided for @callStatusPaused.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكالمة متوقفة مؤقتاً'**
+  String get callStatusPaused;
+
   /// No description provided for @callStatusReconnecting.
   ///
   /// In ar, this message translates to:
@@ -12068,6 +12074,12 @@ abstract class AppLocalizations {
   /// **'إنهاء'**
   String get callEnd;
 
+  /// No description provided for @callResume.
+  ///
+  /// In ar, this message translates to:
+  /// **'كمّل'**
+  String get callResume;
+
   /// No description provided for @callMinimize.
   ///
   /// In ar, this message translates to:
@@ -12107,7 +12119,7 @@ abstract class AppLocalizations {
   /// No description provided for @callNoticeInterrupted.
   ///
   /// In ar, this message translates to:
-  /// **'مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.'**
+  /// **'مكالمة تانية أو تطبيق تاني أخد الصوت، والدقايق واقفة. ارجع هنا أو اضغط «كمّل» لما الصوت يفضى.'**
   String get callNoticeInterrupted;
 
   /// No description provided for @callFailedCouldNotStart.

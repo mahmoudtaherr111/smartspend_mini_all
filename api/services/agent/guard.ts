@@ -12,7 +12,7 @@
  */
 import { westernDigits } from "../../../contracts/arabic-text";
 import type { AppLanguage } from "../../../contracts/app-language";
-import type { CallFact, FactLedger } from "../voice/brain/facts";
+import { factMetric, type CallFact, type FactLedger } from "../voice/brain/facts";
 import { HELP_LINES } from "../voice/brain/distress";
 import { numbersInDigits, saidNumbers } from "../voice/brain/said-numbers";
 
@@ -396,13 +396,32 @@ export class NumberGuard {
     const unbacked: number[] = [];
     if (!unknownRefs.length) {
       // Only the numbers the model typed itself are checked; the refs it used are the ledger's own.
-      const approximate = /حوالي|تقريب|يعني حوالي|أكتر من|اكتر من|أقل من|اقل من|\b(?:about|around|roughly|nearly|almost|more than|less than|over|under)\b/i.test(typed);
       // Thousands and words are read as the figure they say before anything is taken for a small count.
       const digits = numbersInDigits(typed);
       for (const number of writtenNumbers(digits)) {
         if (isBenign(digits, number, westernNumbers(typed).includes(number.raw))) continue;
         this.stats.checkedNumbers += 1;
-        if (this.ledger.allows(number.value, approximate) || shareOfTheirs(number.value, this.theirs, typed)) continue;
+        const before = digits.slice(0, number.index);
+        const after = digits.slice(number.index + number.raw.length);
+        const approximate =
+          /(?:حوالي|حوالى|تقريبا|تقريباً|يعني|أكتر من|اكتر من|أقل من|اقل من|\b(?:about|around|roughly|nearly|almost|more than|less than|over|under))\s*(?:EGP\s*)?$/i.test(before) ||
+          /^\s*(?:(?:جنيه|جنيهات|ج\.?م|pounds?)\s+)?(?:تقريبا|تقريباً|\b(?:roughly|approx\.?|approximately)\b)/i.test(after);
+        const metric =
+          factMetric(
+            after.match(
+              /^\s*(?:(?:جنيه|جنيهات|EGP|pounds?)\s+)?(?:مصروف\S*|مصاريف\S*|دخل\S*|مرتب\S*|رصيد\S*|دين\S*|ميزاني\S*|هدف\S*|spent|spending|expenses?|salary|income|balances?|debts?|loans?|budgets?|goals?)(?=\s|$|[.,!?؟،؛])/i,
+            )?.[0] ?? "",
+          ) ??
+          factMetric(
+            before
+              .split(/[،؛.!؟?\n]/)
+              .at(-1)
+              ?.slice(-100) ?? "",
+          );
+        if (
+          this.ledger.allowsClaim(number.value, approximate, metric, false, { strictApprox: true }) ||
+          shareOfTheirs(number.value, this.theirs, typed)
+        ) continue;
         unbacked.push(number.value);
       }
     }

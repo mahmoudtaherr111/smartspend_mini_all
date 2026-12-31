@@ -75,6 +75,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
   SpeechDetector _detector = SpeechDetector();
   final List<Int16List> _outbox = [];
   bool _audioRunning = false;
+  bool _audioInterrupted = false;
   bool _assistantAudioActive = false;
   bool _openAssistantCaption = false;
   bool _openUserCaption = false;
@@ -279,13 +280,22 @@ class VoiceCallController extends Notifier<VoiceCallState>
       _pendingAudioIssue = null;
     }
     final stale = state.notice?.local == CallLocalNotice.reconnecting;
+    if (_audioInterrupted) {
+      _connection?.sendText(VoiceClientMessages.pause());
+    }
     state = state.copyWith(
-      status: VoiceCallStatus.listening,
+      status: _audioInterrupted
+          ? VoiceCallStatus.paused
+          : VoiceCallStatus.listening,
       callId: message.callId,
       maxSeconds: message.maxSeconds > 0
           ? message.maxSeconds
           : state.maxSeconds,
-      notice: stale ? () => null : null,
+      notice: _audioInterrupted
+          ? () => const CallNotice.local(CallLocalNotice.audioInterrupted)
+          : stale
+          ? () => null
+          : null,
       waitDetail: () => null,
     );
     _statsTimer ??= Timer(
@@ -341,11 +351,17 @@ class VoiceCallController extends Notifier<VoiceCallState>
       VoiceServerState.speaking => VoiceCallStatus.speaking,
       VoiceServerState.awaitingConfirmation =>
         VoiceCallStatus.awaitingConfirmation,
+      VoiceServerState.paused => VoiceCallStatus.paused,
       VoiceServerState.connecting => VoiceCallStatus.connecting,
       VoiceServerState.reconnecting => VoiceCallStatus.reconnecting,
       VoiceServerState.unknown => null,
     };
     if (status == null) return;
+    if (_audioInterrupted &&
+        status != VoiceCallStatus.paused &&
+        status != VoiceCallStatus.reconnecting) {
+      return;
+    }
     if (status == VoiceCallStatus.listening ||
         status == VoiceCallStatus.awaitingConfirmation) {
       _openAssistantCaption = false;
@@ -567,14 +583,32 @@ class VoiceCallController extends Notifier<VoiceCallState>
         if (_deferredStatus != null) _applyDeferred();
       case InterruptionEvent():
         if (event.began) {
+          _audioInterrupted = true;
           _assistantAudioActive = false;
-          state = state.copyWith(userSpeaking: false);
-          _showNotice(
-            const CallNotice.local(CallLocalNotice.audioInterrupted),
-            8,
+          _deferredStatus = null;
+          _deferredStateTimer?.cancel();
+          _detector.flush();
+          _outbox.clear();
+          _noticeTimer?.cancel();
+          _connection?.sendText(VoiceClientMessages.pause());
+          state = state.copyWith(
+            status: VoiceCallStatus.paused,
+            userSpeaking: false,
+            waitDetail: () => null,
+            notice: () =>
+                const CallNotice.local(CallLocalNotice.audioInterrupted),
           );
-        } else if (state.notice?.local == CallLocalNotice.audioInterrupted) {
-          state = state.copyWith(notice: () => null);
+        } else if (_audioInterrupted) {
+          _audioInterrupted = false;
+          final clearNotice =
+              state.notice?.local == CallLocalNotice.audioInterrupted;
+          _connection?.sendText(VoiceClientMessages.resume());
+          state = state.copyWith(
+            status: state.status == VoiceCallStatus.paused
+                ? VoiceCallStatus.reconnecting
+                : state.status,
+            notice: clearNotice ? () => null : null,
+          );
         }
       case EndRequestedEvent():
         end();
@@ -595,6 +629,8 @@ class VoiceCallController extends Notifier<VoiceCallState>
     final connection = _connection;
     if (connection == null ||
         connection.phase != VoiceConnectionPhase.live ||
+        !state.isLive ||
+        _audioInterrupted ||
         state.muted) {
       return;
     }
@@ -708,6 +744,12 @@ class VoiceCallController extends Notifier<VoiceCallState>
     return true;
   }
 
+  /// Reclaims audio focus after an interruption (for example when another app took permanent focus on Android).
+  Future<void> resumeAfterInterruption() async {
+    if (!_audioInterrupted || !state.isActive) return;
+    await _audio.resumeAudio().catchError((Object _) => false);
+  }
+
   /// A tap on «تأكيد» of a draft card.
   void confirmDraft(String draftId) => _settleDraft(draftId, confirm: true);
 
@@ -715,6 +757,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
   void cancelDraft(String draftId) => _settleDraft(draftId, confirm: false);
 
   void _settleDraft(String draftId, {required bool confirm}) {
+    if (!state.isLive) return;
     // Only a draft still waiting can be settled, and only once.
     final waiting = state.cards.any(
       (entry) =>
@@ -788,6 +831,9 @@ class VoiceCallController extends Notifier<VoiceCallState>
   void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
     if (lifecycle == AppLifecycleState.resumed) {
       _connection?.retryNow();
+      if (_audioInterrupted && state.isActive) {
+        unawaited(resumeAfterInterruption());
+      }
     } else if (lifecycle == AppLifecycleState.paused && state.isActive) {
       // A phone whose call audio cannot run in the background ends the call rather than leave it silent.
       final capabilities = _capabilities;
@@ -817,6 +863,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
     _noticeTimer?.cancel();
     _deferredStatus = null;
     _assistantAudioActive = false;
+    _audioInterrupted = false;
     _outbox.clear();
     if (_observing) {
       WidgetsBinding.instance.removeObserver(this);

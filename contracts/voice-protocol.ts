@@ -44,6 +44,10 @@ export type VoiceClientMessage =
   /** A tap on a draft card: an explicit confirmation or cancellation of that draft. */
   | { type: "confirm"; draftId: string }
   | { type: "cancel"; draftId: string }
+  /** The phone's audio was taken by a phone call or another app: stop the meter and provider session until resumed. */
+  | { type: "pause" }
+  /** The phone got audio back: reconnect the provider session and resume the meter. */
+  | { type: "resume" }
   | { type: "end" }
   | { type: "ping"; t: number }
   /**
@@ -66,6 +70,7 @@ export type VoiceCallState =
   | "thinking"
   | "speaking"
   | "awaiting_confirmation"
+  | "paused"
   | "reconnecting";
 
 /** What the assistant is fetching while it thinks, so the screen can say it ("بيراجع حساباتك…"). */
@@ -100,7 +105,15 @@ export interface VoiceDraftCard {
   kind: "draft";
   draftId: string;
   title: string;
-  items: Array<{ label: string; amount?: number; detail?: string }>;
+  items: Array<{
+    label: string;
+    amount?: number;
+    detail?: string;
+    /** Cairo business day (YYYY-MM-DD) when the entry is not for today. */
+    date?: string;
+    /** Wallet or account name matched by the reader, when any. */
+    account?: string;
+  }>;
   total?: number;
   /**
    * `executing`: confirmed and the write has started, its outcome not known yet (an older app shows no buttons and
@@ -227,6 +240,8 @@ export function parseVoiceClientMessage(raw: string): VoiceClientMessage | null 
       return typeof value.ticket === "string" && ID.test(value.ticket) ? { ...base, ticket: value.ticket } : null;
     }
     case "speech_end":
+    case "pause":
+    case "resume":
     case "end":
       return { type: value.type };
     case "text": {

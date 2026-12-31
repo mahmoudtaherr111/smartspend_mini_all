@@ -733,6 +733,9 @@ protocol CallAudioHostApi {
   func play(pcm16: FlutterStandardTypedData) throws
   /// Drops everything queued and stops at once (the person interrupted).
   func flushPlayback() throws
+  /// Reclaims audio focus or reactivates the audio session after an interruption (for example when another app took
+  /// permanent focus on Android). True when the microphone can continue.
+  func resumeAudio() throws -> Bool
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -892,6 +895,21 @@ class CallAudioHostApiSetup {
       }
     } else {
       flushPlaybackChannel.setMessageHandler(nil)
+    }
+    /// Reclaims audio focus or reactivates the audio session after an interruption (for example when another app took
+    /// permanent focus on Android). True when the microphone can continue.
+    let resumeAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.smartspend_call_audio.CallAudioHostApi.resumeAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      resumeAudioChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.resumeAudio()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      resumeAudioChannel.setMessageHandler(nil)
     }
   }
 }

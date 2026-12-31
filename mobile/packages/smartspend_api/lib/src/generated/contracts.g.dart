@@ -2623,6 +2623,7 @@ final class ParsedItemDto {
     this.personMentioned,
     this.personRelationship,
     this.walletId,
+    this.walletName,
     this.businessId,
     this.source,
     this.placeHint,
@@ -2647,6 +2648,7 @@ final class ParsedItemDto {
     personMentioned: optionalString(json, 'person_mentioned', type: 'ParsedItemDto'),
     personRelationship: optionalString(json, 'person_relationship', type: 'ParsedItemDto'),
     walletId: optionalInt(json, 'walletId', type: 'ParsedItemDto'),
+    walletName: optionalString(json, 'walletName', type: 'ParsedItemDto'),
     businessId: optionalInt(json, 'businessId', type: 'ParsedItemDto'),
     source: optionalString(json, 'source', type: 'ParsedItemDto'),
     placeHint: optionalString(json, 'placeHint', type: 'ParsedItemDto'),
@@ -2670,6 +2672,7 @@ final class ParsedItemDto {
   final String? personMentioned;
   final String? personRelationship;
   final int? walletId;
+  final String? walletName;
   final int? businessId;
   final String? source;
   final String? placeHint;
@@ -2693,6 +2696,7 @@ final class ParsedItemDto {
     if (personMentioned != null) 'person_mentioned': personMentioned,
     if (personRelationship != null) 'person_relationship': personRelationship,
     if (walletId != null) 'walletId': walletId,
+    if (walletName != null) 'walletName': walletName,
     if (businessId != null) 'businessId': businessId,
     if (source != null) 'source': source,
     if (placeHint != null) 'placeHint': placeHint,

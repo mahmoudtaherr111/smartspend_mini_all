@@ -113,7 +113,7 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   `api/services/voice/brain/said-numbers.ts`: digits, `"33 ألف"`, `"خمسمية"`, `"بجنيهين"`, "forty five", "5k"). The model's own words are read the same way before they are checked (`numbersInDigits`): «9 آلاف»,
   «خمسة آلاف» and "8k" are the figures they say, never a small count, while «ألف مبروك» and «مية مية» are no
   figures, «المية» is the water unless an amount goes on after it, and ten minutes or ten people are a count. A sentence with a number it typed is held to its end and let through only when
-  the ledger, the user's words, a date, a small count or a stretch of time («في 10 شهور», at most 120) backs it. The
+  a current non-stale fact of the matching subject (`allowsClaim` with `factMetric`, strict speech rounding for approximations rather than a loose percentage band), the user's words, a date, a small count or a stretch of time («في 10 شهور», at most 120) backs it. The
   first sentence that fails in a turn, with the rest of its step, is not shown: the turn hands it back to the model
   once with the figures nothing backs and what the reader already saw (`repairNote` in `api/services/agent/turn.ts`,
   marked as the app's and not to be answered), and the model continues from there, using refs, `calculate`, a read or
@@ -253,7 +253,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 
 ## Memory
 - **The chat's memories** (`api/services/agent/chat-memory.ts`): after a chat or WhatsApp turn in which the user said
-  something about themselves and not a question (`worthRemembering`: a payday, a debt, a plan, a liking, «افتكر»…), and
+  something about themselves and not a question (`worthRemembering`: a payday, a debt, a recurring bill, a family event, a plan, a liking, «افتكر»…, recognized across Arabic, English, and Franco while skipping questions and requests in all three), and
   which did not already use the `memory` tool, the memory model (`voice_memory_model`) reads the last turns with what
   is already remembered and the call's rules (`chatMemorySystem`, from the call's `MEMORY_SYSTEM`), and keeps a few
   third-person facts with slots, refusals and follow-ups that expire, closing settled follow-ups; written as the call

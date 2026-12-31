@@ -6961,6 +6961,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get callStatusAwaiting => 'A draft is waiting for your answer';
 
   @override
+  String get callStatusPaused => 'Call paused';
+
+  @override
   String get callStatusReconnecting => 'The line dropped. Reconnecting…';
 
   @override
@@ -7026,6 +7029,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get callEnd => 'End';
 
   @override
+  String get callResume => 'Resume';
+
+  @override
   String get callMinimize => 'Minimise the call';
 
   @override
@@ -7049,7 +7055,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get callNoticeInterrupted =>
-      'Another call or app took the sound. We carry on when it is back.';
+      'Another call or app took the sound, and your minutes are paused. Come back here or tap Resume when it is free.';
 
   @override
   String get callFailedCouldNotStart =>

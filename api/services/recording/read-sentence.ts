@@ -444,7 +444,12 @@ async function readWithReservation(
   const chargedTokens = billed?.charged ?? 0;
   if (lease) checkpoint(lease, chargedTokens);
 
-  const itemContext = { people: context.people, businessId, today: context.today, now: new Date() };
+  const walletNames = new Map<number, string>();
+  for (const wallet of context.wallets) {
+    const id = context.walletRefs.get(wallet.ref);
+    if (id !== undefined) walletNames.set(id, wallet.name);
+  }
+  const itemContext = { people: context.people, walletNames, businessId, today: context.today, now: new Date() };
   const split = input.partialBooking && !input.skipClarification && (input.openClarification !== false || input.chatRecording)
     && settings.understanding_auto_save === "true"
     ? splitMissingAmounts(understanding, { ...itemContext, sentence: text })

@@ -193,6 +193,15 @@ describe("splitMissingAmounts", () => {
     })).toBeNull();
   });
 
+  it("attaches the matched wallet name when walletNames contains the event walletId", () => {
+    const withWallet: UnderstoodEvent = { ...ready, walletId: 7 };
+    const item = toParsedItem(withWallet, {
+      ...ctx,
+      walletNames: new Map([[7, "فودافون كاش"]]),
+    });
+    expect(item.walletName).toBe("فودافون كاش");
+  });
+
   it("requires a reliable result and at least one event on each side", () => {
     expect(splitMissingAmounts(reading({ events: [missing] }), context)).toBeNull();
     expect(splitMissingAmounts(reading({ events: [ready] }), context)).toBeNull();

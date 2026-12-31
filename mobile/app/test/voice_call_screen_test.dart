@@ -12,6 +12,7 @@ import 'package:smartspend_app/src/features/ai/voice/voice_call_state.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
 import 'package:smartspend_app/src/l10n/app_localizations.dart';
+import 'package:smartspend_call_audio/smartspend_call_audio.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/fake_call_audio.dart';
@@ -559,5 +560,74 @@ void main() {
     });
     await h.say(_draft());
     expect(tester.takeException(), isNull);
+  });
+
+  screenTest('a draft card shows non-today date and matched account', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    await h.show();
+    await h.live();
+    await h.say({
+      'type': 'card',
+      'card': {
+        'kind': 'draft',
+        'draftId': 'draft_date_acct_01',
+        'title': 'تسجيل مصروف',
+        'items': [
+          {
+            'label': 'أكل وشرب',
+            'amount': 300,
+            'date': '2026-12-20',
+            'account': 'فودافون كاش',
+          },
+        ],
+        'status': 'pending',
+        'expiresAt': '2099-12-10T12:05:00.000Z',
+      },
+    });
+    expect(find.textContaining('20 ديسمبر'), findsOneWidget);
+    expect(find.textContaining('فودافون كاش'), findsOneWidget);
+  });
+
+  screenTest('confirm and cancel buttons disable while reconnecting', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    await h.show();
+    await h.live();
+    await h.say(_draft());
+
+    // Drop the socket so the call enters reconnecting.
+    h.sockets.last.drop();
+    await h.settle();
+    expect(h.state.status, VoiceCallStatus.reconnecting);
+
+    await tester.tap(find.text('تأكيد'));
+    await tester.tap(find.text('إلغاء'));
+    await tester.pump();
+    expect(h.sockets.last.sentOfType('confirm'), isEmpty);
+    expect(h.sockets.last.sentOfType('cancel'), isEmpty);
+    expect(find.text('تأكيد'), findsOneWidget);
+  });
+
+  screenTest('an audio interruption shows paused state and a resume button', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    await h.show();
+    await h.live();
+
+    h.audio.emit(InterruptionEvent(began: true));
+    await h.settle();
+
+    expect(find.text('المكالمة متوقفة مؤقتاً'), findsWidgets);
+    expect(find.text('سامعك. اتكلم.'), findsNothing);
+    expect(find.text('كمّل'), findsOneWidget);
+
+    await tester.tap(find.text('كمّل'));
+    await h.settle();
+    expect(h.audio.resumeCalls, 1);
+    expect(h.sockets.last.sentOfType('resume'), hasLength(1));
   });
 }

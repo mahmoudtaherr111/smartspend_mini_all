@@ -6913,6 +6913,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get callStatusAwaiting => 'في مسودة مستنية ردّك';
 
   @override
+  String get callStatusPaused => 'المكالمة متوقفة مؤقتاً';
+
+  @override
   String get callStatusReconnecting => 'الخط قطع. بنرجّعه…';
 
   @override
@@ -6978,6 +6981,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get callEnd => 'إنهاء';
 
   @override
+  String get callResume => 'كمّل';
+
+  @override
   String get callMinimize => 'صغّر المكالمة';
 
   @override
@@ -7001,7 +7007,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get callNoticeInterrupted =>
-      'مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.';
+      'مكالمة تانية أو تطبيق تاني أخد الصوت، والدقايق واقفة. ارجع هنا أو اضغط «كمّل» لما الصوت يفضى.';
 
   @override
   String get callFailedCouldNotStart =>

@@ -25,6 +25,8 @@ class FakeCallAudio implements CallAudio {
   final mutes = <bool>[];
   int flushes = 0;
   int stops = 0;
+  int resumeCalls = 0;
+  bool resumeSucceeds = true;
   bool running = false;
 
   final _events = StreamController<CallAudioEvent>.broadcast();
@@ -78,6 +80,14 @@ class FakeCallAudio implements CallAudio {
 
   @override
   Future<void> flushPlayback() async => flushes += 1;
+
+  @override
+  Future<bool> resumeAudio() async {
+    resumeCalls += 1;
+    if (!running || !resumeSucceeds) return false;
+    emit(InterruptionEvent(began: false));
+    return true;
+  }
 
   void emit(CallAudioEvent event) => _events.add(event);
 

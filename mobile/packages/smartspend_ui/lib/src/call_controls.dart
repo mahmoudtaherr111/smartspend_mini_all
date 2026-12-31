@@ -30,6 +30,9 @@ enum CallOrbMood {
   /// The line dropped and is coming back.
   reconnecting,
 
+  /// Another call or app holds the phone's audio; the meter is paused.
+  paused,
+
   ended,
 }
 
@@ -54,6 +57,7 @@ class CallOrb extends StatelessWidget {
 
   static IconData iconOf(CallOrbMood mood) => switch (mood) {
     CallOrbMood.connecting || CallOrbMood.reconnecting => Icons.sync,
+    CallOrbMood.paused => Icons.pause_rounded,
     CallOrbMood.listening || CallOrbMood.userSpeaking => Icons.mic,
     CallOrbMood.thinking => Icons.auto_awesome,
     CallOrbMood.speaking => Icons.graphic_eq,
@@ -67,6 +71,7 @@ class CallOrb extends StatelessWidget {
         CallOrbMood.thinking || CallOrbMood.speaking => colors.ai,
         CallOrbMood.connecting ||
         CallOrbMood.reconnecting ||
+        CallOrbMood.paused ||
         CallOrbMood.awaitingConfirmation => colors.warning,
         CallOrbMood.ended => colors.mutedForeground,
       };

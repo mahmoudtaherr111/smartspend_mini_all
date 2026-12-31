@@ -181,6 +181,10 @@ export interface CallBrain {
   ): Promise<{ settled: Array<{ card: VoiceCard; note: string }>; left: number }>;
   /** True while a draft waits for the user's answer: the call is not cut off in the middle of it. */
   awaitingConfirmation?(): boolean;
+  /** Current cards of recent drafts, sent again after a reconnect so no card stays stuck on "saving". */
+  draftCards?(): VoiceCard[];
+  /** One draft's current card, sent back when a tap cannot run so the app stays in sync. */
+  draftCard?(draftId: string): VoiceCard | null;
   /** What the end card lists. */
   summary?(): { done: string[]; notDone: string[] };
   /** Counts for the admin's call list: deep analyses run and market lookups or searches made. */
@@ -232,6 +236,8 @@ export interface CallSessionDeps {
   checkpointMs?: number;
   graceMs?: number;
   inactiveMs?: number;
+  /** How long a call stays paused when another call or app holds the phone's audio (default 60 s). */
+  pauseTimeoutMs?: number;
   toolTimeoutMs?: number;
   /**
    * How long the screen shows "thinking" after the last tool answer before assuming the model will not speak (a
@@ -297,7 +303,40 @@ const FAULT_MOVE_WINDOW_MS = 8_000;
 export const EARLIER_REQUEST_NOTE =
   "النتيجة دي لطلب قبل كلام المستخدم الأخير. استخدمها بس لو لسه بترد على اللي طلبه دلوقتي.";
 const CONFIRMATION_GRACE_MS = 30_000;
+const PAUSE_TIMEOUT_MS = 60_000;
+const PAUSE_SEAT_RENEWAL_MS = 25_000;
 const TRANSCRIPT_MAX_CHARS = 24_000;
+
+/**
+ * Extracts a server-worded refusal (quota, allowance, rate limit) so the voice model can tell the caller the real
+ * reason instead of a generic "I can't right now". Strips upgrade wording when the caller is already on a paid plan.
+ */
+function serverRefusal(
+  error: unknown,
+  plan: string,
+): { reason: string; message: string } | null {
+  if (!(error instanceof Error)) return null;
+  const code = (error as { code?: unknown }).code;
+  if (code !== "FORBIDDEN" && code !== "TOO_MANY_REQUESTS") return null;
+  let message = error.message.trim();
+  if (!message || /^[a-z_]+$/.test(message)) return null;
+  if (plan !== "free") {
+    const stripped = message
+      .replace(/[،,]?\s*(?:أو\s+)?(?:تقدر\s+ترقّ?ي|يمكنك\s+الترقية|الترقية)[^.!؟]*\.?/g, "")
+      .trim();
+    if (stripped) {
+      message = /[.!؟]$/.test(stripped) ? stripped : `${stripped}.`;
+    }
+  }
+  const cause = (error as { cause?: unknown }).cause as { limitKind?: unknown } | undefined;
+  const limitKind =
+    typeof cause?.limitKind === "string" && /^[a-z_]+$/.test(cause.limitKind)
+      ? cause.limitKind
+      : null;
+  const reason =
+    limitKind ?? (code === "TOO_MANY_REQUESTS" ? "rate_limited" : "limit_reached");
+  return { reason, message };
+}
 
 function percentile(values: number[], fraction: number): number | null {
   if (!values.length) return null;
@@ -310,7 +349,7 @@ export class CallSession {
   private channel: ClientChannel | null = null;
   private state: VoiceCallState = "connecting";
   private stateDetail: VoiceWaitDetail | undefined;
-  private status: "starting" | "live" | "reconnecting" | "ended" = "starting";
+  private status: "starting" | "live" | "paused" | "reconnecting" | "ended" = "starting";
   private resumeToken = "";
   private resumeTokenHash = "";
   private handle: string | null = null;
@@ -352,6 +391,8 @@ export class CallSession {
   private ticker: ReturnType<typeof setInterval> | null = null;
   private lastCheckpoint = 0;
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  private pauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private pauseRenewalTimer: ReturnType<typeof setInterval> | null = null;
   /** Every tool answer is in and the model's spoken answer to them has not started yet. */
   private replyOwed = false;
   private audioIssues = 0;
@@ -493,6 +534,7 @@ export class CallSession {
     }
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
+    this.clearPauseTimers();
     if (this.channel && this.channel !== channel) this.channel.close(4001);
     // The app came back while this server still runs the call (a network switch it noticed before we did): bill the
     // time so far and close the provider session first, so it neither leaks nor reconnects on its own; the new
@@ -557,6 +599,11 @@ export class CallSession {
       maxSeconds: this.options.maxSeconds,
       resumed,
     });
+    if (resumed) {
+      for (const card of this.deps.brain.draftCards?.() ?? []) {
+        this.send({ type: "card", card });
+      }
+    }
     this.setState("listening");
     this.modelBusy = true;
     this.engine?.sendText(
@@ -744,6 +791,7 @@ export class CallSession {
   /** The app's socket closed without saying goodbye. */
   detach(channel: ClientChannel): void {
     if (this.channel !== channel || this.status === "ended") return;
+    this.clearPauseTimers();
     this.channel = null;
     this.accrue();
     this.status = "reconnecting";
@@ -788,6 +836,7 @@ export class CallSession {
   /** Forgets the call on this server without ending it, after another server took it over. */
   private releaseLocally(): void {
     this.status = "ended";
+    this.clearPauseTimers();
     this.stopTicker();
     this.closeEngine();
     this.channel?.close(4002);
@@ -849,7 +898,13 @@ export class CallSession {
       }
       case "confirm":
       case "cancel": {
-        if (!(await this.persistState())) return;
+        if (!(await this.persistState())) {
+          if (!this.ended) {
+            const current = this.deps.brain.draftCard?.(message.draftId);
+            if (current) this.send({ type: "card", card: current });
+          }
+          return;
+        }
         if (this.protectedSpeech) this.suppressOldProtectedSpeech = true;
         this.discardProtectedSpeech();
         this.pendingWrites += 1;
@@ -864,7 +919,11 @@ export class CallSession {
         } finally {
           this.pendingWrites = Math.max(0, this.pendingWrites - 1);
         }
-        if (!outcome) return;
+        if (!outcome) {
+          const current = this.deps.brain.draftCard?.(message.draftId);
+          if (current) this.send({ type: "card", card: current });
+          return;
+        }
         this.send({ type: "card", card: outcome.card });
         if (outcome.card.kind === "draft" && outcome.card.status === "executing") this.settleLater();
         // A card tap that executed a write moved the ledger just like the confirm tool: refresh CALL FACTS and the
@@ -876,7 +935,46 @@ export class CallSession {
         ) {
           await this.refreshContextBounded();
         }
-        this.sendNote(outcome.note);
+        if (outcome.note) this.sendNote(outcome.note);
+        return;
+      }
+      case "pause": {
+        if (this.status !== "live") return;
+        this.accrue();
+        this.status = "paused";
+        this.stopTicker();
+        this.closeEngine();
+        this.setState("paused");
+        void this.persistState();
+        void this.checkpoint();
+        const epoch = this.epoch;
+        this.clearPauseTimers();
+        this.pauseTimer = setTimeout(
+          () => void this.onPauseExpired(epoch),
+          this.deps.pauseTimeoutMs ?? PAUSE_TIMEOUT_MS,
+        );
+        if (this.deps.seat) {
+          this.pauseRenewalTimer = setInterval(() => {
+            if (this.status !== "paused") return;
+            void this.deps.seat?.hold(this.options.model).then((held) => {
+              if (this.status !== "paused" || held === true) return;
+              this.clearPauseTimers();
+              this.send(
+                held === false
+                  ? { type: "notice", kind: "degraded", message: "مش قادرين نأمّن استمرار الاتصال دلوقتي. افتح مكالمة جديدة بعد شوية." }
+                  : this.seatRefusal(held),
+              );
+              void this.end("server");
+            }).catch(() => undefined);
+          }, PAUSE_SEAT_RENEWAL_MS);
+          this.pauseRenewalTimer.unref?.();
+        }
+        return;
+      }
+      case "resume": {
+        if (this.status !== "paused") return;
+        this.attachChain = this.attachChain.then(() => this.resumeFromPause());
+        await this.attachChain;
         return;
       }
       case "end":
@@ -1620,6 +1718,30 @@ export class CallSession {
         scheduling: outcome.scheduling,
       };
     } catch (error) {
+      const refusal = serverRefusal(error, this.identity.plan);
+      if (refusal) {
+        this.recordIncident("tool_refused", { tool: call.name, reason: refusal.reason });
+        log.info(
+          {
+            event: "voice.tool",
+            callId: this.callId,
+            tool: call.name,
+            ms: Date.now() - startedAt,
+            ok: false,
+            code: refusal.reason,
+          },
+          "Tool refused by policy",
+        );
+        return {
+          id: call.id,
+          name: call.name,
+          response: {
+            ok: false,
+            error: refusal.reason,
+            say: `قول للمستخدم السبب ده بوضوح وبجملة قصيرة، من غير تخمين: «${refusal.message}».`,
+          },
+        };
+      }
       const reason =
         error instanceof Error && /^[a-z_]+$/.test(error.message)
           ? error.message
@@ -1703,6 +1825,71 @@ export class CallSession {
     } finally {
       this.pendingWrites = Math.max(0, this.pendingWrites - 1);
     }
+  }
+
+  // ─── Pause / Resume ───────────────────────────────────────────────
+
+  private clearPauseTimers(): void {
+    if (this.pauseTimer) clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
+    if (this.pauseRenewalTimer) clearInterval(this.pauseRenewalTimer);
+    this.pauseRenewalTimer = null;
+  }
+
+  private async onPauseExpired(epoch: number): Promise<void> {
+    if (this.status !== "paused" || this.epoch !== epoch) return;
+    this.clearPauseTimers();
+    await this.end("inactive");
+  }
+
+  private async resumeFromPause(): Promise<void> {
+    if (this.status !== "paused" || !this.channel?.open) return;
+    this.clearPauseTimers();
+    if (!(await this.persistState())) return;
+    this.setState("reconnecting");
+    const seat = this.deps.seat
+      ? await this.deps.seat.hold(this.options.model).catch(() => false as const)
+      : true;
+    if (this.status !== "paused" || !this.channel?.open) return;
+    if (seat !== true) {
+      this.send(this.seatRefusal(seat));
+      await this.end(seat === false ? "provider" : "server");
+      return;
+    }
+    const generation = this.connectionGeneration;
+    const connected = await this.connectEngine(true);
+    if (this.status !== "paused" || !this.channel?.open) {
+      if (generation === this.connectionGeneration) this.closeEngine();
+      return;
+    }
+    if (connected !== "ok") {
+      this.send({
+        type: "notice",
+        kind: "degraded",
+        message:
+          connected === "quota"
+            ? "المكالمات وصلت لحد الاستخدام المسموح دلوقتي. كمل بالكتابة في الشات، أو جرب بعد شوية."
+            : "محرك الصوت مش متاح دلوقتي. تقدر تكمل بالكتابة في الشات.",
+      });
+      await this.end("provider");
+      return;
+    }
+    this.status = "live";
+    this.connectedSince = Date.now();
+    this.lastActivity = Date.now();
+    this.setState(
+      this.deps.brain.awaitingConfirmation?.()
+        ? "awaiting_confirmation"
+        : "listening",
+    );
+    this.modelBusy = true;
+    this.engine?.sendText(
+      this.tagged(
+        this.deps.brain.openingNote(true, this.transcript.slice(-6)),
+      ),
+    );
+    this.startTicker();
+    await this.persistState();
   }
 
   // ─── Meter, limits and state ──────────────────────────────────────
@@ -1890,7 +2077,7 @@ export class CallSession {
     if (this.status === "ended" || this.status === "starting") return;
     try {
       await this.deps.persistence.checkpoint(this.callId, {
-        status: this.status,
+        status: this.status === "live" ? "live" : "reconnecting",
         ...this.progress(),
       });
     } catch (error) {
@@ -2002,6 +2189,7 @@ export class CallSession {
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = null;
     this.stopTicker();
+    this.clearPauseTimers();
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.closeEngine();
 

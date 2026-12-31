@@ -234,7 +234,10 @@ describe("NumberGuard", () => {
   });
 
   it("writes a typed figure with its separators, keeps a year, and says a rate's «في اليوم» once", () => {
-    const ledger = ledgerWith(33000, 8649.5);
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    ledger.add({ id: "t_0", label: "قسط", value: 33000, source: "ledger" });
+    ledger.add({ id: "t_1", label: "الرصيد", value: 8649.5, source: "ledger" });
     expect(guarded(ledger, ["القسط 33000 جنيه ومعاك 8649.5 جنيه في 2026."]).text).toBe("القسط 33,000 جنيه ومعاك 8,649.5 جنيه في 2026.");
     const rate = new FactLedger();
     rate.nextBatch();
@@ -401,5 +404,29 @@ describe("the small model's slips in Arabic", () => {
 
   it("counts three to ten in the plural, and separates with the Arabic comma", () => {
     expect(answer("عندك {{f2}} عملية, أكبرهم فواتير.")).toBe("عندك 8 عمليات، أكبرهم فواتير.");
+  });
+});
+
+describe("subject, strict approximation, and stale facts", () => {
+  it("holds a figure from another subject, a loose approximation, and a figure read before records changed", () => {
+    const ledger = new FactLedger();
+    ledger.add({ id: "income", label: "دخل الشهر", value: 12000, source: "snapshot" });
+    ledger.add({ id: "food", label: "مصروف الأكل", value: 2400, source: "snapshot" });
+
+    // Income stated as food spending is held, in Arabic and English.
+    expect(guarded(ledger, ["صرفت 12,000 جنيه على الأكل."]).text).toBe("");
+    const enOut: string[] = [];
+    const enGuard = new NumberGuard(ledger, (chunk) => enOut.push(chunk), undefined, "en");
+    enGuard.push("You spent EGP 12,000 on food.");
+    enGuard.flush();
+    expect(enOut.join("")).toBe("");
+
+    // A loose approximation (12.5% off) is held in text channels; the exact figure still passes.
+    expect(guarded(ledger, ["صرفت حوالي 2,700 جنيه على الأكل."]).text).toBe("");
+    expect(guarded(ledger, ["صرفت 2,400 جنيه على الأكل."]).text).toBe("صرفت 2,400 جنيه على الأكل.");
+
+    // Once records change, previously read figures are stale and held.
+    ledger.markRecordsChanged();
+    expect(guarded(ledger, ["صرفت 2,400 جنيه على الأكل."]).text).toBe("");
   });
 });

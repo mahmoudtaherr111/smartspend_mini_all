@@ -60,6 +60,9 @@ abstract interface class CallAudio {
   /// Drops everything queued and stops at once.
   Future<void> flushPlayback();
 
+  /// Reclaims audio focus or reactivates the session after an interruption. True when capture can continue.
+  Future<bool> resumeAudio();
+
   /// Microphone frames and engine events, from the moment the engine starts. A broadcast stream.
   Stream<api.CallAudioEvent> get events;
 }
@@ -102,6 +105,9 @@ class _PigeonCallAudio implements CallAudio {
 
   @override
   Future<void> flushPlayback() => _api.flushPlayback();
+
+  @override
+  Future<bool> resumeAudio() => _api.resumeAudio();
 
   @override
   Stream<api.CallAudioEvent> get events => _events ??= api.callEvents();

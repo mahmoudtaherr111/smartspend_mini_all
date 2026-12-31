@@ -148,12 +148,21 @@ function memorySignalFor(content: string): {
  * read them back as what the user had said about themselves (2026-12-17).
  */
 export function isQuestionOrRequest(content: string): boolean {
-  if (/[؟?]\s*$/.test(content.trim())) return true;
-  const normalized = normalizeMemoryText(content);
+  const trimmed = content.trim();
+  if (/[؟?]\s*$/.test(trimmed)) return true;
+  const normalized = normalizeMemoryText(trimmed);
   // «المهم انتا عامل اي»: a greeting, kept once only because «مهم» is a memory word.
   if (/(?:^|\s)(?:عامل|عامله|عاملين)\s+(?:اي|ايه)(?:\s|$)/.test(normalized)) return true;
-  return /^(?:(?:هو|هي|طب|طيب|بس|خلاص|يعني|لا|ممكن|المهم|بقولك|اسمع)\s+)*(?:انا\s+)?(?:ازاي|ازى|كيف|ايه|اي|امتي|كام|ليه|لي|هل|فين|مين|اقدر|ينفع|تقدر|اعملي|اعمللي|اعمل لي|احسبلي|احسب|قولي|قلي|قارن|حلل|وريني|ورينى|هاتلي|رشحلي)(?:\s|$)/.test(
+  if (/^(?:(?:هو|هي|طب|طيب|بس|خلاص|يعني|لا|ممكن|المهم|بقولك|اسمع)\s+)*(?:انا\s+)?(?:ازاي|ازى|كيف|ايه|اي|امتي|كام|ليه|لي|هل|فين|مين|اقدر|ينفع|تقدر|اعملي|اعمللي|اعمل لي|احسبلي|احسب|قولي|قلي|قارن|حلل|وريني|ورينى|هاتلي|رشحلي)(?:\s|$)/.test(
     normalized,
+  )) {
+    return true;
+  }
+  if (/^(?:(?:so|ok|okay|hey|hi|well|please|btw|anyway)\s+)*(?:how|what|when|where|why|who|which|can|could|would|should|do|does|did|is|are|will|tell me|show me|give me|calculate|compare|analyze|check|list)\b/i.test(trimmed)) {
+    return true;
+  }
+  return /^(?:(?:tab|tayeb|ya3ni|ya3ny|bos|momken|law sama7t)\s+)*(?:ezay|ezai|ezzay|eh|eih|emta|kam|leih|leh|hal|fein|fen|meen|min|a2dar|aqdar|yenfa3|te2dar|e3mel|e3mely|e7seb|e7sebly|2oly|qoly|waren[iy]|hatly)\b/i.test(
+    trimmed,
   );
 }
 

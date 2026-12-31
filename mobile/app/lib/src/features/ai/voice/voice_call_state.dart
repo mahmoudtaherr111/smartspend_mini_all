@@ -13,6 +13,7 @@ enum VoiceCallStatus {
   thinking,
   speaking,
   awaitingConfirmation,
+  paused,
   reconnecting,
   ended,
 }
@@ -158,7 +159,8 @@ final class VoiceCallState {
   bool get isLive =>
       isActive &&
       status != VoiceCallStatus.connecting &&
-      status != VoiceCallStatus.reconnecting;
+      status != VoiceCallStatus.reconnecting &&
+      status != VoiceCallStatus.paused;
 
   int get secondsLeft =>
       maxSeconds > 0 ? (maxSeconds - durationSeconds).clamp(0, maxSeconds) : 0;

@@ -88,6 +88,7 @@ export function createVoiceAppCalls(router: {
           subCategory: item.subCategory,
           description: item.description,
           date: item.date,
+          ...(item.walletName ? { walletName: item.walletName } : {}),
           direction: directionToSave(item),
           ...personToSave(item),
         })),

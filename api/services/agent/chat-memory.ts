@@ -7,6 +7,7 @@
  * conversation's capsule. Runs after the reply, in the background; its cost is the assistant's (`<channel>_memory`).
  */
 import { and, eq, inArray } from "drizzle-orm";
+import { foldArabicLetters } from "../../../contracts/arabic-text";
 import { aiMemoryItems } from "../../../db/schema";
 import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";
@@ -39,14 +40,22 @@ export function chatMemorySystem(): string {
 }
 
 /**
- * Worth asking the model: the user said something about themselves (a payday, a debt, a plan, a liking, a limit, a
- * reminder), not a question. Most turns ask nothing of it.
+ * Worth asking the model: the user said something about themselves (a payday, a debt, a recurring bill, a family
+ * event, a plan, a liking, a limit, a reminder) in Arabic, English or Franco, not a question.
  */
-const ABOUT_THEM =
-  /(?:^|\s)(?:افتكر|متنساش|ما تنساش|خلي بالك|عليا|عليّا|بقبض|مرتبي|راتبي|دخلي|ايجار|إيجار|قسط|دين|سلفة|سلف|هدفي|نفسي|بحوش|بحوّش|بحب|مش بحب|بفضل|مش عايز|متكلمنيش|ماتكلمنيش|اتجوز|متجوز|عندي عيال|ولادي|شغلي|بشتغل)/;
+const ABOUT_THEM_ARABIC =
+  /(?:^|\s)(?:افتكر|تفتكر|فكرني|متنساش|ما تنساش|خلي بالك|عليا|بقبض|قبضي|مرتبي|راتبي|دخلي|ايجار|ايجاري|الايجار|قسط|اقساط|دين|ديون|سلفه|سلف|مديون|بدفع|بصرف علي|مدرسه|للمدرسه|المدرسه|جامعه|للجامعه|الجامعه|جمعيه|التزام|هدفي|نفسي|بحوش|ناوي|ناويه|بخطط|خطتي|هشتري|بحب|مش بحب|مابحبش|بفضل|مش عايز|متكلمنيش|ماتكلمنيش|بلاش تكلمني|اتجوز|هتجوز|متجوز|متجوزه|مراتي|جوزي|خطيبي|خطيبتي|حامل|ولاده|الولاده|عندي عيال|ولادي|اولادي|ابني|بنتي|اهلي|عيلتي|اسرتي|شغلي|بشتغل|شغال|شغاله|مشروعي|عندي\s+(?:عربيه|شقه|بيت|عيال|اطفال|قرض|فيزا|كارت|شغل|التزام|مشكله))(?=\s|$|[.,!،؛])/;
+
+const ABOUT_THEM_ENGLISH =
+  /\b(?:remember|don'?t forget|keep in mind|note that|don'?t (?:talk|bring up|suggest|push)|i(?:'d| would) (?:like|prefer|rather)|i(?:'m| am) (?:saving|married|pregnant|expecting|planning|working)|i(?:'ve| have) (?:got )?a (?:loan|debt|car|mortgage|installment|baby|child)|i (?:like|love|hate|prefer|avoid|don'?t like|don'?t want|earn|make|get paid|pay|owe|save|want to (?:save|buy)|plan to|work as|work at|have kids)|we (?:have|pay|owe|save|plan|are saving)|my (?:salary|paycheck|payday|income|rent|mortgage|installment|debt|loan|budget|goal|plan|job|work|wife|husband|fiancee?|kids?|children|son|daughter|family|parents|car|apartment|school|tuition)|pregnant|baby due)\b/i;
+
+const ABOUT_THEM_FRANCO =
+  /\b(?:efteker|ftkr|matensash|ma tensash|5aly balak|khaly balak|3alaya|3alya|ba2bad|baqbad|morataby|mortaby|ratby|da5ly|dakhly|egar|igar|2est|qest|a2sat|deyn|dyon|solfa|salfa|hadafy|nefsy|ba7awesh|ba7wsh|ba7eb|msh ba7eb|bafadal|shoghly|bashtaghal|metgawez|meraty|gozy|3andy|3andi|badfa3|badfa|madrasa|welada|7amel)\b/i;
 
 export function worthRemembering(message: string): boolean {
-  return !isQuestionOrRequest(message) && ABOUT_THEM.test(message);
+  if (isQuestionOrRequest(message)) return false;
+  const folded = foldArabicLetters(message);
+  return ABOUT_THEM_ARABIC.test(folded) || ABOUT_THEM_ENGLISH.test(message) || ABOUT_THEM_FRANCO.test(message);
 }
 
 /** The facts the model chose, written as the call writes them (slots, replacement, expiry, caps), source the chat. */

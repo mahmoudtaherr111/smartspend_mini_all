@@ -2142,6 +2142,7 @@
     }
   },
   "callStatusAwaiting": "A draft is waiting for your answer",
+  "callStatusPaused": "Call paused",
   "callStatusReconnecting": "The line dropped. Reconnecting…",
   "callWaitRecords": "Checking your records…",
   "callWaitReport": "Preparing the report…",
@@ -2163,6 +2164,7 @@
   "callRoutePickerTitle": "Where should the sound come out?",
   "callRouteBluetoothAllow": "Bluetooth headsets",
   "callEnd": "End",
+  "callResume": "Resume",
   "callMinimize": "Minimise the call",
   "callTypeHint": "Type to {name}",
   "@callTypeHint": {
@@ -2174,7 +2176,7 @@
   "callTypeToggle": "Type",
   "callNoticeMicDenied": "The microphone is not allowed. You can type and the answer comes by voice. To speak, allow the microphone in the phone's settings.",
   "callNoticeAudioUnavailable": "Sound is not working right now. You can type and you will get an answer.",
-  "callNoticeInterrupted": "Another call or app took the sound. We carry on when it is back.",
+  "callNoticeInterrupted": "Another call or app took the sound, and your minutes are paused. Come back here or tap Resume when it is free.",
   "callFailedCouldNotStart": "We could not start the call. Check your connection and try again.",
   "callFailedCouldNotReach": "We could not reach the call. Check your connection and try again.",
   "callFailedUseChat": "Continue in the chat",

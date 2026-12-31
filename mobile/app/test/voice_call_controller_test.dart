@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
@@ -748,21 +749,59 @@ void main() {
     },
   );
 
-  test(
-    'a phone call over the call is shown, and its end clears the notice',
-    () {
-      fakeAsync((async) {
-        final call = _Call()..goLive(async);
-        call.audio.emit(InterruptionEvent(began: true));
-        async.flushMicrotasks();
-        expect(call.state.notice?.local, CallLocalNotice.audioInterrupted);
-        call.audio.emit(InterruptionEvent(began: false));
-        async.flushMicrotasks();
-        expect(call.state.notice, isNull);
-        call.dispose();
-      });
-    },
-  );
+  test('an interruption pauses the call, stops the clock and frames, and resumes when audio focus returns', () {
+    fakeAsync((async) {
+      final call = _Call()..goLive(async);
+      async.elapse(const Duration(seconds: 2));
+      expect(call.state.durationSeconds, 2);
+
+      call.audio.emit(InterruptionEvent(began: true));
+      async.flushMicrotasks();
+      expect(call.state.status, VoiceCallStatus.paused);
+      expect(call.state.isLive, isFalse);
+      expect(call.state.notice?.local, CallLocalNotice.audioInterrupted);
+      expect(call.socket.sentOfType('pause'), hasLength(1));
+
+      // The paused state and notice stay past 8 s, the call clock pauses, and mic frames are dropped.
+      final binaryBefore = call.socket.sentBinary.length;
+      async.elapse(const Duration(seconds: 12));
+      call.frames(async, _voice, 10);
+      expect(call.state.durationSeconds, 2);
+      expect(call.state.status, VoiceCallStatus.paused);
+      expect(call.state.notice?.local, CallLocalNotice.audioInterrupted);
+      expect(call.socket.sentBinary, hasLength(binaryBefore));
+
+      // Returning to the app reclaims audio focus (e.g. after permanent loss on Android) and sends resume.
+      call.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+      expect(call.audio.resumeCalls, 1);
+      expect(call.socket.sentOfType('resume'), hasLength(1));
+      expect(call.state.notice, isNull);
+
+      call.server(async, {'type': 'state', 'state': 'listening'});
+      expect(call.state.status, VoiceCallStatus.listening);
+      async.elapse(const Duration(seconds: 3));
+      expect(call.state.durationSeconds, 5);
+      call.dispose();
+    });
+  });
+
+  test('staying unable to reclaim audio focus keeps the call paused', () {
+    fakeAsync((async) {
+      final audio = FakeCallAudio()..resumeSucceeds = false;
+      final call = _Call(audio: audio)..goLive(async);
+      call.audio.emit(InterruptionEvent(began: true));
+      async.flushMicrotasks();
+      expect(call.state.status, VoiceCallStatus.paused);
+
+      call.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+      expect(call.audio.resumeCalls, 1);
+      expect(call.socket.sentOfType('resume'), isEmpty);
+      expect(call.state.status, VoiceCallStatus.paused);
+      call.dispose();
+    });
+  });
 
   test('going back minimises the call; it keeps running', () {
     fakeAsync((async) {

@@ -684,6 +684,7 @@ export const parsedItemOutputSchema = z.object({
   person_mentioned: z.string().optional(),
   person_relationship: z.string().optional(),
   walletId: z.number().int().nullable().optional(),
+  walletName: z.string().optional(),
   businessId: z.number().int().optional(),
   source: z.string().nullable().optional(),
   placeHint: z.string().nullable().optional(),

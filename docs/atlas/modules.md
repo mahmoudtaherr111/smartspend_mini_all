@@ -423,7 +423,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/brain/tools/market.ts` | `market-data` | — | — | — |
 | `api/services/voice/brain/tools/memory.ts` | `ai-insights`, `ai-memory`, `database`, `platform` | — | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` |
 | `api/services/voice/brain/tools/money-query.ts` | `arabic-nlp`, `classification`, `finance-semantic-layer`, `platform` | — | — | — |
-| `api/services/voice/brain/tools/record.ts` | `ai-actions`, `arabic-nlp`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer` | — | — | `ai_action_memory` |
+| `api/services/voice/brain/tools/record.ts` | `ai-actions`, `arabic-nlp`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `platform` | — | — | `ai_action_memory` |
 | `api/services/voice/brain/tools/reports.ts` | `ai-insights`, `database`, `platform` | — | `ai_summaries`, `capture_events`, `monthly_reports`, `pending_clarifications` | — |
 | `api/services/voice/brain/tools/types.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/write-outcome.ts` | `database` | — | `ai_pending_actions`, `cashflow_settlements`, `expenses`, `scheduled_cashflows`, `user_budgets`, `user_wallets` | — |
@@ -706,7 +706,7 @@ Answers a chat or WhatsApp message with the voice call's tools: one streamed mod
 | `api/services/agent/channels/chat.ts` | `ai-governance`, `ai-memory`, `billing`, `contracts`, `database`, `personas`, `platform`, `voice` | — | `ai_token_ledgers`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages` |
 | `api/services/agent/channels/whatsapp-buttons.ts` | — | — | — | — |
 | `api/services/agent/channels/whatsapp.ts` | `ai-consent`, `contracts`, `database`, `ledger`, `notifications`, `platform`, `understanding`, `voice`, `whatsapp` | — | `local_users`, `push_subscriptions`, `users`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` |
-| `api/services/agent/chat-memory.ts` | `ai-consent`, `ai-memory`, `ai-providers`, `database`, `platform`, `voice` | — | `ai_memory_items` | `ai_memory_items` |
+| `api/services/agent/chat-memory.ts` | `ai-consent`, `ai-memory`, `ai-providers`, `contracts`, `database`, `platform`, `voice` | — | `ai_memory_items` | `ai_memory_items` |
 | `api/services/agent/explore-entries.ts` | `finance-semantic-layer`, `platform`, `voice` | — | — | — |
 | `api/services/agent/guard.ts` | `contracts`, `voice` | — | — | — |
 | `api/services/agent/instructions.ts` | `contracts`, `personas` | — | — | — |

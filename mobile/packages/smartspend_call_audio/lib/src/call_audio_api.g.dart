@@ -889,6 +889,27 @@ class CallAudioHostApi {
       isNullValid: true,
     );
   }
+
+  /// Reclaims audio focus or reactivates the audio session after an interruption (for example when another app took
+  /// permanent focus on Android). True when the microphone can continue.
+  Future<bool> resumeAudio() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.smartspend_call_audio.CallAudioHostApi.resumeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
 }
 
 /// What the native engine tells Dart while the call runs.

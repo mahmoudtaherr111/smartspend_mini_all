@@ -25,7 +25,13 @@ export interface Draft<Payload = unknown> {
   id: string;
   kind: "expenses" | "action" | "undo" | "coach";
   title: string;
-  lines: Array<{ label: string; amount?: number; detail?: string }>;
+  lines: Array<{
+    label: string;
+    amount?: number;
+    detail?: string;
+    date?: string;
+    account?: string;
+  }>;
   total?: number;
   payload: Payload;
   createdAt: number;
@@ -641,6 +647,12 @@ export class DraftBook {
       expiresAt: new Date(draft.expiresAt).toISOString(),
       message: draft.message,
     };
+  }
+
+  /** Current cards of recent drafts, re-sent after a reconnect so no card stays stuck on "saving". */
+  recentCards(limit = 12): VoiceCard[] {
+    this.expire();
+    return this.drafts.slice(-limit).map((draft) => this.card(draft));
   }
 
   summary(): { done: string[]; notDone: string[] } {

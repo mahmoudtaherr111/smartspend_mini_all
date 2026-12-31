@@ -8,6 +8,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { aiActionMemory } from "../../../../../db/schema";
+import { businessDateKey } from "../../../../lib/app-time";
 import { walletFactsOf } from "../../../../lib/capture/wallet-links";
 import { db } from "../../../../queries/connection";
 import { isDatabaseBusy } from "../../../../queries/limits";
@@ -28,7 +29,7 @@ import {
   type RuntimeActionPayload,
 } from "../../../action-runtime";
 import type { Draft, GateRefusal } from "../drafts";
-import { spellAmount, spellCount } from "../spoken";
+import { spellAmount, spellCount, spellDraftDay } from "../spoken";
 import { saidNumbers } from "../said-numbers";
 import { isRefund } from "../../../../../contracts/expense-save";
 import { getFinanceCacheGen } from "../../../finance-semantic-layer/cache";
@@ -110,10 +111,24 @@ const operations = (count: number) =>
     many: "عملية",
   });
 
-function lineFor(item: ParsedExpenseItem): {
+function itemDayKey(rawDate?: string): string | undefined {
+  if (!rawDate) return undefined;
+  const trimmed = rawDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return businessDateKey(parsed);
+}
+
+function lineFor(
+  item: ParsedExpenseItem,
+  todayKey?: string,
+): {
   label: string;
   amount: number;
   detail?: string;
+  date?: string;
+  account?: string;
 } {
   const what =
     item.subCategory && item.subCategory !== "عام"
@@ -128,10 +143,15 @@ function lineFor(item: ParsedExpenseItem): {
         : "تحويل منك"
       : TYPE_LABEL[item.type];
   const person = item.personName ? ` (${item.personName})` : "";
+  const day = itemDayKey(item.date);
+  const date = day && (!todayKey || day !== todayKey) ? day : undefined;
+  const account = item.walletName?.trim() || undefined;
   return {
     label: kind ? `${kind}: ${what}${person}` : `${what}${person}`,
     amount: item.amount,
     detail: item.description || undefined,
+    ...(date ? { date } : {}),
+    ...(account ? { account } : {}),
   };
 }
 
@@ -156,7 +176,7 @@ function repeatsOfSaved(items: ParsedExpenseItem[], ctx: ToolContext): Array<{ l
     })
     .flatMap((draft) => draft.lines);
   return items
-    .map(lineFor)
+    .map((item) => lineFor(item))
     .filter((line) => saved.some((done) => done.label === line.label && done.amount !== undefined && Math.abs(done.amount - line.amount) < 0.5))
     .map((line) => ({ label: line.label, amount: line.amount }));
 }
@@ -418,7 +438,7 @@ async function recordDraft(
   const foundLines = found.flatMap((draft) => draft.lines);
   if (
     foundLines.length &&
-    parsed.items.map(lineFor).every((line) => foundLines.some((done) => done.label === line.label && Math.abs((done.amount ?? 0) - line.amount) < 0.5))
+    parsed.items.map((item) => lineFor(item)).every((line) => foundLines.some((done) => done.label === line.label && Math.abs((done.amount ?? 0) - line.amount) < 0.5))
   ) {
     return {
       ...parseCost,
@@ -508,6 +528,7 @@ async function recordDraft(
 
   // A topic the user dropped while the parse ran leaves no draft behind.
   ctx.signal.throwIfAborted();
+  const todayKey = businessDateKey(ctx.now());
   const draft = ctx.drafts.add<ExpenseDraftPayload>({
     kind: "expenses",
     title:
@@ -517,7 +538,7 @@ async function recordDraft(
           : "تسجيل مصروف"
         : `تسجيل ${operations(parsed.items.length)}`) +
       (business ? ` — مشروع ${business.name}` : ""),
-    lines: parsed.items.map(lineFor),
+    lines: parsed.items.map((item) => lineFor(item, todayKey)),
     total: draftTotal(parsed.items),
     payload: {
       ...(business ? { businessId: business.id } : {}),
@@ -610,6 +631,22 @@ async function recordDraft(
     }
   }
 
+  const readback = textChannel
+    ? items
+        .map((item, idx) => `{{${item.ref}}} ${spokenWhat(parsed.items[idx])}${spellDraftDay(itemDayKey(parsed.items[idx].date), todayKey)}`)
+        .join(" و")
+    : items
+        .map((item, idx) => `${(item as { say?: string }).say ?? ""} جنيه ${spokenWhat(parsed.items[idx])}${spellDraftDay(itemDayKey(parsed.items[idx].date), todayKey)}`)
+        .join(" و");
+  const promptSay = repeats.length
+    ? "لسه ماتسجلش، لأن فيه سطور زي اللي اتسجل في المحادثة دي من شوية بالظبط (repeats_saved). لو المستخدم بيصحح حاجة " +
+      "اتسجلت، ده amend_receipt على السطر ده، مش تسجيل جديد، والمسودة دي تتساب. لو كان بيسأل سؤال، جاوب سؤاله بس. " +
+      "ولو قال إنها عملية جديدة فعلاً، اسأله بسطر واحد: «دي غير اللي سجلناه من شوية؟ أسجلها تاني؟»."
+    : ((textChannel
+        ? `لسه ماتسجلش. اسأل بسطر قصير: «أسجّل ${readback}${business ? " للمشروع" : ""}؟».`
+        : `لسه ماتسجلش. اسأل بجملة قصيرة: «أسجّل ${readback}${business ? " للمشروع" : ""}؟».`) +
+      (doubleCheck.length ? " وضح أرقام double_check عشان متتلخبطش." : ""));
+
   return {
     ...parseCost,
     response: {
@@ -630,15 +667,7 @@ async function recordDraft(
         : {}),
       ...(doubleCheck.length ? { double_check: doubleCheck } : {}),
       ...(repeats.length ? { repeats_saved: repeats.map((line) => line.label) } : {}),
-      say:
-        repeats.length
-          ? "لسه ماتسجلش، لأن فيه سطور زي اللي اتسجل في المحادثة دي من شوية بالظبط (repeats_saved). لو المستخدم بيصحح حاجة " +
-            "اتسجلت، ده amend_receipt على السطر ده، مش تسجيل جديد، والمسودة دي تتساب. لو كان بيسأل سؤال، جاوب سؤاله بس. " +
-            "ولو قال إنها عملية جديدة فعلاً، اسأله بسطر واحد: «دي غير اللي سجلناه من شوية؟ أسجلها تاني؟»."
-          : ((textChannel
-          ? `لسه ماتسجلش. اسأل بسطر قصير: «أسجّل ${items.map((item, idx) => `{{${item.ref}}} ${spokenWhat(parsed.items[idx])}`).join(" و")}${business ? " للمشروع" : ""}؟».`
-          : `لسه ماتسجلش. اسأل بجملة قصيرة: «أسجّل ${items.map((item, idx) => `${(item as { say?: string }).say ?? ""} جنيه ${spokenWhat(parsed.items[idx])}`).join(" و")}${business ? " للمشروع" : ""}؟».`) +
-        (doubleCheck.length ? " وضح أرقام double_check عشان متتلخبطش." : "")),
+      say: promptSay,
     },
     card: ctx.drafts.card(draft),
   };

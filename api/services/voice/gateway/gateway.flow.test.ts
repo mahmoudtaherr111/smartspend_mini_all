@@ -3,6 +3,7 @@
  * work rather than a timer, the extended-thinking model's IN_PROGRESS and IDLE, app notes that wait for the model
  * to be idle, and a slow write that is never reported as failed.
  */
+import { TRPCError } from "@trpc/server";
 import { createServer, type Server } from "http";
 import type { AddressInfo } from "net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,13 +28,14 @@ import type { TicketPayload } from "./start-call";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Tools by name: how long each takes and what it answers. */
-type ToolPlan = Record<string, { ms: number; outcome: ToolRunOutcome }>;
+/** Tools by name: how long each takes and what it answers (or throws). */
+type ToolPlan = Record<string, { ms: number; outcome?: ToolRunOutcome; error?: Error }>;
 
 function brainFor(
   tools: ToolPlan,
   cardNote = "(ملاحظة من التطبيق: المستخدم أكد من الشاشة.)",
   onAssistantWords?: CallBrain["onAssistantWords"],
+  draftStore?: Map<string, Extract<VoiceCard, { kind: "draft" }>>,
 ): CallBrain {
   return {
     async prepare() {
@@ -51,21 +53,31 @@ function brainFor(
     replyNudge: () => "[answer now]",
     writes: (name) => name === "confirm",
     forgotten: () => ["مرتبه بينزل يوم 25"],
+    draftCards: () => (draftStore ? [...draftStore.values()] : []),
+    draftCard: (draftId) => draftStore?.get(draftId) ?? null,
     ...(onAssistantWords ? { onAssistantWords } : {}),
     async runTool(call) {
       const plan = tools[call.name];
       await delay(plan.ms);
-      return plan.outcome;
+      if (plan.error) throw plan.error;
+      return plan.outcome!;
     },
-    async onCardAction(_action, draftId) {
-      const card: VoiceCard = {
-        kind: "draft",
-        draftId,
-        title: "تسجيل",
-        items: [],
-        status: "executed",
-        expiresAt: new Date().toISOString(),
+    async onCardAction(action, draftId) {
+      const existing = draftStore?.get(draftId);
+      if (action === "cancel" && existing && existing.status !== "pending") {
+        return null;
+      }
+      const card: Extract<VoiceCard, { kind: "draft" }> = {
+        ...(existing ?? {
+          kind: "draft" as const,
+          draftId,
+          title: "تسجيل",
+          items: [],
+          expiresAt: new Date().toISOString(),
+        }),
+        status: action === "cancel" ? "cancelled" : "executed",
       };
+      draftStore?.set(draftId, card);
       return { card, note: cardNote };
     },
   };
@@ -87,6 +99,8 @@ describe("a call's turns", () => {
   let url: string;
   let tools: ToolPlan = {};
   let assistantSpeechCheck: CallBrain["onAssistantWords"] | undefined;
+  let draftStore: Map<string, Extract<VoiceCard, { kind: "draft" }>> | undefined;
+  let pauseTimeoutMs: number | undefined;
   /** The projects a call may use, by key; empty means one key and no seats, as most tests need. */
   let projectKeys: string[] = [];
   const refusals: string[] = [];
@@ -99,6 +113,8 @@ describe("a call's turns", () => {
   beforeEach(async () => {
     incidents.length = 0;
     assistantSpeechCheck = undefined;
+    draftStore = undefined;
+    pauseTimeoutMs = undefined;
     projectKeys = [];
     refusals.length = 0;
     failures.length = 0;
@@ -117,7 +133,7 @@ describe("a call's turns", () => {
         },
         moved: () => void (moves += 1),
       },
-      brain: brainFor(tools, undefined, (...args) => assistantSpeechCheck?.(...args) ?? null),
+      brain: brainFor(tools, undefined, (...args) => assistantSpeechCheck?.(...args) ?? null, draftStore),
       persistence,
       saveState: async (callId, state) => {
         states.set(callId, JSON.parse(JSON.stringify(state)));
@@ -131,6 +147,7 @@ describe("a call's turns", () => {
       },
       replyWaitMs: 150,
       toolTimeoutMs: 250,
+      ...(pauseTimeoutMs !== undefined ? { pauseTimeoutMs } : {}),
     });
     const handle = createVoiceSocketHandler({
       sessionDeps,
@@ -155,13 +172,14 @@ describe("a call's turns", () => {
   async function startCall(
     model = "gemini-4-live",
     thinkingLevel: TicketPayload["thinkingLevel"] = "minimal",
+    plan: TicketPayload["plan"] = "pro",
   ): Promise<{ app: AppClient; live: FakeLiveConnection }> {
     const ticket = `tk_${Math.random().toString(36).slice(2, 14)}`;
     tickets.set(ticket, {
       callId: `vc_flow${Math.random().toString(36).slice(2, 12)}`,
       userId: 7,
       userType: "local",
-      plan: "pro",
+      plan,
       role: "user",
       model,
       voiceName: "ar-eg-csagent-2",
@@ -591,5 +609,124 @@ describe("a call's turns", () => {
     );
     app.send({ type: "end" });
     await app.waitFor("ended");
+  });
+
+  it("hands server policy refusals to the model and strips upgrade wording for paid plans", async () => {
+    const allowanceMessage =
+      "رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي، أو تقدر ترقّي لـ Pro.";
+    tools = {
+      record_draft: {
+        ms: 5,
+        error: new TRPCError({
+          code: "FORBIDDEN",
+          message: allowanceMessage,
+          cause: { limitKind: "ai_tokens" },
+        }),
+      },
+    };
+
+    // Free caller gets the full refusal including upgrade wording.
+    const freeCall = await startCall("gemini-4-live", "minimal", "free");
+    freeCall.live.sendToolCall([{ id: "t1", name: "record_draft" }]);
+    const freeReply = await freeCall.live.waitFor((m) => Boolean(m.toolResponse));
+    const freeResp = freeReply.toolResponse?.functionResponses[0].response as Record<string, unknown>;
+    expect(freeResp.ok).toBe(false);
+    expect(freeResp.error).toBe("ai_tokens");
+    expect(String(freeResp.say)).toContain("رصيد الذكاء الاصطناعي بتاع الشهر ده خلص");
+    expect(String(freeResp.say)).toContain("ترقّي");
+    freeCall.app.send({ type: "end" });
+    await freeCall.app.waitFor("ended");
+
+    // Paid caller hears the refusal without an upgrade pitch.
+    const proCall = await startCall("gemini-4-live", "minimal", "pro");
+    proCall.live.sendToolCall([{ id: "t2", name: "record_draft" }]);
+    const proReply = await proCall.live.waitFor((m) => Boolean(m.toolResponse));
+    const proResp = proReply.toolResponse?.functionResponses[0].response as Record<string, unknown>;
+    expect(proResp.ok).toBe(false);
+    expect(proResp.error).toBe("ai_tokens");
+    expect(String(proResp.say)).toContain("رصيد الذكاء الاصطناعي بتاع الشهر ده خلص");
+    expect(String(proResp.say)).not.toContain("ترقّي");
+    proCall.app.send({ type: "end" });
+    await proCall.app.waitFor("ended");
+  });
+
+  it("re-sends recent draft cards on resume so neither executed nor pending taps stay stuck", async () => {
+    const pendingCard: Extract<VoiceCard, { kind: "draft" }> = {
+      kind: "draft",
+      draftId: "dr_resume_1234",
+      title: "تسجيل ميزانية",
+      items: [{ label: "أكل", amount: 1500 }],
+      status: "pending",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    draftStore = new Map([[pendingCard.draftId, pendingCard]]);
+    tools = {};
+
+    const { app } = await startCall();
+    const ready = app.messages.find((m) => m.type === "ready");
+    if (!ready || ready.type !== "ready") throw new Error("expected ready");
+
+    // Tap arrives, executes, and socket drops immediately before app inspects the result.
+    app.send({ type: "confirm", draftId: pendingCard.draftId });
+    await until(() => draftStore?.get(pendingCard.draftId)?.status === "executed");
+    app.ws.terminate();
+    await delay(50);
+
+    // Reconnect: server sends the current executed card right after ready.
+    const nextSession = fake.nextSession();
+    nextSession.catch(() => undefined);
+    const reconnected = await AppClient.connect(url);
+    reconnected.send({
+      type: "hello",
+      v: 2,
+      resume: { callId: ready.callId, token: ready.resumeToken },
+      codecs: ["pcm16"],
+      client: "android",
+    });
+    await reconnected.waitFor("ready");
+    await until(() =>
+      reconnected.messages.some(
+        (m) =>
+          m.type === "card" &&
+          m.card.kind === "draft" &&
+          m.card.draftId === pendingCard.draftId &&
+          m.card.status === "executed",
+      ),
+    );
+
+    // A stale cancel on an already-executed draft still echoes its true executed status back.
+    const cardsBefore = reconnected.messages.filter((m) => m.type === "card").length;
+    reconnected.send({ type: "cancel", draftId: pendingCard.draftId });
+    await until(() => reconnected.messages.filter((m) => m.type === "card").length > cardsBefore);
+    const latest = reconnected.messages.filter((m) => m.type === "card").at(-1);
+    expect(latest?.type === "card" && latest.card.kind === "draft" && latest.card.status).toBe("executed");
+
+    reconnected.send({ type: "end" });
+    await reconnected.waitFor("ended");
+  });
+
+  it("pauses the meter and provider session on audio interruption, resumes on return, and times out if unresumed", async () => {
+    tools = {};
+    pauseTimeoutMs = 180;
+    const { app, live } = await startCall();
+
+    app.send({ type: "pause" });
+    await until(() => stateLog(app).includes("paused"));
+    await until(() => live.socket.readyState >= 2);
+
+    // Wait while paused (100 ms), then resume on a new provider session.
+    const resumedSession = fake.nextSession();
+    resumedSession.catch(() => undefined);
+    await delay(100);
+    app.send({ type: "resume" });
+    const live2 = await resumedSession;
+    await until(() => stateLog(app).at(-1) === "listening");
+    expect(live2.socket.readyState).toBe(1);
+
+    // Pausing again and not resuming ends the call as inactive without billing the paused stretch.
+    app.send({ type: "pause" });
+    const ended = await app.waitFor("ended");
+    expect(ended.reason).toBe("inactive");
+    expect(ended.summary?.billedSeconds ?? 99).toBeLessThanOrEqual(2);
   });
 });

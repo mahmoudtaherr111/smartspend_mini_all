@@ -37,18 +37,18 @@ export function factMetric(text: string): FactMetric | undefined {
     // A salary day defines a period, not the subject of the figure: "مصروف الأكل من يوم المرتب" is spending.
     .replace(/(?:^|\s)(?:من|لحد|حتي|قبل|بعد)\s+(?:يوم|ميعاد|موعد|تاريخ|نزول)\s+(?:ال)?(?:مرتب|راتب|قبض)(?:ك|ي|نا|ها)?(?=\s|$)/g, " ");
   const nouns: Array<[FactMetric, RegExp]> = [
-    ["spending", /مصروف|مصاريف|صرفت|اجمالي الصرف/],
-    ["income", /مرتب|راتب|دخل|قبضت/],
+    ["spending", /مصروف|مصاريف|صرفت|اجمالي الصرف|\b(?:spent|spending|expenses?)\b/i],
+    ["income", /مرتب|راتب|دخل|قبضت|\b(?:salary|income|earned|paycheck)\b/i],
     // "معاك" is a balance ("فاضل معاك ألف"), but not after a verb of reaching a sum: "عملت معاكي 265" is the spending.
-    ["balance", /رصيد|ارصده|(?<!(?:عملت|عملو|جت|جات|طلعت|كلفت|وصلت|خلصت|بقت|بقي)\s)معا(?:ك|يا)/],
-    ["debt", /ديون|دين|سلف|مديون/],
-    ["budget", /ميزاني/],
-    ["goal", /هدف|اهداف/],
+    ["balance", /رصيد|ارصده|(?<!(?:عملت|عملو|جت|جات|طلعت|كلفت|وصلت|خلصت|بقت|بقي)\s)معا(?:ك|يا)|\b(?:balances?)\b/i],
+    ["debt", /ديون|دين|سلف|مديون|\b(?:debts?|loans?|owe|owed)\b/i],
+    ["budget", /ميزاني|\b(?:budgets?)\b/i],
+    ["goal", /هدف|اهداف|\b(?:goals?)\b/i],
   ];
   let metric: FactMetric | undefined;
   let last = -1;
   for (const [candidate, pattern] of nouns) {
-    for (const match of normalized.matchAll(new RegExp(pattern.source, "g"))) {
+    for (const match of normalized.matchAll(new RegExp(pattern.source, "gi"))) {
       if (match.index! > last) {
         last = match.index!;
         metric = candidate;
@@ -194,11 +194,19 @@ export class FactLedger {
     return matched;
   }
 
-  private matches(v: number, fact: CallFact, approximate: boolean): boolean {
+  private matches(
+    v: number,
+    fact: CallFact,
+    approximate: boolean,
+    options?: { strictApprox?: boolean },
+  ): boolean {
     const f = Math.abs(fact.value);
     if (Math.abs(v - f) < 0.5) return true;
     // Speech omits piasters: accept either whole pound around a fractional amount (10,224 or 10,225 for 10,224.5).
     if (!Number.isInteger(f) && (v === Math.floor(f) || v === Math.ceil(f))) return true;
+    if (options?.strictApprox) {
+      return approximate && Math.abs(v - roundForSpeech(f).value) < 0.5;
+    }
     if (Math.abs(v - roundForSpeech(f).value) < 0.5) return true;
     return approximate && f > 0 && Math.abs(v - f) / f <= 0.15;
   }
@@ -212,12 +220,16 @@ export class FactLedger {
     return this.facts.filter((fact) => fact.batch === last);
   }
 
-  /** True when `value` is one of the call's numbers, as is or as speech rounds it. */
-  allows(value: number, approximate: boolean): boolean {
+  /** True when `value` is one of the call's current (non-stale) numbers, as is or as rounded. */
+  allows(
+    value: number,
+    approximate: boolean,
+    options?: { strictApprox?: boolean },
+  ): boolean {
     const v = Math.abs(value);
     if (this.userValues.has(v)) return true;
-    // "حوالي تلات آلاف" for 3,456 is an honest approximation, not a wrong number.
-    return this.facts.some((fact) => this.matches(v, fact, approximate));
+    // "حوالي تلات آلاف" for 3,456 is an honest approximation in speech; text channels keep strict rounding.
+    return this.facts.some((fact) => !fact.stale && this.matches(v, fact, approximate, options));
   }
 
   /**
@@ -229,15 +241,16 @@ export class FactLedger {
     approximate: boolean,
     metric: FactMetric | undefined,
     recordsOnly = false,
+    options?: { strictApprox?: boolean },
   ): boolean {
     if (recordsOnly) {
       return this.facts.some((fact) =>
         isRecordedMoneyFact(fact) &&
         (!metric || fact.metric === metric || fact.metric === undefined) &&
-        this.matches(Math.abs(value), fact, approximate),
+        this.matches(Math.abs(value), fact, approximate, options),
       );
     }
-    if (!metric) return this.allows(value, approximate);
+    if (!metric) return this.allows(value, approximate, options);
     // The user's own number is always theirs to hear back ("قللها لألف وخمسمية" while the budget is 2,000): checking it
     // only against the old figure corrected the model toward the old limit, four times in one evaluation call.
     if (this.userValues.has(Math.abs(value))) return true;
@@ -246,7 +259,7 @@ export class FactLedger {
     );
     if (!subject.length) return this.userValues.has(Math.abs(value));
     return subject.some((fact) =>
-      this.matches(Math.abs(value), fact, approximate),
+      this.matches(Math.abs(value), fact, approximate, options),
     );
   }
 

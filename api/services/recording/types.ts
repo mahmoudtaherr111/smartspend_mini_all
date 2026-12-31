@@ -35,6 +35,8 @@ export type RecordedItem = ParsedTransaction & {
   readingItemId?: string;
   reading?: ReadingSummary;
   purposeLabels?: PurposeLabels;
+  /** The wallet or account name matched by the reader, when any. */
+  walletName?: string;
 };
 
 export type ParseDecision = "auto_save" | "review" | "clarify";

@@ -836,3 +836,72 @@ describe("a write whose answer never came", () => {
     expect(ctx.drafts.get(id)?.status).toBe("failed");
   });
 });
+
+describe("draft card date and account visibility", () => {
+  it("shows a non-today date and matched account on the card and names the day in the read-back", async () => {
+    const dec21NoonCairo = Date.UTC(2026, 11, 21, 10, 0, 0);
+    const { ctx } = context(
+      {
+        decision: "review",
+        items: [
+          {
+            amount: 300,
+            type: "expense",
+            category: "أكل وشرب",
+            description: "غدا",
+            date: "2026-12-20",
+            walletName: "فودافون كاش",
+          },
+        ],
+      },
+      { now: dec21NoonCairo },
+    );
+    ctx.drafts.heardUser("امبارح دفعت تلتمية من فودافون كاش");
+    const result = await recordDraftTool.run(
+      { words: "امبارح دفعت تلتمية من فودافون كاش", items: [{ amount: 300 }] },
+      ctx,
+    );
+    expect(result.response.ok).toBe(true);
+    expect(String(result.response.say)).toContain("امبارح");
+    expect(result.card).toMatchObject({
+      kind: "draft",
+      items: [
+        {
+          label: "أكل وشرب",
+          amount: 300,
+          date: "2026-12-20",
+          account: "فودافون كاش",
+        },
+      ],
+    });
+  });
+
+  it("omits date from the card and read-back when the entry is for today", async () => {
+    const dec21NoonCairo = Date.UTC(2026, 11, 21, 10, 0, 0);
+    const { ctx } = context(
+      {
+        decision: "review",
+        items: [
+          {
+            amount: 50,
+            type: "expense",
+            category: "أكل وشرب",
+            description: "قهوة",
+            date: "2026-12-21",
+          },
+        ],
+      },
+      { now: dec21NoonCairo },
+    );
+    ctx.drafts.heardUser("دفعت خمسين قهوة");
+    const result = await recordDraftTool.run(
+      { words: "دفعت خمسين قهوة", items: [{ amount: 50 }] },
+      ctx,
+    );
+    expect(result.response.ok).toBe(true);
+    expect(String(result.response.say)).not.toContain("امبارح");
+    const line = result.card?.kind === "draft" ? result.card.items[0] : undefined;
+    expect(line?.date).toBeUndefined();
+    expect(line?.account).toBeUndefined();
+  });
+});

@@ -165,6 +165,8 @@ class CallAudioPlugin :
         engine?.flushPlayback()
     }
 
+    override fun resumeAudio(): Boolean = engine?.resumeAudio() ?: false
+
     // --- permissions ---
 
     override fun onRequestPermissionsResult(

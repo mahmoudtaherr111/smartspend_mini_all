@@ -452,6 +452,11 @@ export function createCallBrain(options: BrainOptions): CallBrain {
 
     awaitingConfirmation: () => drafts.awaiting(),
     verifySpeechBeforePlayback: () => drafts.awaiting() || receiptPending || draftingThisRequest,
+    draftCards: () => drafts.recentCards(),
+    draftCard: (draftId) => {
+      const draft = drafts.get(draftId);
+      return draft ? drafts.card(draft) : null;
+    },
 
     summary: () => drafts.summary(),
 

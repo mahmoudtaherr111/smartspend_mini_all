@@ -3653,6 +3653,7 @@
     }
   },
   "callStatusAwaiting": "في مسودة مستنية ردّك",
+  "callStatusPaused": "المكالمة متوقفة مؤقتاً",
   "callStatusReconnecting": "الخط قطع. بنرجّعه…",
   "callWaitRecords": "بيراجع حساباتك…",
   "callWaitReport": "بيجهّز التقرير…",
@@ -3681,6 +3682,7 @@
   "callRoutePickerTitle": "الصوت يطلع منين؟",
   "callRouteBluetoothAllow": "سماعات البلوتوث",
   "callEnd": "إنهاء",
+  "callResume": "كمّل",
   "callMinimize": "صغّر المكالمة",
   "callTypeHint": "اكتب لـ{name}",
   "@callTypeHint": {
@@ -3692,7 +3694,7 @@
   "callTypeToggle": "اكتب",
   "callNoticeMicDenied": "الميكروفون مش مسموح. تقدر تكتب والرد هيوصلك بالصوت. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.",
   "callNoticeAudioUnavailable": "الصوت مش شغال دلوقتي. تقدر تكتب والرد هيوصلك.",
-  "callNoticeInterrupted": "مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.",
+  "callNoticeInterrupted": "مكالمة تانية أو تطبيق تاني أخد الصوت، والدقايق واقفة. ارجع هنا أو اضغط «كمّل» لما الصوت يفضى.",
   "callFailedCouldNotStart": "ماقدرناش نبدأ المكالمة. اتأكد من النت وجرّب تاني.",
   "callFailedCouldNotReach": "ماقدرناش نوصل للمكالمة. اتأكد من النت وجرّب تاني.",
   "callFailedUseChat": "كمّل في الشات",

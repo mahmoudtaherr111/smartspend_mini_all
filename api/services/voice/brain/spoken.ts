@@ -174,3 +174,26 @@ export function spellRelativeDay(targetKey: string, todayKey: string): string {
   if (diff === -2) return "أول امبارح";
   return diff > 0 ? `كمان ${spellDays(diff)}` : `من ${spellDays(-diff)}`;
 }
+
+const ARABIC_MONTHS = [
+  "يناير", "فبراير", "مارس", "إبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
+
+/**
+ * Day clause appended to a draft read-back when an entry is not for today (Cairo YYYY-MM-DD):
+ * "" for today, " امبارح" / " أول امبارح" / " بكرة", or " يوم 15 ديسمبر" for another day.
+ */
+export function spellDraftDay(targetKey: string | undefined, todayKey: string): string {
+  if (!targetKey || targetKey === todayKey) return "";
+  const diff = dayNumber(targetKey) - dayNumber(todayKey);
+  if (diff === -1) return " امبارح";
+  if (diff === -2) return " أول امبارح";
+  if (diff === 1) return " بكرة";
+  const [year, month, day] = targetKey.split("-").map(Number);
+  const monthName = ARABIC_MONTHS[month - 1];
+  if (!monthName) return ` بتاريخ ${targetKey}`;
+  return String(year) === todayKey.slice(0, 4)
+    ? ` يوم ${day} ${monthName}`
+    : ` يوم ${day} ${monthName} ${year}`;
+}

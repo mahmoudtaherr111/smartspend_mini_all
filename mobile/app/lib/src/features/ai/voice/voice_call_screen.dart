@@ -90,6 +90,7 @@ String callStatusText(
         ? l10n.callStatusSpeakingFemale(name)
         : l10n.callStatusSpeaking(name),
   VoiceCallStatus.awaitingConfirmation => l10n.callStatusAwaiting,
+  VoiceCallStatus.paused => l10n.callStatusPaused,
   VoiceCallStatus.reconnecting => l10n.callStatusReconnecting,
   VoiceCallStatus.ended => l10n.aiCallEnded,
 };
@@ -103,6 +104,7 @@ CallOrbMood callOrbMood(VoiceCallState call) {
     VoiceCallStatus.thinking => CallOrbMood.thinking,
     VoiceCallStatus.speaking => CallOrbMood.speaking,
     VoiceCallStatus.awaitingConfirmation => CallOrbMood.awaitingConfirmation,
+    VoiceCallStatus.paused => CallOrbMood.paused,
     VoiceCallStatus.reconnecting => CallOrbMood.reconnecting,
     VoiceCallStatus.ended => CallOrbMood.ended,
   };
@@ -426,12 +428,23 @@ class _LiveView extends ConsumerWidget {
                 Expanded(
                   flex: 2,
                   child: Center(
-                    child: CallOrb(
-                      mood: callOrbMood(call),
-                      level: call.inputLevel,
-                      size: compact ? 140 : 200,
-                      semanticLabel: status,
-                    ),
+                    child: call.status == VoiceCallStatus.paused
+                        ? GestureDetector(
+                            onTap: () =>
+                                unawaited(controller.resumeAfterInterruption()),
+                            child: CallOrb(
+                              mood: callOrbMood(call),
+                              level: call.inputLevel,
+                              size: compact ? 140 : 200,
+                              semanticLabel: status,
+                            ),
+                          )
+                        : CallOrb(
+                            mood: callOrbMood(call),
+                            level: call.inputLevel,
+                            size: compact ? 140 : 200,
+                            semanticLabel: status,
+                          ),
                   ),
                 ),
               Padding(
@@ -500,6 +513,7 @@ class _LiveView extends ConsumerWidget {
                         return CallCardView(
                           key: ValueKey(entry.key),
                           entry: entry,
+                          actionsEnabled: call.isLive,
                           onConfirm: controller.confirmDraft,
                           onCancel: controller.cancelDraft,
                           routeExists: (route) =>
@@ -565,6 +579,14 @@ class _LiveView extends ConsumerWidget {
             spacing: SmartSpendSpacing.lg,
             runSpacing: SmartSpendSpacing.md,
             children: [
+              if (call.status == VoiceCallStatus.paused)
+                CallControlButton(
+                  icon: Icons.play_arrow_rounded,
+                  label: l10n.callResume,
+                  selected: true,
+                  onPressed: () =>
+                      unawaited(controller.resumeAfterInterruption()),
+                ),
               if (call.micAvailable)
                 CallControlButton(
                   icon: call.muted ? Icons.mic_off : Icons.mic,

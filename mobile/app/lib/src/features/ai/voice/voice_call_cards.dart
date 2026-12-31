@@ -35,6 +35,7 @@ class CallCardView extends StatelessWidget {
     required this.onCancel,
     required this.routeExists,
     required this.onOpenRoute,
+    this.actionsEnabled = true,
   });
 
   final CallCardEntry entry;
@@ -42,6 +43,9 @@ class CallCardView extends StatelessWidget {
   final void Function(String draftId) onCancel;
   final RouteExists routeExists;
   final void Function(String route) onOpenRoute;
+
+  /// False while a live call is reconnecting or paused, so taps on draft buttons are disabled instead of dropped.
+  final bool actionsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -175,6 +179,17 @@ class CallCardView extends StatelessWidget {
     );
   }
 
+  String? _draftItemNote(BuildContext context, VoiceDraftItem item) {
+    final parts = <String>[
+      if (item.detail != null && item.detail!.isNotEmpty) item.detail!,
+      if (item.date != null && item.date!.isNotEmpty)
+        DateWords.of(context).dayMonth(item.date!),
+      if (item.account != null && item.account!.isNotEmpty)
+        inlineName(item.account!),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   Widget _draft(
     BuildContext context,
     VoiceDraftCard card,
@@ -216,7 +231,7 @@ class CallCardView extends StatelessWidget {
             context,
             item.label,
             item.amount == null ? '' : moneyText(context, item.amount!),
-            note: item.detail,
+            note: _draftItemNote(context, item),
           ),
         if (card.total != null) ...[
           const Divider(),
@@ -240,14 +255,18 @@ class CallCardView extends StatelessWidget {
                 child: SmartSpendButton(
                   label: l10n.callDraftCancel,
                   variant: ButtonVariant.secondary,
-                  onPressed: () => onCancel(card.draftId),
+                  onPressed: actionsEnabled
+                      ? () => onCancel(card.draftId)
+                      : null,
                 ),
               ),
               const SizedBox(width: SmartSpendSpacing.sm),
               Expanded(
                 child: SmartSpendButton(
                   label: l10n.callDraftConfirm,
-                  onPressed: () => onConfirm(card.draftId),
+                  onPressed: actionsEnabled
+                      ? () => onConfirm(card.draftId)
+                      : null,
                 ),
               ),
             ],

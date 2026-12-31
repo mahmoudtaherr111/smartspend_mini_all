@@ -180,6 +180,10 @@ abstract class CallAudioHostApi {
 
   /// Drops everything queued and stops at once (the person interrupted).
   void flushPlayback();
+
+  /// Reclaims audio focus or reactivates the audio session after an interruption (for example when another app took
+  /// permanent focus on Android). True when the microphone can continue.
+  bool resumeAudio();
 }
 
 /// What the native engine tells Dart while the call runs.
