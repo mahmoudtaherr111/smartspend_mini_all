@@ -18,7 +18,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-31 56f31553 | 2026-12-31 1d4806f6 | 17 | — | — | 8 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-31 56f31553 | 2026-12-31 56f31553 | 17 | **1** | — | 6 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-31 56f31553 | 2026-12-30 86ac9ac0 | 7 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-31 56f31553 | behind the English page | 10 | — | — | 8 | — |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-31 56f31553 | 2026-12-31 6ce6a89d | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-31 56f31553 | 2026-12-31 56f31553 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-31 56f31553 | 2026-12-31 a72d8595 | 11 | — | 2 | 7 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-31 af62d2cb | 2026-12-31 af62d2cb | 11 | — | — | — | 5 |
