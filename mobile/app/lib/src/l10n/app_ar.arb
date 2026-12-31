@@ -4252,5 +4252,25 @@
       "title": { "type": "String" },
       "amount": { "type": "String" }
     }
-  }
+  },
+  "moneyPrefsInvalidIncome": "اكتب المبلغ بالأرقام بس، زي 15000.",
+  "paydayPromptTitle": "بتقبض يوم كام في الشهر؟",
+  "paydayPromptBody": "شهرك في الإحصائيات والتقويم هيبدأ من يوم القبض لحد اللي بعده.",
+  "paydayPromptDay": "يوم {day}",
+  "@paydayPromptDay": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "paydayPromptNoFixed": "مافيش يوم ثابت",
+  "paydayPromptSkip": "مش دلوقتي",
+  "helpTicketSubjectHelper": "3 حروف على الأقل",
+  "helpTicketMessageHelper": "10 حروف على الأقل",
+  "helpTicketSubjectTooShort": "الموضوع قصير أوي. اكتب 3 حروف على الأقل.",
+  "helpTicketMessageTooShort": "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.",
+  "helpTicketClosed": "مقفولة",
+  "helpTicketFollowUp": "رد",
+  "helpTicketFollowUpTitle": "ابعت متابعة على الطلب",
+  "helpTicketFollowUpSent": "اتبعتت متابعتك على الطلب.",
+  "appUpdateStoreUnavailable": "رابط المتجر مش متاح دلوقتي. افتح المتجر وحدّث التطبيق من هناك."
 }

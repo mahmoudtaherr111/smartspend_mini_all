@@ -1780,6 +1780,8 @@ model {
   smartspend.api.trpc.support.close -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.support.close -[writes]-> smartspend.mysql.support_tickets
   smartspend.api.trpc.support.create -[writes]-> smartspend.mysql.support_tickets
+  smartspend.api.trpc.support.followUp -[reads]-> smartspend.mysql.support_tickets
+  smartspend.api.trpc.support.followUp -[writes]-> smartspend.mysql.support_tickets
   smartspend.api.trpc.support.listAll -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.support.listAll -[reads]-> smartspend.mysql.support_assignments
   smartspend.api.trpc.support.listAll -[reads]-> smartspend.mysql.support_tickets

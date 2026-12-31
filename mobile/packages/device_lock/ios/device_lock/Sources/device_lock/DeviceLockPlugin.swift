@@ -170,6 +170,29 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
     }
   }
 
+  func elapsedRealtimeMs() throws -> Int64 {
+    var info = mach_timebase_info_data_t()
+    mach_timebase_info(&info)
+    let ticks = mach_continuous_time()
+    let numer = UInt64(info.numer)
+    let denom = UInt64(info.denom)
+    let q = ticks / denom
+    let r = ticks % denom
+    let nanos = q * numer + (r * numer) / denom
+    return Int64(nanos / 1_000_000)
+  }
+
+  func deviceModel() throws -> String {
+    var systemInfo = utsname()
+    uname(&systemInfo)
+    let raw = withUnsafePointer(to: &systemInfo.machine) {
+      $0.withMemoryRebound(to: CChar.self, capacity: 1) {
+        String(cString: $0)
+      }
+    }
+    return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   /// A protected screen is covered whenever the screen is recorded or mirrored, with or without the app lock, as
   /// Android's FLAG_SECURE always applies.
   private func checkScreenRecording() {

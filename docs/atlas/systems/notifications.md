@@ -120,7 +120,7 @@ flowchart LR
 | `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | `local_users`, `whatsapp_contacts` | `whatsapp_messages` | `admin: WhatsApp` |
 | `adminWhatsapp.syncTemplates` | mutation | `adminProcedure` | — | — | `admin: WhatsApp` |
 | `adminWhatsapp.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | `admin: WhatsApp` |
-| `profile.getInAppNotifications` | query | `authedProcedure` | `in_app_notifications` | — | `app: AppShell`, `app: MoreScreen`, `app: NotificationInboxScreen` |
+| `profile.getInAppNotifications` | query | `authedProcedure` | `in_app_notifications` | — | `app: AppShell`, `app: AppUpdateScreen`, `app: MoreScreen`, `app: NotificationInboxScreen` |
 | `profile.markAllInAppNotificationsRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `app: NotificationInboxScreen` |
 | `profile.markInAppNotificationRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `app: NotificationInboxScreen` |
 | `profile.savePushSubscription` | mutation | `authedProcedure` | `push_subscriptions` | `push_subscriptions` | `app: AiCenterScreen`, `app: BankCaptureCard`, `app: IosSetupScreen`, `app: NotificationSettingsScreen`, `app: RecordScreen`, `app: WhatsappScreen` |

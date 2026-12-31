@@ -101,7 +101,8 @@ final class PinUnverifiable extends PinCheck {
 /// The app lock: whether the app is locked, and every change to the lock (docs/decisions/0023-mobile-app-lock.md).
 ///
 /// - A cold start opens locked. Back from the background, it locks once the app was away longer than the chosen
-///   time, measured on a monotonic stopwatch, so changing the phone's clock does not skip it.
+///   time, measured on the device's monotonic elapsed clock (including sleep) with a negative-delta guard, so
+///   changing the phone's clock cannot skip it.
 /// - The PIN is checked by its tag, made with a key that stays in the phone's Keystore or Keychain. Wrong PINs are
 ///   counted in the stored record; from the fifth the pad waits longer each time, and the tenth signs out.
 /// - Biometrics open the app only when the key they guard gives back the secret whose hash was kept.
@@ -110,6 +111,11 @@ final class PinUnverifiable extends PinCheck {
 class AppLock extends Notifier<LockView> {
   late Future<void> _loaded;
   Stopwatch? _away;
+  int _awaySeq = 0;
+  int? _awayStartElapsedMs;
+  int? _waitStartElapsedMs;
+  Duration _waitDuration = Duration.zero;
+  int? _lastElapsedMs;
   bool _authenticating = false;
 
   LockStore get _store => ref.read(lockStoreProvider);
@@ -175,14 +181,37 @@ class AppLock extends Notifier<LockView> {
       // Locked before the app switcher takes its picture.
       _lock();
     } else {
+      final seq = ++_awaySeq;
       _away = clock.stopwatch()..start();
+      _awayStartElapsedMs = null;
+      unawaited(
+        _readElapsedMs().then((ms) {
+          if (_awaySeq == seq) _awayStartElapsedMs = ms;
+        }),
+      );
     }
   }
 
   Future<void> _cameBack() async {
     final away = _away;
+    final startElapsed = _awayStartElapsedMs;
     _away = null;
-    if (away != null && away.elapsed >= state.record.relockAfter) _lock();
+    _awayStartElapsedMs = null;
+    _awaySeq++;
+    final endElapsed = await _readElapsedMs();
+    if (away != null) {
+      final relock = state.record.relockAfter;
+      final wallElapsed = away.elapsed;
+      final monoElapsed = startElapsed != null && endElapsed != null
+          ? endElapsed - startElapsed
+          : null;
+      final clockTampered =
+          wallElapsed.isNegative || (monoElapsed != null && monoElapsed < 0);
+      final timedOut = monoElapsed != null
+          ? monoElapsed >= relock.inMilliseconds || wallElapsed >= relock
+          : wallElapsed >= relock;
+      if (clockTampered || timedOut) _lock();
+    }
     // The person may have set up a fingerprint in the phone's settings meanwhile.
     final capabilities = await _capabilities();
     if (capabilities != null) {
@@ -212,10 +241,11 @@ class AppLock extends Notifier<LockView> {
       return const PinUnverifiable();
     }
     final now = clock.now();
-    final left = PinRules.waitLeft(
-      failures: record.failures,
-      lastFailureAt: record.lastFailureAt,
+    final elapsedNow = await _readElapsedMs();
+    final left = _effectiveWaitLeft(
+      record: record,
       now: now,
+      elapsedNow: elapsedNow,
     );
     if (left > Duration.zero) return PinWait(left);
     final Uint8List tag;
@@ -225,6 +255,8 @@ class AppLock extends Notifier<LockView> {
       return const PinUnverifiable();
     }
     if (sameBytes(tag, expected)) {
+      _waitStartElapsedMs = null;
+      _waitDuration = Duration.zero;
       if (record.failures > 0) await _save(record.withoutFailures());
       if (unlock) _unlock();
       return const PinAccepted();
@@ -234,19 +266,60 @@ class AppLock extends Notifier<LockView> {
       await ref.read(sessionProvider.notifier).signOut();
       return const PinSignedOut();
     }
+    final wait = PinRules.waitAfter(failures);
+    if (wait > Duration.zero && elapsedNow != null) {
+      _waitStartElapsedMs = elapsedNow;
+      _waitDuration = wait;
+    }
     await _save(record.copyWith(failures: failures, lastFailureAt: now));
-    return PinRejected(
-      triesLeft: PinRules.maxFailures - failures,
-      wait: PinRules.waitAfter(failures),
-    );
+    return PinRejected(triesLeft: PinRules.maxFailures - failures, wait: wait);
   }
 
   /// What is left of the wait after wrong PINs, now.
-  Duration get waitLeft => PinRules.waitLeft(
-    failures: state.record.failures,
-    lastFailureAt: state.record.lastFailureAt,
-    now: clock.now(),
-  );
+  Duration get waitLeft {
+    if (_waitStartElapsedMs != null) {
+      unawaited(_readElapsedMs());
+    }
+    return _effectiveWaitLeft(
+      record: state.record,
+      now: clock.now(),
+      elapsedNow: _lastElapsedMs,
+    );
+  }
+
+  Duration _effectiveWaitLeft({
+    required LockRecord record,
+    required DateTime now,
+    required int? elapsedNow,
+  }) {
+    final wallLeft = PinRules.waitLeft(
+      failures: record.failures,
+      lastFailureAt: record.lastFailureAt,
+      now: now,
+    );
+    final start = _waitStartElapsedMs;
+    if (start == null || _waitDuration == Duration.zero || elapsedNow == null) {
+      return wallLeft;
+    }
+    if (elapsedNow < start) return _waitDuration;
+    final monoLeft = _waitDuration - Duration(milliseconds: elapsedNow - start);
+    if (monoLeft <= Duration.zero) {
+      _waitStartElapsedMs = null;
+      _waitDuration = Duration.zero;
+      return wallLeft;
+    }
+    return monoLeft > wallLeft ? monoLeft : wallLeft;
+  }
+
+  Future<int?> _readElapsedMs() async {
+    try {
+      final ms = await _device.elapsedRealtimeMs();
+      _lastElapsedMs = ms;
+      return ms;
+    } on Object {
+      return null;
+    }
+  }
 
   /// Turns the lock on with [pin], or changes the PIN. The caller has checked the PIN is not guessable.
   Future<void> setPin(String pin) async {
@@ -353,6 +426,10 @@ class AppLock extends Notifier<LockView> {
     await _cover(false);
     await _store.clear();
     _away = null;
+    _awayStartElapsedMs = null;
+    _awaySeq++;
+    _waitStartElapsedMs = null;
+    _waitDuration = Duration.zero;
     state = LockView(ready: true, capabilities: state.capabilities);
   }
 

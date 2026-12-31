@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../account/payday_prompt_card.dart';
 import '../ads/sponsored_card.dart';
 import '../business/business_screen.dart';
 import '../capture/capture_notices.dart';
@@ -133,6 +134,15 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                         ),
                         const ActiveBusinessBanner(),
                         const MonthSummaryCard(),
+                        PaydayPromptCard(
+                          hasEntries:
+                              recent.value?.entries
+                                  .where(
+                                    (LedgerEntry e) => !e.goneWith(hiddenIds),
+                                  )
+                                  .isNotEmpty ??
+                              false,
+                        ),
                         const CaptureNotices(),
                         const OutboxSection(),
                         const CommitmentsQuickCard(),

@@ -497,6 +497,10 @@ interface DeviceLockHostApi {
    * backup at all (`android:allowBackup="false"`).
    */
   fun excludeFromBackup(paths: List<String>)
+  /** Milliseconds since boot including deep sleep, unaffected by wall-clock changes. */
+  fun elapsedRealtimeMs(): Long
+  /** Short hardware model label for telling devices apart in the signed-in devices list. */
+  fun deviceModel(): String
 
   companion object {
     /** The codec used by DeviceLockHostApi. */
@@ -656,6 +660,36 @@ interface DeviceLockHostApi {
             val wrapped: List<Any?> = try {
               api.excludeFromBackup(pathsArg)
               listOf(null)
+            } catch (exception: Throwable) {
+              DeviceLockApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.device_lock.DeviceLockHostApi.elapsedRealtimeMs$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.elapsedRealtimeMs())
+            } catch (exception: Throwable) {
+              DeviceLockApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.device_lock.DeviceLockHostApi.deviceModel$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.deviceModel())
             } catch (exception: Throwable) {
               DeviceLockApiPigeonUtils.wrapError(exception)
             }

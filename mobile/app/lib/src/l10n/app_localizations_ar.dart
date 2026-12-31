@@ -8024,4 +8024,55 @@ class AppLocalizationsAr extends AppLocalizations {
   String editCommitmentsAdjusted(int count, String title, String amount) {
     return 'اتعدّلت العملية، واتظبط السداد المربوط على $count التزامات (منهم «$title» بـ $amount).';
   }
+
+  @override
+  String get moneyPrefsInvalidIncome => 'اكتب المبلغ بالأرقام بس، زي 15000.';
+
+  @override
+  String get paydayPromptTitle => 'بتقبض يوم كام في الشهر؟';
+
+  @override
+  String get paydayPromptBody =>
+      'شهرك في الإحصائيات والتقويم هيبدأ من يوم القبض لحد اللي بعده.';
+
+  @override
+  String paydayPromptDay(int day) {
+    return 'يوم $day';
+  }
+
+  @override
+  String get paydayPromptNoFixed => 'مافيش يوم ثابت';
+
+  @override
+  String get paydayPromptSkip => 'مش دلوقتي';
+
+  @override
+  String get helpTicketSubjectHelper => '3 حروف على الأقل';
+
+  @override
+  String get helpTicketMessageHelper => '10 حروف على الأقل';
+
+  @override
+  String get helpTicketSubjectTooShort =>
+      'الموضوع قصير أوي. اكتب 3 حروف على الأقل.';
+
+  @override
+  String get helpTicketMessageTooShort =>
+      'التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.';
+
+  @override
+  String get helpTicketClosed => 'مقفولة';
+
+  @override
+  String get helpTicketFollowUp => 'رد';
+
+  @override
+  String get helpTicketFollowUpTitle => 'ابعت متابعة على الطلب';
+
+  @override
+  String get helpTicketFollowUpSent => 'اتبعتت متابعتك على الطلب.';
+
+  @override
+  String get appUpdateStoreUnavailable =>
+      'رابط المتجر مش متاح دلوقتي. افتح المتجر وحدّث التطبيق من هناك.';
 }

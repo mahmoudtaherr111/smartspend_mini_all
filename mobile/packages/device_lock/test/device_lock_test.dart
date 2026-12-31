@@ -115,4 +115,19 @@ void main() {
       '/app/Library/Application Support',
     ]);
   });
+
+  test(
+    'elapsedRealtimeMs() returns monotonic milliseconds from host',
+    () async {
+      answer('elapsedRealtimeMs', 123456789);
+
+      expect(await DeviceLock().elapsedRealtimeMs(), 123456789);
+    },
+  );
+
+  test('deviceModel() returns hardware model from host', () async {
+    answer('deviceModel', 'Google Pixel 8');
+
+    expect(await DeviceLock().deviceModel(), 'Google Pixel 8');
+  });
 }

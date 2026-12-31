@@ -39,17 +39,27 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     return Icons.devices_other_rounded;
   }
 
+  static final _mobileModelPattern = RegExp(
+    r'^SmartSpend-Mobile \([^)]+\)\s+(.+)$',
+    caseSensitive: false,
+  );
+
   String _deviceName(
     String? userAgent,
     AppLocalizations l10n, {
     required bool isCurrent,
   }) {
-    final ua = userAgent?.toLowerCase() ?? '';
+    final raw = userAgent?.trim() ?? '';
+    final ua = raw.toLowerCase();
+    final model = _mobileModelPattern.firstMatch(raw)?.group(1)?.trim();
+    String withModel(String label) => model != null && model.isNotEmpty
+        ? inlineName('$label · $model')
+        : label;
     if (ua.contains('iphone') || ua.contains('ipad') || ua.contains('ios')) {
-      return l10n.sessionsDeviceIos;
+      return withModel(l10n.sessionsDeviceIos);
     }
     if (ua.contains('android')) {
-      return l10n.sessionsDeviceAndroid;
+      return withModel(l10n.sessionsDeviceAndroid);
     }
     if (ua.contains('macintosh') ||
         ua.contains('windows') ||
@@ -319,58 +329,71 @@ class _SessionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final stackTrailing = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
+    final trailing = badge != null
+        ? StatusTag(badge!)
+        : actionLabel != null
+        ? TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: colors.danger,
+              visualDensity: VisualDensity.compact,
+            ),
+            onPressed: onAction,
+            child: Text(actionLabel!),
+          )
+        : null;
+
+    final iconBox = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: badge != null
+            ? colors.accent.withValues(alpha: 0.14)
+            : colors.surfaceRaised,
+        borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+      ),
+      child: Icon(
+        icon,
+        size: 20,
+        color: badge != null ? colors.accent : colors.mutedForeground,
+      ),
+    );
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(name, style: textTheme.titleSmall),
+        if (subtitle != null) ...[
+          const SizedBox(height: SmartSpendSpacing.xs / 2),
+          Text(
+            subtitle!,
+            style: textTheme.bodySmall?.copyWith(color: colors.mutedForeground),
+          ),
+        ],
+      ],
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: SmartSpendSpacing.md,
         vertical: SmartSpendSpacing.md,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: badge != null
-                  ? colors.accent.withValues(alpha: 0.14)
-                  : colors.surfaceRaised,
-              borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-            ),
-            child: Icon(
-              icon,
-              size: 20,
-              color: badge != null ? colors.accent : colors.mutedForeground,
-            ),
+          Row(
+            children: [
+              iconBox,
+              const SizedBox(width: SmartSpendSpacing.md),
+              Expanded(child: details),
+              if (!stackTrailing && trailing != null) trailing,
+            ],
           ),
-          const SizedBox(width: SmartSpendSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: textTheme.titleSmall),
-                if (subtitle != null) ...[
-                  const SizedBox(height: SmartSpendSpacing.xs / 2),
-                  Text(
-                    subtitle!,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (badge != null)
-            StatusTag(badge!)
-          else if (actionLabel != null)
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: colors.danger,
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: onAction,
-              child: Text(actionLabel!),
-            ),
+          if (stackTrailing && trailing != null) ...[
+            const SizedBox(height: SmartSpendSpacing.xs),
+            Align(alignment: AlignmentDirectional.centerEnd, child: trailing),
+          ],
         ],
       ),
     );

@@ -32,6 +32,24 @@ void main() {
     expect(config.userAgent, 'SmartSpend-Mobile (ios; production; 1.4.0)');
   });
 
+  test(
+    'the user agent appends a sanitized hardware model after the version block',
+    () {
+      final config = AppConfig.resolve(
+        environment: 'production',
+        apiUrl: 'https://api.example.test',
+        isReleaseBuild: true,
+        platform: 'android',
+        appVersion: '1.4.0',
+        deviceModel: 'Google Pixel 8\n(Pro)',
+      );
+      expect(
+        config.userAgent,
+        'SmartSpend-Mobile (android; production; 1.4.0) Google Pixel 8 Pro',
+      );
+    },
+  );
+
   test('a release build without an API address refuses to start', () {
     expect(
       () => AppConfig.resolve(

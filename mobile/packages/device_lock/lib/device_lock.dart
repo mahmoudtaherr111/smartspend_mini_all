@@ -46,6 +46,12 @@ abstract interface class DeviceLock {
 
   /// Keeps [paths] (folders) out of the phone's backups: iCloud on iOS. Android allows no backup of the app.
   Future<void> excludeFromBackup(List<String> paths);
+
+  /// Milliseconds since boot including deep sleep, unaffected by wall-clock changes.
+  Future<int> elapsedRealtimeMs();
+
+  /// Short hardware model label for telling devices apart in the signed-in devices list.
+  Future<String> deviceModel();
 }
 
 class _PigeonDeviceLock implements DeviceLock {
@@ -86,4 +92,10 @@ class _PigeonDeviceLock implements DeviceLock {
   @override
   Future<void> excludeFromBackup(List<String> paths) =>
       _api.excludeFromBackup(paths);
+
+  @override
+  Future<int> elapsedRealtimeMs() => _api.elapsedRealtimeMs();
+
+  @override
+  Future<String> deviceModel() => _api.deviceModel();
 }

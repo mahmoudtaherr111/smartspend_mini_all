@@ -67,12 +67,20 @@ class ReturnRefresh {
     final now = clock.now();
     final away = now.difference(_left ?? now);
     _left = null;
-    // Many glances in a row still ask now and then.
-    if (!_owed && away < glance && now.difference(_checkedAt) < glance * 10) {
+    final blocked = _ref.read(updateRequiredProvider) != null;
+    // While an update wall blocks the app, every return checks immediately so a lowered minimum unblocks at once.
+    // Otherwise, many glances in a row still ask now and then.
+    if (!blocked &&
+        !_owed &&
+        away < glance &&
+        now.difference(_checkedAt) < glance * 10) {
       return;
     }
     await _ask();
   }
+
+  /// Checks `appConfig.get` immediately, bypassing the glance throttle.
+  Future<void> checkNow() => _ask();
 
   void _askOwed() {
     if (_owed && _left == null) unawaited(_ask());

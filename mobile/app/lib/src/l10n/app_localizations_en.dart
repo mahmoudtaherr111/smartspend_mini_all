@@ -8076,4 +8076,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String editCommitmentsAdjusted(int count, String title, String amount) {
     return 'Updated. Linked payments on $count commitments were adjusted ($title: $amount).';
   }
+
+  @override
+  String get moneyPrefsInvalidIncome =>
+      'Write the amount in digits only, like 15000.';
+
+  @override
+  String get paydayPromptTitle => 'Which day of the month do you get paid?';
+
+  @override
+  String get paydayPromptBody =>
+      'Your stats and calendar will run from one payday to the next.';
+
+  @override
+  String paydayPromptDay(int day) {
+    return 'Day $day';
+  }
+
+  @override
+  String get paydayPromptNoFixed => 'No fixed day';
+
+  @override
+  String get paydayPromptSkip => 'Not now';
+
+  @override
+  String get helpTicketSubjectHelper => 'At least 3 characters';
+
+  @override
+  String get helpTicketMessageHelper => 'At least 10 characters';
+
+  @override
+  String get helpTicketSubjectTooShort =>
+      'The subject is too short. Write at least 3 characters.';
+
+  @override
+  String get helpTicketMessageTooShort =>
+      'The message is too short. Write at least 10 characters.';
+
+  @override
+  String get helpTicketClosed => 'Closed';
+
+  @override
+  String get helpTicketFollowUp => 'Reply';
+
+  @override
+  String get helpTicketFollowUpTitle => 'Send a follow-up';
+
+  @override
+  String get helpTicketFollowUpSent => 'Your follow-up was sent.';
+
+  @override
+  String get appUpdateStoreUnavailable =>
+      'The store link isn\'t available yet. Open the store and update the app from there.';
 }

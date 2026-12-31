@@ -130,4 +130,10 @@ abstract class DeviceLockHostApi {
   /// `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
   /// backup at all (`android:allowBackup="false"`).
   void excludeFromBackup(List<String> paths);
+
+  /// Milliseconds since boot including deep sleep, unaffected by wall-clock changes.
+  int elapsedRealtimeMs();
+
+  /// Short hardware model label for telling devices apart in the signed-in devices list.
+  String deviceModel();
 }

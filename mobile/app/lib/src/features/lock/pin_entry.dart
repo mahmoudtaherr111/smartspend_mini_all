@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../ledger/offline/outbox.dart';
 import 'app_lock.dart';
 import 'pin_rules.dart';
 
@@ -156,9 +157,14 @@ class PinEntryState extends ConsumerState<PinEntry> {
       case PinRejected(:final triesLeft, :final wait):
         unawaited(SmartSpendHaptics.error());
         _followWait(wait);
-        // The warning before signing out, and under it the wait, if any; the wait line counts down by itself.
+        // The warning before signing out, including any unsent offline entries that sign-out would remove,
+        // and under it the wait, if any; the wait line counts down by itself.
+        final unsent = ref.read(outboxProvider).value?.items.length ?? 0;
         final warning = triesLeft <= PinRules.warnWhenLeft
-            ? l10n.lockWrongWarning(triesLeft)
+            ? [
+                l10n.lockWrongWarning(triesLeft),
+                if (unsent > 0) l10n.lockForgotUnsent(unsent),
+              ].join('\n')
             : (wait == Duration.zero ? l10n.lockWrong : null);
         say(warning, error: true);
         if (warning == null) {
@@ -204,20 +210,25 @@ class PinEntryState extends ConsumerState<PinEntry> {
             PinRules.length,
           ),
         ),
-        SizedBox(
-          height: 72,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
           child: Center(
-            child: message.isEmpty
-                ? null
-                : Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: _error || blocked
-                          ? colors.danger
-                          : colors.mutedForeground,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: SmartSpendSpacing.xs,
+              ),
+              child: message.isEmpty
+                  ? null
+                  : Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: _error || blocked
+                            ? colors.danger
+                            : colors.mutedForeground,
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
         PinPad(

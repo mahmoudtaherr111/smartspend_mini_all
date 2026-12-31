@@ -2516,5 +2516,25 @@
       "title": { "type": "String" },
       "amount": { "type": "String" }
     }
-  }
+  },
+  "moneyPrefsInvalidIncome": "Write the amount in digits only, like 15000.",
+  "paydayPromptTitle": "Which day of the month do you get paid?",
+  "paydayPromptBody": "Your stats and calendar will run from one payday to the next.",
+  "paydayPromptDay": "Day {day}",
+  "@paydayPromptDay": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "paydayPromptNoFixed": "No fixed day",
+  "paydayPromptSkip": "Not now",
+  "helpTicketSubjectHelper": "At least 3 characters",
+  "helpTicketMessageHelper": "At least 10 characters",
+  "helpTicketSubjectTooShort": "The subject is too short. Write at least 3 characters.",
+  "helpTicketMessageTooShort": "The message is too short. Write at least 10 characters.",
+  "helpTicketClosed": "Closed",
+  "helpTicketFollowUp": "Reply",
+  "helpTicketFollowUpTitle": "Send a follow-up",
+  "helpTicketFollowUpSent": "Your follow-up was sent.",
+  "appUpdateStoreUnavailable": "The store link isn't available yet. Open the store and update the app from there."
 }

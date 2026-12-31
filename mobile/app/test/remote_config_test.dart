@@ -58,4 +58,58 @@ void main() {
     expect(find.byIcon(Icons.camera_alt_outlined), findsNothing);
     expect(find.byType(AppUpdateScreen), findsNothing);
   });
+
+  test('validates store URLs strictly', () {
+    expect(hasValidStoreUrl(''), isFalse);
+    expect(hasValidStoreUrl('not-a-url'), isFalse);
+    expect(hasValidStoreUrl('javascript:alert(1)'), isFalse);
+    expect(
+      hasValidStoreUrl('https://play.google.com/store/apps/details?id=x'),
+      isTrue,
+    );
+  });
+
+  testWidgets(
+    'update screen hides dead button without a store link and unblocks on resume',
+    (tester) async {
+      var minVersion = '9.0.0';
+      final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(api);
+      api.answer(
+        'appConfig.get',
+        (_) => {
+          'minVersion': {'android': minVersion, 'ios': minVersion},
+          'storeUrl': {'android': '', 'ios': ''},
+        },
+      );
+      await TestApp(
+        token: 'stored-token',
+        api: api,
+        overrides: [
+          installedVersionProvider.overrideWith((_) async => '1.0.0'),
+        ],
+      ).pump(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppUpdateScreen), findsOneWidget);
+      expect(find.text('حدّث التطبيق دلوقتي'), findsNothing);
+      expect(
+        find.text(
+          'رابط المتجر مش متاح دلوقتي. افتح المتجر وحدّث التطبيق من هناك.',
+        ),
+        findsOneWidget,
+      );
+
+      minVersion = '';
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppUpdateScreen), findsNothing);
+    },
+  );
 }

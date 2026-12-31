@@ -455,6 +455,10 @@ protocol DeviceLockHostApi {
   /// `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
   /// backup at all (`android:allowBackup="false"`).
   func excludeFromBackup(paths: [String]) throws
+  /// Milliseconds since boot including deep sleep, unaffected by wall-clock changes.
+  func elapsedRealtimeMs() throws -> Int64
+  /// Short hardware model label for telling devices apart in the signed-in devices list.
+  func deviceModel() throws -> String
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -611,6 +615,34 @@ class DeviceLockHostApiSetup {
       }
     } else {
       excludeFromBackupChannel.setMessageHandler(nil)
+    }
+    /// Milliseconds since boot including deep sleep, unaffected by wall-clock changes.
+    let elapsedRealtimeMsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.device_lock.DeviceLockHostApi.elapsedRealtimeMs\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      elapsedRealtimeMsChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.elapsedRealtimeMs()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      elapsedRealtimeMsChannel.setMessageHandler(nil)
+    }
+    /// Short hardware model label for telling devices apart in the signed-in devices list.
+    let deviceModelChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.device_lock.DeviceLockHostApi.deviceModel\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      deviceModelChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.deviceModel()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      deviceModelChannel.setMessageHandler(nil)
     }
   }
 }

@@ -19,8 +19,8 @@ export const supportRouter = router({
   create: authedProcedure
     .input(
       z.object({
-        subject: z.string().min(3).max(255),
-        message: z.string().min(10),
+        subject: z.string().trim().min(3, "الموضوع قصير أوي. اكتب 3 حروف على الأقل.").max(255),
+        message: z.string().trim().min(10, "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.").max(5000),
         priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
         contactPhone: z.string().min(10).max(20).optional(),
         contactEmail: z.union([z.string().email(), z.literal("")]).optional(),
@@ -51,6 +51,49 @@ export const supportRouter = router({
         status: "open",
       });
       return { success: true, ticketId: Number(result[0].insertId) };
+    }),
+
+  // ─── Follow Up on Ticket ───
+  followUp: authedProcedure
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        message: z.string().trim().min(10, "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.").max(5000),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [ticket] = await db
+        .select()
+        .from(supportTickets)
+        .where(
+          and(
+            eq(supportTickets.id, input.id),
+            eq(supportTickets.userId, ctx.user.id),
+            eq(supportTickets.userType, ctx.user.type),
+          ),
+        )
+        .limit(1);
+      if (!ticket) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "التذكرة غير موجودة",
+        });
+      }
+      const nextMessage = `${ticket.message}\n\n--- متابعة من المستخدم ---\n${input.message}`;
+      await db
+        .update(supportTickets)
+        .set({
+          message: nextMessage,
+          status: "open",
+        })
+        .where(
+          and(
+            eq(supportTickets.id, input.id),
+            eq(supportTickets.userId, ctx.user.id),
+            eq(supportTickets.userType, ctx.user.type),
+          ),
+        );
+      return { success: true };
     }),
 
   // ─── List My Tickets ───
@@ -170,10 +213,13 @@ export const supportRouter = router({
       }
 
       const newStatus = input.status || "resolved";
+      const nextResponse = ticket[0].response?.trim()
+        ? `${ticket[0].response.trim()}\n\n---\n${input.response.trim()}`
+        : input.response.trim();
       await db
         .update(supportTickets)
         .set({
-          response: input.response,
+          response: nextResponse,
           respondedAt: new Date(),
           status: newStatus,
         })

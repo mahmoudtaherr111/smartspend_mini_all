@@ -339,15 +339,15 @@ flowchart LR
 | `localAuth.me` | query | `publicProcedure` | `local_users` | — | `app: ForgotPasswordSheet`, `app: RegisterScreen`, `app: SignInScreen` |
 | `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `app: RegisterScreen` |
 | `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `app: ForgotPasswordSheet` |
-| `localAuth.waitingPasswordReset` | query | `authedProcedure` | — | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `localAuth.waitingPasswordReset` | query | `authedProcedure` | — | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PaydayPromptCard`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
 | `privacy.aiConsent` | query | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: DataStoredScreen` |
 | `privacy.setAiConsent` | mutation | `authedProcedure` | — | — | `admin: ClassificationTools`, `app: DataStoredScreen` |
-| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PaydayPromptCard`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `app: DeleteAccountSheet` |
-| `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
-| `profile.updateProfile` | mutation | `authedProcedure` | — | `user_profiles` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PaydayPromptCard`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `profile.updateProfile` | mutation | `authedProcedure` | — | `user_profiles` | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PaydayPromptCard`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
 | `profile.updateUserInfo` | mutation | `authedProcedure` | — | `local_users`, `users` | `app: ProfileScreen` |
-| `session.listMine` | query | `authedProcedure` | `sessions` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
+| `session.listMine` | query | `authedProcedure` | `sessions` | — | `app: ChangePasswordSheet`, `app: DeleteAccountSheet`, `app: MoneyPreferencesScreen`, `app: OnboardingQuestionsScreen`, `app: PaydayPromptCard`, `app: PhoneChangeSheet`, `app: ProfileScreen`, `app: SessionsScreen` |
 | `session.revokeMine` | mutation | `authedProcedure` | — | — | `app: SessionsScreen` |
 | `session.revokeOthers` | mutation | `authedProcedure` | — | — | `app: SessionsScreen` |
 | `webauthn.checkHasPasskey` | query | `authedProcedure` | `user_credentials` | — | — |

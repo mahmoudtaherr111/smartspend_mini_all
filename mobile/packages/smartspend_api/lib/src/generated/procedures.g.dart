@@ -366,6 +366,7 @@ final class SupportProcedures {
 
   ApiMutation get close => const ApiMutation('support.close', builder: 'authedProcedure', hasInput: true);
   ApiMutation get create => const ApiMutation('support.create', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get followUp => const ApiMutation('support.followUp', builder: 'authedProcedure', hasInput: true);
   ApiQuery get listMine => const ApiQuery('support.listMine', builder: 'authedProcedure');
 }
 

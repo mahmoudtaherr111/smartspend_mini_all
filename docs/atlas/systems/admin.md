@@ -30,7 +30,7 @@ flowchart LR
     router_export["export API · 1 procedure"]
     router_seo["seo API · 1 procedure"]
     router_staffAccess["staffAccess API · 6 procedures"]
-    router_support["support API · 6 procedures"]
+    router_support["support API · 7 procedures"]
   end
   subgraph g_tables["MySQL tables"]
     tbl_ad_clicks[("ad_clicks")]
@@ -221,6 +221,7 @@ _None._
 | `support.assign` | mutation | `adminProcedure` | `local_users`, `support_tickets`, `users` | `support_assignments` | `admin: Support` |
 | `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `admin: Support`, `app: HelpCenterScreen` |
 | `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `app: HelpCenterScreen` |
+| `support.followUp` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `app: HelpCenterScreen` |
 | `support.listAll` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `support_tickets`, `users` | — | `admin: Support` |
 | `support.listMine` | query | `authedProcedure` | `support_tickets` | — | `app: HelpCenterScreen` |
 | `support.respond` | mutation | `moderatorProcedure` | `support_tickets` | `in_app_notifications`, `support_tickets` | `admin: Support` |
@@ -267,7 +268,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `store_events` | E | — | `adminConsole.money` |
 | `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.today` |
 | `support_assignments` | A | `support.assign` | `adminConsole.supportTeam`, `support.listAll` |
-| `support_tickets` | A | `support.close`, `support.create`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.listAll`, `support.listMine`, `support.respond` |
+| `support_tickets` | A | `support.close`, `support.create`, `support.followUp`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.followUp`, `support.listAll`, `support.listMine`, `support.respond` |
 | `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings` | `admin.setUserTokenLimit` |
 | `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth` |
 | `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
