@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/features/account/money_preferences_screen.dart';
 import 'package:smartspend_app/src/features/stats/stats_models.dart';
 import 'package:smartspend_app/src/features/stats/stats_screen.dart';
@@ -312,11 +313,181 @@ void main() {
 
       await _openStatsScreen(tester, api);
 
-      expect(find.text('الميزانية والصرف'), findsOneWidget);
+      expect(find.text('الميزانية الشهرية'), findsOneWidget);
       expect(find.text('160%'), findsNothing);
-      expect(find.text('8%'), findsOneWidget);
+      expect(find.text('حدد ميزانية'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'without a budget or stated monthly income, small recorded income never invents a budget',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getMonthlyStats',
+        (_) => sampleMonthStats(
+          totalExpense: 4000,
+          totalIncome: 50,
+          dailyAverage: 133,
+          totalTxnCount: 8,
+          categoryBreakdown: [
+            {'name': 'بقالة وتموين', 'value': 4000, 'count': 8},
+          ],
+        ),
+      );
+      api.answer('budget.list', (_) => {'budgets': <Object?>[]});
+      api.answer(
+        'profile.getSmartProfile',
+        (_) => sampleSmartProfile(profileCompleted: false),
+      );
+
+      await _openStatsScreen(tester, api);
+
+      expect(find.text('الميزانية الشهرية'), findsOneWidget);
+      expect(find.text('حدد ميزانية'), findsOneWidget);
+      expect(find.textContaining('8000%'), findsNothing);
+      expect(find.textContaining('زدت عن الميزانية'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'without a budget, stated profile monthly income is used as comparison',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getMonthlyStats',
+        (_) => sampleMonthStats(
+          totalExpense: 3000,
+          totalIncome: 50,
+          dailyAverage: 100,
+          totalTxnCount: 8,
+          categoryBreakdown: [
+            {'name': 'بقالة وتموين', 'value': 3000, 'count': 8},
+          ],
+        ),
+      );
+      api.answer('budget.list', (_) => {'budgets': <Object?>[]});
+      api.answer(
+        'profile.getSmartProfile',
+        (_) => sampleSmartProfile(
+          profileCompleted: true,
+          financialInfo: {'monthlyIncome': 15000},
+        ),
+      );
+
+      await _openStatsScreen(tester, api);
+
+      expect(find.text('الميزانية والصرف'), findsOneWidget);
+      expect(find.text('20%'), findsOneWidget);
+      expect(
+        find.text('مقارنة بدخلك الشهري المسجل (مفيش ميزانية)'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'an empty month keeps seasons, debts, year chart and smart profile visible',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getMonthlyStats',
+        (_) => sampleMonthStats(
+          totalExpense: 0,
+          totalIncome: 0,
+          dailyAverage: 0,
+          totalTxnCount: 0,
+          categoryBreakdown: const [],
+        ),
+      );
+      api.answer(
+        'expense.getDebtBalances',
+        (_) => {
+          'balances': [
+            {
+              'contactId': 10,
+              'name': 'أحمد إبراهيم',
+              'balance': 500,
+              'lent': 500,
+              'received': 0,
+              'count': 1,
+            },
+          ],
+          'owedToYou': 500,
+          'youOwe': 0,
+        },
+      );
+      api.answer(
+        'expense.getYearlyStats',
+        (_) => {
+          'year': '2026',
+          'totalExpense': 12000,
+          'totalIncome': 30000,
+          'netFlow': 18000,
+          'count': 20,
+          'monthlyData': [
+            {
+              'month': 'سبتمبر',
+              'monthKey': '2026-09',
+              'amount': 12000,
+              'hasData': true,
+            },
+          ],
+        },
+      );
+
+      await _openStatsScreen(tester, api);
+
+      expect(find.text('سجّل مصروف'), findsOneWidget);
+      expect(find.text('مواسم الصرف'), findsOneWidget);
+      await tester.drag(
+        find.descendant(
+          of: find.byType(StatsScreen),
+          matching: find.byType(ListView),
+        ),
+        const Offset(0, -600),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('أحمد إبراهيم'), findsOneWidget);
+      expect(find.byType(SmartSpendLineChart), findsOneWidget);
+      expect(find.text('ملفك الذكي وخصوصيتك'), findsOneWidget);
+    },
+  );
+
+  testWidgets('English stats renders spending share without Arabic label', (
+    tester,
+  ) async {
+    final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(api);
+    api.answer(
+      'expense.getMonthlyStats',
+      (_) => sampleMonthStats(
+        totalExpense: 4000,
+        totalIncome: 0,
+        dailyAverage: 133,
+        totalTxnCount: 12,
+        categoryBreakdown: [
+          {'name': 'أكل وشرب', 'value': 2000, 'count': 6},
+        ],
+      ),
+    );
+
+    final app = TestApp(token: 'stored-token', api: api);
+    await app.preferences.write(
+      const DevicePreferences(language: AppLanguage.english),
+    );
+    await app.pump(tester);
+    await tester.tap(find.text('Stats').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('How you spend'), findsOneWidget);
+    expect(find.textContaining('Food & Drinks'), findsWidgets);
+    expect(find.textContaining('أكل وشرب'), findsNothing);
+    expect(find.text('طريقة صرفك'), findsNothing);
+  });
 
   testWidgets(
     'debts that failed to load are never shown as "no debts" (STA-05)',

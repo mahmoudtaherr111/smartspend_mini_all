@@ -914,7 +914,6 @@
   "monSetABudget": "Set a budget",
   "monOverallMonthlyBudget": "Overall monthly budget",
   "monComparedWithYourRecordedMonthly": "Compared with your recorded monthly income (no budget set)",
-  "monComparedWithThisMonthS": "Compared with this month's income",
   "monBudgetAndSpending": "Budget and spending",
   "monSpentP02": "Spent: {p0}",
   "monOverBudgetByP0": "Over budget by {p0}",
@@ -2514,6 +2513,12 @@
       "count": { "type": "int" },
       "title": { "type": "String" },
       "amount": { "type": "String" }
+    }
+  },
+  "outboxDiscardedOtherAccount": "{count, plural, =1{We removed 1 unsent entry from the previous account so it isn't recorded here.} other{We removed {count} unsent entries from the previous account so they aren't recorded here.}}",
+  "@outboxDiscardedOtherAccount": {
+    "placeholders": {
+      "count": { "type": "int" }
     }
   }
 }

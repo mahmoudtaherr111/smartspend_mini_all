@@ -320,7 +320,7 @@
         "api/expense-router.ts#expense.dismissClarification": "d021d6fd1f30",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "eb94a5bd83c2",
+        "api/expense-router.ts#rest-of-file": "9ccd8ed09944",
         "api/image-router.ts": "15a58f73bc71",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -413,7 +413,7 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-31 1d4806f6",
+      "checked": "2026-12-31 f221af72",
       "arabic": "85c7507fe6de",
       "arabicChecked": "2026-12-26 132776d9"
     },
@@ -468,7 +468,7 @@
         "api/expense-router.ts#expense.getById": "7ba42ea7e3a4",
         "api/expense-router.ts#expense.getDebtBalances": "9a7b33cb6a2f",
         "api/expense-router.ts#expense.getMonthSummary": "559cf1bf7988",
-        "api/expense-router.ts#expense.getMonthlyStats": "e6b6cfadcb0b",
+        "api/expense-router.ts#expense.getMonthlyStats": "3f55b7bc6623",
         "api/expense-router.ts#expense.getSeasonSpending": "fc877ada0e75",
         "api/expense-router.ts#expense.getYearlyStats": "e02b7fe3ae2d",
         "api/expense-router.ts#expense.list": "a078a643fe32",
@@ -476,7 +476,7 @@
         "api/expense-router.ts#expense.previewCategory": "1d3de4f289e3",
         "api/expense-router.ts#expense.searchTransactions": "04fbc093852f",
         "api/expense-router.ts#expense.update": "2938ec81d7a7",
-        "api/expense-router.ts#rest-of-file": "eb94a5bd83c2",
+        "api/expense-router.ts#rest-of-file": "9ccd8ed09944",
         "api/export-router.ts#export.myExpenses": "57fe48bf4e33",
         "api/export-router.ts#rest-of-file": "a420c0a006f2",
         "api/goals-router.ts": "9864143c0c65",
@@ -508,7 +508,7 @@
         "api/services/goal-savings.ts": "63fe1c3f9a79",
         "api/services/installments.ts": "4a6020f09cff",
         "api/services/ledger-bundles.ts": "a752f9e0b3d2",
-        "api/services/ledger-columns.ts": "5e7161cc9f2c",
+        "api/services/ledger-columns.ts": "367bddd8e798",
         "api/services/ledger-semantics.ts": "6428964501ec",
         "api/services/ledger-writer.ts": "575f0f03366d",
         "api/services/payment-evidence.ts": "a2fa17db03f5",
@@ -540,9 +540,9 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-31 a30aaf22",
-      "arabic": "3904edac4492",
-      "arabicChecked": "2026-12-31 1d4806f6"
+      "checked": "2026-12-31 f221af72",
+      "arabic": "cb899910f685",
+      "arabicChecked": "2026-12-31 f221af72"
     },
     "notifications": {
       "files": {
@@ -641,7 +641,7 @@
         "contracts/ledger-entry.ts": "3ea93eeb9f06",
         "contracts/ledger-movement.ts": "ec9f52ce671b",
         "contracts/market.ts": "a4620299ad38",
-        "contracts/mobile-outputs.ts": "9004fbc62b25",
+        "contracts/mobile-outputs.ts": "7b2a5020b723",
         "contracts/notification-types.ts": "8e191897d4f6",
         "contracts/personas.ts": "db88c0f12f90",
         "contracts/plan-features.ts": "81311c018630",
@@ -660,7 +660,7 @@
         "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "3158af4e6226"
       },
-      "checked": "2026-12-31 a30aaf22",
+      "checked": "2026-12-31 f221af72",
       "arabic": "bb2a131f9592",
       "arabicChecked": "2026-12-30 31b73b3c"
     },

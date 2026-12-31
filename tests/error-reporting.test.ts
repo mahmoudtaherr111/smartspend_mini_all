@@ -136,6 +136,10 @@ describe("an error the phone app sends", () => {
   it("is declared to the store, since it is tied to the person", () => {
     const manifest = readFileSync("mobile/app/ios/Runner/PrivacyInfo.xcprivacy", "utf8");
     expect(manifest).toContain("NSPrivacyCollectedDataTypeCrashData");
+    expect(manifest).toContain("NSPrivacyCollectedDataTypeEmailAddress");
+    expect(manifest).toContain("NSPrivacyCollectedDataTypePhotosorVideos");
+    expect(manifest).toContain("NSPrivacyCollectedDataTypeEmailsOrTextMessages");
+    expect(manifest).toContain("NSPrivacyCollectedDataTypeOtherUserContent");
   });
 
   it("refuses an address with values, or a message in place of the class", async () => {
