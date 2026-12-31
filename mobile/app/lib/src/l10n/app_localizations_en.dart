@@ -4833,11 +4833,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cmGroupIncome => 'Income';
 
   @override
+  String get cmGroupEnded => 'Ended';
+
+  @override
   String get cmPaused => 'Paused';
 
   @override
   String get cmPausedNote =>
       'This commitment is paused; we won\'t remind you of its dates until you resume it.';
+
+  @override
+  String get cmEnded => 'Ended';
+
+  @override
+  String get cmEndedNote =>
+      'This commitment has ended and is no longer counted. You can reopen it at any time.';
 
   @override
   String get cmNothingOpen => 'Nothing open';
@@ -8051,4 +8061,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goalContributionRemove => 'Remove this amount';
+
+  @override
+  String editCommitmentTrimmed(String title, String amount) {
+    return 'Updated. Your payment toward $title was adjusted to $amount.';
+  }
+
+  @override
+  String editCommitmentUnlinked(String title) {
+    return 'Updated. The payment link to $title was removed.';
+  }
+
+  @override
+  String editCommitmentsAdjusted(int count, String title, String amount) {
+    return 'Updated. Linked payments on $count commitments were adjusted ($title: $amount).';
+  }
 }

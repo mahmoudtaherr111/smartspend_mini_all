@@ -4791,11 +4791,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cmGroupIncome => 'دخل';
 
   @override
+  String get cmGroupEnded => 'منتهية';
+
+  @override
   String get cmPaused => 'متوقف مؤقتًا';
 
   @override
   String get cmPausedNote =>
       'الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.';
+
+  @override
+  String get cmEnded => 'منتهي';
+
+  @override
+  String get cmEndedNote =>
+      'الالتزام ده منتهي، ومش بيتحسب في مواعيدك. تقدر ترجّعه في أي وقت.';
 
   @override
   String get cmNothingOpen => 'مفيش مواعيد مفتوحة';
@@ -7999,4 +8009,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get goalContributionRemove => 'امسح المبلغ ده';
+
+  @override
+  String editCommitmentTrimmed(String title, String amount) {
+    return 'اتعدّلت العملية، واتظبط اللي اتحسب على «$title» لـ $amount.';
+  }
+
+  @override
+  String editCommitmentUnlinked(String title) {
+    return 'اتعدّلت العملية، واتشال ربطها عن «$title».';
+  }
+
+  @override
+  String editCommitmentsAdjusted(int count, String title, String amount) {
+    return 'اتعدّلت العملية، واتظبط السداد المربوط على $count التزامات (منهم «$title» بـ $amount).';
+  }
 }

@@ -1037,4 +1037,7 @@ export const ENGLISH: Record<string, string> = {
   "سعر الرسالة لازم يكون بين 0 و100 دولار.": "The message rate must be between 0 and 100 USD.",
   // api/export-router.ts
   "صيغة التصدير غير مدعومة": "Export format isn't supported.",
+  // api/services/coach/cashflows.ts, api/services/coach/commitments.ts
+  "عدد الأقساط الجديد أقل من اللي اتدفع بالفعل.": "The new number of installments is less than what has already been paid.",
+  "الالتزام ده منتهي. رجّعه شغّال الأول عشان تسجّل عليه سداد.": "This commitment has ended. Reopen it first to record a payment.",
 };

@@ -10,7 +10,7 @@
  * The rows become a context in `reading-context.ts`, which is pure; this file is the only
  * one of the engine's that touches the database.
  */
-import { and, desc, eq, gte, inArray, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, type SQL } from "drizzle-orm";
 import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import {
   businessCategories as businessCategoriesTable,
@@ -24,7 +24,7 @@ import {
   userWallets,
 } from "../../../db/schema";
 import { db } from "../../queries/connection";
-import { toScheduleRow, withScheduleDetails, type CoachUser } from "../../services/coach/cashflows";
+import { historicalSettlementConditions, toScheduleRow, withScheduleDetails, type CoachUser } from "../../services/coach/cashflows";
 import { addDays, occurrences } from "../../services/coach/schedule";
 import { businessDateKey, businessWeekday } from "../app-time";
 import { createLogger } from "../log";
@@ -131,13 +131,18 @@ export async function loadCommitmentInputs(user: CoachUser, today: string, busin
   const ids = rows.map((row) => row.id);
   const from = addDays(today, -SCHEDULE_BACK_DAYS);
   const contactIds = [...new Set(rows.flatMap((row) => [row.contactId, row.beneficiaryContactId]).filter((id): id is number => !!id))];
+  const baseRows = rows.map((row) => toScheduleRow(row));
+  const historicalConds = historicalSettlementConditions(baseRows);
+  const settlementDateCond = historicalConds.length
+    ? or(gte(cashflowSettlements.dueDay, from), ...historicalConds)
+    : gte(cashflowSettlements.dueDay, from);
   const [detailed, settled, contacts] = await Promise.all([
-    withScheduleDetails(user, rows.map((row) => toScheduleRow(row))),
+    withScheduleDetails(user, baseRows),
     // cashflow_settlements_user_idx (user_id, user_type, cashflow_id, due_day)
     db
       .select({ cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay, amount: cashflowSettlements.amount, expenseId: cashflowSettlements.expenseId })
       .from(cashflowSettlements)
-      .where(and(owns(cashflowSettlements, user), inArray(cashflowSettlements.cashflowId, ids), gte(cashflowSettlements.dueDay, from)))
+      .where(and(owns(cashflowSettlements, user), inArray(cashflowSettlements.cashflowId, ids), settlementDateCond))
       .limit(SETTLEMENT_ROWS),
     contactIds.length
       ? db

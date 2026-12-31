@@ -276,8 +276,9 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
 
   num? _money(TextEditingController controller) => parseAmount(controller.text);
 
-  int? _int(TextEditingController controller) =>
-      int.tryParse(controller.text.trim());
+  int? _int(TextEditingController controller) => int.tryParse(
+    normalizeDigits(controller.text).replaceAll(RegExp('[,\u060C\\s]'), ''),
+  );
 
   String? _text(TextEditingController controller) {
     final value = controller.text.trim();

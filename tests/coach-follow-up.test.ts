@@ -101,7 +101,7 @@ describe("scheduled cashflows and their payments", () => {
     await expect(settle(user, { cashflowId: id, dueDay: "2026-10-06", amount: 100 })).rejects.toThrow("مش من مواعيد");
   });
 
-  itWithDatabase("frees a due date when the payment is deleted or shrunk below what it paid", async () => {
+  itWithDatabase("shrinks a linked settlement when the payment is edited downwards, and frees it when deleted", async () => {
     const { id } = await createCashflow(user, {
       kind: "rent", direction: "out", title: "إيجار", amount: 4000, recurrence: "monthly", startDay: "2026-09-01", certainty: "confirmed", source: "user",
     });
@@ -112,12 +112,14 @@ describe("scheduled cashflows and their payments", () => {
     ));
     const rent = await spend(user, 4000, "2026-09-01");
     await settle(user, { cashflowId: id, dueDay: "2026-09-01", expenseId: rent });
-    await caller.update({ id: rent, amount: 3500 });
-    // The schedule was added after 1 September: without the payment, whether it was paid is unknown again.
+    const updated = await caller.update({ id: rent, amount: 3500 });
+    expect(updated.adjustedCommitments).toEqual([
+      { cashflowId: id, title: "إيجار", dueDay: "2026-09-01", previousAmount: 4000, amount: 3500 },
+    ]);
+    // Lowering the payment trims the settlement instead of dropping it, so the date becomes partly paid.
     let [due] = await upcoming(user, "2026-09-01", "2026-09-01", "2026-09-10");
-    expect(due.status).toBe("unconfirmed");
+    expect(due).toMatchObject({ status: "partial", paid: 3500, remaining: 500 });
 
-    await settle(user, { cashflowId: id, dueDay: "2026-09-01", expenseId: rent, amount: 3500 });
     await caller.delete({ id: rent });
     [due] = await upcoming(user, "2026-09-01", "2026-09-01", "2026-09-10");
     expect(due).toMatchObject({ status: "unconfirmed", paid: 0 });

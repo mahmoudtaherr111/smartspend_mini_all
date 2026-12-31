@@ -11,6 +11,7 @@ import '../commitments/commitment_ui.dart';
 import '../ledger/category_names.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/offline/removals.dart';
+import '../plans/plan_providers.dart';
 import 'calendar_providers.dart';
 
 class DayTransactionsSheet extends ConsumerStatefulWidget {
@@ -62,13 +63,17 @@ class _DayTransactionsSheetState extends ConsumerState<DayTransactionsSheet> {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final hiddenIds = ref.watch(hiddenEntryIdsProvider);
+    final commitmentsOn =
+        ref.watch(userPlanProvider).value?.commitmentsEnabled ?? true;
     final monthKey = widget.dateStr.length >= 7
         ? widget.dateStr.substring(0, 7)
         : '';
-    final liveMonth = monthKey.isNotEmpty
+    final liveMonth = commitmentsOn && monthKey.isNotEmpty
         ? ref.watch(commitmentsMonthProvider(monthKey)).value
         : null;
-    final dues = liveMonth != null
+    final dues = !commitmentsOn
+        ? const <DueDate>[]
+        : liveMonth != null
         ? liveMonth.where((due) => due.day == widget.dateStr).toList()
         : widget.dues;
 

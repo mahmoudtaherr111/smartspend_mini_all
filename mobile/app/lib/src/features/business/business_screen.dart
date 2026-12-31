@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../contacts/contacts_screen.dart';
 import '../ledger/ledger_providers.dart';
 import '../plans/plan_providers.dart';
 import '../plans/plan_screen.dart';
@@ -664,39 +663,6 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                               );
                           ref.invalidate(businessDashboardProvider);
                         },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: SmartSpendSpacing.md),
-
-          // People of the Business (BIZ-04)
-          GroupedCard(
-            title: l10n.aiBusinessPeopleAndSuppliers,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.aiSuppliersAndCustomersP0('${state.contactCount}'),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colors.foreground,
-                  ),
-                ),
-                const SizedBox(height: SmartSpendSpacing.xs),
-                Text(
-                  l10n.aiLinkAnyoneToTheBusiness,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                const SizedBox(height: SmartSpendSpacing.sm),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.people_outline_rounded),
-                    label: Text(l10n.aiManageContactsAndSuppliers),
-                    onPressed: () => context.push(ContactsScreen.path),
                   ),
                 ),
               ],
