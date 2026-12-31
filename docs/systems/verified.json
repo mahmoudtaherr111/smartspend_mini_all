@@ -560,7 +560,7 @@
         "api/lib/whatsapp/outbox.ts": "7f97901f3f45",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "710d02b12fd0",
-        "api/notification-engine.ts": "1e48341d9951",
+        "api/notification-engine.ts": "fef009af1b3d",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
@@ -571,9 +571,9 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-31 af62d2cb",
-      "arabic": "7e5947a2e79d",
-      "arabicChecked": "2026-12-31 af62d2cb"
+      "checked": "2026-12-31 50ddb81a",
+      "arabic": "fcb037f08d48",
+      "arabicChecked": "2026-12-31 50ddb81a"
     },
     "platform": {
       "files": {

@@ -3,11 +3,24 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushed: Array<{ token: string; title: string; type: string }> = [];
-const fcmState = { errorCode: null as string | null };
+const fcmState = {
+  errorCode: null as string | null,
+  respond: null as null | ((messages: Array<{ token: string; notification: { title: string }; data: { type: string } }>) => Array<{ success: boolean; error?: { code: string; message: string } }>),
+};
 vi.mock("../api/services/firebase", () => ({
   isFirebaseInitialized: true,
   messaging: {
     sendEach: async (messages: Array<{ token: string; notification: { title: string }; data: { type: string } }>) => {
+      if (fcmState.respond) {
+        const responses = fcmState.respond(messages);
+        responses.forEach((response, index) => {
+          if (response.success) {
+            const message = messages[index]!;
+            pushed.push({ token: message.token, title: message.notification.title, type: message.data.type });
+          }
+        });
+        return { responses };
+      }
       if (fcmState.errorCode) {
         return {
           responses: messages.map(() => ({
@@ -49,6 +62,7 @@ const mine = <T extends { userId: unknown; userType: unknown }>(table: T) =>
 async function clean() {
   pushed.length = 0;
   fcmState.errorCode = null;
+  fcmState.respond = null;
   const redis = await getRedisClient();
   if (redis) {
     await redis.del(QUIET_PUSH_QUEUE_KEY);
@@ -334,6 +348,152 @@ describe("quiet hours (Cairo time)", () => {
 
       const whenLatest50Read = await caller.get();
       expect(whenLatest50Read.unreadNotifications).toBe(0);
+    });
+
+    itWithDatabase("tracks per-item outcomes on the same device so only transient failures requeue and groups reconcile independently", async () => {
+      const [sub] = await db
+        .insert(pushSubscriptions)
+        .values({ ...person, fcmToken: "per-item-token", tokenHash: "i".repeat(64), deviceType: "android" } as never)
+        .$returningId();
+      const at0900 = new Date("2026-12-30T07:00:00Z");
+      const redis = (await getRedisClient())!;
+
+      await db.insert(notificationLogs).values([
+        { templateId: 1, ...person, sentVia: "push", status: "queued" },
+        { templateId: 2, ...person, sentVia: "push", status: "queued" },
+      ]);
+
+      await redis.zAdd(QUIET_PUSH_QUEUE_KEY, [
+        {
+          score: at0900.getTime() - 2,
+          value: JSON.stringify({
+            subId: sub.id,
+            ...person,
+            title: "إشعار 1",
+            body: "نص 1",
+            actionUrl: "/budgets",
+            type: "budget_exceeded",
+            lang: "ar",
+            templateId: 1,
+          }),
+        },
+        {
+          score: at0900.getTime() - 1,
+          value: JSON.stringify({
+            subId: sub.id,
+            ...person,
+            title: "إشعار 2",
+            body: "نص 2",
+            actionUrl: "/budgets",
+            type: "budget_exceeded",
+            lang: "ar",
+            templateId: 2,
+          }),
+        },
+      ]);
+
+      fcmState.respond = (messages) =>
+        messages.map((message) =>
+          message.notification.title === "إشعار 1"
+            ? { success: true }
+            : { success: false, error: { code: "messaging/server-unavailable", message: "temporary outage" } },
+        );
+
+      const firstFlush = await flushDeferredQuietPushes(at0900);
+      expect(firstFlush).toEqual({ flushed: 1, sent: 1 });
+      expect(pushed.map((item) => item.title)).toEqual(["إشعار 1"]);
+
+      const remaining = await redis.zRange(QUIET_PUSH_QUEUE_KEY, 0, -1);
+      expect(remaining).toHaveLength(1);
+      expect(JSON.parse(remaining[0]!)).toMatchObject({ templateId: 2, title: "إشعار 2", attempts: 1 });
+
+      let [log1] = await db.select().from(notificationLogs).where(and(mine(notificationLogs), eq(notificationLogs.templateId, 1)));
+      let [log2] = await db.select().from(notificationLogs).where(and(mine(notificationLogs), eq(notificationLogs.templateId, 2)));
+      expect(log1.status).toBe("sent");
+      expect(log2.status).toBe("queued");
+
+      // Exhausted transient failure for template 2 marks template 2 failed without affecting template 1.
+      await db.update(notificationLogs).set({ status: "queued" }).where(and(mine(notificationLogs), eq(notificationLogs.templateId, 1)));
+      await redis.del(QUIET_PUSH_QUEUE_KEY);
+      await redis.zAdd(QUIET_PUSH_QUEUE_KEY, [
+        {
+          score: at0900.getTime() - 2,
+          value: JSON.stringify({
+            subId: sub.id,
+            ...person,
+            title: "إشعار 1",
+            body: "نص 1",
+            actionUrl: "/budgets",
+            type: "budget_exceeded",
+            lang: "ar",
+            templateId: 1,
+          }),
+        },
+        {
+          score: at0900.getTime() - 1,
+          value: JSON.stringify({
+            subId: sub.id,
+            ...person,
+            title: "إشعار 2",
+            body: "نص 2",
+            actionUrl: "/budgets",
+            type: "budget_exceeded",
+            lang: "ar",
+            templateId: 2,
+            attempts: 2,
+          }),
+        },
+      ]);
+      const secondFlush = await flushDeferredQuietPushes(at0900);
+      expect(secondFlush).toEqual({ flushed: 2, sent: 1 });
+      [log1] = await db.select().from(notificationLogs).where(and(mine(notificationLogs), eq(notificationLogs.templateId, 1)));
+      [log2] = await db.select().from(notificationLogs).where(and(mine(notificationLogs), eq(notificationLogs.templateId, 2)));
+      expect(log1.status).toBe("sent");
+      expect(log2.status).toBe("failed");
+    });
+
+    itWithDatabase("drops malformed quiet-queue entries with missing fields without blocking valid pushes", async () => {
+      const [sub] = await db
+        .insert(pushSubscriptions)
+        .values({ ...person, fcmToken: "valid-after-poison", tokenHash: "v".repeat(64), deviceType: "android" } as never)
+        .$returningId();
+      const at0900 = new Date("2026-12-30T07:00:00Z");
+      const redis = (await getRedisClient())!;
+
+      await redis.zAdd(QUIET_PUSH_QUEUE_KEY, [
+        {
+          score: at0900.getTime() - 3,
+          value: JSON.stringify({
+            subId: sub.id,
+            ...person,
+            title: "ناقص نوع",
+            body: "نص",
+            actionUrl: "/budgets",
+            lang: "ar",
+          }),
+        },
+        {
+          score: at0900.getTime() - 2,
+          value: "null",
+        },
+        {
+          score: at0900.getTime() - 1,
+          value: JSON.stringify({
+            subId: sub.id,
+            ...person,
+            title: "سليم",
+            body: "نص",
+            actionUrl: "/budgets",
+            type: "budget_exceeded",
+            lang: "ar",
+          }),
+        },
+      ]);
+
+      const flushed = await flushDeferredQuietPushes(at0900);
+      expect(flushed).toEqual({ flushed: 1, sent: 1 });
+      expect(pushed.map((item) => item.title)).toEqual(["سليم"]);
+      expect(await redis.zRange(QUIET_PUSH_QUEUE_KEY, 0, -1)).toEqual([]);
     });
   });
 });

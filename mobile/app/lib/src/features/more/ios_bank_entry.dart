@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bank_capture/bank_capture.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -6,11 +8,13 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/preferences.dart';
+import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../capture/capture_api.dart';
 import '../capture/capture_controller.dart';
 import '../capture/capture_review_screen.dart';
 import '../capture/ios_setup_screen.dart';
+import '../notifications/push_permission_offer.dart';
 
 /// The iPhone's bank messages in the More tab (decision 0069): one thing at a time. A card that starts the setup
 /// until it is started; then one row, which says what is next: answer about a new sender, finish a word, update a shortcut, wait for the first
@@ -118,13 +122,13 @@ String _when(BuildContext context, int millis) {
 }
 
 /// Before anything is set up: what it does, how long it takes, and one button.
-class _StartCard extends StatelessWidget {
+class _StartCard extends ConsumerWidget {
   const _StartCard({required this.renew});
 
   final bool renew;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final colors = context.smartSpendColors;
@@ -160,7 +164,14 @@ class _StartCard extends StatelessWidget {
           SmartSpendButton(
             key: const ValueKey('ios-bank-start'),
             label: l10n.iosEntryStart,
-            onPressed: () => context.push(IosSetupScreen.path),
+            onPressed: () async {
+              await context.push(IosSetupScreen.path);
+              if (!context.mounted) return;
+              final updated = await ref.read(bankCaptureProvider).status();
+              if (context.mounted && updated.connected) {
+                unawaited(offerPushAfterSave(context, ref));
+              }
+            },
           ),
         ],
       ),

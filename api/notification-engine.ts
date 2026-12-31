@@ -166,6 +166,16 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A device row as `push_subscriptions` holds it: what delivery needs of it. */
 type PushDevice = Pick<typeof pushSubscriptions.$inferSelect, "id" | "userId" | "userType" | "fcmToken" | "endpoint" | "p256dh" | "auth">;
 
+/** Outcome for one input item passed to `sendPushBatch`, indexed by input position. */
+export type DeliveryItemOutcome =
+  | "sent"
+  | "muted"
+  | "deferred"
+  | "capped"
+  | "unavailable"
+  | "transient_failed"
+  | "failed";
+
 /** What one delivery did, for the logs, the admin console and the notification log. */
 export interface DeliveryReport {
   devices: number;
@@ -189,6 +199,8 @@ export interface DeliveryReport {
   cappedUsers: Set<string>;
   /** Device ids whose send ended with a transient failure (`retry` or `config`) and may be retried. */
   transientFailedSubIds: Set<number>;
+  /** Per-item outcome aligned by index with the `notifications` array passed to `sendPushBatch`. */
+  itemOutcomes: DeliveryItemOutcome[];
 }
 
 export function emptyDeliveryReport(): DeliveryReport {
@@ -205,6 +217,7 @@ export function emptyDeliveryReport(): DeliveryReport {
     deferredUsers: new Set(),
     cappedUsers: new Set(),
     transientFailedSubIds: new Set(),
+    itemOutcomes: [],
   };
 }
 
@@ -320,15 +333,18 @@ async function deferQuietPushes(
 }
 
 async function reconcileDeferredLogs(
-  entries: DeferredPushEntry[],
+  items: Array<{ entry: DeferredPushEntry; outcome: DeliveryItemOutcome; retrying: boolean }>,
   report: DeliveryReport,
-  retryingLogKeys: Set<string>,
 ): Promise<void> {
   const groups = new Map<
     string,
-    { sendId: number | null; templateId: number | null; users: Map<string, { userId: number; userType: string }> }
+    {
+      sendId: number | null;
+      templateId: number | null;
+      users: Map<string, { userId: number; userType: string; sent: boolean; inApp: boolean; retrying: boolean }>;
+    }
   >();
-  for (const entry of entries) {
+  for (const { entry, outcome, retrying } of items) {
     const sendId = typeof entry.sendId === "number" ? entry.sendId : null;
     const templateId = typeof entry.templateId === "number" ? entry.templateId : null;
     if (sendId === null && templateId === null) continue;
@@ -338,19 +354,28 @@ async function reconcileDeferredLogs(
       group = { sendId, templateId, users: new Map() };
       groups.set(groupKey, group);
     }
-    group.users.set(`${entry.userType}:${entry.userId}`, { userId: entry.userId, userType: entry.userType });
+    const person = `${entry.userType}:${entry.userId}`;
+    let state = group.users.get(person);
+    if (!state) {
+      state = { userId: entry.userId, userType: entry.userType, sent: false, inApp: false, retrying: false };
+      group.users.set(person, state);
+    }
+    if (outcome === "sent") state.sent = true;
+    else if (outcome === "muted" || outcome === "capped") state.inApp = true;
+    if (retrying) state.retrying = true;
   }
   if (groups.size === 0) return;
 
   const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
-  for (const [groupKey, group] of groups) {
+  for (const group of groups.values()) {
     const sentUsers: Array<{ userId: number; userType: string }> = [];
     const inAppUsers: Array<{ userId: number; userType: string }> = [];
     const failedUsers: Array<{ userId: number; userType: string }> = [];
-    for (const [person, target] of group.users) {
-      if (report.reachedUsers.has(person)) sentUsers.push(target);
-      else if (report.muted.has(person) || report.cappedUsers.has(person)) inAppUsers.push(target);
-      else if (!retryingLogKeys.has(`${groupKey}:${person}`)) failedUsers.push(target);
+    for (const state of group.users.values()) {
+      const target = { userId: state.userId, userType: state.userType };
+      if (state.sent) sentUsers.push(target);
+      else if (state.inApp) inAppUsers.push(target);
+      else if (!state.retrying) failedUsers.push(target);
     }
     const baseFilter = group.sendId !== null
       ? eq(notificationLogs.sendId, group.sendId)
@@ -408,8 +433,19 @@ export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flus
     const parsed: Array<{ raw: string; entry: DeferredPushEntry }> = [];
     for (const raw of rawMembers) {
       try {
-        const entry = JSON.parse(raw) as Partial<DeferredPushEntry>;
-        if (typeof entry.subId === "number" && typeof entry.userId === "number" && typeof entry.userType === "string") {
+        const entry = JSON.parse(raw) as Partial<DeferredPushEntry> | null;
+        if (
+          entry !== null &&
+          typeof entry === "object" &&
+          typeof entry.subId === "number" &&
+          typeof entry.userId === "number" &&
+          typeof entry.userType === "string" &&
+          typeof entry.type === "string" &&
+          typeof entry.title === "string" &&
+          typeof entry.body === "string" &&
+          typeof entry.actionUrl === "string" &&
+          typeof entry.lang === "string"
+        ) {
           parsed.push({ raw, entry: entry as DeferredPushEntry });
         } else {
           toRemoveRaw.push(raw);
@@ -438,21 +474,22 @@ export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flus
     });
 
     const deliverable: Array<{ raw: string; entry: DeferredPushEntry; sub: PushDevice }> = [];
-    const reconciledEntries: DeferredPushEntry[] = [];
+    const reconciledItems: Array<{ entry: DeferredPushEntry; outcome: DeliveryItemOutcome; retrying: boolean }> = [];
+    const deliverableReconciledIndex: number[] = [];
     for (const item of parsed) {
       const sub = liveSubs.get(item.entry.subId);
       if (!sub || sub.userId !== item.entry.userId || sub.userType !== item.entry.userType) {
         toRemoveRaw.push(item.raw);
         flushed += 1;
-        reconciledEntries.push(item.entry);
+        reconciledItems.push({ entry: item.entry, outcome: "unavailable", retrying: false });
         continue;
       }
+      deliverableReconciledIndex.push(reconciledItems.length);
       deliverable.push({ raw: item.raw, entry: item.entry, sub });
-      reconciledEntries.push(item.entry);
+      reconciledItems.push({ entry: item.entry, outcome: "unavailable", retrying: false });
     }
 
     let report = emptyDeliveryReport();
-    const retryingLogKeys = new Set<string>();
     if (deliverable.length > 0) {
       report = await sendPushBatch(
         deliverable.map(({ entry, sub }) => ({
@@ -467,27 +504,28 @@ export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flus
       );
       sent += report.sent;
 
-      for (const { raw, entry, sub } of deliverable) {
+      for (let i = 0; i < deliverable.length; i += 1) {
+        const { raw, entry } = deliverable[i]!;
+        const outcome = report.itemOutcomes[i] ?? "unavailable";
+        let retrying = false;
         toRemoveRaw.push(raw);
-        if (report.transientFailedSubIds.has(sub.id)) {
+        if (outcome === "transient_failed") {
           const nextAttempts = (entry.attempts ?? 0) + 1;
           if (nextAttempts < MAX_QUIET_FLUSH_ATTEMPTS) {
             toRequeue.push({
               score: now.getTime() + QUIET_RETRY_BACKOFF_MS * nextAttempts,
               value: JSON.stringify({ ...entry, attempts: nextAttempts } satisfies DeferredPushEntry),
             });
-            const groupKey = typeof entry.sendId === "number"
-              ? `send:${entry.sendId}`
-              : typeof entry.templateId === "number"
-                ? `template:${entry.templateId}`
-                : null;
-            if (groupKey) retryingLogKeys.add(`${groupKey}:${entry.userType}:${entry.userId}`);
+            retrying = true;
           } else {
             flushed += 1;
           }
         } else {
           flushed += 1;
         }
+        const reconciledItem = reconciledItems[deliverableReconciledIndex[i]!]!;
+        reconciledItem.outcome = outcome;
+        reconciledItem.retrying = retrying;
       }
     }
 
@@ -500,9 +538,9 @@ export async function flushDeferredQuietPushes(now = new Date()): Promise<{ flus
         await redis.zRem(QUIET_PUSH_QUEUE_KEY, toRemoveRaw.slice(i, i + QUIET_FLUSH_BATCH));
       }
     }
-    if (reconciledEntries.length > 0) {
+    if (reconciledItems.length > 0) {
       try {
-        await reconcileDeferredLogs(reconciledEntries, report, retryingLogKeys);
+        await reconcileDeferredLogs(reconciledItems, report);
       } catch (err) {
         log.error({ err, event: "push.quiet_log_reconcile_failed" }, "Could not update notification logs after quiet flush");
       }
@@ -617,6 +655,7 @@ export async function sendPushBatch(
 ): Promise<DeliveryReport> {
   const report = emptyDeliveryReport();
   if (notifications.length === 0) return report;
+  report.itemOutcomes = new Array<DeliveryItemOutcome>(notifications.length).fill("unavailable");
 
   const now = options.now ?? new Date();
   const quietNow = (options.respectQuietHours ?? true) && isQuietHours(now);
@@ -625,42 +664,54 @@ export async function sendPushBatch(
   const failedByCode = new Map<string, number[]>();
   /** Refusals that say something about the service, not about one phone that is gone. */
   const refused: Record<string, number> = {};
-  const fail = (sub: PushDevice, code: string, kind: PushFailure) => {
+  const fail = (sub: PushDevice, index: number, code: string, kind: PushFailure) => {
     if (kind !== "remove") refused[code] = (refused[code] ?? 0) + 1;
     report.failed += 1;
     report.errors[code] = (report.errors[code] ?? 0) + 1;
     if (kind === "remove") {
       removeIds.push(sub.id);
       report.removed += 1;
+      report.itemOutcomes[index] = "failed";
     } else {
-      if (kind === "retry" || kind === "config") report.transientFailedSubIds.add(sub.id);
+      if (kind === "retry" || kind === "config") {
+        report.transientFailedSubIds.add(sub.id);
+        report.itemOutcomes[index] = "transient_failed";
+      } else {
+        report.itemOutcomes[index] = "failed";
+      }
       failedByCode.set(code, [...(failedByCode.get(code) ?? []), sub.id]);
     }
   };
-  const succeed = (sub: PushDevice) => {
+  const succeed = (sub: PushDevice, index: number) => {
     report.sent += 1;
     sentIds.push(sub.id);
     report.reachedUsers.add(`${sub.userType}:${sub.userId}`);
+    report.itemOutcomes[index] = "sent";
   };
 
-  const fcmItems: Array<PushContent & { sub: PushDevice }> = [];
-  const webItems: Array<PushContent & { sub: PushDevice }> = [];
-  const toDefer: Array<PushContent & { sub: PushDevice }> = [];
+  const fcmItems: Array<{ item: PushContent & { sub: PushDevice }; index: number }> = [];
+  const webItems: Array<{ item: PushContent & { sub: PushDevice }; index: number }> = [];
+  const toDefer: Array<{ item: PushContent & { sub: PushDevice }; index: number }> = [];
   const reminderCapDecisions = new Map<string, boolean>();
   const off = await switchedOff(notifications);
-  for (const item of notifications) {
+  for (let index = 0; index < notifications.length; index += 1) {
+    const item = notifications[index]!;
     const person = `${item.sub.userType}:${item.sub.userId}`;
     if (off.has(`${person}:${item.type}`)) {
       report.muted.add(person);
+      report.itemOutcomes[index] = "muted";
       continue;
     }
     if (quietNow && !isUrgentNotificationType(item.type)) {
-      toDefer.push(item);
+      toDefer.push({ item, index });
       continue;
     }
     const canSendFcm = Boolean(isFirebaseInitialized && messaging && item.sub.fcmToken);
     const canSendWeb = !canSendFcm && Boolean(item.sub.endpoint && item.sub.p256dh && item.sub.auth);
-    if (!canSendFcm && !canSendWeb) continue;
+    if (!canSendFcm && !canSendWeb) {
+      report.itemOutcomes[index] = "unavailable";
+      continue;
+    }
     if (isDailyCappedReminderType(item.type)) {
       const noticeKey = `${person}\0${item.type}\0${item.title}\0${item.body}`;
       let allowed = reminderCapDecisions.get(noticeKey);
@@ -671,26 +722,35 @@ export async function sendPushBatch(
       if (!allowed) {
         report.capped += 1;
         report.cappedUsers.add(person);
+        report.itemOutcomes[index] = "capped";
         continue;
       }
     }
-    if (canSendFcm) fcmItems.push(item);
-    else webItems.push(item);
+    if (canSendFcm) fcmItems.push({ item, index });
+    else webItems.push({ item, index });
   }
   if (toDefer.length > 0) {
     const releaseAt = nextQuietHoursEnd(now);
-    const queued = await deferQuietPushes(toDefer, releaseAt, {
-      sendId: options.sendId ?? null,
-      templateId: options.templateId ?? null,
-      queuedAt: now.getTime(),
-    });
+    const queued = await deferQuietPushes(
+      toDefer.map((entry) => entry.item),
+      releaseAt,
+      {
+        sendId: options.sendId ?? null,
+        templateId: options.templateId ?? null,
+        queuedAt: now.getTime(),
+      },
+    );
     if (queued) {
       report.deferred += toDefer.length;
-      for (const item of toDefer) report.deferredUsers.add(`${item.sub.userType}:${item.sub.userId}`);
+      for (const { item, index } of toDefer) {
+        report.deferredUsers.add(`${item.sub.userType}:${item.sub.userId}`);
+        report.itemOutcomes[index] = "deferred";
+      }
       log.info({ event: "push.quiet_deferred", count: toDefer.length, releaseAt: releaseAt.toISOString() }, "Held non-urgent pushes until morning");
     } else {
       report.failed += toDefer.length;
       report.errors["quiet_hours/redis_unavailable"] = (report.errors["quiet_hours/redis_unavailable"] ?? 0) + toDefer.length;
+      for (const { index } of toDefer) report.itemOutcomes[index] = "failed";
       log.warn({ event: "push.quiet_defer_dropped", count: toDefer.length }, "Skipped non-urgent pushes during quiet hours because Redis is unavailable");
     }
   }
@@ -701,19 +761,19 @@ export async function sendPushBatch(
       if (i > 0) await delay(FCM_CHUNK_PAUSE_MS);
       const chunk = fcmItems.slice(i, i + FCM_CHUNK);
       try {
-        const answer = await messaging.sendEach(chunk.map((item) => fcmMessage(item.sub.fcmToken!, item)));
-        answer.responses.forEach((response, index) => {
-          const sub = chunk[index]!.sub;
-          if (response.success) succeed(sub);
+        const answer = await messaging.sendEach(chunk.map(({ item }) => fcmMessage(item.sub.fcmToken!, item)));
+        answer.responses.forEach((response, responseIndex) => {
+          const { item, index } = chunk[responseIndex]!;
+          if (response.success) succeed(item.sub, index);
           else {
             const code = response.error?.code ?? "messaging/unknown-error";
-            fail(sub, code, classifyFcmError(code, response.error?.message));
+            fail(item.sub, index, code, classifyFcmError(code, response.error?.message));
           }
         });
       } catch (err: any) {
         // The whole request failed (network, credentials): every device of the chunk stays.
         log.error({ err, event: "push.fcm.chunk_failed", devices: chunk.length }, "An FCM batch could not be sent");
-        for (const item of chunk) fail(item.sub, err?.code ?? "messaging/request-failed", "retry");
+        for (const { item, index } of chunk) fail(item.sub, index, err?.code ?? "messaging/request-failed", "retry");
       }
     }
   }
@@ -722,16 +782,16 @@ export async function sendPushBatch(
     if (i > 0) await delay(WEB_PUSH_CHUNK_PAUSE_MS);
     const chunk = webItems.slice(i, i + WEB_PUSH_CHUNK);
     await Promise.all(
-      chunk.map(async (item) => {
+      chunk.map(async ({ item, index }) => {
         try {
           await webpush.sendNotification(
             { endpoint: item.sub.endpoint!, keys: { p256dh: item.sub.p256dh!, auth: item.sub.auth! } },
             legacyPayload(item),
           );
-          succeed(item.sub);
+          succeed(item.sub, index);
         } catch (err: any) {
           const status = typeof err?.statusCode === "number" ? err.statusCode : undefined;
-          fail(item.sub, `webpush/${status ?? "request-failed"}`, classifyWebPushStatus(status));
+          fail(item.sub, index, `webpush/${status ?? "request-failed"}`, classifyWebPushStatus(status));
         }
       }),
     );

@@ -57,9 +57,10 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   skipped and logged as failed rather than waking users overnight. Urgent notices (`service_notice`, `account_security`,
   `biometric_suggestion`, `bank_capture_stopped`, `voice_line_free`, `expense_receipt`, `support_reply`, and
   security/auth alerts) always leave immediately. Once `!isQuietHours(now)`, `processNotificationSends` flushes waiting
-  entries through `flushDeferredQuietPushes` (looking up live device rows so signed-out devices never receive stale
-  pushes, sending before batched removal from Redis, keeping transient failures for bounded backoff retries, stopping
-  early during shutdown, and reconciling queued `notification_logs` rows to `sent` or `failed`). Queued non-urgent
+  entries through `flushDeferredQuietPushes` (dropping malformed queue entries, looking up live device rows so signed-out
+  devices never receive stale pushes, sending before batched removal from Redis, keeping only transient per-item
+  failures for bounded backoff retries via `itemOutcomes`, stopping early during shutdown, and reconciling each group's
+  queued `notification_logs` rows independently to `sent`, `in_app`, or `failed`). Queued non-urgent
   admin broadcasts and scheduled messages stay in `notification_sends` until 09:00 Cairo, and `renewal-reminders` runs at
   09:00 Cairo instead of 06:00.
 - **Daily reminder cap (Cairo day).** `sendPushBatch` limits non-urgent reminder-class pushes (`inactivity_reminder`,
