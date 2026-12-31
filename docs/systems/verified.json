@@ -495,7 +495,7 @@
         "api/services/budget-status.ts": "f1cb1f34aa11",
         "api/services/coach/cashflows.ts": "af9dedf9601b",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
-        "api/services/coach/commitments.ts": "fdc4d27dc836",
+        "api/services/coach/commitments.ts": "68d7f2bf635a",
         "api/services/coach/matcher.ts": "5c59e2e7d938",
         "api/services/coach/plans.ts": "7a515f444d13",
         "api/services/coach/recording-narration.ts": "21924f74becb",
@@ -540,7 +540,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-31 34cc933b",
+      "checked": "2026-12-31 a30aaf22",
       "arabic": "3904edac4492",
       "arabicChecked": "2026-12-31 1d4806f6"
     },
@@ -602,7 +602,7 @@
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "3cb946b1e5ce",
+        "api/lib/messages/english.ts": "0cc996365b6a",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -660,7 +660,7 @@
         "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "3158af4e6226"
       },
-      "checked": "2026-12-31 2b5003ae",
+      "checked": "2026-12-31 a30aaf22",
       "arabic": "bb2a131f9592",
       "arabicChecked": "2026-12-30 31b73b3c"
     },

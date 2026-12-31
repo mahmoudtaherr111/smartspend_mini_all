@@ -861,7 +861,7 @@ export async function commitmentsMonth(user: CoachUser, month: string) {
   const rows = await loadCommitments(user);
   const from = `${month}-01`;
   const to = addDays(addDays(`${month}-28`, 4).slice(0, 7) + "-01", -1);
-  const settled = await settlementsOf(user, rows.map((row) => row.id));
+  const settled = await settlementsBetween(user, rows, from, to);
   const catalog = await catalogFor(rows.map((row) => row.catalogSlug));
   const list = occurrences(rows, settled, from, to, today).filter((item) => item.status !== "skipped");
   return list.map((item) => {
