@@ -991,7 +991,7 @@ export const adminConsoleRouter = router({
       const cohorts = computeCairoCohorts(cohortUsers, activeDaysByUser, cohortStart, todayDay);
 
       const [sourcesRaw, platforms, versions, subscriptions] = await Promise.all([
-        db.execute(adminGrowthSourcesQuery(fromDay, from)),
+        db.execute(adminGrowthSourcesQuery(fromDay)),
         db
           .select({
             platform: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.platform'))`,

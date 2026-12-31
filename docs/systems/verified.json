@@ -69,7 +69,7 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "dace79f392aa",
+        "api/admin-console-router.ts": "91cc55f14a2d",
         "api/admin-router.ts": "40ee914dab03",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
@@ -83,7 +83,7 @@
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-30 39deb1e0",
+      "checked": "2026-12-31 2b5003ae",
       "arabic": "d8328db5e093",
       "arabicChecked": "2026-12-30 39deb1e0"
     },
@@ -586,9 +586,9 @@
         "api/boot.ts#GET /sitemap.xml": "4c2af6ff5731",
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "05a62f49ddd3",
-        "api/boot.ts#job:job-catch-up": "a19f512dcdba",
+        "api/boot.ts#job:job-catch-up": "7d928926b8d8",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "d4e2c38abadb",
+        "api/boot.ts#rest-of-file": "f6aea62e2abc",
         "api/client-report-router.ts": "9b3df0d2e7ea",
         "api/context.ts": "a3b90c1bed7c",
         "api/jobs/data-retention-job.ts": "d9a0503abe96",
