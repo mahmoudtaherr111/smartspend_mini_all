@@ -73,7 +73,7 @@ final class AppConfig {
       throw StateError('A release build talks to the API over HTTPS only.');
     }
     final cleanModel = deviceModel
-        .replaceAll(RegExp(r'[^A-Za-z0-9._\- ]'), ' ')
+        .replaceAll(RegExp(r'[^A-Za-z0-9._,\- ]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     final boundedModel = cleanModel.length > 40

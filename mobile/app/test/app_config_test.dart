@@ -47,6 +47,19 @@ void main() {
         config.userAgent,
         'SmartSpend-Mobile (android; production; 1.4.0) Google Pixel 8 Pro',
       );
+
+      final iosConfig = AppConfig.resolve(
+        environment: 'production',
+        apiUrl: 'https://api.example.test',
+        isReleaseBuild: true,
+        platform: 'ios',
+        appVersion: '1.4.0',
+        deviceModel: 'iPhone16,1',
+      );
+      expect(
+        iosConfig.userAgent,
+        'SmartSpend-Mobile (ios; production; 1.4.0) iPhone16,1',
+      );
     },
   );
 

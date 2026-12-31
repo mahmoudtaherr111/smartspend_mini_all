@@ -101,23 +101,16 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     final l10n = AppLocalizations.of(context);
     final subject = _subjectController.text.trim();
     final message = _messageController.text.trim();
-    if (subject.isEmpty || message.isEmpty) {
+    final subjectShort = subject.length < 3;
+    final messageShort = message.length < 10;
+    if (subjectShort || messageShort) {
       setState(() {
-        _subjectError = subject.isEmpty ? l10n.helpTicketSubjectTooShort : null;
-        _messageError = message.isEmpty ? l10n.helpTicketMessageTooShort : null;
+        _subjectError = subjectShort ? l10n.helpTicketSubjectTooShort : null;
+        _messageError = messageShort ? l10n.helpTicketMessageTooShort : null;
       });
-      showSmartSpendNotice(context, l10n.supportMessageRequired);
-      return;
-    }
-    if (subject.length < 3 || message.length < 10) {
-      setState(() {
-        _subjectError = subject.length < 3
-            ? l10n.helpTicketSubjectTooShort
-            : null;
-        _messageError = message.length < 10
-            ? l10n.helpTicketMessageTooShort
-            : null;
-      });
+      if (subject.isEmpty || message.isEmpty) {
+        showSmartSpendNotice(context, l10n.supportMessageRequired);
+      }
       return;
     }
 
@@ -383,9 +376,8 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                             alignment: WrapAlignment.end,
                             spacing: SmartSpendSpacing.sm,
                             children: [
-                              if (reply != null ||
-                                  t.status == 'resolved' ||
-                                  t.status == 'closed')
+                              if (t.status != 'closed' &&
+                                  (reply != null || t.status == 'resolved'))
                                 TextButton.icon(
                                   icon: const Icon(
                                     Icons.reply_rounded,

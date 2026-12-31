@@ -13,6 +13,7 @@ The app lock: biometrics bound to the Keychain, the PIN key, and the app switche
   s.author           = { 'SmartSpend' => '' }
   s.source           = { :path => '.' }
   s.source_files = 'device_lock/Sources/device_lock/**/*.swift'
+  s.resource_bundles = {'device_lock_privacy' => ['device_lock/Sources/device_lock/PrivacyInfo.xcprivacy']}
   s.dependency 'Flutter'
   s.platform = :ios, '15.0'
   s.frameworks = 'LocalAuthentication', 'Security'

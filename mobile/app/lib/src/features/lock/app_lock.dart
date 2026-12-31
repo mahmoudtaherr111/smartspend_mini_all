@@ -113,6 +113,7 @@ class AppLock extends Notifier<LockView> {
   Stopwatch? _away;
   int _awaySeq = 0;
   int? _awayStartElapsedMs;
+  Future<int?>? _awayStartFuture;
   int? _waitStartElapsedMs;
   Duration _waitDuration = Duration.zero;
   int? _lastElapsedMs;
@@ -138,7 +139,24 @@ class AppLock extends Notifier<LockView> {
   }
 
   Future<void> _load() async {
-    final record = await _store.read();
+    var record = await _store.read();
+    final elapsedNow = await _readElapsedMs();
+    final wait = PinRules.waitAfter(record.failures);
+    if (!record.damaged &&
+        wait > Duration.zero &&
+        record.lastFailureElapsedMs != null) {
+      final persistedStart = record.lastFailureElapsedMs!;
+      if (elapsedNow != null && elapsedNow < persistedStart) {
+        // The phone rebooted while a wrong-PIN wait was active: re-anchor to the new monotonic clock.
+        record = record.copyWith(lastFailureElapsedMs: elapsedNow);
+        await _store.write(record);
+        _waitStartElapsedMs = elapsedNow;
+        _waitDuration = wait;
+      } else {
+        _waitStartElapsedMs = persistedStart;
+        _waitDuration = wait;
+      }
+    }
     state = LockView(
       ready: true,
       record: record,
@@ -184,8 +202,10 @@ class AppLock extends Notifier<LockView> {
       final seq = ++_awaySeq;
       _away = clock.stopwatch()..start();
       _awayStartElapsedMs = null;
+      final future = _readElapsedMs();
+      _awayStartFuture = future;
       unawaited(
-        _readElapsedMs().then((ms) {
+        future.then((ms) {
           if (_awaySeq == seq) _awayStartElapsedMs = ms;
         }),
       );
@@ -194,12 +214,20 @@ class AppLock extends Notifier<LockView> {
 
   Future<void> _cameBack() async {
     final away = _away;
-    final startElapsed = _awayStartElapsedMs;
+    final startFuture = _awayStartFuture;
+    var startElapsed = _awayStartElapsedMs;
     _away = null;
     _awayStartElapsedMs = null;
-    _awaySeq++;
+    _awayStartFuture = null;
+    final seq = ++_awaySeq;
+    if (away != null && startElapsed == null && startFuture != null) {
+      startElapsed = await startFuture;
+    }
     final endElapsed = await _readElapsedMs();
-    if (away != null) {
+    if (state.record.failures > 0) {
+      await _reanchorIfRebooted(state.record, endElapsed);
+    }
+    if (away != null && _awaySeq == seq) {
       final relock = state.record.relockAfter;
       final wallElapsed = away.elapsed;
       final monoElapsed = startElapsed != null && endElapsed != null
@@ -207,10 +235,13 @@ class AppLock extends Notifier<LockView> {
           : null;
       final clockTampered =
           wallElapsed.isNegative || (monoElapsed != null && monoElapsed < 0);
+      final missingMono =
+          relock > Duration.zero &&
+          (startElapsed == null || endElapsed == null);
       final timedOut = monoElapsed != null
           ? monoElapsed >= relock.inMilliseconds || wallElapsed >= relock
           : wallElapsed >= relock;
-      if (clockTampered || timedOut) _lock();
+      if (clockTampered || missingMono || timedOut) _lock();
     }
     // The person may have set up a fingerprint in the phone's settings meanwhile.
     final capabilities = await _capabilities();
@@ -242,8 +273,9 @@ class AppLock extends Notifier<LockView> {
     }
     final now = clock.now();
     final elapsedNow = await _readElapsedMs();
+    final current = await _reanchorIfRebooted(record, elapsedNow);
     final left = _effectiveWaitLeft(
-      record: record,
+      record: current,
       now: now,
       elapsedNow: elapsedNow,
     );
@@ -257,11 +289,11 @@ class AppLock extends Notifier<LockView> {
     if (sameBytes(tag, expected)) {
       _waitStartElapsedMs = null;
       _waitDuration = Duration.zero;
-      if (record.failures > 0) await _save(record.withoutFailures());
+      if (current.failures > 0) await _save(current.withoutFailures());
       if (unlock) _unlock();
       return const PinAccepted();
     }
-    final failures = record.failures + 1;
+    final failures = current.failures + 1;
     if (failures >= PinRules.maxFailures) {
       await ref.read(sessionProvider.notifier).signOut();
       return const PinSignedOut();
@@ -270,14 +302,28 @@ class AppLock extends Notifier<LockView> {
     if (wait > Duration.zero && elapsedNow != null) {
       _waitStartElapsedMs = elapsedNow;
       _waitDuration = wait;
+    } else {
+      _waitStartElapsedMs = null;
+      _waitDuration = Duration.zero;
     }
-    await _save(record.copyWith(failures: failures, lastFailureAt: now));
+    await _save(
+      current.copyWith(
+        failures: failures,
+        lastFailureAt: now,
+        lastFailureElapsedMs: elapsedNow,
+        clearLastFailureElapsedMs: elapsedNow == null,
+      ),
+    );
     return PinRejected(triesLeft: PinRules.maxFailures - failures, wait: wait);
   }
 
   /// What is left of the wait after wrong PINs, now.
   Duration get waitLeft {
-    if (_waitStartElapsedMs != null) {
+    final hasMonoWait =
+        _waitStartElapsedMs != null ||
+        (state.record.lastFailureElapsedMs != null &&
+            PinRules.waitAfter(state.record.failures) > Duration.zero);
+    if (hasMonoWait) {
       unawaited(_readElapsedMs());
     }
     return _effectiveWaitLeft(
@@ -285,6 +331,37 @@ class AppLock extends Notifier<LockView> {
       now: clock.now(),
       elapsedNow: _lastElapsedMs,
     );
+  }
+
+  /// Reads the monotonic clock freshly and returns the remaining wrong-PIN wait.
+  Future<Duration> refreshWaitLeft() async {
+    await _loaded;
+    final elapsedNow = await _readElapsedMs();
+    final record = await _reanchorIfRebooted(state.record, elapsedNow);
+    return _effectiveWaitLeft(
+      record: record,
+      now: clock.now(),
+      elapsedNow: elapsedNow,
+    );
+  }
+
+  Future<LockRecord> _reanchorIfRebooted(
+    LockRecord record,
+    int? elapsedNow,
+  ) async {
+    if (record.damaged || elapsedNow == null) return record;
+    final wait = _waitDuration > Duration.zero
+        ? _waitDuration
+        : PinRules.waitAfter(record.failures);
+    final start = _waitStartElapsedMs ?? record.lastFailureElapsedMs;
+    if (wait == Duration.zero || start == null || elapsedNow >= start) {
+      return record;
+    }
+    _waitStartElapsedMs = elapsedNow;
+    _waitDuration = wait;
+    final updated = record.copyWith(lastFailureElapsedMs: elapsedNow);
+    await _save(updated);
+    return updated;
   }
 
   Duration _effectiveWaitLeft({
@@ -297,12 +374,30 @@ class AppLock extends Notifier<LockView> {
       lastFailureAt: record.lastFailureAt,
       now: now,
     );
-    final start = _waitStartElapsedMs;
-    if (start == null || _waitDuration == Duration.zero || elapsedNow == null) {
+    final wait = _waitDuration > Duration.zero
+        ? _waitDuration
+        : PinRules.waitAfter(record.failures);
+    final start = _waitStartElapsedMs ?? record.lastFailureElapsedMs;
+    if (start == null || wait == Duration.zero || elapsedNow == null) {
       return wallLeft;
     }
-    if (elapsedNow < start) return _waitDuration;
-    final monoLeft = _waitDuration - Duration(milliseconds: elapsedNow - start);
+    if (elapsedNow < start) {
+      _waitStartElapsedMs = elapsedNow;
+      _waitDuration = wait;
+      if (!record.damaged && record.lastFailureElapsedMs != elapsedNow) {
+        unawaited(
+          Future<void>.microtask(() async {
+            if (state.record.failures > 0 && !state.record.damaged) {
+              await _save(
+                state.record.copyWith(lastFailureElapsedMs: elapsedNow),
+              );
+            }
+          }),
+        );
+      }
+      return wait;
+    }
+    final monoLeft = wait - Duration(milliseconds: elapsedNow - start);
     if (monoLeft <= Duration.zero) {
       _waitStartElapsedMs = null;
       _waitDuration = Duration.zero;
@@ -326,6 +421,8 @@ class AppLock extends Notifier<LockView> {
     await _loaded;
     final salt = _randomBytes(16);
     final tag = await _tag(salt, pin, create: true);
+    _waitStartElapsedMs = null;
+    _waitDuration = Duration.zero;
     await _save(state.record.withPin(salt, tag));
     await _cover(true);
     _unlock();
@@ -334,6 +431,8 @@ class AppLock extends Notifier<LockView> {
   /// Turns the lock off and forgets its keys. Hidden amounts stay as they are.
   Future<void> turnOff() async {
     await _forgetKeys();
+    _waitStartElapsedMs = null;
+    _waitDuration = Duration.zero;
     await _save(state.record.withoutLock());
     await _cover(false);
     _unlock();
@@ -377,6 +476,8 @@ class AppLock extends Notifier<LockView> {
         if (secret == null || !sameBytes(_hash(secret), check)) {
           return BiometricOutcome.failed;
         }
+        _waitStartElapsedMs = null;
+        _waitDuration = Duration.zero;
         if (record.failures > 0) await _save(record.withoutFailures());
         _unlock();
         return BiometricOutcome.success;
@@ -427,6 +528,7 @@ class AppLock extends Notifier<LockView> {
     await _store.clear();
     _away = null;
     _awayStartElapsedMs = null;
+    _awayStartFuture = null;
     _awaySeq++;
     _waitStartElapsedMs = null;
     _waitDuration = Duration.zero;

@@ -818,6 +818,11 @@ export const ENGLISH: Record<string, string> = {
   "المكالمة مش متاحة دلوقتي. جرب بعد شوية.": "Calls aren't available right now. Try again shortly.",
   "عندك مكالمة مفتوحة بالفعل على جهاز تاني. اقفلها الأول، أو استنى دقيقة لو كانت قفلت لوحدها.": "You already have a call open on another device. End it first, or wait a minute if it dropped on its own.",
   // api/support-router.ts
+  "الموضوع قصير أوي. اكتب 3 حروف على الأقل.": "The subject is too short. Write at least 3 characters.",
+  "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.": "The details are too short. Write at least 10 characters.",
+  "التذكرة دي اتقفلت. افتح طلب جديد لو لسه محتاج مساعدة.": "This ticket is closed. Open a new request if you still need help.",
+  "التذكرة دي وصلت لأقصى طول للردود. افتح طلب جديد عشان نكمل مساعدتك.": "This ticket has reached the maximum reply length. Open a new request so we can keep helping you.",
+  "ردود التذكرة وصلت لأقصى طول مسموح. اقفل التذكرة أو افتح طلب جديد.": "The replies on this ticket reached the maximum length. Close the ticket or open a new request.",
   "التذكرة غير موجودة": "Ticket not found",
   "غير مصرح لك بالوصول لهذه التذكرة": "You don't have access to this ticket",
   "رد جديد على تذكرة الدعم الفني 🎫": "New reply to your support ticket 🎫",

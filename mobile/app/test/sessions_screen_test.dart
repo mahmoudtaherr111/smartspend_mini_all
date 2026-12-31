@@ -128,8 +128,8 @@ void main() {
       ),
     ]);
 
-    expect(find.textContaining('Pixel 8'), findsOneWidget);
-    expect(find.textContaining('Samsung S24'), findsOneWidget);
+    expect(find.text('أندرويد · \u2066Pixel 8\u2069'), findsOneWidget);
+    expect(find.text('أندرويد · \u2066Samsung S24\u2069'), findsOneWidget);
   });
 
   for (final language in [AppLanguage.arabic, AppLanguage.english]) {

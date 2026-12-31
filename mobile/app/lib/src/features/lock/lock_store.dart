@@ -19,6 +19,7 @@ final class LockRecord {
     this.hideAmounts = false,
     this.failures = 0,
     this.lastFailureAt,
+    this.lastFailureElapsedMs,
     this.damaged = false,
   });
 
@@ -42,6 +43,9 @@ final class LockRecord {
   final int failures;
   final DateTime? lastFailureAt;
 
+  /// Device monotonic elapsed time (ms since boot, including sleep) when the last wrong PIN happened.
+  final int? lastFailureElapsedMs;
+
   /// The stored record could not be read. The lock then stays shut and offers only signing out, since the PIN can
   /// no longer be checked.
   final bool damaged;
@@ -55,6 +59,8 @@ final class LockRecord {
     bool? hideAmounts,
     int? failures,
     DateTime? lastFailureAt,
+    int? lastFailureElapsedMs,
+    bool clearLastFailureElapsedMs = false,
   }) => LockRecord(
     accountKey: accountKey ?? this.accountKey,
     pinSalt: pinSalt,
@@ -65,6 +71,9 @@ final class LockRecord {
     hideAmounts: hideAmounts ?? this.hideAmounts,
     failures: failures ?? this.failures,
     lastFailureAt: lastFailureAt ?? this.lastFailureAt,
+    lastFailureElapsedMs: clearLastFailureElapsedMs
+        ? null
+        : (lastFailureElapsedMs ?? this.lastFailureElapsedMs),
   );
 
   /// A new PIN: earlier failures are forgotten.
@@ -88,6 +97,7 @@ final class LockRecord {
     hideAmounts: hideAmounts,
     failures: failures,
     lastFailureAt: lastFailureAt,
+    lastFailureElapsedMs: lastFailureElapsedMs,
   );
 
   /// The lock turned off: the account and the choice to hide amounts stay.
@@ -118,6 +128,7 @@ final class LockRecord {
     'hideAmounts': hideAmounts,
     'failures': failures,
     'lastFailureAt': lastFailureAt?.toUtc().toIso8601String(),
+    'lastFailureElapsedMs': lastFailureElapsedMs,
   };
 
   static LockRecord fromJson(Map<String, Object?> json) => LockRecord(
@@ -137,6 +148,7 @@ final class LockRecord {
       final String at => DateTime.parse(at),
       _ => null,
     },
+    lastFailureElapsedMs: (json['lastFailureElapsedMs'] as num?)?.toInt(),
   );
 
   static String? _encode(Uint8List? bytes) =>

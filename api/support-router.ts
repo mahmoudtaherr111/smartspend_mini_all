@@ -14,19 +14,29 @@ import { supportAssignments, supportTickets, users, localUsers, inAppNotificatio
 import { logAdminAction } from "./lib/admin-audit";
 import { eq, desc, asc, and, sql, count, inArray, gt, lt } from "drizzle-orm";
 
+const MAX_TICKET_TEXT_BYTES = 60_000;
+const SUBJECT_TOO_SHORT = "الموضوع قصير أوي. اكتب 3 حروف على الأقل.";
+const MESSAGE_TOO_SHORT = "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.";
+
 export const supportRouter = router({
   // ─── Create Ticket ───
   create: authedProcedure
     .input(
       z.object({
-        subject: z.string().trim().min(3, "الموضوع قصير أوي. اكتب 3 حروف على الأقل.").max(255),
-        message: z.string().trim().min(10, "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.").max(5000),
+        subject: z.string().trim().max(255),
+        message: z.string().trim().max(5000),
         priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
         contactPhone: z.string().min(10).max(20).optional(),
         contactEmail: z.union([z.string().email(), z.literal("")]).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.subject.length < 3) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: SUBJECT_TOO_SHORT });
+      }
+      if (input.message.length < 10) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: MESSAGE_TOO_SHORT });
+      }
       const phone = input.contactPhone?.trim();
       const email = input.contactEmail?.trim();
       const messageBody =
@@ -58,10 +68,13 @@ export const supportRouter = router({
     .input(
       z.object({
         id: z.number().int().positive(),
-        message: z.string().trim().min(10, "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.").max(5000),
+        message: z.string().trim().max(5000),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.message.length < 10) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: MESSAGE_TOO_SHORT });
+      }
       const [ticket] = await db
         .select()
         .from(supportTickets)
@@ -79,7 +92,19 @@ export const supportRouter = router({
           message: "التذكرة غير موجودة",
         });
       }
-      const nextMessage = `${ticket.message}\n\n--- متابعة من المستخدم ---\n${input.message}`;
+      if (ticket.status === "closed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "التذكرة دي اتقفلت. افتح طلب جديد لو لسه محتاج مساعدة.",
+        });
+      }
+      const nextMessage = `${ticket.message.trim()}\n\n---\n${input.message}`;
+      if (Buffer.byteLength(nextMessage, "utf8") > MAX_TICKET_TEXT_BYTES) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "التذكرة دي وصلت لأقصى طول للردود. افتح طلب جديد عشان نكمل مساعدتك.",
+        });
+      }
       await db
         .update(supportTickets)
         .set({
@@ -193,7 +218,7 @@ export const supportRouter = router({
     .input(
       z.object({
         id: z.number(),
-        response: z.string().min(1),
+        response: z.string().trim().min(1).max(5000),
         status: z
           .enum(["open", "in_progress", "resolved", "closed"])
           .optional(),
@@ -214,8 +239,14 @@ export const supportRouter = router({
 
       const newStatus = input.status || "resolved";
       const nextResponse = ticket[0].response?.trim()
-        ? `${ticket[0].response.trim()}\n\n---\n${input.response.trim()}`
-        : input.response.trim();
+        ? `${ticket[0].response.trim()}\n\n---\n${input.response}`
+        : input.response;
+      if (Buffer.byteLength(nextResponse, "utf8") > MAX_TICKET_TEXT_BYTES) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "ردود التذكرة وصلت لأقصى طول مسموح. اقفل التذكرة أو افتح طلب جديد.",
+        });
+      }
       await db
         .update(supportTickets)
         .set({

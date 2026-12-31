@@ -53,7 +53,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final ua = raw.toLowerCase();
     final model = _mobileModelPattern.firstMatch(raw)?.group(1)?.trim();
     String withModel(String label) => model != null && model.isNotEmpty
-        ? inlineName('$label · $model')
+        ? '$label · ${inlineName(model)}'
         : label;
     if (ua.contains('iphone') || ua.contains('ipad') || ua.contains('ios')) {
       return withModel(l10n.sessionsDeviceIos);

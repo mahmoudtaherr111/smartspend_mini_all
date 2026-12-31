@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:clock/clock.dart';
@@ -72,6 +73,15 @@ void main() {
         expect(find.text('جرّب تاني'), findsOneWidget);
         expect(find.text('عندك يوم قبض ثابت'), findsNothing);
         expect(api.paths, isNot(contains('profile.updateSmartProfile')));
+
+        // Tapping Retry shows a spinner while the reload is in flight instead of keeping ErrorState.
+        final hold = api.hold('profile.getSmartProfile');
+        await tester.tap(find.text('جرّب تاني'));
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.text('جرّب تاني'), findsNothing);
+        hold.complete();
+        await tester.pumpAndSettle();
       },
     );
 
@@ -200,57 +210,96 @@ void main() {
       expect(api.paths, isNot(contains('support.create')));
     });
 
-    testWidgets('labels closed tickets separately and allows following up', (
-      tester,
-    ) async {
-      final api = FakeApi()
-        ..answer('localAuth.me', (_) => phoneUser())
-        ..answer('support.followUp', (_) => {'success': true})
-        ..answer(
-          'support.listMine',
-          (_) => [
-            {
-              'id': 7,
-              'subject': 'مشكلة في التقرير',
-              'message': 'التقرير مش بيفتح معايا',
-              'status': 'resolved',
-              'response': 'تم الإصلاح في التحديث الأخير',
-              'createdAt': '2026-12-01T10:00:00.000Z',
-            },
-            {
-              'id': 8,
-              'subject': 'طلب مقفول',
-              'message': 'عايز أقفل الطلب القديم ده',
-              'status': 'closed',
-              'createdAt': '2026-11-30T10:00:00.000Z',
-            },
-          ],
+    testWidgets(
+      'shows both subject and message errors when subject is 1-2 chars and message is empty',
+      (tester) async {
+        final api = FakeApi()
+          ..answer('localAuth.me', (_) => phoneUser())
+          ..answer('support.listMine', (_) => []);
+        answerSampleMonth(api);
+        final app = TestApp(token: 'session-token', api: api);
+        await app.pump(tester);
+        app.container.read(routerProvider).go(HelpCenterScreen.path);
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(0), 'لا');
+        await tester.enterText(fields.at(1), '');
+        await tester.ensureVisible(find.text('ابعت'));
+        await tester.tap(find.text('ابعت'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('الموضوع قصير أوي. اكتب 3 حروف على الأقل.'),
+          findsOneWidget,
         );
-      answerSampleMonth(api);
-      final app = TestApp(token: 'session-token', api: api);
-      await app.pump(tester);
-      app.container.read(routerProvider).go(HelpCenterScreen.path);
-      await tester.pumpAndSettle();
+        expect(
+          find.text('التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.'),
+          findsOneWidget,
+        );
+        expect(api.paths, isNot(contains('support.create')));
+      },
+    );
 
-      expect(find.textContaining('اترد عليها'), findsOneWidget);
-      expect(find.textContaining('مقفولة'), findsOneWidget);
+    testWidgets(
+      'labels closed tickets separately, hides reply on closed tickets, and allows following up resolved tickets',
+      (tester) async {
+        final api = FakeApi()
+          ..answer('localAuth.me', (_) => phoneUser())
+          ..answer('support.followUp', (_) => {'success': true})
+          ..answer(
+            'support.listMine',
+            (_) => [
+              {
+                'id': 7,
+                'subject': 'مشكلة في التقرير',
+                'message': 'التقرير مش بيفتح معايا',
+                'status': 'resolved',
+                'response': 'تم الإصلاح في التحديث الأخير',
+                'createdAt': '2026-12-01T10:00:00.000Z',
+              },
+              {
+                'id': 8,
+                'subject': 'طلب مقفول',
+                'message': 'عايز أقفل الطلب القديم ده',
+                'status': 'closed',
+                'response': 'تم الحل قبل الإغلاق',
+                'createdAt': '2026-11-30T10:00:00.000Z',
+              },
+            ],
+          );
+        answerSampleMonth(api);
+        final app = TestApp(token: 'session-token', api: api);
+        await app.pump(tester);
+        app.container.read(routerProvider).go(HelpCenterScreen.path);
+        await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('رد'));
-      await tester.tap(find.text('رد'));
-      await tester.pumpAndSettle();
+        expect(find.textContaining('اترد عليها'), findsOneWidget);
+        expect(find.textContaining('مقفولة'), findsOneWidget);
 
-      await tester.enterText(
-        find.byType(TextField).last,
-        'المشكلة لسه موجودة عندي بعد التحديث',
-      );
-      await tester.tap(find.text('ابعت').last);
-      await tester.pumpAndSettle();
+        // Expanding the closed ticket must not show a Reply button even when it has a prior reply.
+        await tester.ensureVisible(find.text('طلب مقفول'));
+        await tester.tap(find.text('طلب مقفول'));
+        await tester.pumpAndSettle();
+        expect(find.text('رد'), findsOneWidget);
 
-      expect(api.lastInput('support.followUp'), {
-        'id': 7,
-        'message': 'المشكلة لسه موجودة عندي بعد التحديث',
-      });
-    });
+        await tester.ensureVisible(find.text('رد'));
+        await tester.tap(find.text('رد'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byType(TextField).last,
+          'المشكلة لسه موجودة عندي بعد التحديث',
+        );
+        await tester.tap(find.text('ابعت').last);
+        await tester.pumpAndSettle();
+
+        expect(api.lastInput('support.followUp'), {
+          'id': 7,
+          'message': 'المشكلة لسه موجودة عندي بعد التحديث',
+        });
+      },
+    );
   });
 
   group('app lock clock and unsent entry warning', () {
@@ -371,5 +420,253 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'persists monotonic failure time so killing app and setting clock forward cannot bypass wait',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+
+        var mono = 500_000;
+        var wall = DateTime(2026, 12, 10, 12, 0);
+        final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+        answerSampleMonth(api);
+        final app = TestApp(token: 'session-token', api: api);
+        app.deviceLock.elapsedMs = () => mono;
+        app.lockStore.record = await _makeLock(app.deviceLock, failures: 4);
+
+        await withClock(Clock(() => wall), () async {
+          await app.pump(tester);
+          final fifth = await app.container
+              .read(appLockProvider.notifier)
+              .checkPin('000000');
+          expect(fifth, isA<PinRejected>());
+          expect(app.lockStore.record.lastFailureElapsedMs, 500_000);
+
+          // Simulate app kill + setting wall clock forward 2 hours while only 5s elapsed monotonically.
+          wall = wall.add(const Duration(hours: 2));
+          mono += 5_000;
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+
+          final restarted = TestApp(token: 'session-token', api: api);
+          restarted.deviceLock.elapsedMs = () => mono;
+          await restarted.deviceLock.pinTag(Uint8List(0), create: true);
+          restarted.lockStore.record = app.lockStore.record;
+          await restarted.pump(tester);
+
+          final blocked = await restarted.container
+              .read(appLockProvider.notifier)
+              .checkPin(_pin);
+          expect(blocked, isA<PinWait>());
+        });
+      },
+    );
+
+    testWidgets(
+      're-anchors monotonic start after reboot so wrong-PIN wait counts down cleanly',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+
+        var mono = 500_000;
+        var wall = DateTime(2026, 12, 10, 12, 0);
+        final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+        answerSampleMonth(api);
+        final app = TestApp(token: 'session-token', api: api);
+        app.deviceLock.elapsedMs = () => mono;
+        app.lockStore.record = await _makeLock(app.deviceLock, failures: 4);
+
+        await withClock(Clock(() => wall), () async {
+          await app.pump(tester);
+          final fifth = await app.container
+              .read(appLockProvider.notifier)
+              .checkPin('000000');
+          expect(fifth, isA<PinRejected>());
+
+          // Reboot resets uptime to 10s (< 500s) and wall clock jumps forward.
+          mono = 10_000;
+          wall = wall.add(const Duration(hours: 2));
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+
+          final restarted = TestApp(token: 'session-token', api: api);
+          restarted.deviceLock.elapsedMs = () => mono;
+          await restarted.deviceLock.pinTag(Uint8List(0), create: true);
+          restarted.lockStore.record = app.lockStore.record;
+          await restarted.pump(tester);
+
+          // Re-anchored to 10_000 in persisted LockRecord.
+          expect(restarted.lockStore.record.lastFailureElapsedMs, 10_000);
+
+          // 5s after reboot: still waiting.
+          mono = 15_000;
+          expect(
+            await restarted.container
+                .read(appLockProvider.notifier)
+                .checkPin(_pin),
+            isA<PinWait>(),
+          );
+
+          // 31s after reboot (still far below old 500s uptime): wait finishes cleanly.
+          mono = 41_000;
+          expect(
+            await restarted.container
+                .read(appLockProvider.notifier)
+                .checkPin(_pin),
+            isA<PinAccepted>(),
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'awaits in-flight background start time and fails closed if monotonic clock is unavailable',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+
+        final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+        answerSampleMonth(api);
+        final app = TestApp(token: 'session-token', api: api);
+        var mono = 100_000;
+        Completer<int>? slowStart;
+        var failClock = false;
+        app.deviceLock.elapsedMsAsync = () {
+          if (failClock) return Future<int>.error(StateError('clock error'));
+          if (slowStart != null) {
+            final pending = slowStart!;
+            slowStart = null;
+            return pending.future;
+          }
+          return Future<int>.value(mono);
+        };
+        app.lockStore.record = await _makeLock(app.deviceLock);
+
+        await app.pump(tester);
+        await _tapPin(tester, _pin);
+        expect(app.container.read(appLockProvider).locked, isFalse);
+
+        // Hide while start reading is still in flight, then resume immediately with +2m monotonic time.
+        slowStart = Completer<int>();
+        final pendingStart = slowStart!;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        mono += 2 * 60 * 1000;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        pendingStart.complete(100_000);
+        await tester.pumpAndSettle();
+        expect(app.container.read(appLockProvider).locked, isTrue);
+
+        // Unlock, then fail monotonic clock on hide -> must fail closed and lock on resume.
+        await _tapPin(tester, _pin);
+        expect(app.container.read(appLockProvider).locked, isFalse);
+        failClock = true;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(app.container.read(appLockProvider).locked, isTrue);
+      },
+    );
+
+    testWidgets(
+      'refreshes wait countdown on resume and does not overflow at 320x568 with 2x text',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(() {
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          tester.view.reset();
+        });
+
+        var mono = 100_000;
+        var wall = DateTime(2026, 12, 10, 12, 0);
+        final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+        answerSampleMonth(api);
+        final app = TestApp(token: 'session-token', api: api);
+        app.deviceLock.elapsedMs = () => mono;
+        await app.ledgerStore.write(
+          StoredLedger(
+            accountKey: 'phone:42',
+            outbox: [
+              OutboxItem(
+                id: 'out-1',
+                text: 'قهوة 50',
+                state: OutboxState.queued,
+                createdAt: DateTime(2026, 12, 10, 10),
+              ),
+            ],
+          ),
+        );
+        app.lockStore.record = await _makeLock(app.deviceLock, failures: 6);
+
+        await withClock(Clock(() => wall), () async {
+          await app.pump(tester);
+          // 7th failure triggers 5-minute wait and unsent warning.
+          await _tapPin(tester, '111222');
+
+          expect(find.textContaining('فاضل 3 محاولات'), findsOneWidget);
+          expect(
+            find.textContaining('فيه عملية واحدة على الموبايل لسه ماتبعتتش'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('5:00'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // Advance 2 minutes while backgrounded and resume: countdown refreshes immediately.
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          mono += 120_000;
+          wall = wall.add(const Duration(minutes: 2));
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(find.textContaining('3:00'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      },
+    );
   });
 }

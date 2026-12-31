@@ -103,7 +103,9 @@ class _MoneyPreferencesScreenState
     return Scaffold(
       appBar: AppBar(title: Text(l10n.moneyPrefsTitle)),
       body: !_initialized
-          ? profileAsync.hasError
+          ? profileAsync.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : profileAsync.hasError
                 ? Center(
                     child: ErrorState(
                       message: l10n.genericActionFailed,

@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Flutter
 import LocalAuthentication
 import Security
@@ -172,7 +173,7 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
 
   func elapsedRealtimeMs() throws -> Int64 {
     var info = mach_timebase_info_data_t()
-    mach_timebase_info(&info)
+    guard mach_timebase_info(&info) == KERN_SUCCESS, info.denom > 0 else { return 0 }
     let ticks = mach_continuous_time()
     let numer = UInt64(info.numer)
     let denom = UInt64(info.denom)
@@ -185,10 +186,8 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
   func deviceModel() throws -> String {
     var systemInfo = utsname()
     uname(&systemInfo)
-    let raw = withUnsafePointer(to: &systemInfo.machine) {
-      $0.withMemoryRebound(to: CChar.self, capacity: 1) {
-        String(cString: $0)
-      }
+    let raw = withUnsafeBytes(of: &systemInfo.machine) { bytes in
+      String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
     return raw.trimmingCharacters(in: .whitespacesAndNewlines)
   }

@@ -7,12 +7,10 @@ import '../../l10n/app_localizations.dart';
 import '../ledger/ledger_providers.dart';
 import 'return_refresh.dart';
 
-/// Whether [url] is an openable HTTP(S) store link.
+/// Whether [url] is an openable HTTPS store link.
 bool hasValidStoreUrl(String url) {
   final uri = Uri.tryParse(url.trim());
-  return uri != null &&
-      (uri.scheme == 'https' || uri.scheme == 'http') &&
-      uri.host.isNotEmpty;
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
 }
 
 /// Screen displayed when the server signals that the installed app build is too old (FND-11).
@@ -64,120 +62,147 @@ class _AppUpdateScreenState extends ConsumerState<AppUpdateScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(SmartSpendSpacing.screen),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Center(
-                child: Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                    color: colors.accent.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.system_update_rounded,
-                    size: 48,
-                    color: colors.accent,
-                  ),
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.all(SmartSpendSpacing.screen),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight:
+                    (constraints.maxHeight - SmartSpendSpacing.screen * 2)
+                        .clamp(0, double.infinity),
               ),
-              const SizedBox(height: SmartSpendSpacing.xl),
-              Text(
-                l10n.appPleaseUpdateTheApp,
-                textAlign: TextAlign.center,
-                style: textTheme.headlineSmall,
-              ),
-              const SizedBox(height: SmartSpendSpacing.sm),
-              Text(
-                l10n.appThisVersionIsNoLonger,
-                textAlign: TextAlign.center,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: colors.mutedForeground,
-                  height: 1.5,
-                ),
-              ),
-              if (widget.minimumVersion != null) ...[
-                const SizedBox(height: SmartSpendSpacing.md),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SmartSpendSpacing.lg,
-                    vertical: SmartSpendSpacing.sm,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                  ),
-                  child: Text(
-                    l10n.appMinimumVersionP0('${widget.minimumVersion}'),
-                    textAlign: TextAlign.center,
-                    style: textTheme.labelMedium?.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ),
-              ],
-              if (!canOpenStore) ...[
-                const SizedBox(height: SmartSpendSpacing.md),
-                InlineMessage(
-                  l10n.appUpdateStoreUnavailable,
-                  tone: MessageTone.warning,
-                ),
-              ],
-              const Spacer(),
-              if (!online) ...[
-                Container(
-                  padding: const EdgeInsets.all(SmartSpendSpacing.md),
-                  decoration: BoxDecoration(
-                    color: colors.warning.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                    border: Border.all(
-                      color: colors.warning.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: SmartSpendSpacing.lg),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(
-                        Icons.wifi_off_rounded,
-                        color: colors.warning,
-                        size: 20,
-                      ),
-                      const SizedBox(width: SmartSpendSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          l10n.appYouReOfflineYourSaved,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.warning,
+                      Center(
+                        child: Container(
+                          width: 96,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            color: colors.accent.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.system_update_rounded,
+                            size: 48,
+                            color: colors.accent,
                           ),
                         ),
                       ),
+                      const SizedBox(height: SmartSpendSpacing.xl),
+                      Text(
+                        l10n.appPleaseUpdateTheApp,
+                        textAlign: TextAlign.center,
+                        style: textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: SmartSpendSpacing.sm),
+                      Text(
+                        l10n.appThisVersionIsNoLonger,
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.mutedForeground,
+                          height: 1.5,
+                        ),
+                      ),
+                      if (widget.minimumVersion != null) ...[
+                        const SizedBox(height: SmartSpendSpacing.md),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SmartSpendSpacing.lg,
+                            vertical: SmartSpendSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(
+                              SmartSpendRadii.md,
+                            ),
+                          ),
+                          child: Text(
+                            l10n.appMinimumVersionP0(
+                              '${widget.minimumVersion}',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (!canOpenStore) ...[
+                        const SizedBox(height: SmartSpendSpacing.md),
+                        InlineMessage(
+                          l10n.appUpdateStoreUnavailable,
+                          tone: MessageTone.warning,
+                        ),
+                      ],
                     ],
                   ),
-                ),
-                const SizedBox(height: SmartSpendSpacing.md),
-              ],
-              if (canOpenStore) ...[
-                SmartSpendButton(
-                  label: l10n.appUpdateNow2,
-                  variant: ButtonVariant.primary,
-                  icon: Icons.open_in_new_rounded,
-                  onPressed: () => _handleUpdate(context),
-                ),
-                const SizedBox(height: SmartSpendSpacing.sm),
-              ],
-              SmartSpendButton(
-                label: l10n.retry,
-                variant: canOpenStore
-                    ? ButtonVariant.secondary
-                    : ButtonVariant.primary,
-                busy: _checking,
-                onPressed: _checking ? null : _checkAgain,
+                  Padding(
+                    padding: const EdgeInsets.only(top: SmartSpendSpacing.xl),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!online) ...[
+                          Container(
+                            padding: const EdgeInsets.all(SmartSpendSpacing.md),
+                            decoration: BoxDecoration(
+                              color: colors.warning.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(
+                                SmartSpendRadii.md,
+                              ),
+                              border: Border.all(
+                                color: colors.warning.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.wifi_off_rounded,
+                                  color: colors.warning,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: SmartSpendSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    l10n.appYouReOfflineYourSaved,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colors.warning,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: SmartSpendSpacing.md),
+                        ],
+                        if (canOpenStore) ...[
+                          SmartSpendButton(
+                            label: l10n.appUpdateNow2,
+                            variant: ButtonVariant.primary,
+                            icon: Icons.open_in_new_rounded,
+                            onPressed: () => _handleUpdate(context),
+                          ),
+                          const SizedBox(height: SmartSpendSpacing.sm),
+                        ],
+                        SmartSpendButton(
+                          label: l10n.retry,
+                          variant: canOpenStore
+                              ? ButtonVariant.secondary
+                              : ButtonVariant.primary,
+                          busy: _checking,
+                          onPressed: _checking ? null : _checkAgain,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

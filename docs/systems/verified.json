@@ -80,12 +80,12 @@
         "api/export-router.ts#rest-of-file": "a420c0a006f2",
         "api/seo-router.ts": "6b05cb107991",
         "api/staff-access-router.ts": "14bd26871e55",
-        "api/support-router.ts": "3e5866aeb87d",
+        "api/support-router.ts": "bd6e0ec5970a",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-31 24686ec2",
-      "arabic": "8e4d24b7ac37",
-      "arabicChecked": "2026-12-31 24686ec2"
+      "checked": "2026-12-31 4f564ed3",
+      "arabic": "803324ce6875",
+      "arabicChecked": "2026-12-31 4f564ed3"
     },
     "ai-center": {
       "files": {
@@ -602,7 +602,7 @@
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "0cc996365b6a",
+        "api/lib/messages/english.ts": "09099755ebca",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -660,7 +660,7 @@
         "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "3158af4e6226"
       },
-      "checked": "2026-12-31 af62d2cb",
+      "checked": "2026-12-31 4f564ed3",
       "arabic": "bdbba3035f20",
       "arabicChecked": "2026-12-31 af62d2cb"
     },

@@ -847,12 +847,17 @@ class FakeDeviceLock implements DeviceLock {
   /// Optional monotonic elapsed-time source in ms; defaults to the active test clock.
   int Function()? elapsedMs;
 
+  /// Optional async monotonic elapsed-time override for testing in-flight calls or failures.
+  Future<int> Function()? elapsedMsAsync;
+
   /// Hardware model returned by [deviceModel].
   String deviceModelValue = 'Google Pixel 8';
 
   @override
-  Future<int> elapsedRealtimeMs() async =>
-      elapsedMs?.call() ?? clock.now().millisecondsSinceEpoch;
+  Future<int> elapsedRealtimeMs() async {
+    if (elapsedMsAsync != null) return elapsedMsAsync!();
+    return elapsedMs?.call() ?? clock.now().millisecondsSinceEpoch;
+  }
 
   @override
   Future<String> deviceModel() async => deviceModelValue;
