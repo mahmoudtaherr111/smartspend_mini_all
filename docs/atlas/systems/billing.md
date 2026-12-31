@@ -139,8 +139,8 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 | `ai.getAllowances` | query | `authedProcedure` | — | — | `app: LimitsCard` |
 | `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | — |
 | `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | — |
-| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
-| `pro.planCatalog` | query | `authedProcedure` | — | — | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CancelPlanScreen`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
+| `pro.planCatalog` | query | `authedProcedure` | — | — | `app: AiReportView`, `app: AppShell`, `app: BusinessScreen`, `app: CalendarScreen`, `app: CancelPlanScreen`, `app: DayTransactionsSheet`, `app: DeleteAccountSheet`, `app: GoalsScreen`, `app: LimitsCard`, `app: PlanScreen`, `app: RecordScreen`, `app: SponsoredCard` |
 | `pro.storeBilling` | query | `authedProcedure` | — | — | `app: PlanScreen` |
 | `pro.upgrade` | mutation | `authedProcedure` | — | — | — |
 | `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | `app: PlanScreen` |

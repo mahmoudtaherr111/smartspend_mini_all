@@ -78,7 +78,7 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
-    tbl_more[("10 tables it only reads, listed under Data")]
+    tbl_more[("11 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
@@ -390,6 +390,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_samples` | E | `jobs` | — |
 | `capture_signals` | E | `jobs` | `api-routers` |
 | `capture_sources` | A | `api-routers` | `api-routers` |
+| `cashflow_settlements` | C | — | `api-routers` |
 | `chat_conversations` | G | `api-routers` | `api-routers` |
 | `chat_messages` | G | `api-routers`, `jobs` | `api-routers` |
 | `classification_logs` | E | `api-routers`, `jobs` | `api-routers` |
