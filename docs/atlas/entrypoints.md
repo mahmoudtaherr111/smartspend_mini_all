@@ -30,6 +30,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/admin` | http | `api/boot.ts` | — | — | — |
+| POST | `/api/admin/export/users` | http | `api/boot.ts` | `api/context.ts`, `api/export-router.ts` | — | — |
 | GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/auth-router.ts`, `api/context.ts`, `api/lib/env.ts`, `api/lib/get-client-ip.ts`, `api/local-auth-utils.ts` | — | — |
 | GET | `/api/auth/google/start` | http | `api/boot.ts` | `api/auth-router.ts`, `api/lib/env.ts` | — | — |
 | GET | `/api/brand-logos/:file` | http | `api/boot.ts` | `api/lib/capture/brand-logos.ts`, `api/services/storage/index.ts` | — | — |
