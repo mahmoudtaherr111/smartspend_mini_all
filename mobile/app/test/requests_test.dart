@@ -257,7 +257,7 @@ void main() {
     final asked = await phone.asked(
       () => phone.pass(const Duration(seconds: 60)),
     );
-    expect(asked, ['capture.activity', ..._ledger]);
+    expect(asked, ['capture.activity', ..._ledger, 'profile.getSmartProfile']);
     expect(
       await phone.asked(() => phone.pass(const Duration(minutes: 4))),
       isEmpty,
@@ -296,6 +296,7 @@ void main() {
       expect(await phone.asked(() => phone.away(const Duration(minutes: 2))), [
         'appConfig.get',
         ..._ledger,
+        'profile.getSmartProfile',
       ]);
       expect(await phone.asked(() => phone.away(const Duration(minutes: 2))), [
         'appConfig.get',
@@ -314,6 +315,7 @@ void main() {
       expect(await phone.asked(() => phone.away(const Duration(seconds: 10))), [
         'capture.activity',
         ..._ledger,
+        'profile.getSmartProfile',
       ]);
       await phone.close();
     });
@@ -515,6 +517,7 @@ void main() {
           'expense.create',
           'expense.getMonthSummary',
           'expense.list',
+          'profile.getSmartProfile',
         ]);
         // The next return knows these totals already include it.
         expect(

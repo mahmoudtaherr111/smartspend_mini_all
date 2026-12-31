@@ -14,7 +14,6 @@ const FILTERS = [
   { by: "unsure", label: "اللي التطبيق ما كانش متأكد منه" },
   { by: "corrected", label: "اللي الناس صححوه" },
   { by: "model", label: "اللي الموديل قرره" },
-  { by: "rules", label: "اللي القواعد قررته" },
 ] as const;
 
 const CHANNELS = [

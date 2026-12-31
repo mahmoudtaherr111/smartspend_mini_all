@@ -3820,6 +3820,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appLast3Months => 'Last 3 months';
 
   @override
+  String get exportSpecificYear => 'Specific year';
+
+  @override
+  String get exportScopeTitle => 'Export scope';
+
+  @override
+  String get exportScopeAll => 'All entries (personal & work)';
+
+  @override
+  String get exportScopePersonal => 'Personal only';
+
+  @override
+  String get exportScopeBusiness => 'Active business only';
+
+  @override
   String get appEverythingFromTheStart => 'Everything from the start';
 
   @override

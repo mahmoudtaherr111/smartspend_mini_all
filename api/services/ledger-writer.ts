@@ -19,10 +19,10 @@ import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, supersedeReading, withoutRepeatedReading, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
-import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
+import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, recordingActivityDaily, recordingSourceDaily, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
 import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
-import { businessDayRange } from "../lib/app-time";
+import { businessDateKey, businessDayRange } from "../lib/app-time";
 import { CacheKeys } from "../lib/cache-keys";
 import { createLogger } from "../lib/log";
 import { cacheIncr } from "../lib/redis-client";
@@ -322,6 +322,23 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   }
 
   await applyPurposeCountDeltasInTx(tx, owner, values.map((value) => ({ row: value, delta: 1 as const })));
+  // Record Cairo recording-day activity and source counts without scanning `expenses.created_at`.
+  const recordedDay = businessDateKey(createdAt);
+  await tx
+    .insert(recordingActivityDaily)
+    .values({ day: recordedDay, userType: owner.userType, userId: owner.userId })
+    .onDuplicateKeyUpdate({ set: { userId: sql`${recordingActivityDaily.userId}` } });
+  const sourceCounts = new Map<string, number>();
+  for (const value of values) {
+    const src = (value.source || "manual").slice(0, 50);
+    sourceCounts.set(src, (sourceCounts.get(src) ?? 0) + 1);
+  }
+  if (sourceCounts.size > 0) {
+    await tx
+      .insert(recordingSourceDaily)
+      .values([...sourceCounts.entries()].map(([source, cnt]) => ({ day: recordedDay, source, cnt })))
+      .onDuplicateKeyUpdate({ set: { cnt: sql`${recordingSourceDaily.cnt} + VALUES(${recordingSourceDaily.cnt})` } });
+  }
   // The bank's message, or the person, may have written this very payment already: ask once whether it is the same.
   await proposeSamePayments(tx, owner, ids);
 

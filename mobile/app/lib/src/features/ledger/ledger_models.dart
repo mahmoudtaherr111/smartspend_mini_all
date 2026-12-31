@@ -652,7 +652,7 @@ final class LedgerEntry {
   });
 
   factory LedgerEntry.fromDto(LedgerEntryDto dto) {
-    final parsedDate = DateTime.tryParse(dto.date)?.toLocal();
+    final parsedDate = DateTime.tryParse(dto.date)?.toUtc();
     if (parsedDate == null) {
       throw const ApiContractException(
         typeName: 'LedgerEntryDto',
@@ -810,7 +810,7 @@ final class LedgerEntry {
             : 'transfer'
       : type;
 
-  /// When it happened, in the phone's time.
+  /// When it happened, stored as a UTC instant. Convert with `cairoNow(date)` before displaying or bucketing by day.
   final DateTime date;
 
   /// Money returned to an expense category (`type == 'expense'` with a negative amount).

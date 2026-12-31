@@ -29,7 +29,7 @@ import cron from "node-cron";
 import { createOriginPolicy } from "./lib/origin-policy";
 import { applyOriginSecurity } from "./lib/http-origin-security";
 import { isIpInAllowlist } from "./lib/proxy-list";
-import { databaseAnswers, db } from "./queries/connection";
+import { databaseAnswers, db, migrationsReady } from "./queries/connection";
 import { redisAnswers } from "./lib/redis-client";
 import { authChallenges } from "../db/schema";
 import { lt } from "drizzle-orm";
@@ -640,6 +640,13 @@ app.post("/api/chat/stream", async (c) => {
   return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null), ctx.language ?? "ar");
 });
 
+// ─── Streamed admin export of every user account (CSV or JSON) ───
+app.post("/api/admin/export/users", async (c) => {
+  const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
+  const { streamAdminUsersExport } = await import("./export-router");
+  return streamAdminUsersExport(c, ctx);
+});
+
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
 
@@ -971,11 +978,11 @@ app.get("/health", (c) =>
   c.json({ status: "ok", timestamp: new Date().toISOString() }),
 );
 
-// Readiness: the database and Redis answer. A monitor outside the server and a deploy ask this one.
+// Readiness: the database, Redis, and migration journal match this build. A monitor outside the server and a deploy ask this one.
 app.get("/ready", async (c) => {
-  const [database, redis] = await Promise.all([databaseAnswers(), redisAnswers()]);
-  const ready = database && redis !== false;
-  return c.json({ status: ready ? "ready" : "not_ready", database, redis }, ready ? 200 : 503);
+  const [database, redis, migrations] = await Promise.all([databaseAnswers(), redisAnswers(), migrationsReady()]);
+  const ready = database && redis !== false && migrations;
+  return c.json({ status: ready ? "ready" : "not_ready", database, redis, migrations }, ready ? 200 : 503);
 });
 
 // Serve frontend static assets & run server in production mode

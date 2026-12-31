@@ -23,7 +23,11 @@ COPY --from=build /app/dist ./dist
 # `node dist/migrate.js` and `node dist/db-doctor.js` read them.
 COPY --from=build /app/db/migrations ./db/migrations
 COPY package.json ./
+# Create the writable local storage directory owned by `node` so Docker initializes the named volume writable
+# by the non-root process while application code stays owned by root.
+RUN mkdir -p /app/storage/uploads && chown -R node:node /app/storage
 
+USER node
 EXPOSE 3000
 # Not `npm start`: it runs through cross-env, a development tool the image does not contain.
 CMD ["node", "dist/boot.js"]

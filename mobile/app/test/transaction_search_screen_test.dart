@@ -425,4 +425,57 @@ void main() {
       expect(lists, 1);
     },
   );
+
+  testWidgets(
+    'search refreshes after ledger invalidation and retries server even after offline state',
+    (tester) async {
+      final api = FakeApi();
+      final app = await _openApp(tester, api: api);
+      var description = 'قهوة قديمة';
+      var calls = 0;
+      api.answer('expense.searchTransactions', (_) {
+        calls++;
+        return {
+          'items': [
+            sampleLedgerEntry(
+              id: 707,
+              amount: 45,
+              category: 'أكل وشرب',
+              description: description,
+              date: DateTime.utc(2026, 10, 20, 10).toIso8601String(),
+            ),
+          ],
+          'nextCursor': null,
+          'searchedFrom': null,
+        };
+      });
+
+      await tester.tap(find.byIcon(Icons.search_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'قهوة');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('قهوة قديمة'), findsOneWidget);
+      expect(calls, 1);
+
+      // Edit/refresh invalidates mounted search results.
+      description = 'قهوة جديدة';
+      invalidateLedgerContainer(app.container);
+      await tester.pumpAndSettle();
+      expect(find.text('قهوة جديدة'), findsOneWidget);
+      expect(calls, 2);
+
+      // Even if networkStatusProvider was marked offline elsewhere, search tries the server first and recovers.
+      app.container.read(networkStatusProvider.notifier).unreachable();
+      expect(app.container.read(networkStatusProvider), isFalse);
+      await tester.tap(find.byIcon(Icons.clear_rounded));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'قهوه');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(calls, 3);
+      expect(app.container.read(networkStatusProvider), isTrue);
+      expect(find.text('قهوة جديدة'), findsOneWidget);
+    },
+  );
 }

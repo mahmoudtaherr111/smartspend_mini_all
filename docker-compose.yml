@@ -45,7 +45,12 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-smartspend}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartspend}
+      DATABASE_URL: mysql://${MYSQL_USER:-smartspend}@mysql:3306/${MYSQL_DATABASE:-smartspend}
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${MYSQL_USER:-smartspend}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      DB_NAME: ${MYSQL_DATABASE:-smartspend}
       REDIS_URL: redis://redis:6379
       PORT: "3000"
     depends_on:

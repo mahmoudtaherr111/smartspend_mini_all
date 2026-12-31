@@ -8,7 +8,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 
 | Variable | Required | Default | Read by |
 | --- | --- | --- | --- |
-| `ADMIN_ALLOWED_IPS` | no | — | `api/boot.ts`, `api/middleware.ts`, `api/support-router.ts` |
+| `ADMIN_ALLOWED_IPS` | no | — | `api/boot.ts`, `api/export-router.ts`, `api/middleware.ts`, `api/support-router.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | no | — | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts`, `api/services/server-status.ts` |
 | `AI_GATEWAY_SECRET_PREVIOUS` | no | — | `api/lib/provider-key-crypto.ts`, `api/lib/staff-totp.ts` |
@@ -23,9 +23,14 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `APP_URL` | no | `http://localhost:5173` | `api/boot.ts`, `api/lib/origin-policy.ts`, `api/notification-engine.ts`, `api/seo-router.ts`, `api/webauthn-router.ts` |
 | `BILLING_SIMULATE` | no | — | `api/pro-router.ts` |
 | `DATABASE_URL` | yes | — | `api/queries/connection.ts` |
+| `DB_HOST` | no | — | `api/queries/connection.ts` |
+| `DB_NAME` | no | — | `api/queries/connection.ts` |
+| `DB_PASSWORD` | no | — | `api/queries/connection.ts` |
 | `DB_POOL_WAIT_MS` | no | `5_000` | `api/queries/connection.ts` |
+| `DB_PORT` | no | — | `api/queries/connection.ts` |
 | `DB_READ_TIMEOUT_MS` | no | `10_000` | `api/queries/connection.ts` |
 | `DB_STATEMENT_TIMEOUT_MS` | no | `20_000` | `api/queries/connection.ts` |
+| `DB_USER` | no | — | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | no | — | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREBASE_CLIENT_EMAIL` | no | — | `api/services/firebase.ts` |
 | `FIREBASE_PRIVATE_KEY` | no | — | `api/services/firebase.ts` |

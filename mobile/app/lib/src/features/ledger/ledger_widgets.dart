@@ -139,41 +139,140 @@ class _LedgerDayListState extends ConsumerState<LedgerDayList> {
   Widget build(BuildContext context) {
     final hiddenIds = ref.watch(hiddenEntryIdsProvider);
     final words = DateWords.of(context);
-    final now = clock.now();
-    final children = <Widget>[];
-    String? currentDay;
-    for (final entry in widget.entries) {
-      if (entry.goneWith(hiddenIds)) continue;
-      final day = words.day(entry.date, now: now);
-      if (day != currentDay) {
-        currentDay = day;
-        children.add(SectionHeader(day));
-      }
-      final heroTag = (_heroScope, entry.id);
-      children.add(
-        _EntryRow(
-          entry: entry,
-          heroTag: heroTag,
-          onDelete: widget.onDelete,
-          onTap: () {
-            final custom = widget.onEntryTap;
-            if (custom != null) {
-              custom(entry, heroTag);
-              return;
-            }
-            context.push(
-              TransactionDetailScreen.pathFor(entry.id),
-              extra: TransactionDetailLaunch(entry: entry, heroTag: heroTag),
-            );
-          },
-        ),
-      );
-    }
+    final now = cairoNow(clock.now());
+    final items = _flattenDayItems(
+      widget.entries,
+      hiddenIds: hiddenIds,
+      words: words,
+      now: now,
+    );
+    final children = <Widget>[
+      for (final item in items)
+        switch (item) {
+          _DayHeaderItem(:final label) => SectionHeader(label),
+          _DayEntryItem(:final entry) => _buildEntryRow(
+            context,
+            entry,
+            heroScope: _heroScope,
+            onDelete: widget.onDelete,
+            onEntryTap: widget.onEntryTap,
+          ),
+        },
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
   }
+}
+
+/// Lazy sliver version of [LedgerDayList]: builds only visible headers and rows regardless of how many pages are loaded.
+class SliverLedgerDayList extends ConsumerStatefulWidget {
+  const SliverLedgerDayList({
+    super.key,
+    required this.entries,
+    this.onDelete,
+    this.onEntryTap,
+  });
+
+  final List<LedgerEntry> entries;
+  final void Function(LedgerEntry entry)? onDelete;
+  final void Function(LedgerEntry entry, Object heroTag)? onEntryTap;
+
+  @override
+  ConsumerState<SliverLedgerDayList> createState() =>
+      _SliverLedgerDayListState();
+}
+
+class _SliverLedgerDayListState extends ConsumerState<SliverLedgerDayList> {
+  final Object _heroScope = Object();
+
+  @override
+  Widget build(BuildContext context) {
+    final hiddenIds = ref.watch(hiddenEntryIdsProvider);
+    final words = DateWords.of(context);
+    final now = cairoNow(clock.now());
+    final items = _flattenDayItems(
+      widget.entries,
+      hiddenIds: hiddenIds,
+      words: words,
+      now: now,
+    );
+    return SliverList.builder(
+      itemCount: items.length,
+      itemBuilder: (context, index) => switch (items[index]) {
+        _DayHeaderItem(:final label) => SectionHeader(label),
+        _DayEntryItem(:final entry) => _buildEntryRow(
+          context,
+          entry,
+          heroScope: _heroScope,
+          onDelete: widget.onDelete,
+          onEntryTap: widget.onEntryTap,
+        ),
+      },
+    );
+  }
+}
+
+sealed class _DayListItem {
+  const _DayListItem();
+}
+
+final class _DayHeaderItem extends _DayListItem {
+  const _DayHeaderItem(this.label);
+
+  final String label;
+}
+
+final class _DayEntryItem extends _DayListItem {
+  const _DayEntryItem(this.entry);
+
+  final LedgerEntry entry;
+}
+
+List<_DayListItem> _flattenDayItems(
+  List<LedgerEntry> entries, {
+  required Set<int> hiddenIds,
+  required DateWords words,
+  required DateTime now,
+}) {
+  final items = <_DayListItem>[];
+  String? currentDay;
+  for (final entry in entries) {
+    if (entry.goneWith(hiddenIds)) continue;
+    final day = words.day(cairoNow(entry.date), now: now);
+    if (day != currentDay) {
+      currentDay = day;
+      items.add(_DayHeaderItem(day));
+    }
+    items.add(_DayEntryItem(entry));
+  }
+  return items;
+}
+
+Widget _buildEntryRow(
+  BuildContext context,
+  LedgerEntry entry, {
+  required Object heroScope,
+  void Function(LedgerEntry entry)? onDelete,
+  void Function(LedgerEntry entry, Object heroTag)? onEntryTap,
+}) {
+  final heroTag = (heroScope, entry.id);
+  return _EntryRow(
+    entry: entry,
+    heroTag: heroTag,
+    onDelete: onDelete,
+    onTap: () {
+      if (onEntryTap != null) {
+        onEntryTap(entry, heroTag);
+        return;
+      }
+      context.push(
+        TransactionDetailScreen.pathFor(entry.id),
+        extra: TransactionDetailLaunch(entry: entry, heroTag: heroTag),
+      );
+    },
+  );
 }
 
 class _EntryRow extends StatelessWidget {
@@ -205,7 +304,7 @@ class _EntryRow extends StatelessWidget {
       iconColor: categoryColor(context, entry.category),
       title: title,
       subtitle:
-          '$filing${inlineName(words.clock(entry.date))}${(entry.bundleFee ?? 0) > 0 ? ' · ${AppLocalizations.of(context).captureFeeLabel}: ${moneyText(context, entry.bundleFee!)}' : ''}',
+          '$filing${inlineName(words.clock(cairoNow(entry.date)))}${(entry.bundleFee ?? 0) > 0 ? ' · ${AppLocalizations.of(context).captureFeeLabel}: ${moneyText(context, entry.bundleFee!)}' : ''}',
       amount: entry.displayAmount,
       kind: entryKind(entry),
       heroTag: heroTag,

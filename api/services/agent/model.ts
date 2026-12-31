@@ -12,6 +12,7 @@
  */
 import { aiCallCost } from "../../lib/ai-pricing";
 import { resolveAdminRoutes, type AdminRoute } from "../../lib/ai-gateway";
+import { classifyHttpStatus, reportProviderKeyError } from "../../lib/llm-router";
 import { geminiFallbackChain, mapModelName } from "../../lib/model-mapper";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { assertSafePublicHttpsUrl } from "../../lib/ssrf-guard";
@@ -67,7 +68,9 @@ const GEMINI_REST = "https://generativelanguage.googleapis.com/v1beta/models";
 function failure(status: number, body: string): AgentModelError {
   if (status === 429 || /quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(body)) return new AgentModelError("quota", `http_${status}`, false, status);
   if (status >= 500) return new AgentModelError("overloaded", `http_${status}`, false, status);
-  if (status === 401 || status === 403) return new AgentModelError("refused", `http_${status}`, false, status);
+  if (status === 401 || status === 402 || status === 403 || classifyHttpStatus(status, body) === "auth") {
+    return new AgentModelError("refused", `http_${status}`, false, status);
+  }
   return new AgentModelError("bad_request", `http_${status}`, false, status);
 }
 
@@ -100,7 +103,13 @@ async function readSse(
   if (tail.startsWith("data:")) onData(tail.slice(5).trimStart(), event);
 }
 
-async function open(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal): Promise<Response> {
+async function open(
+  route: Pick<Route, "slug" | "model">,
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
   try {
     await assertSafePublicHttpsUrl(url);
   } catch (error) {
@@ -130,7 +139,11 @@ async function open(url: string, headers: Record<string, string>, body: unknown,
   } finally {
     clearTimeout(firstByte);
   }
-  if (!res.ok) throw failure(res.status, await res.text().catch(() => ""));
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    reportProviderKeyError({ slug: route.slug, model: route.model, status: res.status, message: text.slice(0, 300) });
+    throw failure(res.status, text);
+  }
   if (!res.body) throw new AgentModelError("network", "empty_body");
   return res;
 }
@@ -172,6 +185,7 @@ function isOpenAi(route: Route): boolean {
 
 async function openAiStep(route: Route, input: AgentStepInput): Promise<Omit<AgentStepAnswer, "costUsd" | "latencyMs">> {
   const res = await open(
+    route,
     `${route.baseUrl.replace(/\/$/, "")}/chat/completions`,
     { authorization: `Bearer ${route.apiKey}` },
     {
@@ -262,6 +276,7 @@ async function anthropicStep(route: Route, input: AgentStepInput): Promise<Omit<
     ...(index === input.tools.length - 1 ? { cache_control: { type: "ephemeral" } } : {}),
   }));
   const res = await open(
+    route,
     `${(route.baseUrl || "https://api.anthropic.com/v1").replace(/\/$/, "")}/messages`,
     { "x-api-key": route.apiKey, "anthropic-version": "2023-06-01" },
     {
@@ -366,6 +381,7 @@ function geminiTools(tools: ToolDeclaration[]) {
 
 async function geminiStep(route: Route, input: AgentStepInput): Promise<Omit<AgentStepAnswer, "costUsd" | "latencyMs">> {
   const res = await open(
+    route,
     `${GEMINI_REST}/${route.model}:streamGenerateContent?alt=sse`,
     { "x-goog-api-key": route.apiKey },
     {

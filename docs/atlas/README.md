@@ -23,23 +23,23 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 | Fact | Count |
 | --- | --- |
-| Tables | 106 |
+| Tables | 108 |
 | Tables with relations | 84 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 36 |
-| tRPC procedures | 318 |
-| — queries | 128 |
+| tRPC procedures | 319 |
+| — queries | 129 |
 | — mutations | 190 |
 | Procedure builders | 17 |
-| HTTP routes (outside tRPC) | 16 |
+| HTTP routes (outside tRPC) | 17 |
 | WebSocket upgrade prefixes | 2 |
 | Scheduled jobs | 33 |
 | Flutter app screens | 44 |
 | Admin console pages | 48 |
-| Runtime source files | 663 |
+| Runtime source files | 662 |
 | Clusters | 49 |
 | External systems in use | 23 |
-| Validated server env vars | 75 |
+| Validated server env vars | 80 |
 | Systems | 13 |
 
 ## Generator warnings

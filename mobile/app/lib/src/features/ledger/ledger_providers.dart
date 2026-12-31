@@ -425,6 +425,10 @@ final allEntriesForMonthProvider =
       AllEntries.new,
     );
 
+/// Tracks which month filters have been opened in this container so [invalidateLedgerContainer] refreshes or
+/// invalidates every cached filter without relying on static/global state.
+final _openedEntryFiltersProvider = Provider<Set<String?>>((_) => <String?>{});
+
 /// Every transaction across all months, a page at a time, for the unfiltered full list.
 final allEntriesProvider = allEntriesForMonthProvider(null);
 
@@ -435,6 +439,8 @@ final class LedgerListState {
     this.nextCursor,
     this.total,
     this.loadingMore = false,
+    this.isOffline = false,
+    this.moreError,
   });
 
   final List<LedgerEntry> entries;
@@ -445,22 +451,33 @@ final class LedgerListState {
   /// How many entries match in all, for a list that says so.
   final int? total;
   final bool loadingMore;
+  final bool isOffline;
+  final Object? moreError;
 
   bool get hasMore => nextCursor != null;
 
-  LedgerListState loading(bool loadingMore) => LedgerListState(
+  LedgerListState loading(bool loadingMore, {Object? error}) => LedgerListState(
     entries: entries,
     nextCursor: nextCursor,
     total: total,
     loadingMore: loadingMore,
+    isOffline: isOffline,
+    moreError: error,
   );
 
-  /// This list with [page] after its last entry.
-  LedgerListState followedBy(LedgerPage page) => LedgerListState(
-    entries: [...entries, ...page.entries],
-    nextCursor: page.nextCursor,
-    total: total,
-  );
+  /// This list with [page] after its last entry, deduplicating any row already present.
+  LedgerListState followedBy(LedgerPage page) {
+    final seen = {for (final entry in entries) entry.id};
+    return LedgerListState(
+      entries: [
+        ...entries,
+        for (final entry in page.entries)
+          if (seen.add(entry.id)) entry,
+      ],
+      nextCursor: page.nextCursor,
+      total: total,
+    );
+  }
 }
 
 class AllEntries extends AsyncNotifier<LedgerListState> {
@@ -468,9 +485,15 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   static const pageSize = 30;
   final String? monthFilter;
+  int _generation = 0;
+  int _loadMoreId = 0;
+  int? _activeLoadMoreToken;
 
   @override
   Future<LedgerListState> build() async {
+    ++_generation;
+    _activeLoadMoreToken = null;
+    ref.read(_openedEntryFiltersProvider).add(monthFilter);
     final businessId = ref.watch(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
@@ -493,21 +516,111 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
             startDate: range?.startDay,
             endDate: range?.endDay,
           );
+      if (ref.mounted) ref.read(networkStatusProvider.notifier).reached();
       return LedgerListState(
         entries: page.entries,
         nextCursor: page.nextCursor,
       );
     } on ApiNetworkException {
+      if (ref.mounted) ref.read(networkStatusProvider.notifier).unreachable();
       if (businessId == null && monthFilter == null) {
         final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
         if (cached != null && cached.entries.isNotEmpty) {
           return LedgerListState(
             entries: cached.entries,
             nextCursor: cached.nextCursor,
+            isOffline: true,
           );
         }
       }
       rethrow;
+    }
+  }
+
+  /// Reloads as many entries as are currently shown, keeping the person's place instead of jumping back to page 1.
+  Future<void> refreshInPlace() async {
+    final current = state.value;
+    if (current == null || current.entries.length <= pageSize) {
+      ref.invalidateSelf();
+      return;
+    }
+    final gen = ++_generation;
+    final loadMoreIdAtStart = _loadMoreId;
+    final businessId = ref.read(activeBusinessIdProvider);
+    final range = monthFilter != null
+        ? calendarMonthDayRange(monthFilter!)
+        : null;
+    final initialTarget = current.entries.length;
+    final api = ref.read(ledgerApiProvider);
+    final collected = <LedgerEntry>[];
+    final seen = <int>{};
+    String? cursor;
+    try {
+      while (true) {
+        final liveLength = state.value?.entries.length ?? 0;
+        final target = liveLength > initialTarget ? liveLength : initialTarget;
+        if (collected.length >= target) break;
+        final requestLimit = (target - collected.length).clamp(1, 100);
+        final page = await api.list(
+          limit: requestLimit,
+          before: cursor,
+          businessId: businessId,
+          personalOnly: businessId == null,
+          startDate: range?.startDay,
+          endDate: range?.endDay,
+        );
+        if (!ref.mounted ||
+            _generation != gen ||
+            ref.read(activeBusinessIdProvider) != businessId) {
+          return;
+        }
+        for (final entry in page.entries) {
+          if (seen.add(entry.id)) collected.add(entry);
+        }
+        cursor = page.nextCursor;
+        if (cursor == null || page.entries.isEmpty) break;
+      }
+      if (!ref.mounted ||
+          _generation != gen ||
+          ref.read(activeBusinessIdProvider) != businessId) {
+        return;
+      }
+      final latest = state.value ?? current;
+      // Bump generation on commit so any loadMore() started with an older cursor drops its stale response.
+      ++_generation;
+      _activeLoadMoreToken = null;
+      ref.read(networkStatusProvider.notifier).reached();
+      state = AsyncData(
+        LedgerListState(
+          entries: collected,
+          nextCursor: cursor,
+          total: latest.total,
+        ),
+      );
+    } on ApiNetworkException {
+      if (ref.mounted && _generation == gen) {
+        ref.read(networkStatusProvider.notifier).unreachable();
+        _clearStaleLoadingMore(loadMoreIdAtStart);
+      }
+    } on Object {
+      // Keep the rows already shown when a background refresh fails.
+      if (ref.mounted && _generation == gen) {
+        _clearStaleLoadingMore(loadMoreIdAtStart);
+      }
+    }
+  }
+
+  void _clearStaleLoadingMore(int loadMoreIdAtStart) {
+    final latest = state.value;
+    final hasNewerPendingLoadMore =
+        _activeLoadMoreToken != null &&
+        _activeLoadMoreToken! > loadMoreIdAtStart;
+    if (latest != null && latest.loadingMore && !hasNewerPendingLoadMore) {
+      if (_activeLoadMoreToken != null &&
+          _activeLoadMoreToken! <= loadMoreIdAtStart) {
+        _activeLoadMoreToken = null;
+      }
+      state = AsyncData(latest.loading(false));
     }
   }
 
@@ -516,6 +629,9 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
     if (state.isLoading) return;
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
+    final gen = _generation;
+    final loadMoreToken = ++_loadMoreId;
+    _activeLoadMoreToken = loadMoreToken;
     final businessId = ref.read(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
@@ -532,12 +648,34 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
             startDate: range?.startDay,
             endDate: range?.endDay,
           );
-      if (!ref.mounted || ref.read(activeBusinessIdProvider) != businessId) {
+      if (_activeLoadMoreToken == loadMoreToken) {
+        _activeLoadMoreToken = null;
+      }
+      if (!ref.mounted ||
+          _generation != gen ||
+          ref.read(activeBusinessIdProvider) != businessId) {
         return;
       }
-      state = AsyncData(current.followedBy(page));
-    } on Object {
-      if (ref.mounted) state = AsyncData(current.loading(false));
+      ref.read(networkStatusProvider.notifier).reached();
+      final latest = state.value ?? current;
+      state = AsyncData(latest.followedBy(page));
+    } on ApiNetworkException catch (error) {
+      if (_activeLoadMoreToken == loadMoreToken) {
+        _activeLoadMoreToken = null;
+      }
+      if (ref.mounted && _generation == gen) {
+        ref.read(networkStatusProvider.notifier).unreachable();
+        final latest = state.value ?? current;
+        state = AsyncData(latest.loading(false, error: error));
+      }
+    } on Object catch (error) {
+      if (_activeLoadMoreToken == loadMoreToken) {
+        _activeLoadMoreToken = null;
+      }
+      if (ref.mounted && _generation == gen) {
+        final latest = state.value ?? current;
+        state = AsyncData(latest.loading(false, error: error));
+      }
     }
   }
 }
@@ -557,9 +695,29 @@ void invalidateLedgerContainer(
   bool questions = true,
 }) {
   if (pagedLists) {
+    final activeFilter = container.read(transactionsMonthFilterProvider);
+    final trackedFilters = <String?>{
+      null,
+      activeFilter,
+      ...container.read(_openedEntryFiltersProvider),
+    };
+    for (final filter in trackedFilters) {
+      final provider = allEntriesForMonthProvider(filter);
+      if (!container.exists(provider)) continue;
+      final loaded = container.read(provider).value?.entries.length ?? 0;
+      if (loaded > AllEntries.pageSize) {
+        unawaited(container.read(provider.notifier).refreshInPlace());
+      } else {
+        container.invalidate(provider);
+      }
+    }
+    if (container.exists(smartProfileProvider) &&
+        container.read(sessionProvider) is SignedIn) {
+      container.read(smartProfileProvider.notifier).ask().ignore();
+    }
     container
-      ..invalidate(allEntriesForMonthProvider)
-      ..invalidate(categoryTransactionsProvider);
+      ..invalidate(categoryTransactionsProvider)
+      ..invalidate(transactionSearchResultsProvider);
   }
   if (commitments) container.invalidate(commitmentsOverviewProvider);
   if (questions) container.invalidate(pendingClarificationsProvider);
@@ -664,9 +822,7 @@ class TransactionSearch extends AsyncNotifier<SearchResult> {
       return SearchResult(query: trimmed, entries: const [], isOffline: false);
     }
 
-    final online = ref.watch(networkStatusProvider);
     final businessId = ref.watch(activeBusinessIdProvider);
-    if (!online) return _offline(trimmed, businessId);
 
     try {
       final page = await ref

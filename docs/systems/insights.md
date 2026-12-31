@@ -91,9 +91,9 @@ file in the app's language with the month's figures of now. The mobile report, c
 display the cycle dates when a payday is set.
 
 ## Comparing months and the yearly summary
-- `ai.compareMonths` checks `<plan>_ai_analysis`, takes both months from the finance layer and writes the comparison
-  (spending, income, net flow, transaction counts and the difference) without a model. Each period is labelled with
-  its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
+- `ai.compareMonths` takes both months from the finance layer and writes the comparison
+  (spending, income, net flow, transaction counts and the difference) without a model, even when `<plan>_ai_analysis`
+  is `false`. Each period is labelled with its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
 - `ai.generateYearlyInsights` does the same for a year of twelve months, the year chart's own (`yearMonths` in
   `api/services/expense-rollups.ts`: payday to payday for a fixed salary, Cairo calendar months otherwise): totals, daily average, the peak month, active months, the
   month distribution and the top categories, in Egyptian Arabic with month names. The app's AI Center shows it
@@ -140,7 +140,7 @@ records, spending and largest category, and returns per-user `failed` counts alo
   subscriptions), onboarding answers, inferred attributes and preferences, plus older columns for income, goal and
   personality.
 - **Reading** (`api/services/user-profile-service.ts#getSmartProfile`): the row merged over defaults, the streaks from
-  the user table, and the user's contacts. The first read of a profile copies the people named in older profile lists
+  the user table (returning `0` for `currentStreak` when `lastStreakAt` is older than yesterday in Cairo time while keeping `highestStreak`), and the user's contacts. The first read of a profile copies the people named in older profile lists
   into `user_contacts` and marks the profile as migrated; after that every read loads the contacts from
   `user_contacts` and blanks the older lists. The five latest learning events are returned as `aiInferredAttributes.recentLearningEvents`,
   and `summarizeProfileForAI` gives them to classification prompts on their own line. They are never stored:

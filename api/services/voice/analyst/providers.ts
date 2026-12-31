@@ -6,6 +6,7 @@
  */
 import { aiCallCost } from "../../../lib/ai-pricing";
 import { resolveAdminRoutes, type AdminRoute } from "../../../lib/ai-gateway";
+import { classifyHttpStatus, reportProviderKeyError } from "../../../lib/llm-router";
 import { assertSafePublicHttpsUrl } from "../../../lib/ssrf-guard";
 import type { ToolDeclaration } from "../engine/types";
 import { analystStep as geminiStep, AnalystModelError, type AnalystLevel, type GeminiContent, type GeminiPart } from "./gemini";
@@ -109,11 +110,19 @@ function toAnthropic(turns: AnalystTurn[]): Array<Record<string, unknown>> {
 function failure(status: number, body: string): AnalystModelError {
   if (status === 429 || /quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(body)) return new AnalystModelError("quota", `http_${status}`);
   if (status >= 500) return new AnalystModelError("overloaded", `http_${status}`);
-  if (status === 401 || status === 403) return new AnalystModelError("refused", `http_${status}`);
+  if (status === 401 || status === 402 || status === 403 || classifyHttpStatus(status, body) === "auth") {
+    return new AnalystModelError("refused", `http_${status}`);
+  }
   return new AnalystModelError("bad_request", `http_${status}`);
 }
 
-async function post(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal): Promise<Record<string, unknown>> {
+async function post(
+  meta: { slug: string; model: string },
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
   try {
     await assertSafePublicHttpsUrl(url);
   } catch (error) {
@@ -128,7 +137,11 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
     if (attempt.aborted) throw new AnalystModelError("overloaded", "attempt_timeout");
     throw new AnalystModelError("network", error instanceof Error ? error.message : "network");
   }
-  if (!res.ok) throw failure(res.status, await res.text().catch(() => ""));
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    reportProviderKeyError({ slug: meta.slug, model: meta.model, status: res.status, message: text.slice(0, 300) });
+    throw failure(res.status, text);
+  }
   return (await res.json()) as Record<string, unknown>;
 }
 
@@ -141,6 +154,7 @@ function isOpenAi(route: AdminRoute): boolean {
 
 async function openAiStep(route: AdminRoute, input: StepInput): Promise<Omit<AnalystAnswer, "costUsd">> {
   const json = await post(
+    { slug: route.slug, model: route.model },
     `${route.baseUrl.replace(/\/$/, "")}/chat/completions`,
     { authorization: `Bearer ${route.apiKey}` },
     {
@@ -194,6 +208,7 @@ async function anthropicStep(route: AdminRoute, input: StepInput): Promise<Omit<
     ...(index === input.tools.length - 1 ? { cache_control: { type: "ephemeral" } } : {}),
   }));
   const json = await post(
+    { slug: route.slug, model: route.model },
     `${(route.baseUrl || "https://api.anthropic.com/v1").replace(/\/$/, "")}/messages`,
     { "x-api-key": route.apiKey, "anthropic-version": "2023-06-01" },
     {

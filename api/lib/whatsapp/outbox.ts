@@ -318,20 +318,19 @@ export async function processOutbox(
   outcome.failed += reaped.failed;
   if (!config) return outcome;
   const db = getDb();
-  // At the month's ceiling broadcasts wait; what a person asked for still goes. One held too long is cancelled.
+  // Cancel any broadcast sitting queued past HELD_BROADCAST_MS (even if the month rolled over, an offer goes stale).
+  await db
+    .update(whatsappMessages)
+    .set({ status: "cancelled", nextAttemptAt: null })
+    .where(
+      and(
+        eq(whatsappMessages.status, "queued"),
+        eq(whatsappMessages.purpose, "broadcast"),
+        lte(sql`COALESCE(${whatsappMessages.nextAttemptAt}, ${whatsappMessages.createdAt})`, new Date(now.getTime() - HELD_BROADCAST_MS)),
+      ),
+    );
+  // At the month's ceiling broadcasts wait; what a person asked for still goes.
   const held = await ceilingReached(await getSystemSettings(), now);
-  if (held) {
-    await db
-      .update(whatsappMessages)
-      .set({ status: "cancelled", nextAttemptAt: null })
-      .where(
-        and(
-          eq(whatsappMessages.status, "queued"),
-          eq(whatsappMessages.purpose, "broadcast"),
-          lte(sql`COALESCE(${whatsappMessages.nextAttemptAt}, ${whatsappMessages.createdAt})`, new Date(now.getTime() - HELD_BROADCAST_MS)),
-        ),
-      );
-  }
   const due = await db
     .select()
     .from(whatsappMessages)
