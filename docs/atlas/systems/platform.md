@@ -78,7 +78,7 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
-    tbl_more[("11 tables it only reads, listed under Data")]
+    tbl_more[("12 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
@@ -318,6 +318,7 @@ flowchart LR
   mod_storage --> mod_platform
   router_appConfig --> mod_platform
   router_appConfig --> sys_ai_platform
+  router_appConfig -.-> tbl_in_app_notifications
 ```
 
 ## Code modules
@@ -336,7 +337,7 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `appConfig.get` | query | `publicProcedure` | — | — | `app: AppUpdateScreen`, `app: DataStoredScreen`, `app: NetworkRetryBanner` |
+| `appConfig.get` | query | `publicProcedure` | `in_app_notifications` | — | `app: AppUpdateScreen`, `app: DataStoredScreen`, `app: NetworkRetryBanner` |
 | `clientReport.crash` | mutation | `publicProcedure` | — | — | `app: Bootstrap` |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -390,6 +391,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_samples` | E | `jobs` | — |
 | `capture_signals` | E | `jobs` | `api-routers` |
 | `capture_sources` | A | `api-routers` | `api-routers` |
+| `cashflow_settlements` | C | — | `api-routers` |
 | `chat_conversations` | G | `api-routers` | `api-routers` |
 | `chat_messages` | G | `api-routers`, `jobs` | `api-routers` |
 | `classification_logs` | E | `api-routers`, `jobs` | `api-routers` |
@@ -400,7 +402,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expenses` | B | — | `api-routers`, `jobs` |
 | `financial_goals` | C | `api-routers` | `api-routers` |
 | `goal_contributions` | C | `api-routers` | `api-routers` |
-| `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `platform` |
+| `in_app_notifications` | D | `api-routers`, `jobs`, `platform` | `api-routers`, `appConfig.get`, `platform` |
 | `installment_plans` | C | `api-routers` | — |
 | `ledger_day_checks` | D | `jobs` | `jobs` |
 | `local_users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |

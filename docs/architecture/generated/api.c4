@@ -3761,10 +3761,10 @@ model {
       }
     }
     renewal-reminders = job 'renewal-reminders' {
-      technology 'cron 0 6 * * *'
+      technology 'cron 0 9 * * *'
       description 'Scheduled in api/boot.ts.'
       metadata {
-        schedule '0 6 * * *'
+        schedule '0 9 * * *'
         file 'api/boot.ts'
       }
     }
