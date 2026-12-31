@@ -62,8 +62,9 @@ which are never deployed (decision 0050).
 ## iOS manifest
 
 `mobile/app/ios/Runner/PrivacyInfo.xcprivacy` declares tracking false, no tracking domains, and the accessed API
-reason codes `CA92.1`, `C617.1` and `35F9.1`. It declares financial information, phone number, name, user and device
-IDs, audio data, crash data and customer support as linked, not tracking, for app functionality. Those are manifest declarations;
+reason codes `CA92.1`, `C617.1` and `35F9.1`. It declares financial information, phone number, email address, name,
+user and device IDs, audio data, photos or videos, emails or text messages, other user content, crash data and customer
+support as linked, not tracking, for app functionality. Those are manifest declarations;
 they are not proof that the declarations cover every app or dependency behaviour.
 
 ## Transport and account deletion
