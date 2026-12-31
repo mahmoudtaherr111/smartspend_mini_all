@@ -77,7 +77,7 @@ export function Growth() {
 
         <Panel
           title="سجّلوا في أول يوم"
-          note={`من ${count(totalSignups)} حساب جديد في الفترة، ${count(totalActivated)} سجّلوا أول عملية خلال 24 ساعة (${share(totalActivated, totalSignups)}%). ده أهم رقم في الأسابيع الأولى.`}
+          note={`من ${count(totalSignups)} حساب جديد في الفترة، ${count(totalActivated)} سجّلوا أول عملية في أول أو تاني يوم (${share(totalActivated, totalSignups)}%). ده أهم رقم في الأسابيع الأولى.`}
         >
           <div className="h-64" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
@@ -132,7 +132,7 @@ export function Growth() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel title="بيسجلوا إزاي" note={`${count(totalRecords)} عملية في الفترة.`}>
+        <Panel title="بيسجلوا إزاي" note={`إجمالي الفترة (${count(totalRecords)} عملية مسجّلة).`}>
           <ul className="space-y-2 text-sm">
             {[...g.sources].sort((a, b) => b.count - a.count).map((row) => (
               <li key={row.source}>

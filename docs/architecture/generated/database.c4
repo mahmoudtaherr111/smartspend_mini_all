@@ -309,7 +309,7 @@ model {
     }
     chat_messages = table 'chat_messages' {
       #classG
-      description '10 columns, 1 indexes, storage class G.'
+      description '10 columns, 2 indexes, storage class G.'
       metadata {
         export 'chatMessages'
         storageClass 'G'
@@ -397,7 +397,7 @@ model {
     }
     expense_daily_rollups = table 'expense_daily_rollups' {
       #classC #dualOwner
-      description '12 columns, 2 indexes, storage class C.'
+      description '12 columns, 4 indexes, storage class C.'
       metadata {
         export 'expenseDailyRollups'
         storageClass 'C'
@@ -461,7 +461,7 @@ model {
     }
     local_users = table 'local_users' {
       #classA
-      description '20 columns, 4 indexes, storage class A.'
+      description '20 columns, 5 indexes, storage class A.'
       metadata {
         export 'localUsers'
         storageClass 'A'
@@ -485,7 +485,7 @@ model {
     }
     notification_logs = table 'notification_logs' {
       #classE #dualOwner
-      description '9 columns, 3 indexes, storage class E.'
+      description '9 columns, 4 indexes, storage class E.'
       metadata {
         export 'notificationLogs'
         storageClass 'E'
@@ -555,12 +555,28 @@ model {
         storageClass 'D'
       }
     }
+    recording_activity_daily = table 'recording_activity_daily' {
+      #classC #dualOwner
+      description '3 columns, 2 indexes, storage class C.'
+      metadata {
+        export 'recordingActivityDaily'
+        storageClass 'C'
+      }
+    }
     recording_requests = table 'recording_requests' {
       #classD #dualOwner
       description '15 columns, 4 indexes, storage class D.'
       metadata {
         export 'recordingRequests'
         storageClass 'D'
+      }
+    }
+    recording_source_daily = table 'recording_source_daily' {
+      #classC
+      description '3 columns, 1 indexes, storage class C.'
+      metadata {
+        export 'recordingSourceDaily'
+        storageClass 'C'
       }
     }
     recording_usage_monthly = table 'recording_usage_monthly' {
@@ -677,7 +693,7 @@ model {
     }
     user_analytics = table 'user_analytics' {
       #classE #dualOwner
-      description '6 columns, 2 indexes, storage class E.'
+      description '6 columns, 3 indexes, storage class E.'
       metadata {
         export 'userAnalytics'
         storageClass 'E'
@@ -757,7 +773,7 @@ model {
     }
     users = table 'users' {
       #classA
-      description '17 columns, 4 indexes, storage class A.'
+      description '17 columns, 5 indexes, storage class A.'
       metadata {
         export 'users'
         storageClass 'A'
@@ -829,7 +845,7 @@ model {
     }
     whatsapp_inbound = table 'whatsapp_inbound' {
       #classE #dualOwner
-      description '20 columns, 3 indexes, storage class E.'
+      description '20 columns, 4 indexes, storage class E.'
       metadata {
         export 'whatsappInbound'
         storageClass 'E'

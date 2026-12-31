@@ -58,7 +58,7 @@ export function writtenForms(word: string): string[] {
   return [...new Set([word, grouped(","), arabic(word), arabic(grouped(",")), arabic(grouped("٬"))])];
 }
 
-const likeText = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+const likeText = (word: string) => `%${word.replace(/[!%_]/g, "!$&")}%`;
 
 /** The categories a text names, in either language: taxonomy purposes and the names entries are stored under. */
 export function categoriesNamed(text: string) {
@@ -118,7 +118,7 @@ export function ledgerSearchCondition(input: {
     const wallets = idsNamed(input.wallets, word);
     const amount = /^\d+(\.\d+)?$/.test(word) ? Number(word).toFixed(2) : null;
     return or(
-      ...writtenForms(word).map((form) => sql`${haystack} LIKE ${likeText(form)}`),
+      ...writtenForms(word).map((form) => sql`${haystack} LIKE ${likeText(form)} ESCAPE '!'`),
       ...(amount ? [sql`ABS(${entry.amount}) = ${amount}`, sql`ABS(${fee.amount}) = ${amount}`] : []),
       ...(contacts.length ? [inArray(entry.contactId, contacts)] : []),
       ...(wallets.length ? [inArray(entry.walletId, wallets), inArray(entry.counterWalletId, wallets)] : []),

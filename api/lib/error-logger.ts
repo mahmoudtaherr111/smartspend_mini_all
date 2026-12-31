@@ -1,6 +1,7 @@
 import { db } from "../queries/connection";
 import { apiKeyErrors } from "../../db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, gte } from "drizzle-orm";
+import { cacheDel } from "./redis-client";
 
 // ─── Error Type Constants ───
 export const API_ERROR_TYPES = {
@@ -30,12 +31,39 @@ export function classifyApiError(
     statusCode === 401 ||
     msg.includes("invalid api key") ||
     msg.includes("api key not valid") ||
+    msg.includes("api key expired") ||
+    msg.includes("api key revoked") ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key is invalid") ||
     msg.includes("unauthorized")
   ) {
     return API_ERROR_TYPES.INVALID_KEY;
   }
+  const isTransientRateLimit =
+    /rate[ _-]?limit.*exceeded|per[- ]minute|rpm|tpm|requests per/i.test(msg);
+  if (
+    !isTransientRateLimit &&
+    (msg.includes("quota") ||
+      msg.includes("billing") ||
+      msg.includes("monthly limit") ||
+      msg.includes("spend limit") ||
+      msg.includes("hard limit"))
+  ) {
+    return API_ERROR_TYPES.QUOTA_EXCEEDED;
+  }
+  if (
+    statusCode === 402 ||
+    (!isTransientRateLimit &&
+      (msg.includes("insufficient") ||
+        msg.includes("credit balance") ||
+        msg.includes("no credit") ||
+        msg.includes("payment required")))
+  ) {
+    return API_ERROR_TYPES.INSUFFICIENT_CREDIT;
+  }
   if (
     statusCode === 429 ||
+    isTransientRateLimit ||
     msg.includes("rate limit") ||
     msg.includes("too many requests")
   ) {
@@ -47,21 +75,6 @@ export function classifyApiError(
     msg.includes("forbidden")
   ) {
     return API_ERROR_TYPES.PERMISSION_DENIED;
-  }
-  if (
-    msg.includes("quota") ||
-    msg.includes("exceeded") ||
-    msg.includes("billing")
-  ) {
-    return API_ERROR_TYPES.QUOTA_EXCEEDED;
-  }
-  if (
-    msg.includes("insufficient") ||
-    msg.includes("no credit") ||
-    msg.includes("payment required") ||
-    statusCode === 402
-  ) {
-    return API_ERROR_TYPES.INSUFFICIENT_CREDIT;
   }
   if (
     msg.includes("model not found") ||
@@ -108,15 +121,33 @@ export async function logApiKeyError(
       err?.status || err?.statusCode || err?.response?.status || null;
     const errorType = classifyApiError(httpStatus, message);
 
+    const safeProvider = provider.slice(0, 50);
+    const safeKeyLabel = keyLabel.slice(0, 100);
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const [recent] = await db
+      .select({ id: apiKeyErrors.id })
+      .from(apiKeyErrors)
+      .where(
+        and(
+          eq(apiKeyErrors.provider, safeProvider),
+          eq(apiKeyErrors.keyLabel, safeKeyLabel),
+          eq(apiKeyErrors.resolved, false),
+          gte(apiKeyErrors.createdAt, hourAgo),
+        ),
+      )
+      .limit(1);
+    if (recent) return;
+
     await db.insert(apiKeyErrors).values({
-      provider,
-      keyLabel,
+      provider: safeProvider,
+      keyLabel: safeKeyLabel,
       errorType,
       message: message.substring(0, 2000), // cap message length
       httpStatus,
       userId: userId ?? null,
       resolved: false,
     });
+    await cacheDel("admin:today").catch(() => {});
 
     console.warn(
       `[API Key Error Logged] provider=${provider}, key=${keyLabel}, type=${errorType}, msg=${message.substring(0, 200)}`,
@@ -149,13 +180,27 @@ export async function getApiKeyErrors(opts?: {
   return rows;
 }
 
+let onKeyErrorResolved: ((provider: string, keyLabel: string) => void) | null = null;
+
+/** Lets the in-memory provider-health throttle drop a key as soon as an admin marks its error resolved. */
+export function setKeyErrorResolvedHook(fn: ((provider: string, keyLabel: string) => void) | null): void {
+  onKeyErrorResolved = fn;
+}
+
 /**
  * Mark an error as resolved.
  */
 export async function resolveApiKeyError(errorId: number) {
+  const [row] = await db
+    .select({ provider: apiKeyErrors.provider, keyLabel: apiKeyErrors.keyLabel })
+    .from(apiKeyErrors)
+    .where(eq(apiKeyErrors.id, errorId))
+    .limit(1);
   await db
     .update(apiKeyErrors)
     .set({ resolved: true, resolvedAt: new Date() })
     .where(eq(apiKeyErrors.id, errorId));
+  await cacheDel("admin:today").catch(() => {});
+  if (row) onKeyErrorResolved?.(row.provider, row.keyLabel);
 }
 

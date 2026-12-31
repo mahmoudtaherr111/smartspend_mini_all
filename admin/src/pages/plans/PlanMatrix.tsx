@@ -1,13 +1,14 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Input } from "@admin/kit/input";
 import { Switch } from "@admin/kit/switch";
+import { Confirm } from "../../ui/Confirm";
 import { PLAN } from "../../ui/words";
 
 export const PLANS = ["free", "pro", "ultra"] as const;
 export type Plan = (typeof PLANS)[number];
 
 export type Row =
-  | { kind: "switch"; label: string; hint?: string; key: (plan: Plan) => string; fallback: Record<Plan, boolean>; plans?: readonly Plan[] }
+  | { kind: "switch"; label: string; hint?: string; key: (plan: Plan) => string; fallback: Record<Plan, boolean>; plans?: readonly Plan[]; confirmOff?: (plan: Plan) => { title: string; body: ReactNode } }
   | { kind: "number"; label: string; hint?: string; key: (plan: Plan) => string; unit?: string; plans?: readonly Plan[]; decimal?: boolean }
   | { kind: "select"; label: string; hint?: string; key: (plan: Plan) => string; options: [string, string][]; plans?: readonly Plan[] };
 
@@ -15,13 +16,41 @@ export type Props = { formData: Record<string, string>; updateField: (key: strin
 
 /** One cell: the setting of one row for one plan, or a dash for a plan the row does not apply to. */
 function Cell({ row, plan, formData, updateField }: Props & { row: Row; plan: Plan }) {
+  const [confirming, setConfirming] = useState<{ title: string; body: ReactNode } | null>(null);
   if (row.plans && !row.plans.includes(plan)) return <span className="text-muted-foreground">—</span>;
   const key = row.key(plan);
   const label = `${row.label} · ${PLAN[plan]}`;
   if (row.kind === "switch") {
     const raw = formData[key];
     const on = raw === "true" ? true : raw === "false" ? false : row.fallback[plan];
-    return <Switch checked={on} aria-label={label} onCheckedChange={(checked) => updateField(key, String(checked))} />;
+    return (
+      <>
+        <Switch
+          checked={on}
+          aria-label={label}
+          onCheckedChange={(checked) => {
+            if (!checked && row.confirmOff) {
+              setConfirming(row.confirmOff(plan));
+              return;
+            }
+            updateField(key, String(checked));
+          }}
+        />
+        <Confirm
+          open={!!confirming}
+          onOpenChange={(open) => !open && setConfirming(null)}
+          title={confirming?.title ?? ""}
+          confirmLabel="ايوه، اقفله"
+          danger
+          onConfirm={() => {
+            updateField(key, "false");
+            setConfirming(null);
+          }}
+        >
+          {confirming?.body}
+        </Confirm>
+      </>
+    );
   }
   if (row.kind === "select") {
     return (

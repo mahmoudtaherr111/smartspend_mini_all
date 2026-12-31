@@ -2,7 +2,7 @@
  * End-to-end database tests for admin observability, monthly economics, clarification paging/retention,
  * capture source pausing, and bulk undo safety (against migrated MySQL + Redis).
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   adminAuditLogs,
@@ -31,6 +31,7 @@ import {
 } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
+import { cacheDel } from "../api/lib/redis-client";
 import { recordAiLedger, recordModelCalls } from "../api/lib/ai-ledger";
 import { getCaptureCatalog, sourceForSender, syncCaptureSeed } from "../api/lib/capture/catalog";
 import { autoPolicyOf, mayRecordAlone, newSignalReading } from "../api/lib/capture/intake";
@@ -94,9 +95,14 @@ async function clean() {
   await db.delete(systemSettings).where(inArray(systemSettings.key, SETTINGS_KEYS));
   await db.delete(localUsers).where(inArray(localUsers.id, ALL_IDS));
   invalidateSettingsCache();
+  await cacheDel("admin:today");
 }
 
 describeWithDatabase("admin console observability, economics, clarifications, and bulk undo", () => {
+  beforeEach(async () => {
+    await cacheDel("admin:today");
+  });
+
   beforeAll(async () => {
     await clean();
     await syncCaptureSeed();
@@ -162,6 +168,7 @@ describeWithDatabase("admin console observability, economics, clarifications, an
       expect(Number(n)).toBe(35);
     });
 
+    await cacheDel("admin:today");
     const after = await admin().adminConsole.today();
     expect((after.callsHour ?? 0) - (before.callsHour ?? 0)).toBe(35);
     expect((after.failedCallsHour ?? 0) - (before.failedCallsHour ?? 0)).toBe(30);
@@ -248,6 +255,7 @@ describeWithDatabase("admin console observability, economics, clarifications, an
       completionTokens: 100,
       priced: false,
     });
+    await cacheDel("admin:today");
     const after = await admin().adminConsole.today();
     expect((after.unpricedCallsDay ?? 0) - (before.unpricedCallsDay ?? 0)).toBe(2);
 

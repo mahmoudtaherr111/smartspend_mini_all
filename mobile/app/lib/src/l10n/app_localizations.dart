@@ -6584,6 +6584,36 @@ abstract class AppLocalizations {
   /// **'آخر 3 شهور'**
   String get appLast3Months;
 
+  /// No description provided for @exportSpecificYear.
+  ///
+  /// In ar, this message translates to:
+  /// **'سنة معينة'**
+  String get exportSpecificYear;
+
+  /// No description provided for @exportScopeTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'نطاق التصدير'**
+  String get exportScopeTitle;
+
+  /// No description provided for @exportScopeAll.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل العمليات (شخصي وشغل)'**
+  String get exportScopeAll;
+
+  /// No description provided for @exportScopePersonal.
+  ///
+  /// In ar, this message translates to:
+  /// **'شخصي بس'**
+  String get exportScopePersonal;
+
+  /// No description provided for @exportScopeBusiness.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشغل الحالي بس'**
+  String get exportScopeBusiness;
+
   /// No description provided for @appEverythingFromTheStart.
   ///
   /// In ar, this message translates to:

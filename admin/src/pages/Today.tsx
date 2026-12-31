@@ -71,9 +71,9 @@ function Task({ icon, text, action }: { icon: ReactNode; text: string; action?: 
 
 /** The home page: what happened today, what needs the admin, and whether the system is really up. */
 export function Today() {
-  const today = trpc.adminConsole.today.useQuery(undefined, { refetchInterval: 60_000 });
-  const jobs = trpc.adminConsole.jobs.useQuery(undefined, { refetchInterval: 60_000 });
-  const status = trpc.adminConsole.status.useQuery(undefined, { refetchInterval: 5 * 60_000 });
+  const today = trpc.adminConsole.today.useQuery(undefined, { refetchInterval: 5 * 60_000, refetchIntervalInBackground: false });
+  const jobs = trpc.adminConsole.jobs.useQuery(undefined, { refetchInterval: 5 * 60_000, refetchIntervalInBackground: false });
+  const status = trpc.adminConsole.status.useQuery(undefined, { refetchInterval: 5 * 60_000, refetchIntervalInBackground: false });
 
   if (today.isLoading) return <Loading />;
   if (!today.data) return <LoadError message="ماقدرناش نجيب أرقام النهارده." onRetry={() => today.refetch()} />;
@@ -82,6 +82,11 @@ export function Today() {
   const change =
     d.recordedToday !== null && d.recordedYesterday ? Math.round(((d.recordedToday - d.recordedYesterday) / d.recordedYesterday) * 100) : null;
   const costShare = d.aiCostToday !== null && d.aiDailyCapUsd > 0 ? d.aiCostToday / d.aiDailyCapUsd : null;
+  const captureShare =
+    d.captureCostToday !== null && d.captureDailyCapUsd !== null && d.captureDailyCapUsd > 0
+      ? d.captureCostToday / d.captureDailyCapUsd
+      : null;
+  const voiceShare = d.voiceCostToday !== null && d.voiceDailyCapUsd > 0 ? d.voiceCostToday / d.voiceDailyCapUsd : null;
   const failShare = d.callsHour && d.failedCallsHour !== null ? d.failedCallsHour / d.callsHour : 0;
 
   const tasks: ReactNode[] = [];
@@ -107,7 +112,7 @@ export function Today() {
         text={`${Math.round(failShare * 100)}% من نداءات الذكاء فشلت في آخر ساعة (${n(d.failedCallsHour)} من ${n(d.callsHour)})`}
         action={
           <Button asChild size="sm" variant="outline">
-            <Link to="/ai-calls">شوف النداءات</Link>
+            <Link to="/ai/calls">شوف النداءات</Link>
           </Button>
         }
       />,
@@ -121,7 +126,7 @@ export function Today() {
         text={`${n(d.unpricedCallsDay)} نداء ذكاء في آخر يوم لموديل من غير سعر — تكلفتهم بتتحسب $0 ومش بتدخل في السقف`}
         action={
           <Button asChild size="sm" variant="outline">
-            <Link to="/ai">حدّد السعر</Link>
+            <Link to="/ai/setup">حدّد السعر</Link>
           </Button>
         }
       />,
@@ -133,6 +138,11 @@ export function Today() {
         key="keys"
         icon={<KeyRound className="size-5 text-amber-600" aria-hidden />}
         text={`${d.unresolvedKeyErrors} خطأ في مفاتيح الموصلات لسه ما اتحلش`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/ai/connectors">شوف الموصلات</Link>
+          </Button>
+        }
       />,
     );
   }
@@ -141,7 +151,54 @@ export function Today() {
       <Task
         key="cost"
         icon={<CircleAlert className="size-5 text-amber-600" aria-hidden />}
-        text={`تكلفة الذكاء النهارده وصلت ${Math.round(costShare * 100)}% من السقف. لو وصلت 100% المساعد هيقف لحد نص الليل.`}
+        text={`تكلفة الذكاء العامة النهارده وصلت ${Math.round(costShare * 100)}% من السقف. لو وصلت 100% المساعد والتسجيل هيقفوا لحد نص الليل.`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/operations">افتح التشغيل</Link>
+          </Button>
+        }
+      />,
+    );
+  }
+  if (d.captureDailyCapUsd === null) {
+    tasks.push(
+      <Task
+        key="capture-cap-invalid"
+        icon={<CircleAlert className="size-5 text-red-600" aria-hidden />}
+        text="سقف تكلفة رسايل البنك اليومي متسجل بقيمة غير صالحة — قراية رسايل البنك متوقفة لحد ما يتصلّح."
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/settings">راجع الإعدادات</Link>
+          </Button>
+        }
+      />,
+    );
+  }
+  if (captureShare !== null && captureShare >= 0.8) {
+    tasks.push(
+      <Task
+        key="capture-cost"
+        icon={<CircleAlert className="size-5 text-amber-600" aria-hidden />}
+        text={`تكلفة قراية رسايل البنك النهارده وصلت ${Math.round(captureShare * 100)}% من سقفها ($${(d.captureCostToday ?? 0).toFixed(2)} من $${d.captureDailyCapUsd}).`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/bank-messages">افتح رسايل البنك</Link>
+          </Button>
+        }
+      />,
+    );
+  }
+  if (voiceShare !== null && voiceShare >= 0.8) {
+    tasks.push(
+      <Task
+        key="voice-cost"
+        icon={<CircleAlert className="size-5 text-amber-600" aria-hidden />}
+        text={`تكلفة مكالمات الصوت النهارده وصلت ${Math.round(voiceShare * 100)}% من سقفها ($${(d.voiceCostToday ?? 0).toFixed(2)} من $${d.voiceDailyCapUsd}).`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/operations">افتح التشغيل</Link>
+          </Button>
+        }
       />,
     );
   }
@@ -181,7 +238,7 @@ export function Today() {
     <div>
       <PageHeader
         title="النهارده"
-        description="الأرقام دي من العمليات اللي الناس سجّلتها فعلًا، مش من مرات فتح التطبيق. بتتحدث كل دقيقة."
+        description="الأرقام دي من العمليات اللي اتسجلت فعلاً (بحسب يوم التسجيل)، مش من مرات فتح التطبيق. بتتحدث كل 5 دقايق."
       />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="أرقام النهارده">
@@ -199,10 +256,28 @@ export function Today() {
           tone={d.returnedPercent === null ? "neutral" : d.returnedPercent >= 40 ? "good" : "warn"}
         />
         <Metric
-          label="تكلفة الذكاء النهارده"
+          label="تكلفة الذكاء العامة النهارده"
           value={d.aiCostToday === null ? "—" : `$${d.aiCostToday.toFixed(2)}`}
-          note={d.aiDailyCapUsd > 0 ? `من سقف $${d.aiDailyCapUsd}` : "من غير سقف يومي"}
+          note={d.aiDailyCapUsd > 0 ? `من سقف $${d.aiDailyCapUsd} (من غير رسايل البنك والمكالمات)` : "من غير سقف يومي"}
           tone={costShare === null ? "neutral" : costShare >= 0.8 ? "bad" : "good"}
+        />
+        <Metric
+          label="تكلفة رسايل البنك النهارده"
+          value={d.captureCostToday === null ? "—" : `$${d.captureCostToday.toFixed(2)}`}
+          note={
+            d.captureDailyCapUsd === null
+              ? "قيمة السقف غير صالحة — راجع الإعدادات"
+              : d.captureDailyCapUsd > 0
+                ? `من سقف $${d.captureDailyCapUsd}`
+                : "من غير سقف يومي"
+          }
+          tone={d.captureDailyCapUsd === null ? "bad" : captureShare === null ? "neutral" : captureShare >= 0.8 ? "bad" : "good"}
+        />
+        <Metric
+          label="تكلفة مكالمات الصوت النهارده"
+          value={d.voiceCostToday === null ? "—" : `$${d.voiceCostToday.toFixed(2)}`}
+          note={d.voiceDailyCapUsd > 0 ? `من سقف $${d.voiceDailyCapUsd}` : "من غير سقف يومي"}
+          tone={voiceShare === null ? "neutral" : voiceShare >= 0.8 ? "bad" : "good"}
         />
         <Metric label="مشتركين نشطين من المتاجر" value={n(d.activeStoreSubs)} />
         <Metric label="تذاكر دعم مفتوحة" value={n(d.openTickets)} tone={d.openTickets ? "warn" : "good"} note={d.openTickets ? ago(d.oldestTicketAt) : "مفيش حد مستني"} />

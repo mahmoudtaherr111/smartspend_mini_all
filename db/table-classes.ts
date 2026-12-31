@@ -97,6 +97,8 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
 
   // Class C: Derived / Rollup (Rebuildable from B)
   expense_daily_rollups: "C",
+  recording_activity_daily: "C",
+  recording_source_daily: "C",
   user_purpose_counts: "C",
   ledger_day_checks: "D",
   recording_usage_monthly: "C",

@@ -8,12 +8,14 @@ import {
   aiCostMonthly,
   aiTokenLedgers,
   apiKeyErrors,
+  captureAiDays,
   captureDevices,
   classificationLogs,
   expenseDailyRollups,
   expenses,
   localUsers,
   proSubscriptions,
+  recordingActivityDaily,
   sessions,
   storeEvents,
   storePurchases,
@@ -23,7 +25,8 @@ import {
   users,
   whatsappMessages,
 } from "../db/schema";
-import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
+import { cachedInputShareSince, generalCostUsdSince, voiceCostUsdSince } from "./lib/ai-ledger";
+import { captureDailyCaps } from "./lib/capture/model-reader";
 import { arabicToEnglishNumbers } from "./lib/text-normalizer";
 import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
@@ -32,7 +35,7 @@ import { paceOf } from "./lib/understanding/pace";
 import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { minVersionImpact, readClient } from "./lib/client-platform";
-import { dailyAiCapUsd } from "./lib/feature-switches";
+import { dailyAiCapUsd, dailyVoiceCapUsd } from "./lib/feature-switches";
 import { businessDateKey, businessDayRange, businessMonthRange, shiftMonthKey, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -103,7 +106,70 @@ async function countOrNull(run: () => Promise<{ count?: number | string | null }
   }
 }
 
-const distinctRollupRecorders = sql<number>`COUNT(DISTINCT CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}))`;
+const distinctRecordersOf = (table: typeof recordingActivityDaily | typeof expenseDailyRollups) =>
+  sql<number>`COUNT(DISTINCT CONCAT(${table.userType}, ':', ${table.userId}))`;
+
+function dayKeyToEpochDay(dayKey: string): number {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
+}
+
+/**
+ * Weekly retention cohorts bucketed strictly by Cairo calendar days (no UTC `DATE()` or MySQL tz-table dependency).
+ * Each cohort row covers people who signed up during a 7-Cairo-day window starting at `cohortStart`.
+ */
+export function computeCairoCohorts(
+  cohortUsers: ReadonlyArray<{ id: number; userType: "oauth" | "local"; createdAt: Date }>,
+  activeDaysByUser: ReadonlyMap<string, ReadonlyArray<string>>,
+  cohortStart: Date,
+  todayDay: string,
+) {
+  const cohortStartDay = businessDateKey(cohortStart);
+  const cohortStartEpochDay = dayKeyToEpochDay(cohortStartDay);
+  const todayEpochDay = dayKeyToEpochDay(todayDay);
+  const sizes = new Map<number, number>();
+  const activeByCohortAge = new Map<string, number>();
+
+  for (const user of cohortUsers) {
+    const signupDay = businessDateKey(new Date(user.createdAt));
+    const signupEpochDay = dayKeyToEpochDay(signupDay);
+    const cohort = Math.floor((signupEpochDay - cohortStartEpochDay) / 7);
+    if (cohort < 0) continue;
+    sizes.set(cohort, (sizes.get(cohort) ?? 0) + 1);
+    const days = activeDaysByUser.get(`${user.userType}:${user.id}`);
+    if (!days || days.length === 0) continue;
+    const seenAges = new Set<number>();
+    for (const day of days) {
+      const diff = dayKeyToEpochDay(day) - signupEpochDay;
+      if (diff < 0) continue;
+      const age = Math.floor(diff / 7);
+      if (age <= 5) seenAges.add(age);
+    }
+    for (const age of seenAges) {
+      const key = `${cohort}:${age}`;
+      activeByCohortAge.set(key, (activeByCohortAge.get(key) ?? 0) + 1);
+    }
+  }
+
+  return [...sizes.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([cohort, size]) => {
+      const weekStart = startOfBusinessDay(new Date(cohortStart.getTime() + DAY_MS / 2 + cohort * 7 * DAY_MS));
+      const weekStartEpochDay = cohortStartEpochDay + cohort * 7;
+      // Weeks that have begun for this cohort; later ones have not happened yet.
+      const maxAge = Math.floor((todayEpochDay - weekStartEpochDay) / 7);
+      const weeks: (number | null)[] = [];
+      for (let age = 0; age <= 5; age++) {
+        if (age > maxAge) {
+          weeks.push(null);
+          continue;
+        }
+        const active = activeByCohortAge.get(`${cohort}:${age}`) ?? 0;
+        weeks.push(size ? Math.round((active / size) * 100) : 0);
+      }
+      return { weekStart: weekStart.toISOString(), size, weeks };
+    });
+}
 
 function classificationWindow(days: number) {
   const { start: today, endExclusive } = businessDayRange();
@@ -128,27 +194,15 @@ export function adminRollupDayKeys(now = new Date()) {
 }
 
 /**
- * Admin Growth source breakdown: drives from indexed daily rollups into each active user's clustered
- * PRIMARY `(user_id, user_type, date, id)` range. Using range bounds (`>=` / `<=`) with `FORCE INDEX (PRIMARY)`
- * activates MySQL's per-row dynamic range scan (`Range checked for each record (index map: 0x1)`) so each
- * active user jumps straight to `(user_id, user_type, from)` instead of scanning all 10 years via `ref`.
+ * Admin Growth source breakdown: exact totals per source by Cairo recording day from
+ * `recording_source_daily` (zero scan of `expenses`).
  */
-export function adminGrowthSourcesQuery(fromDay: string, from: Date) {
+export function adminGrowthSourcesQuery(fromDay: string) {
   return sql`
-    SELECT e.source AS source, COUNT(*) AS count
-    FROM (
-      SELECT DISTINCT user_id, user_type
-      FROM expense_daily_rollups
-      WHERE day >= ${fromDay}
-        AND txn_count > 0
-    ) active
-    STRAIGHT_JOIN expenses e FORCE INDEX (PRIMARY)
-      ON e.user_id >= active.user_id
-      AND e.user_id <= active.user_id
-      AND e.user_type >= active.user_type
-      AND e.user_type <= active.user_type
-      AND e.date >= ${from}
-    GROUP BY e.source
+    SELECT source, SUM(cnt) AS count
+    FROM recording_source_daily
+    WHERE day >= ${fromDay}
+    GROUP BY source
   `;
 }
 
@@ -164,128 +218,169 @@ export const adminConsoleRouter = router({
   // The home page: today's numbers, what needs the admin, and whether the system is really up.
   today: adminProcedure.query(async () => {
     const now = new Date();
-    const { today, weekAgo, todayDay, yesterdayDay, weekAgoDay, twoWeeksAgoDay } = adminRollupDayKeys(now);
-    const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
     const settings = await getSystemSettings();
 
-    const recorders = (fromDay: string, toDay?: string) =>
-      countOrNull(() =>
-        db
-          .select({ count: distinctRollupRecorders })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              gt(expenseDailyRollups.txnCount, 0),
+    const summary = await withCache("admin:today", 60, async () => {
+      const { today, weekAgo, todayDay, yesterdayDay, weekAgoDay, twoWeeksAgoDay } = adminRollupDayKeys(now);
+      const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+      const recorders = (fromDay: string, toDay?: string) =>
+        countOrNull(() =>
+          db
+            .select({ count: distinctRecordersOf(recordingActivityDaily) })
+            .from(recordingActivityDaily)
+            .where(
               toDay
-                ? and(gte(expenseDailyRollups.day, fromDay), lt(expenseDailyRollups.day, toDay))
-                : gte(expenseDailyRollups.day, fromDay),
+                ? and(gte(recordingActivityDaily.day, fromDay), lt(recordingActivityDaily.day, toDay))
+                : gte(recordingActivityDaily.day, fromDay),
             ),
-          ),
-      );
-    const signups = async (from: Date) => {
-      const [g, l] = await Promise.all([
-        countOrNull(() => db.select({ count: count() }).from(users).where(gte(users.createdAt, from))),
-        countOrNull(() => db.select({ count: count() }).from(localUsers).where(gte(localUsers.createdAt, from))),
+        );
+      const signups = async (from: Date) => {
+        const [g, l] = await Promise.all([
+          countOrNull(() => db.select({ count: count() }).from(users).where(gte(users.createdAt, from))),
+          countOrNull(() => db.select({ count: count() }).from(localUsers).where(gte(localUsers.createdAt, from))),
+        ]);
+        return g === null || l === null ? null : g + l;
+      };
+
+      const [recordedToday, recordedYesterday, recordedWeek, signupsWeek, lastWeek, returned] = await Promise.all([
+        recorders(todayDay),
+        recorders(yesterdayDay, todayDay),
+        recorders(weekAgoDay),
+        signups(weekAgo),
+        recorders(twoWeeksAgoDay, weekAgoDay),
+        countOrNull(() =>
+          db
+            .select({ count: distinctRecordersOf(recordingActivityDaily) })
+            .from(recordingActivityDaily)
+            .where(
+              and(
+                gte(recordingActivityDaily.day, twoWeeksAgoDay),
+                lt(recordingActivityDaily.day, weekAgoDay),
+                sql`EXISTS (SELECT 1 FROM recording_activity_daily later WHERE later.user_id = recording_activity_daily.user_id AND later.user_type = recording_activity_daily.user_type AND later.day >= ${weekAgoDay})`,
+              ),
+            ),
+        ),
       ]);
-      return g === null || l === null ? null : g + l;
-    };
 
-    const [recordedToday, recordedYesterday, recordedWeek, signupsWeek, lastWeek, returned] = await Promise.all([
-      recorders(todayDay),
-      recorders(yesterdayDay, todayDay),
-      recorders(weekAgoDay),
-      signups(weekAgo),
-      recorders(twoWeeksAgoDay, weekAgoDay),
-      countOrNull(() =>
+      let aiCostToday: number | null = null;
+      try {
+        aiCostToday = await generalCostUsdSince(today);
+      } catch {
+        aiCostToday = null;
+      }
+
+      let captureCostToday: number | null = null;
+      try {
+        const [captureRow] = await db
+          .select({ costUsd: captureAiDays.costUsd })
+          .from(captureAiDays)
+          .where(eq(captureAiDays.day, todayDay))
+          .limit(1);
+        captureCostToday = Number(captureRow?.costUsd ?? 0);
+      } catch {
+        captureCostToday = null;
+      }
+
+      let voiceCostToday: number | null = null;
+      try {
+        voiceCostToday = await voiceCostUsdSince(today);
+      } catch {
+        voiceCostToday = null;
+      }
+
+      const [openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
+        countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
         db
-          .select({ count: distinctRollupRecorders })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              gt(expenseDailyRollups.txnCount, 0),
-              gte(expenseDailyRollups.day, twoWeeksAgoDay),
-              lt(expenseDailyRollups.day, weekAgoDay),
-              sql`EXISTS (SELECT 1 FROM expense_daily_rollups later WHERE later.user_id = expense_daily_rollups.user_id AND later.user_type = expense_daily_rollups.user_type AND later.txn_count > 0 AND later.day >= ${weekAgoDay})`,
-            ),
-          ),
-      ),
-    ]);
+          .select({ createdAt: supportTickets.createdAt })
+          .from(supportTickets)
+          .where(eq(supportTickets.status, "open"))
+          .orderBy(supportTickets.createdAt)
+          .limit(1)
+          .then((rows) => rows[0]?.createdAt ?? null)
+          .catch(() => null),
+        countOrNull(() =>
+          db
+            .select({ count: count() })
+            .from(aiTokenLedgers)
+            .where(and(gte(aiTokenLedgers.createdAt, hourAgo), aiCallFailed)),
+        ),
+        countOrNull(() => db.select({ count: count() }).from(aiTokenLedgers).where(gte(aiTokenLedgers.createdAt, hourAgo))),
+        countOrNull(() =>
+          db
+            .select({ count: count() })
+            .from(aiTokenLedgers)
+            .where(and(gte(aiTokenLedgers.createdAt, new Date(now.getTime() - DAY_MS)), aiCallUnpriced)),
+        ),
+        countOrNull(() => db.select({ count: count() }).from(apiKeyErrors).where(eq(apiKeyErrors.resolved, false))),
+      ]);
 
-    let aiCostToday: number | null = null;
-    try {
-      aiCostToday = await ledgerTotalCostUsdSince(today);
-    } catch {
-      aiCostToday = null;
-    }
-
-    const [activeStoreSubs, openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
-      countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
-      countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
-      db
-        .select({ createdAt: supportTickets.createdAt })
-        .from(supportTickets)
-        .where(eq(supportTickets.status, "open"))
-        .orderBy(supportTickets.createdAt)
+      const latestCall = await db
+        .select({ createdAt: aiTokenLedgers.createdAt })
+        .from(aiTokenLedgers)
+        .orderBy(desc(aiTokenLedgers.createdAt))
         .limit(1)
         .then((rows) => rows[0]?.createdAt ?? null)
-        .catch(() => null),
-      countOrNull(() =>
-        db
-          .select({ count: count() })
-          .from(aiTokenLedgers)
-          .where(and(gte(aiTokenLedgers.createdAt, hourAgo), aiCallFailed)),
-      ),
-      countOrNull(() => db.select({ count: count() }).from(aiTokenLedgers).where(gte(aiTokenLedgers.createdAt, hourAgo))),
-      countOrNull(() =>
-        db
-          .select({ count: count() })
-          .from(aiTokenLedgers)
-          .where(and(gte(aiTokenLedgers.createdAt, new Date(now.getTime() - DAY_MS)), aiCallUnpriced)),
-      ),
-      countOrNull(() => db.select({ count: count() }).from(apiKeyErrors).where(isNull(apiKeyErrors.resolvedAt))),
+        .catch(() => null);
+
+      return {
+        recordedToday,
+        recordedYesterday,
+        recordedWeek,
+        signupsWeek,
+        returnedPercent:
+          lastWeek === null || returned === null || lastWeek === 0 ? null : Math.round((returned / lastWeek) * 100),
+        aiCostToday,
+        captureCostToday,
+        voiceCostToday,
+        openTickets,
+        oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
+        failedCallsHour,
+        callsHour,
+        unpricedCallsDay,
+        unresolvedKeyErrors: keyErrors,
+        latestAiCallAt: latestCall ? new Date(latestCall).toISOString() : null,
+      };
+    });
+
+    const [activeStoreSubs, database] = await Promise.all([
+      countOrNull(() => db.select({ count: count() }).from(storePurchases).where(payingStorePurchases(now))),
+      db
+        .execute(sql`SELECT 1`)
+        .then(() => true)
+        .catch(() => false),
     ]);
-
-    let database = false;
-    try {
-      await db.execute(sql`SELECT 1`);
-      database = true;
-    } catch {
-      database = false;
-    }
     const cache = getCacheRuntimeStatus();
-
-    const latestCall = await db
-      .select({ createdAt: aiTokenLedgers.createdAt })
-      .from(aiTokenLedgers)
-      .orderBy(desc(aiTokenLedgers.createdAt))
-      .limit(1)
-      .then((rows) => rows[0]?.createdAt ?? null)
-      .catch(() => null);
 
     return {
       checkedAt: now.toISOString(),
-      recordedToday,
-      recordedYesterday,
-      recordedWeek,
-      signupsWeek,
-      returnedPercent:
-        lastWeek === null || returned === null || lastWeek === 0 ? null : Math.round((returned / lastWeek) * 100),
-      aiCostToday,
-      aiDailyCapUsd: dailyAiCapUsd(settings),
+      ...summary,
       activeStoreSubs,
-      openTickets,
-      oldestTicketAt: oldestTicket ? new Date(oldestTicket).toISOString() : null,
-      failedCallsHour,
-      callsHour,
-      unpricedCallsDay,
-      unresolvedKeyErrors: keyErrors,
-      latestAiCallAt: latestCall ? new Date(latestCall).toISOString() : null,
+      aiDailyCapUsd: dailyAiCapUsd(settings),
+      captureDailyCapUsd: captureDailyCaps(settings)?.all ?? null,
+      voiceDailyCapUsd: dailyVoiceCapUsd(settings),
       health: {
         database,
         redis: cache.redisConfigured ? cache.redisConnected : null,
       },
     };
   }),
+
+  // How many accounts are on each plan (for confirming plan-wide switches).
+  planCounts: adminProcedure.query(() =>
+    withCache("admin:plan-counts", 60, async () => {
+      const [google, local] = await Promise.all([
+        db.select({ plan: users.plan, count: count() }).from(users).groupBy(users.plan),
+        db.select({ plan: localUsers.plan, count: count() }).from(localUsers).groupBy(localUsers.plan),
+      ]);
+      const counts = { free: 0, pro: 0, ultra: 0 };
+      for (const row of [...google, ...local]) {
+        const plan = asPlan(row.plan ?? undefined);
+        counts[plan] += Number(row.count ?? 0);
+      }
+      return counts;
+    }),
+  ),
 
   // Find a person by name, phone or email, or list those of a role or a plan, across Google and phone accounts,
   // newest first. A page at a time: the cursor is the lowest id already shown of each kind of account.
@@ -794,8 +889,9 @@ export const adminConsoleRouter = router({
   // people record, which platforms and versions they use, and store subscriptions. Days are Cairo days.
   growth: adminProcedure
     .input(z.object({ days: z.number().int().min(7).max(60).default(30) }))
-    .query(async ({ input }) => {
+    .query(({ input }) => {
       const todayStart = startOfBusinessDay();
+      return withCache(`admin:growth:${businessDateKey(todayStart)}:${input.days}`, 300, async () => {
       // One boundary per day, oldest first, from Cairo's own midnights (a DST change makes a day 23 or 25 hours).
       const starts: Date[] = [];
       for (let back = input.days - 1; back >= 0; back--) {
@@ -815,12 +911,12 @@ export const adminConsoleRouter = router({
           toRecord(
             dayKeys.map(
               (dayKey) =>
-                sql<number>`COUNT(DISTINCT CASE WHEN ${expenseDailyRollups.day} = ${dayKey} THEN CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}) END)`,
+                sql<number>`COUNT(DISTINCT CASE WHEN ${recordingActivityDaily.day} = ${dayKey} THEN CONCAT(${recordingActivityDaily.userType}, ':', ${recordingActivityDaily.userId}) END)`,
             ),
           ),
         )
-        .from(expenseDailyRollups)
-        .where(and(gte(expenseDailyRollups.day, fromDay), gt(expenseDailyRollups.txnCount, 0)));
+        .from(recordingActivityDaily)
+        .where(gte(recordingActivityDaily.day, fromDay));
       const signupsPerDay = async (table: typeof users | typeof localUsers) => {
         const [row] = await db
           .select(toRecord(starts.map((start, index) => sql<number>`COALESCE(SUM(CASE WHEN ${table.createdAt} >= ${start} AND ${table.createdAt} < ${ends[index]} THEN 1 ELSE 0 END), 0)`)))
@@ -830,17 +926,49 @@ export const adminConsoleRouter = router({
       };
       const [googleSignups, phoneSignups] = await Promise.all([signupsPerDay(users), signupsPerDay(localUsers)]);
 
-      // Who recorded within a day of signing up, by the day they signed up.
-      const activatedOf = (table: typeof users | typeof localUsers, userType: "oauth" | "local") =>
-        db
-          .select({
-            createdAt: table.createdAt,
-            // Named in full: a bare `id` inside the subquery would be the expense's own id.
-            activated: sql<number>`EXISTS (SELECT 1 FROM expenses e WHERE e.user_id = ${sql.raw(userType === "oauth" ? "users" : "local_users")}.id AND e.user_type = ${userType} AND e.created_at < DATE_ADD(${sql.raw(userType === "oauth" ? "users" : "local_users")}.created_at, INTERVAL 1 DAY))`,
-          })
-          .from(table)
-          .where(gte(table.createdAt, from));
-      const newcomers = [...(await activatedOf(users, "oauth")), ...(await activatedOf(localUsers, "local"))];
+      // Who recorded on the day they signed up or the day after (Cairo recording days), and weekly cohorts
+      // (both computed from one pass over newcomers since `min(from, cohortStart)` and chunked `recording_activity_daily` lookups).
+      const todayDay = businessDateKey(todayStart);
+      const cohortStart = startOfBusinessDay(new Date(todayStart.getTime() + DAY_MS / 2 - 6 * 7 * DAY_MS));
+      const earliest = from.getTime() < cohortStart.getTime() ? from : cohortStart;
+      const earliestDay = businessDateKey(earliest);
+      const fetchNewcomers = async (table: typeof users | typeof localUsers, userType: "oauth" | "local") =>
+        (await db.select({ id: table.id, createdAt: table.createdAt }).from(table).where(gte(table.createdAt, earliest))).map((row) => ({
+          id: row.id,
+          userType,
+          createdAt: row.createdAt,
+        }));
+      const allNewcomers = [...(await fetchNewcomers(users, "oauth")), ...(await fetchNewcomers(localUsers, "local"))];
+      const activeDaysByUser = new Map<string, string[]>();
+      const CHUNK = 1000;
+      for (const userType of ["oauth", "local"] as const) {
+        const ids = allNewcomers.filter((r) => r.userType === userType).map((r) => r.id);
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const slice = ids.slice(i, i + CHUNK);
+          const rows = await db
+            .select({ userId: recordingActivityDaily.userId, day: recordingActivityDaily.day })
+            .from(recordingActivityDaily)
+            .where(and(eq(recordingActivityDaily.userType, userType), inArray(recordingActivityDaily.userId, slice), gte(recordingActivityDaily.day, earliestDay)));
+          for (const row of rows) {
+            const key = `${userType}:${row.userId}`;
+            const list = activeDaysByUser.get(key);
+            if (list) list.push(row.day);
+            else activeDaysByUser.set(key, [row.day]);
+          }
+        }
+      }
+      const fromMs = from.getTime();
+      const newcomers = allNewcomers
+        .filter((row) => new Date(row.createdAt).getTime() >= fromMs)
+        .map((row) => {
+          const createdMs = new Date(row.createdAt).getTime();
+          const startKey = businessDateKey(new Date(createdMs));
+          // Anchor to Cairo start-of-day + 36h so a 25-hour DST fall-back day never shrinks the 2-Cairo-day window.
+          const endKey = businessDateKey(new Date(startOfBusinessDay(new Date(createdMs)).getTime() + 36 * 3_600_000));
+          const days = activeDaysByUser.get(`${row.userType}:${row.id}`) ?? [];
+          const activated = days.some((day) => day >= startKey && day <= endKey) ? 1 : 0;
+          return { createdAt: row.createdAt, activated };
+        });
 
       const daily = starts.map((start, index) => {
         const key = `d${index}`;
@@ -857,42 +985,10 @@ export const adminConsoleRouter = router({
         };
       });
 
-      // Weekly cohorts: of the people who signed up in a week, the share who recorded in each later week.
-      const cohortStart = new Date(todayStart.getTime() - 6 * 7 * DAY_MS);
-      const cohortRows = await db.execute(sql`
-        SELECT u.week AS cohort, FLOOR(TIMESTAMPDIFF(DAY, u.created_at, e.date) / 7) AS age, COUNT(DISTINCT u.user_type, u.id) AS people
-        FROM (
-          SELECT id, 'oauth' AS user_type, created_at, FLOOR(TIMESTAMPDIFF(DAY, ${cohortStart}, created_at) / 7) AS week FROM users WHERE created_at >= ${cohortStart}
-          UNION ALL
-          SELECT id, 'local' AS user_type, created_at, FLOOR(TIMESTAMPDIFF(DAY, ${cohortStart}, created_at) / 7) AS week FROM local_users WHERE created_at >= ${cohortStart}
-        ) u
-        JOIN expenses e ON e.user_id = u.id AND e.user_type = u.user_type AND e.date >= u.created_at
-        GROUP BY cohort, age`);
-      const cohortSizes = await db.execute(sql`
-        SELECT week AS cohort, COUNT(*) AS people FROM (
-          SELECT FLOOR(TIMESTAMPDIFF(DAY, ${cohortStart}, created_at) / 7) AS week FROM users WHERE created_at >= ${cohortStart}
-          UNION ALL
-          SELECT FLOOR(TIMESTAMPDIFF(DAY, ${cohortStart}, created_at) / 7) AS week FROM local_users WHERE created_at >= ${cohortStart}
-        ) s GROUP BY week`);
-      const rowsOf = (result: unknown) => ((Array.isArray(result) ? result[0] : result) ?? []) as Record<string, unknown>[];
-      const sizes = new Map(rowsOf(cohortSizes).map((row) => [Number(row.cohort), Number(row.people)]));
-      const cohorts = [...sizes.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([cohort, size]) => {
-          const weeks: (number | null)[] = [];
-          const weekStart = cohortStart.getTime() + cohort * 7 * DAY_MS;
-          // Weeks that have begun for this cohort; later ones have not happened yet.
-          const maxAge = Math.floor((todayStart.getTime() + DAY_MS - weekStart) / (7 * DAY_MS));
-          for (let age = 0; age <= 5; age++) {
-            if (age > maxAge) {
-              weeks.push(null);
-              continue;
-            }
-            const row = rowsOf(cohortRows).find((r) => Number(r.cohort) === cohort && Number(r.age) === age);
-            weeks.push(size ? Math.round((Number(row?.people ?? 0) / size) * 100) : 0);
-          }
-          return { weekStart: new Date(weekStart).toISOString(), size, weeks };
-        });
+      // Weekly cohorts: of the people who signed up in a week, the share who recorded in each later Cairo week.
+      const cohortStartMs = cohortStart.getTime();
+      const cohortUsers = allNewcomers.filter((row) => new Date(row.createdAt).getTime() >= cohortStartMs);
+      const cohorts = computeCairoCohorts(cohortUsers, activeDaysByUser, cohortStart, todayDay);
 
       const [sourcesRaw, platforms, versions, subscriptions] = await Promise.all([
         db.execute(adminGrowthSourcesQuery(fromDay, from)),
@@ -920,6 +1016,8 @@ export const adminConsoleRouter = router({
           .groupBy(storePurchases.store, storePurchases.status),
       ]);
 
+      const rowsOf = (result: unknown) => ((Array.isArray(result) ? result[0] : result) ?? []) as Record<string, unknown>[];
+
       return {
         daily,
         cohorts,
@@ -930,6 +1028,7 @@ export const adminConsoleRouter = router({
           .map((row) => ({ platform: row.platform, version: row.version && row.version !== "null" ? row.version : "قديم", people: Number(row.people) })),
         subscriptions: subscriptions.map((row) => ({ store: row.store, status: row.status, count: Number(row.count) })),
       };
+      });
     }),
   // Money: store subscriptions now and this month, a monthly revenue estimate from the published prices, and the
   // latest subscriptions with who holds them.
@@ -1173,7 +1272,7 @@ export const adminConsoleRouter = router({
         db
           .select({
             period: sql<string>`SUBSTRING(${expenseDailyRollups.day}, 1, 7)`,
-            people: distinctRollupRecorders,
+            people: distinctRecordersOf(expenseDailyRollups),
           })
           .from(expenseDailyRollups)
           .where(and(gte(expenseDailyRollups.day, startDay), gt(expenseDailyRollups.txnCount, 0)))

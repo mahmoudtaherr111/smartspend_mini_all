@@ -9,9 +9,7 @@ export const ENGLISH: Record<string, string> = {
   "مسمعناش كلام في التسجيل. سجّل تاني.": "We couldn't hear any words in the recording. Record it again.",
   "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية.": "We can't listen to the recording right now. Try again shortly.",
   "التحليلات الشهرية بالذكاء الاصطناعي غير متاحة في خطتك الحالية.": "Monthly AI analysis isn't part of your current plan.",
-  "تحليلات المقارنة غير متاحة في خطتك الحالية.": "Comparison analysis isn't part of your current plan.",
   "سنة التقرير غير صحيحة.": "The report year isn't valid.",
-  "التحليلات السنوية غير متاحة في خطتك الحالية.": "Yearly analysis isn't part of your current plan.",
   // api/lib/ai-consent.ts
   "الأول وافق إن الذكاء الاصطناعي يقرا اللي بتبعته. من غير الموافقة تقدر تسجّل بإيدك.": "First agree to AI reading what you send. Without it you can still record by hand.",
   // api/public-pages.ts
@@ -1024,4 +1022,19 @@ export const ENGLISH: Record<string, string> = {
   "المفتاح ده متضاف قبل كده في «{}». كل مشروع محتاج مفتاح من مشروع جوجل مختلف.": "This key is already in “{}”. Each project needs a key from a different Google project.",
   "فيه مشروع اسمه «{}». اختار اسم تاني علشان التنبيهات تبقى واضحة.": "There is already a project called “{}”. Choose another name so the alerts stay clear.",
   "عليه مكالمات شغالة. وقّفه الأول، ولما المكالمات تخلص شيله.": "It has calls running. Pause it first, then remove it when they end.",
+  // api/lib/system-settings-registry.ts
+  "إعداد غير معروف.": "Unknown setting.",
+  "لازم تكون القيمة true أو false.": "The value must be true or false.",
+  "لازم تكتب رقم صالح، ماينفعش الإعداد ده يبقى فاضي.": "Enter a valid number; this setting can't be empty.",
+  "اكتب رقم صحيح موجب من غير رموز أو حروف.": "Enter a positive whole number with no symbols or letters.",
+  "اكتب رقم صحيح (من غير كسور أو رموز أو حروف).": "Enter a whole number with no decimals, symbols, or letters.",
+  "اكتب رقم صحيح موجب لحد {}.": "Enter a positive whole number up to {}.",
+  "النسبة لازم تكون بين {} و{}.": "The percentage must be between {} and {}.",
+  "الساعة لازم تكون بين 0 و23.": "The hour must be between 0 and 23.",
+  "القيمة لازم تكون أكبر من 0 ولحد {}.": "The value must be greater than 0 and up to {}.",
+  "النسبة لازم تكون بين 0 و1.": "The ratio must be between 0 and 1.",
+  "السقف لازم يكون بين 0 و100000 دولار.": "The cap must be between 0 and 100000 USD.",
+  "سعر الرسالة لازم يكون بين 0 و100 دولار.": "The message rate must be between 0 and 100 USD.",
+  // api/export-router.ts
+  "صيغة التصدير غير مدعومة": "Export format isn't supported.",
 };

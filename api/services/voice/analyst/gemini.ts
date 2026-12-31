@@ -6,6 +6,7 @@
  * and per model; one workload is never spread over projects to get round a quota).
  */
 import { env } from "../../../lib/env";
+import { classifyHttpStatus, reportProviderKeyError } from "../../../lib/llm-router";
 import { geminiFallbackChain, mapModelName } from "../../../lib/model-mapper";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { VOICE_ANALYST_MODELS } from "../../../../contracts/voice-models";
@@ -88,9 +89,12 @@ async function callOnce(
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+    reportProviderKeyError({ slug: "gemini", model, status: res.status, message: text.slice(0, 300) });
     if (res.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(text)) throw new AnalystModelError("quota", `http_${res.status}`);
     if (res.status >= 500) throw new AnalystModelError("overloaded", `http_${res.status}`);
-    if (res.status === 401 || res.status === 403) throw new AnalystModelError("refused", `http_${res.status}`);
+    if (res.status === 401 || res.status === 402 || res.status === 403 || classifyHttpStatus(res.status, text) === "auth") {
+      throw new AnalystModelError("refused", `http_${res.status}`);
+    }
     throw new AnalystModelError("bad_request", `http_${res.status}`);
   }
   const json = (await res.json()) as {

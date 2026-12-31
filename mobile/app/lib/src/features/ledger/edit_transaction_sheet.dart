@@ -90,7 +90,7 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
       text: (entry.bundleFee ?? 0).toString(),
     );
     _noteController = TextEditingController(text: entry.description ?? '');
-    _date = entry.date;
+    _date = cairoNow(entry.date);
     _walletId = entry.walletId;
     _contactId = entry.contactId;
 
@@ -550,7 +550,7 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${words.day(_date, now: clock.now())} · ${inlineName(words.clock(_date))}',
+                          '${words.day(_date, now: cairoNow(clock.now()))} · ${inlineName(words.clock(_date))}',
                           style: textTheme.bodyLarge,
                         ),
                       ),

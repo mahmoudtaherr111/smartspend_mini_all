@@ -20,6 +20,7 @@ vi.mock("../../../lib/ai-gateway", () => ({ resolveAdminRoutes: vi.fn(async () =
 vi.mock("../../../lib/ai-pricing", () => ({ aiCallCost: vi.fn(async () => ({ usd: 0.001, egp: 0.05, priced: true, rateSource: "published" })) }));
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]) }));
 
+import { setKeyErrorReporter } from "../../../lib/llm-router";
 import { DraftBook } from "../brain/drafts";
 import { FactLedger } from "../brain/facts";
 import type { ToolContext, VoiceTool } from "../brain/tools/types";
@@ -168,5 +169,44 @@ describe("runAnalysis", () => {
     expect(firstTurn).toContain(`[${fresh.ref}] مصروف الدورة: 8824.5 EGP`);
     expect(firstTurn).not.toContain("مصروف قديم");
     expect(firstTurn).not.toContain("مسودة");
+  });
+
+  it("reports auth, billing, and invalid-key 400 failures from admin voice analyst routes", async () => {
+    const { analystProviderStep } = await import("./providers");
+    const reported: Array<{ slug: string; model: string; kind: string; status?: number }> = [];
+    setKeyErrorReporter((info) => reported.push({ slug: info.slug, model: info.model, kind: info.kind, status: info.status }));
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    try {
+      const cases = [
+        { status: 401, body: "unauthorized" },
+        { status: 402, body: "payment required" },
+        { status: 400, body: "API key not valid" },
+        { status: 400, body: "Your credit balance is too low" },
+      ];
+      for (const c of cases) {
+        routes.list = [{ slug: "va-test", protocol: "openai", baseUrl: "https://va.example/v1", apiKey: "k", model: "m1", priority: 0, providerId: 1, suppressReasoning: false }];
+        fetchMock.mockResolvedValueOnce(new Response(c.body, { status: c.status }));
+        await expect(
+          analystProviderStep({
+            system: "s",
+            turns: [{ role: "user", text: "q" }],
+            tools: [],
+            level: "low",
+            signal: new AbortController().signal,
+            maxOutputTokens: 64,
+            tier: "pro",
+          }),
+        ).rejects.toMatchObject({ code: "refused" });
+      }
+      expect(reported).toEqual([
+        { slug: "va-test", model: "m1", kind: "auth", status: 401 },
+        { slug: "va-test", model: "m1", kind: "auth", status: 402 },
+        { slug: "va-test", model: "m1", kind: "auth", status: 400 },
+        { slug: "va-test", model: "m1", kind: "auth", status: 400 },
+      ]);
+    } finally {
+      fetchMock.mockRestore();
+      setKeyErrorReporter(() => {});
+    }
   });
 });

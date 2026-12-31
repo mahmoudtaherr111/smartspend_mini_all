@@ -18,6 +18,20 @@ describe("business time boundaries", () => {
   it("labels a moment with Cairo's date and clock, past midnight included", () => {
     expect(businessTimeLabel(new Date("2026-01-15T21:59:00.000Z"), CAIRO)).toBe("2026-01-15 23:59");
     expect(businessTimeLabel(new Date("2026-01-15T22:05:00.000Z"), CAIRO)).toBe("2026-01-16 00:05");
+    // Summer DST (EEST, UTC+3)
+    expect(businessTimeLabel(new Date("2026-07-15T20:59:00.000Z"), CAIRO)).toBe("2026-07-15 23:59");
+    expect(businessTimeLabel(new Date("2026-07-15T21:05:00.000Z"), CAIRO)).toBe("2026-07-16 00:05");
+  });
+
+  it("reuses a cached formatter so formatting thousands of instants stays fast", () => {
+    const start = performance.now();
+    const base = Date.UTC(2026, 6, 1, 12, 0, 0);
+    let last = "";
+    for (let i = 0; i < 2_000; i += 1) {
+      last = businessTimeLabel(new Date(base + i * 60_000), CAIRO);
+    }
+    expect(last).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 
   it("keeps records either side of Cairo midnight in different business days", () => {

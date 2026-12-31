@@ -84,13 +84,12 @@ export function Quality({ days }: { days: number }) {
     { label: "فئة اتغيرت", hint: "النسبة من قرارات الحفظ التلقائي", now: current.silentMistakeRate, before: previous.silentMistakeRate, goodWhenUp: false, unit: "%" },
     { label: "محتاجة مراجعة", hint: "التطبيق اختار يعرض القراءة للمستخدم", now: current.reviewRate, before: previous.reviewRate, goodWhenUp: false, unit: "%" },
     { label: "سألت سؤال", hint: "مين أو فئة إيه", now: current.clarifyRate, before: previous.clarifyRate, goodWhenUp: false, unit: "%" },
-    { label: "رجعت للذكاء الاصطناعي", hint: "القاموس والقواعد ماكفوش", now: current.modelShare, before: previous.modelShare, goodWhenUp: false, unit: "%" },
     { label: "الوقت", hint: "متوسط الجملة", now: current.avgTimeMs, before: previous.avgTimeMs, goodWhenUp: false, unit: " مللي" },
   ];
   return (
     <section className="mb-4 rounded-xl border p-4">
       <h2 className="font-bold">كل طرق التصنيف في آخر {days} يوم ({current.total.toLocaleString("ar-EG")} جملة) مقارنة باللي قبلها</h2>
-      <dl className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      <dl className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         {rows.map((row) => {
           const delta = row.now - row.before;
           const better = delta === 0 ? null : (delta > 0) === row.goodWhenUp;
