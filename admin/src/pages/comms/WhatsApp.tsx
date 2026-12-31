@@ -42,7 +42,15 @@ function Status() {
 function Switches() {
   const utils = trpc.useUtils();
   const settings = trpc.adminWhatsapp.getSettings.useQuery();
-  const update = trpc.adminWhatsapp.updateSettings.useMutation({ onSuccess: () => { toast.success("اتحفظ"); void utils.adminWhatsapp.getSettings.invalidate(); }, onError: (error) => toast.error(error.message) });
+  const [confirmOtpOff, setConfirmOtpOff] = useState(false);
+  const update = trpc.adminWhatsapp.updateSettings.useMutation({
+    onSuccess: () => {
+      toast.success("اتحفظ");
+      setConfirmOtpOff(false);
+      void utils.adminWhatsapp.getSettings.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
   if (!settings.data) return null;
   const rows = [
     { key: "otpEnabled" as const, on: settings.data.otpEnabled, label: "كود التحقق على واتساب", hint: "لما حد يعمل حساب برقمه، لازم يكتب الكود اللي وصله واتساب. لو مقفول، الحساب بيتعمل من غير ما نتأكد إن الرقم بتاعه." },
@@ -56,11 +64,34 @@ function Switches() {
         {rows.map((row) => (
           <li key={row.key} className="flex items-center justify-between gap-4 py-3">
             <div><div className="text-sm font-semibold">{row.label}</div><div className="text-xs text-muted-foreground">{row.hint}</div></div>
-            <Switch checked={row.on} aria-label={row.label} disabled={update.isPending}
-              onCheckedChange={(on) => update.mutate(row.key === "marketingPaused" ? { marketingPaused: !on } : { [row.key]: on })} />
+            <Switch
+              checked={row.on}
+              aria-label={row.label}
+              disabled={update.isPending}
+              onCheckedChange={(on) => {
+                if (row.key === "otpEnabled" && !on) {
+                  setConfirmOtpOff(true);
+                  return;
+                }
+                update.mutate(row.key === "marketingPaused" ? { marketingPaused: !on } : { [row.key]: on });
+              }}
+            />
           </li>
         ))}
       </ul>
+      <Confirm
+        open={confirmOtpOff}
+        onOpenChange={setConfirmOtpOff}
+        title="قفل كود التحقق على واتساب؟"
+        confirmLabel="اقفل التحقق"
+        danger
+        busy={update.isPending}
+        onConfirm={() => update.mutate({ otpEnabled: false })}
+      >
+        <p>
+          لو قفلت كود التحقق، أي حد هيقدر يسجّل حساب برقم تليفون مش بتاعه من غير ما يثبت إنه صاحبه لحد ما ترجّع الكود تاني.
+        </p>
+      </Confirm>
     </section>
   );
 }
@@ -130,16 +161,104 @@ function Outbox() {
 
 /** A reply to someone who wrote to the service number in the last 24 hours, the only free-text message WhatsApp allows. */
 function Reply() {
+  const utils = trpc.useUtils();
+  const conversations = trpc.adminWhatsapp.getOpenConversations.useQuery();
+  const [selected, setSelected] = useState<{ userId: number; userType: "oauth" | "local"; name: string } | null>(null);
   const [phone, setPhone] = useState("");
   const [text, setText] = useState("");
-  const send = trpc.adminWhatsapp.sendDirectMessage.useMutation({ onSuccess: () => { toast.success("اتبعت"); setText(""); }, onError: (error) => toast.error(error.message) });
+  const send = trpc.adminWhatsapp.sendDirectMessage.useMutation({
+    onSuccess: () => {
+      toast.success("اتبعت");
+      setText("");
+      void utils.adminWhatsapp.getOutboxLog.invalidate();
+      void utils.adminWhatsapp.getOpenConversations.invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const canSubmit = Boolean(text.trim()) && (selected !== null || phone.length >= 8) && !send.isPending;
+  const openRows = conversations.data ?? [];
   return (
-    <section className="space-y-2 rounded-xl border p-4">
+    <section className="space-y-3 rounded-xl border p-4">
       <h2 className="font-bold">رد على حد</h2>
-      <p className="text-xs text-muted-foreground">بينفع بس لحد بعت لرقم الخدمة في آخر 24 ساعة. بعدها لازم قالب.</p>
-      <div className="space-y-1.5"><Label htmlFor="wa-phone">الرقم</Label><Input id="wa-phone" dir="ltr" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ""))} /></div>
-      <div className="space-y-1.5"><Label htmlFor="wa-text">الرسالة</Label><Textarea id="wa-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></div>
-      <Button disabled={phone.length < 8 || !text.trim() || send.isPending} onClick={() => send.mutate({ phone, text: text.trim() })}>ابعت</Button>
+      <p className="text-xs text-muted-foreground">بينفع بس لحد بعت لرقم الخدمة في آخر 24 ساعة (حتى لو حساب Google). بعدها لازم قالب.</p>
+      <div className="space-y-1.5">
+        <div className="text-xs font-semibold text-muted-foreground">المحادثات المفتوحة دلوقتي</div>
+        {conversations.isLoading ? (
+          <Loading />
+        ) : openRows.length === 0 ? (
+          <p className="text-xs text-muted-foreground">مفيش حد بعت لرقم الخدمة في آخر 24 ساعة.</p>
+        ) : (
+          <ul className="divide-y rounded-lg border text-sm">
+            {openRows.map((row) => {
+              const active = selected?.userId === row.userId && selected?.userType === row.userType;
+              return (
+                <li key={`${row.userType}:${row.userId}`}>
+                  <button
+                    type="button"
+                    disabled={!row.canSend}
+                    onClick={() => {
+                      setSelected(active ? null : { userId: row.userId, userType: row.userType, name: row.name });
+                      if (!active) setPhone("");
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 p-2.5 text-start transition-colors ${
+                      active ? "bg-emerald-50 dark:bg-emerald-950/30" : "hover:bg-muted/50"
+                    } ${!row.canSend ? "cursor-not-allowed opacity-50" : ""}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">
+                        {row.name}{" "}
+                        <span className="text-xs font-normal text-muted-foreground">
+                          · {row.userType === "oauth" ? "حساب Google" : "رقم تليفون"}
+                          {row.maskedPhone ? ` · ${row.maskedPhone}` : ""}
+                        </span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        آخر رسالة {dayTime(row.lastInboundAt)} · النافذة بتقفل {dayTime(row.windowExpiresAt)}
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      {active ? "مختار" : row.canSend ? "اختار" : "مفيش رقم"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {selected ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+          <span>هترد على: <b>{selected.name}</b> ({selected.userType === "oauth" ? "حساب Google" : "رقم تليفون"})</span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(null)}>اختيار تاني</Button>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <Label htmlFor="wa-phone">أو اكتب الرقم</Label>
+          <Input
+            id="wa-phone"
+            dir="ltr"
+            placeholder="01xxxxxxxxx"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ""))}
+          />
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="wa-text">الرسالة</Label>
+        <Textarea id="wa-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      </div>
+      <Button
+        disabled={!canSubmit}
+        onClick={() =>
+          send.mutate(
+            selected
+              ? { userId: selected.userId, userType: selected.userType, text: text.trim() }
+              : { phone, text: text.trim() },
+          )
+        }
+      >
+        ابعت
+      </Button>
     </section>
   );
 }

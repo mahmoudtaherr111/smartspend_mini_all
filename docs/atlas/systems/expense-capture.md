@@ -38,6 +38,7 @@ flowchart LR
     tbl_recording_requests[("recording_requests")]
     tbl_recording_usage_monthly[("recording_usage_monthly")]
     tbl_system_settings[("system_settings")]
+    tbl_user_analytics[("user_analytics")]
     tbl_user_correction_rules[("user_correction_rules")]
     tbl_voice_usage[("voice_usage")]
   end
@@ -87,6 +88,7 @@ flowchart LR
   mod_understanding ==> tbl_recording_requests
   mod_understanding ==> tbl_recording_usage_monthly
   mod_understanding ==> tbl_system_settings
+  mod_understanding ==> tbl_user_analytics
   mod_understanding ==> tbl_voice_usage
   mod_web_capture --> sys_platform
   mod_web_capture --> sys_web_app
@@ -208,6 +210,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `recording_usage_monthly` | C | `understanding` | `understanding` |
 | `scheduled_cashflows` | C | — | `understanding` |
 | `system_settings` | A | `understanding` | `understanding` |
+| `user_analytics` | E | `understanding` | — |
 | `user_businesses` | A | — | `understanding` |
 | `user_contacts` | A | — | `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `user_correction_rules` | F | `classification` | `classification`, `understanding` |

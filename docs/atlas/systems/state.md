@@ -10,17 +10,17 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-29 3c3cb2ed | 2026-12-26 132776d9 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-29 3d72fff1 | 2026-12-29 c286fffd | 11 | — | — | 9 | 3 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | 11 | — | — | 9 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-27 cba41798 | 2026-12-27 cba41798 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-27 cba41798 | 2026-12-30 b2e71a06 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-30 b2e71a06 | 2026-12-30 b2e71a06 | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-30 b2e71a06 | 2026-12-30 b2e71a06 | 17 | — | — | 8 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-30 b2e71a06 | 2026-12-30 b2e71a06 | 17 | **1** | — | 6 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-29 c286fffd | 2026-12-29 c286fffd | 7 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-30 9f4f378e | 2026-12-29 c286fffd | 10 | — | — | 8 | — |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-30 57230ded | 2026-12-30 57230ded | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-29 3d72fff1 | 2026-12-29 3d72fff1 | 11 | — | 2 | 7 | 5 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | 10 | — | — | 8 | — |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | 11 | — | 2 | 7 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-30 94280185 | 2026-12-30 31b73b3c | 11 | — | — | — | 5 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 

@@ -33,7 +33,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `admin` | `api/admin-router.ts` | 32 | 12 | 20 | `adminProcedure` |
 | `adminAgent` | `api/admin-agent-router.ts` | 1 | 1 | 0 | `adminProcedure` |
 | `adminConsole` | `api/admin-console-router.ts` | 23 | 22 | 1 | `adminProcedure`, `moderatorProcedure` |
-| `adminWhatsapp` | `api/admin-whatsapp-router.ts` | 7 | 4 | 3 | `adminProcedure` |
+| `adminWhatsapp` | `api/admin-whatsapp-router.ts` | 8 | 5 | 3 | `adminProcedure` |
 | `ads` | `api/ads-router.ts` | 7 | 2 | 5 | `adminProcedure`, `authedProcedure`, `publicProcedure` |
 | `ai` | `api/ai-router.ts` | 8 | 3 | 5 | `aiProcedure`, `authedProcedure` |
 | `aiSetup` | `api/ai-setup-router.ts` | 6 | 1 | 5 | `adminProcedure` |
@@ -44,7 +44,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `budget` | `api/budget-router.ts` | 4 | 1 | 3 | `authedProcedure` |
 | `business` | `api/business-router.ts` | 10 | 2 | 8 | `businessAiProcedure`, `businessProcedure` |
 | `capture` | `api/capture-router.ts` | 24 | 10 | 14 | `authedProcedure` |
-| `captureAdmin` | `api/capture-admin-router.ts` | 16 | 3 | 13 | `adminProcedure` |
+| `captureAdmin` | `api/capture-admin-router.ts` | 17 | 4 | 13 | `adminProcedure` |
 | `chat` | `api/chat-router.ts` | 14 | 6 | 8 | `aiFollowUpProcedure`, `aiProcedure`, `authedProcedure` |
 | `clientReport` | `api/client-report-router.ts` | 1 | 0 | 1 | `publicProcedure` |
 | `coach` | `api/coach-router.ts` | 10 | 2 | 8 | `authedProcedure`, `commitmentsProcedure` |
@@ -92,17 +92,17 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `admin.getNotificationTemplates` | query | `adminProcedure` | no | `notification_templates` | — | — | `admin/src/pages/comms/Notifications.tsx` |
 | `admin.getPendingClarifications` | query | `adminProcedure` | yes | `pending_clarifications` | — | — | `admin/src/pages/rules/Rules.tsx` |
 | `admin.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | `admin/src/pages/Operations.tsx`, `admin/src/ui/SettingsEditor.tsx` |
-| `admin.resetUserTokens` | mutation | `adminProcedure` | yes | `ai_token_ledgers` | `local_users`, `system_settings`, `users` | `api/lib/admin-audit.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/settings-cache.ts` | `admin/src/pages/Person.tsx` |
+| `admin.resetUserTokens` | mutation | `adminProcedure` | yes | `ai_token_ledgers`, `recording_requests`, `recording_usage_monthly` | `local_users`, `system_settings`, `users` | `api/lib/admin-audit.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/settings-cache.ts` | `admin/src/pages/Person.tsx` |
 | `admin.resolveApiKeyError` | mutation | `adminProcedure` | yes | — | — | `api/lib/admin-audit.ts`, `api/lib/error-logger.ts` | `admin/src/pages/Connectors.tsx` |
 | `admin.resolveClarification` | mutation | `adminProcedure` | yes | — | `pending_clarifications` | `api/lib/admin-audit.ts` | `admin/src/pages/rules/Rules.tsx` |
 | `admin.revokeSession` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | `admin/src/pages/Person.tsx` |
 | `admin.sendInstantNotification` | mutation | `adminProcedure` | yes | — | — | `api/lib/admin-audit.ts`, `api/services/notification-sends.ts` | `admin/src/pages/comms/Notifications.tsx` |
-| `admin.setUserTokenLimit` | mutation | `adminProcedure` | yes | `system_settings` | `system_settings` | `api/lib/admin-audit.ts`, `api/lib/settings-cache.ts` | `admin/src/pages/Person.tsx` |
+| `admin.setUserTokenLimit` | mutation | `adminProcedure` | yes | — | `system_settings` | `api/lib/admin-audit.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/settings-cache.ts` | `admin/src/pages/Person.tsx` |
 | `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | `api/lib/admin-audit.ts`, `api/services/notification-sends.ts` | `admin/src/pages/comms/Notifications.tsx` |
 | `admin.updateAiProvider` | mutation | `adminProcedure` | yes | `ai_providers` | `ai_providers` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/ssrf-guard.ts` | `admin/src/pages/Connectors.tsx` |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | `api/lib/admin-audit.ts` | `admin/src/pages/comms/Notifications.tsx` |
 | `admin.updateSettings` | mutation | `adminProcedure` | yes | `capture_sources` | `system_settings` | `api/lib/admin-audit.ts`, `api/lib/capture/intake.ts`, `api/lib/client-platform.ts`, `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts`, `api/services/coach/reminders.ts`, `contracts/app-version.ts` | `admin/src/pages/Operations.tsx`, `admin/src/ui/SettingsEditor.tsx` |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | yes | `local_users`, `users` | `pro_subscriptions` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | `admin/src/pages/Person.tsx` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | yes | `local_users`, `store_purchases`, `users` | `pro_subscriptions`, `system_settings` | `api/lib/access-control.ts`, `api/lib/admin-audit.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/settings-cache.ts`, `api/lib/store-billing/entitlement.ts` | `admin/src/pages/Person.tsx` |
 | `admin.updateUserRole` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | `admin/src/pages/Person.tsx` |
 | `admin.validateApiKey` | mutation | `adminProcedure` | yes | — | — | `api/lib/ai-gateway.ts`, `api/lib/error-logger.ts`, `api/lib/llm-provider-chain.ts`, `api/lib/ssrf-guard.ts` | `admin/src/pages/Connectors.tsx` |
 
@@ -126,7 +126,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `adminConsole.minVersionImpact` | query | `adminProcedure` | yes | — | — | `api/lib/client-platform.ts`, `contracts/app-version.ts` | `admin/src/ui/VersionGuard.tsx` |
 | `adminConsole.money` | query | `adminProcedure` | no | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | `api/lib/app-time.ts`, `api/lib/store-billing/entitlement.ts`, `api/lib/store-billing/index.ts`, `contracts/plans.ts` | `admin/src/pages/Money.tsx` |
 | `adminConsole.monthlyEconomics` | query | `adminProcedure` | yes | `ai_cost_monthly`, `ai_token_ledgers`, `expense_daily_rollups`, `store_purchases`, `whatsapp_messages` | — | `api/lib/app-time.ts`, `api/lib/store-billing/entitlement.ts`, `contracts/plans.ts` | `admin/src/pages/Money.tsx` |
-| `adminConsole.person` | query | `adminProcedure` | yes | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | `api/lib/admin-audit.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/client-platform.ts`, `api/lib/settings-cache.ts`, `api/services/recording/admission.ts` | `admin/src/pages/Person.tsx`, `admin/src/pages/plans/voice/VoiceOverrides.tsx` |
+| `adminConsole.person` | query | `adminProcedure` | yes | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `user_analytics`, `users` | — | `api/lib/admin-audit.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/client-platform.ts`, `api/lib/settings-cache.ts`, `api/lib/store-billing/entitlement.ts`, `api/services/recording/admission.ts` | `admin/src/pages/Person.tsx`, `admin/src/pages/plans/voice/VoiceOverrides.tsx` |
 | `adminConsole.personUsage` | query | `adminProcedure` | yes | `ai_token_ledgers` | — | `api/lib/admin-audit.ts`, `api/lib/app-time.ts` | `admin/src/pages/Person.tsx` |
 | `adminConsole.planCounts` | query | `adminProcedure` | no | `local_users`, `users` | — | `api/lib/ai-usage-policy.ts`, `api/lib/redis-client.ts` | `admin/src/pages/plans/Plans.tsx` |
 | `adminConsole.promptCache` | query | `adminProcedure` | no | — | — | `api/lib/ai-ledger.ts`, `contracts/ai-models.ts` | `admin/src/pages/ClassificationTools.tsx` |
@@ -137,13 +137,14 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `adminConsole.settingsCatalog` | query | `adminProcedure` | no | — | — | `api/lib/system-settings-registry.ts` | `admin/src/pages/AllSettings.tsx` |
 | `adminConsole.status` | query | `adminProcedure` | no | — | — | `api/services/server-status.ts` | `admin/src/pages/Status.tsx`, `admin/src/pages/Today.tsx` |
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | no | `local_users`, `support_assignments`, `users` | — | — | `admin/src/pages/Support.tsx` |
-| `adminConsole.today` | query | `adminProcedure` | no | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `local_users`, `recording_activity_daily`, `store_purchases`, `support_tickets`, `users` | — | `api/lib/ai-ledger.ts`, `api/lib/app-time.ts`, `api/lib/capture/model-reader.ts`, `api/lib/feature-switches.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts`, `api/lib/store-billing/entitlement.ts` | `admin/src/pages/Today.tsx` |
+| `adminConsole.today` | query | `adminProcedure` | no | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `local_users`, `recording_activity_daily`, `store_purchases`, `support_tickets`, `user_analytics`, `users` | — | `api/lib/ai-ledger.ts`, `api/lib/app-time.ts`, `api/lib/capture/model-reader.ts`, `api/lib/feature-switches.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts`, `api/lib/store-billing/entitlement.ts` | `admin/src/pages/Person.tsx`, `admin/src/pages/Today.tsx` |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | yes | `classification_logs` | — | `api/lib/app-time.ts`, `api/services/recording/auto-save-watch.ts` | `admin/src/pages/ClassificationTools.tsx` |
 
 ### `adminWhatsapp` — `api/admin-whatsapp-router.ts`
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from (app / console) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `adminWhatsapp.getOpenConversations` | query | `adminProcedure` | no | `local_users`, `users`, `whatsapp_contacts` | — | `api/lib/log.ts` | `admin/src/pages/comms/WhatsApp.tsx` |
 | `adminWhatsapp.getOutboxLog` | query | `adminProcedure` | yes | `whatsapp_messages` | — | `api/lib/log.ts` | `admin/src/pages/comms/WhatsApp.tsx` |
 | `adminWhatsapp.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts` | `admin/src/pages/comms/WhatsApp.tsx` |
 | `adminWhatsapp.getStatus` | query | `adminProcedure` | no | `whatsapp_contacts`, `whatsapp_messages` | — | `api/lib/app-time.ts`, `api/lib/whatsapp/client.ts` | `admin/src/pages/comms/WhatsApp.tsx` |
@@ -290,6 +291,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | yes | `subscription_catalog` | `subscription_catalog` | `api/lib/admin-audit.ts`, `api/lib/capture/catalog.ts`, `contracts/capture.ts` | `admin/src/pages/bank/Subscriptions.tsx` |
 | `captureAdmin.simulate` | mutation | `adminProcedure` | yes | — | — | `api/lib/admin-audit.ts`, `api/lib/capture/simulator.ts` | `admin/src/pages/bank/MessageTest.tsx` |
 | `captureAdmin.syncSeed` | mutation | `adminProcedure` | no | — | — | `api/lib/admin-audit.ts`, `api/lib/capture/catalog.ts` | `admin/src/pages/bank/Sources.tsx` |
+| `captureAdmin.timeline` | query | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | `admin/src/pages/Person.tsx` |
 | `captureAdmin.unknownSenders` | query | `adminProcedure` | no | `capture_signals` | — | — | `admin/src/pages/bank/UnknownSenders.tsx` |
 
 ### `chat` — `api/chat-router.ts`

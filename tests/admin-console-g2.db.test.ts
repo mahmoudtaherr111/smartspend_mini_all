@@ -103,6 +103,8 @@ describeWithDatabase("admin console g2 fixes", () => {
     await db.update(systemSettings).set({ value: "60" }).where(eq(systemSettings.key, "capture_ai_daily_cost_cap_usd"));
     await db.update(systemSettings).set({ value: "25" }).where(eq(systemSettings.key, "voice_daily_global_cost_cap_usd"));
     invalidateSettingsCache();
+    await cacheDel("admin:today");
+    const before = await admin().adminConsole.today();
 
     await db.insert(captureAiDays).values({ day: todayDay, costUsd: "45.00000000", freeCostUsd: "0.00000000" });
     await db.insert(aiTokenLedgers).values([
@@ -144,12 +146,13 @@ describeWithDatabase("admin console g2 fixes", () => {
       },
     ]);
 
+    await cacheDel("admin:today");
     const t = await admin().adminConsole.today();
-    expect(t.aiCostToday).toBeCloseTo(1, 4);
+    expect((t.aiCostToday ?? 0) - (before.aiCostToday ?? 0)).toBeCloseTo(1, 4);
     expect(t.aiDailyCapUsd).toBe(50);
-    expect(t.captureCostToday).toBeCloseTo(45, 4);
+    expect((t.captureCostToday ?? 0) - (before.captureCostToday ?? 0)).toBeCloseTo(45, 4);
     expect(t.captureDailyCapUsd).toBe(60);
-    expect(t.voiceCostToday).toBeCloseTo(3, 4);
+    expect((t.voiceCostToday ?? 0) - (before.voiceCostToday ?? 0)).toBeCloseTo(3, 4);
     expect(t.voiceDailyCapUsd).toBe(25);
   });
 
@@ -324,8 +327,7 @@ describeWithDatabase("admin console g2 fixes", () => {
     expect(String(explainRows[0]?.Extra ?? "")).toContain("Using index");
 
     const fromDay = businessDateKey(new Date(Date.now() - 30 * 86_400_000));
-    const from = new Date(Date.now() - 30 * 86_400_000);
-    const res = await db.execute(adminGrowthSourcesQuery(fromDay, from));
+    const res = await db.execute(adminGrowthSourcesQuery(fromDay));
     expect(Array.isArray(res)).toBe(true);
   });
 

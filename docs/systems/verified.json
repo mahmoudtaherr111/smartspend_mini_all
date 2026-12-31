@@ -69,8 +69,8 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "9b3de31cfc2c",
-        "api/admin-router.ts": "40ee914dab03",
+        "api/admin-console-router.ts": "62bc35726e2f",
+        "api/admin-router.ts": "74b7904ca3fb",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
@@ -82,9 +82,9 @@
         "api/support-router.ts": "37f4454a65bd",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-30 57230ded",
-      "arabic": "56011d09cd06",
-      "arabicChecked": "2026-12-30 57230ded"
+      "checked": "2026-12-31 a72d8595",
+      "arabic": "8507adc34ccb",
+      "arabicChecked": "2026-12-31 a72d8595"
     },
     "ai-center": {
       "files": {
@@ -192,7 +192,7 @@
         "api/lib/ai-ledger.ts": "7a341eacaa9b",
         "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
-        "api/lib/ai-usage-policy.ts": "1892aa44a8fe",
+        "api/lib/ai-usage-policy.ts": "d6ecafc4d953",
         "api/lib/anthropic-client.ts": "ca32e1c71ebb",
         "api/lib/embedding-provider.ts": "ab4530c9246d",
         "api/lib/feature-routes.ts": "6c6bdbef21af",
@@ -209,9 +209,9 @@
         "api/services/ai-ceiling.ts": "bd5da5cfcc86",
         "api/services/ai-cost-policy.ts": "4f83964e93c4"
       },
-      "checked": "2026-12-29 3d72fff1",
-      "arabic": "0b4adafa896e",
-      "arabicChecked": "2026-12-29 3d72fff1"
+      "checked": "2026-12-31 a72d8595",
+      "arabic": "ebfce783b1db",
+      "arabicChecked": "2026-12-31 a72d8595"
     },
     "bank-messages": {
       "files": {
@@ -223,7 +223,7 @@
         "api/boot.ts#job:cashflow-cutover": "a4ba7ab5395f",
         "api/boot.ts#job:cashflow-cutover-at-boot": "99f3f9121b27",
         "api/boot.ts#job:seed-capture-catalog": "06e7522b7072",
-        "api/capture-admin-router.ts": "fbb65ca3ef94",
+        "api/capture-admin-router.ts": "7754c0a413f8",
         "api/capture-router.ts": "154257f6141a",
         "api/capture-v1-routes.ts": "dbcad17e3bba",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
@@ -268,9 +268,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-29 3d72fff1",
-      "arabic": "c3e6337a4ab4",
-      "arabicChecked": "2026-12-29 c286fffd"
+      "checked": "2026-12-31 a72d8595",
+      "arabic": "09563b38534c",
+      "arabicChecked": "2026-12-31 a72d8595"
     },
     "billing": {
       "files": {
@@ -396,12 +396,12 @@
         "api/lib/unified-normalizer.ts": "c9d657628e29",
         "api/lib/voice-intake-gate.ts": "999078515c2a",
         "api/services/parser-trace.ts": "aa8b5bad3877",
-        "api/services/recording/admission.ts": "656e750ec6ee",
+        "api/services/recording/admission.ts": "4ef52462ffba",
         "api/services/recording/agreement.ts": "e7603a454452",
         "api/services/recording/auto-save-watch.ts": "aecd2dbfd21d",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "7a4df9fd0a99",
-        "api/services/recording/read-sentence.ts": "e08c4575d52b",
+        "api/services/recording/read-sentence.ts": "8cdf6eb46711",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "b79dda7802ba",
         "api/services/recording/speech.ts": "5a093bcde11f",
@@ -412,9 +412,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-29 3c3cb2ed",
-      "arabic": "85c7507fe6de",
-      "arabicChecked": "2026-12-26 132776d9"
+      "checked": "2026-12-31 a72d8595",
+      "arabic": "c5bc194444b4",
+      "arabicChecked": "2026-12-31 a72d8595"
     },
     "insights": {
       "files": {
@@ -545,7 +545,7 @@
     },
     "notifications": {
       "files": {
-        "api/admin-whatsapp-router.ts": "d7de9c6db3e3",
+        "api/admin-whatsapp-router.ts": "84b9da6c9b90",
         "api/boot.ts#GET /api/webhooks/whatsapp": "c171594c3cb6",
         "api/boot.ts#POST /api/webhooks/whatsapp": "100c84a4387e",
         "api/boot.ts#job:scheduled-notifications": "14ec0fce27de",
@@ -570,9 +570,9 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-30 9f4f378e",
-      "arabic": "35bb4c895724",
-      "arabicChecked": "2026-12-29 c286fffd"
+      "checked": "2026-12-31 a72d8595",
+      "arabic": "5a453c106d75",
+      "arabicChecked": "2026-12-31 a72d8595"
     },
     "platform": {
       "files": {

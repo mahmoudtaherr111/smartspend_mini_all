@@ -26,7 +26,7 @@ import {
   subscriptionInput,
   syncCaptureSeed,
 } from "./lib/capture/catalog";
-import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, pauseSource, previewBulkUndo, resumeSource } from "./lib/capture/operations";
+import { BULK_UNDO_MAX, applyBulkUndo, captureFunnel, captureTimeline, pauseSource, previewBulkUndo, resumeSource } from "./lib/capture/operations";
 import { autoPolicyOf } from "./lib/capture/intake";
 import { getSystemSettings } from "./lib/settings-cache";
 import { READ_AGAIN_MAX, readGivenUpAgain } from "./lib/capture/ai-queue";
@@ -238,6 +238,11 @@ export const captureAdminRouter = router({
       .limit(100);
     return rows.map((row) => ({ sender: row.sender, messages: Number(row.messages), people: Number(row.people), lastSeen: row.lastSeen }));
   }),
+
+  /** One person's capture state for support: devices, consents, usage, recent events and jobs. No message text. */
+  timeline: adminProcedure
+    .input(z.object({ userId: z.number().int().positive(), userType: z.enum(["oauth", "local"]) }))
+    .query(({ input }) => captureTimeline(input)),
 
   /** What became of the payments captured in the last days, per bank and kind, and the model's queue. */
   funnel: adminProcedure
