@@ -350,8 +350,7 @@ flowchart LR
 | `GET /sitemap.xml` | http | `api/boot.ts` |
 | `GET /sw.js` | http | `api/boot.ts` |
 | `data-retention-lifecycle` | job, `0 5 * * *` | `api/boot.ts` |
-| `job-catch-up` | job, `7 * * * *` | `api/boot.ts` |
-| `job-catch-up` | job, once at boot | `api/boot.ts` |
+| `job-catch-up` | job, `7 * * * *, once at boot` | `api/boot.ts` |
 | `ops-watch` | job, `*/15 * * * *` | `api/boot.ts` |
 
 ## Data
