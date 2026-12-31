@@ -30,6 +30,33 @@ third-party SDK and provider practices. Review those separately before publishin
   user id and type are kept with it, and the server passes it to the error reporter named by `SENTRY_DSN`. Declare it
   as crash data, linked to the person, in both store forms.
 
+## Data flows leaving the phone and external systems
+
+Every external system wired into runtime code is listed in `docs/architecture/externals.json`. Review this table
+against actual deployment configuration, enabled providers, and third-party terms before submitting store forms.
+
+| Data / flow | Where it goes | Retention / notes | Switch or consent |
+| --- | --- | --- | --- |
+| Account profile (name, phone or Google email/photo), password hash, sign-in IP & device | Our server (`mysql`, `redis`); Google Sign-In uses `google-oauth` | Kept until account deletion; backups expire separately (~30 days per `/privacy`) | Required to use an account |
+| Financial ledger (transactions, wallets, budgets, goals, commitments, contacts) | Our server (`mysql`, `redis`) | No automatic expiry on `expenses`; removed on account purge | Required for ledger features |
+| Assistant chat conversations & long-term memory | Our server (`mysql`, optional `qdrant` vector store); text sent to configured AI provider | User can inspect/delete memory in app; removed on account purge | AI consent (`api/lib/ai-consent.ts`, decision 0096) |
+| Typed sentences & dictated voice audio | Temp file on phone (deleted after read) → our server → configured AI provider (`gemini`, `anthropic`, `groq`, `fireworks`, `nvidia`, `deepseek`, `openrouter`) | Voice recordings are not stored on the server after reading | AI consent (`api/lib/ai-consent.ts`) |
+| Live voice call audio (`/api/voice/v2`) | Our server → Google Gemini Live (`gemini`) | Spoken transcript words are not stored on the server | AI consent (`api/lib/ai-consent.ts`) |
+| Receipt photos | Our server → configured AI provider (and `object-storage` S3/R2 only where configured for uploads) | Receipt photos are not kept on the server after reading | AI consent (`api/lib/ai-consent.ts`) |
+| Android bank & wallet messages | Filtered on phone; sent to our server → configured AI provider for reading | Redacted before storage/AI (phone, card, account numbers hidden; names stay). Signals targeted by 30-day retention (60 days if held for plan limit); see `api/public-pages.ts` | Separate capture + AI-reading consent (`api/lib/capture/consent.ts`) |
+| iPhone bank & wallet messages (`RecordBankMessageIntent`) | Shortcuts automation passes message to app → filtered on phone (sent if shortcut omits sender) → our server → configured AI provider | Queued locally outside iCloud backups if offline; same redaction & retention as Android | Separate capture + AI-reading consent |
+| WhatsApp messages (OTP codes, reports, reminders, assistant chat) | Meta Cloud API (`whatsapp`) | Delivery/billing status tracked in `whatsapp_messages` | Phone sign-up/reset, WhatsApp linking, marketing opt-in/STOP |
+| Push notifications | Firebase Cloud Messaging (`firebase`); Web Push (`web-push`) for parked web | Device push tokens removed on sign-out/purge | Phone notification permission |
+| Crash & error reports | Our server → Sentry (`sentry`) when `SENTRY_DSN` is set | Error class, stack frames, route pattern, platform, app version, user id/type; no error message text | Active when `SENTRY_DSN` is configured |
+| Bot protection on OTP requests | Cloudflare Turnstile (`turnstile`) | Verification token and client IP sent during OTP generation | Active when `TURNSTILE_SECRET_KEY` is configured |
+| Store subscriptions & purchase receipts | Google Play (`google-play`) / Apple App Store (`app-store`) | Purchase/event ledger in `store_purchases` / `store_events` | User initiates purchase |
+| Web checkout (parked website only) | Paymob (`paymob`) | Not used by the Flutter mobile app (`docs/systems/billing.md`) | Parked (`SERVE_WEB_APP=false`) |
+| Market reference prices (gold, FX) | `gold-api`, `exchange-rates` | Public reference rate fetches; no user data sent | Server-side fetch only |
+| Third-party ads / marketing analytics SDKs | None wired in `mobile/app/pubspec.yaml` | Confirm before adding any ad/analytics SDK | — |
+
+Note: `capacitor` in `docs/architecture/externals.json` belongs only to the parked website shells (`android/`, `ios/`),
+which are never deployed (decision 0050).
+
 ## iOS manifest
 
 `mobile/app/ios/Runner/PrivacyInfo.xcprivacy` declares tracking false, no tracking domains, and the accessed API

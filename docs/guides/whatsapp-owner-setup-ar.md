@@ -29,7 +29,7 @@
    - احفظ التوكن في مكان آمن — مش هيظهر تاني.
 6. **طريقة الدفع في Meta:**
    - من **WhatsApp Manager › Billing** ضيف كارت دفع دولي عشان رسايل القوالب (التحقق OTP والتقارير والتذكيرات) ما تقفش.
-   - الرسايل اللي المستخدم يبدأها وردّ المساعد جوه نافذة الـ 24 ساعة بتبقى **Service (مجانية)** حسب تسعير Meta.
+   - لا تفترض أن ردود المساعد داخل نافذة الـ 24 ساعة (`Service`) مجانية بالكامل: سياسة Meta تحاسب عليها خارج الحد المجاني الشهري أو حسب التسعير الساري وقت التشغيل (اعتباراً من أكتوبر 2026 يجب مراجعة جدول أسعار Meta الرسمي ومراقبة حقل `pricing.billable` في جدول `whatsapp_messages` يومياً).
 
 ---
 
@@ -44,7 +44,10 @@ WHATSAPP_CLOUD_WABA_ID=<WABA ID>
 WHATSAPP_CLOUD_VERIFY_TOKEN=<كلمة سر عشوائية طويلة من 32 حرف مثلًا>
 WHATSAPP_CLOUD_APP_SECRET=<App Secret من Settings › Basic في Meta Developers>
 WHATSAPP_CLOUD_API_VERSION=v23.0
+TURNSTILE_SECRET_KEY=<Secret Key من Cloudflare Turnstile لحماية طلبات كود التحقق>
 ```
+
+وضيف كمان مفتاح الموقع العام **`TURNSTILE_SITE_KEY`** في GitHub Actions Variables علشان بناء الأندرويد والآيفون (`.github/workflows/android-release.yml` و`.github/workflows/ios-release.yml`) يمرّره للتطبيق. في الإنتاج، أي طلب كود تحقق بيترفض لو `TURNSTILE_SECRET_KEY` فاضي (`api/services/turnstile-service.ts`).
 
 تأكّد كمان إن `ENABLE_CRONS=true` شغّال على نسخة واحدة بس من السيرفر عشان مهام سحب الرسايل الواردة (`whatsapp-inbound`)
 وتقارير الشهر والسنة (`monthly-report-generation` و `yearly-report`) تشتغل بانتظام.
@@ -74,6 +77,8 @@ WHATSAPP_CLOUD_API_VERSION=v23.0
    - اكتب رقم الواتساب بصيغة دولية بدون `+` في `whatsapp_business_number` (مثلًا `201012345678`) — ده اللي بيولّد لينك `wa.me` جوه التطبيق.
    - راجع الحدود الافتراضية (الرسايل اليومية، سقف التكلفة الشهري 35 ج.م/شهر لـ Pro، فويس وصور الإيصالات لـ Free، طريقة التأكيد، السقف العالمي اليومي) وعدّلها زي ما تحب في أي وقت.
    - تأكّد إن `whatsapp_agent_enabled` شغّال (`true`).
+5. افتح لوحة الأدمن › **الواتساب** وتأكّد من حالة السيرفر (تحذيرات `WHATSAPP_*` أو `TURNSTILE_SECRET_KEY` الناقصة).
+6. **تفعيل التحقق من رقم الموبايل (`whatsapp_otp_enabled`):** الإعداد ده بيكون مقفول افتراضياً (`false` في `api/lib/system-settings-registry.ts`). بعد ما تتأكد إن القالب `smartspend_verification` اتوافق عليه ومفاتيح WhatsApp وTurnstile مضبوطة، فعّله (`true`) من تبويب **الواتساب** في لوحة الأدمن؛ من غيره التسجيل بالموبايل مابيطلبش إثبات ملكية الرقم.
 
 ---
 
@@ -94,3 +99,6 @@ npx tsx scripts/ops/whatsapp-smoke-test.ts --to 2010XXXXXXXX --react-to <wamid-�
 بعدها راقب جدول `whatsapp_messages` (أو إحصائيات **المساعد والواتساب** في لوحة الأدمن) للتأكد من:
 1. هل Meta حسبت ريأكشن `✅` كـ `billable = false` (مجاني) — لو حسبتها مدفوعة، حوّل `whatsapp_ack_mode` من لوحة الأدمن لـ `text` (أو اترك الإشعار) بضغطة واحدة.
 2. الربط من التطبيق: افتح **المزيد › المساعد على واتساب** في تطبيق Flutter، دوس ربط، ابعت رسالة الكود الجاهزة، وجرّب تسجيل مصروف (`قهوة 50`) وفويس وصورة فاتورة وسؤال عن مصاريف الشهر.
+3. التحقق من الرقم وكلمة المرور (إلزامي قبل فتح الإطلاق): على سيرفر نظيف أو بحساب اختباري، جرّب:
+   - إنشاء حساب جديد وتأكيد وصول كود `smartspend_verification` عبر واتساب (واشتراط Turnstile).
+   - طلب إعادة تعيين كلمة المرور («نسيت كلمة السر») والتأكد من وصول الكود وتغيير كلمة المرور بنجاح.
