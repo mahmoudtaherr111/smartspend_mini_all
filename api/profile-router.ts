@@ -10,7 +10,7 @@ import { lockLedgerOwner, moveContactEntriesInTx } from "./services/ledger-write
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
 import { economicKindSql } from "./services/ledger-semantics";
 import { mergeIdentityContact, removeIdentityContact } from "./lib/capture/identity-links";
-import { getSystemSettings } from "./lib/settings-cache";
+import { getSystemSettings, invalidateSettingsCache } from "./lib/settings-cache";
 import {
   expenses,
   monthlyBehaviorSnapshots,
@@ -298,6 +298,7 @@ export const profileRouter = router({
       await db.transaction(async (tx) => {
         await purgeUserData(tx, userId, userType);
       });
+      invalidateSettingsCache();
       // As for an admin deletion: a principal resolved a minute ago would keep answering for the deleted account.
       await invalidatePrincipal(userType, userId);
       if (ctx.resHeaders) {

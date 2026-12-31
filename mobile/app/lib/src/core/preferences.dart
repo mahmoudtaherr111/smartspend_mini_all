@@ -53,6 +53,7 @@ final class DevicePreferences {
     this.callVoice,
     this.pushOfferCount = 0,
     this.pushOfferedAt,
+    this.pushPermissionDenied = false,
     this.holdToRecord = false,
     this.paydayTip = const PaydayTipRecord(),
     this.aiConsent,
@@ -86,6 +87,10 @@ final class DevicePreferences {
   final int pushOfferCount;
   final DateTime? pushOfferedAt;
 
+  /// Whether the phone already refused push permission when asked, so Settings › Notifications can send the person
+  /// straight to the phone's notification settings instead of asking again.
+  final bool pushPermissionDenied;
+
   /// The mic records only while held; false (the default) is one tap to start and one to send.
   final bool holdToRecord;
 
@@ -118,6 +123,7 @@ final class DevicePreferences {
     String? callVoice,
     int? pushOfferCount,
     DateTime? pushOfferedAt,
+    bool? pushPermissionDenied,
     bool? holdToRecord,
     PaydayTipRecord? paydayTip,
   }) => DevicePreferences(
@@ -130,6 +136,7 @@ final class DevicePreferences {
     callVoice: callVoice ?? this.callVoice,
     pushOfferCount: pushOfferCount ?? this.pushOfferCount,
     pushOfferedAt: pushOfferedAt ?? this.pushOfferedAt,
+    pushPermissionDenied: pushPermissionDenied ?? this.pushPermissionDenied,
     holdToRecord: holdToRecord ?? this.holdToRecord,
     paydayTip: paydayTip ?? this.paydayTip,
     aiConsent: aiConsent,
@@ -148,6 +155,7 @@ final class DevicePreferences {
     'callVoice': ?callVoice,
     if (pushOfferCount > 0) 'pushOfferCount': pushOfferCount,
     'pushOfferedAt': ?pushOfferedAt?.toUtc().toIso8601String(),
+    if (pushPermissionDenied) 'pushPermissionDenied': true,
     if (holdToRecord) 'holdToRecord': true,
     if (paydayTip.salaryDay != null) 'paydayTip': paydayTip.toJson(),
     'aiConsent': ?aiConsent,
@@ -177,6 +185,7 @@ final class DevicePreferences {
           final String at => DateTime.tryParse(at),
           _ => null,
         },
+        pushPermissionDenied: json['pushPermissionDenied'] == true,
         holdToRecord: json['holdToRecord'] == true,
         paydayTip: PaydayTipRecord.fromJson(json['paydayTip']),
         aiConsent: switch (json['aiConsent']) {

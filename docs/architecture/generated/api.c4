@@ -582,9 +582,19 @@ model {
       }
     }
     adminWhatsapp = router 'adminWhatsapp' {
-      description 'api/admin-whatsapp-router.ts — 7 procedures.'
+      description 'api/admin-whatsapp-router.ts — 8 procedures.'
       metadata {
         file 'api/admin-whatsapp-router.ts'
+      }
+      getOpenConversations = procedure 'adminWhatsapp.getOpenConversations' {
+        #query #admin
+        technology 'adminProcedure'
+        description 'query · adminProcedure'
+        metadata {
+          file 'api/admin-whatsapp-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
       }
       getOutboxLog = procedure 'adminWhatsapp.getOutboxLog' {
         #query #admin
@@ -1408,7 +1418,7 @@ model {
       }
     }
     captureAdmin = router 'captureAdmin' {
-      description 'api/capture-admin-router.ts — 16 procedures.'
+      description 'api/capture-admin-router.ts — 17 procedures.'
       metadata {
         file 'api/capture-admin-router.ts'
       }
@@ -1560,6 +1570,16 @@ model {
           file 'api/capture-admin-router.ts'
           builder 'adminProcedure'
           procedureKind 'mutation'
+        }
+      }
+      timeline = procedure 'captureAdmin.timeline' {
+        #query #admin
+        technology 'adminProcedure'
+        description 'query · adminProcedure'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
         }
       }
       unknownSenders = procedure 'captureAdmin.unknownSenders' {
@@ -3741,10 +3761,10 @@ model {
       }
     }
     renewal-reminders = job 'renewal-reminders' {
-      technology 'cron 0 6 * * *'
+      technology 'cron 0 9 * * *'
       description 'Scheduled in api/boot.ts.'
       metadata {
-        schedule '0 6 * * *'
+        schedule '0 9 * * *'
         file 'api/boot.ts'
       }
     }

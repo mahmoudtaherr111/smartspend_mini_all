@@ -188,8 +188,11 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is
   used up. Callers then shrink the output with `clampOutputTokens`.
-- The monthly limit is `<plan>_token_limit` in the settings (50,000, 500,000 and 2,000,000 by default), and a
-  `user_token_limit_<type>_<id>` setting overrides it for one person ([admin](admin.md)). A new Free account
+- The monthly limit is `<plan>_token_limit` in the settings (50,000, 500,000 and 2,000,000 by default). A
+  `user_token_limit_<type>_<id>` setting overrides the general AI budget for one person, kept separate from the smart
+  recording override `user_recording_token_limit_<type>_<id>` ([admin](admin.md)); passing `null` to
+  `admin.setUserTokenLimit` removes either override back to the plan limit, and `admin.updateUserPlanV2` can clear both
+  with `clearTokenOverrides`. A new Free account
   has the plan's whole allowance, unless an admin sets a smaller one for its first `free_new_account_days`
   (`free_new_account_token_limit`, 0 for none).
 - What it is compared with is `api/lib/ai-usage-policy.ts#getMonthlyGeneralUsage`: the tokens of the person's rows in
@@ -198,8 +201,10 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   `speech` for a voice note) have the monthly recording allowance ([recording spending](expense-capture.md)), bank
   messages (`capture`, `sms`) the capture caps, the live call (`voice`, `voice_*`) its voice entitlements, and the assistant (`chat`, `whatsapp` and their `_*`
   channels) its messages a day and pounds a month ([AI Center](ai-center.md)). What counts is receipts, goals, reports and business suggestions. An admin's reset
-  (`admin.resetUserTokens`) stores `user_token_reset_<type>_<id>` as the month and the newest ledger id; for the rest
-  of that month only later rows count. Ids, not times, mark it, since the ledger's clock and the server's may differ.
+  (`admin.resetUserTokens`) stores `user_token_reset_<type>_<id>` as the month and the newest ledger id (for the rest
+  of that month only later rows count; ids, not times, mark it, since the ledger's clock and the server's may differ)
+  and stores `user_recording_reset_<type>_<id>` with the current Cairo month, day, and raw recording counts/tokens so
+  smart recording usage resets at the same time.
 - A chat reply's cap is the admin's `chatbot_max_tokens_<plan>` (350, 600 and 900 by default), under the chat's hard
   ceiling (`replyCeiling` in `api/services/ai-cost-policy.ts`).
 - A recording's reply cap is `recordingOutputCap`: Free and Pro share the larger of their two caps, Ultra keeps its own.

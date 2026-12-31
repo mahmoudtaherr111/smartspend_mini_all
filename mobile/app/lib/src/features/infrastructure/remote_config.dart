@@ -18,6 +18,7 @@ final class RemoteConfig {
     this.aiOff = const {},
     this.today = '',
     this.ledgerVersion,
+    this.unreadNotifications,
     this.supportEmail = '',
     this.supportWhatsapp = '',
   });
@@ -42,6 +43,7 @@ final class RemoteConfig {
       aiOff: {...(json['aiOff'] as List<Object?>? ?? const []).whereType()},
       today: json['today'] as String? ?? '',
       ledgerVersion: (json['ledgerVersion'] as num?)?.toInt(),
+      unreadNotifications: (json['unreadNotifications'] as num?)?.toInt(),
     );
   }
 
@@ -61,6 +63,9 @@ final class RemoteConfig {
   /// The version of the signed-in person's records at that moment: it moves with every change of them. Not part of the
   /// configuration ([==] leaves it out), only sent with it.
   final int? ledgerVersion;
+
+  /// How many unread in-app notifications the signed-in person has right now. Outside [==] like [ledgerVersion].
+  final int? unreadNotifications;
 
   @override
   bool operator ==(Object other) =>

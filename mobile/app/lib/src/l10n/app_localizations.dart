@@ -3206,6 +3206,12 @@ abstract class AppLocalizations {
   /// **'الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.'**
   String get notificationPermissionStillOff;
 
+  /// No description provided for @notificationPermissionOpenSettings.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح إعدادات الإشعارات'**
+  String get notificationPermissionOpenSettings;
+
   /// No description provided for @helpCenterTitle.
   ///
   /// In ar, this message translates to:

@@ -2,8 +2,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, adminProcedure } from "./middleware";
 import { getDb } from "./queries/connection";
-import { localUsers, systemSettings, whatsappContacts, whatsappMessages } from "../db/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { localUsers, systemSettings, users, whatsappContacts, whatsappMessages } from "../db/schema";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { logAdminAction } from "./lib/admin-audit";
 import { createLogger, phoneTail } from "./lib/log";
 import {
@@ -11,6 +11,7 @@ import {
   createTemplate,
   listTemplates,
   sendText,
+  toWhatsAppNumber,
   whatsAppConfig,
   type BusinessNumber,
 } from "./lib/whatsapp/client";
@@ -182,12 +183,70 @@ export const adminWhatsappRouter = router({
       return { success: true };
     }),
 
+  /** People who wrote to the service number in the last 24 hours (free-text reply window is open). */
+  getOpenConversations: adminProcedure.query(async () => {
+    const db = getDb();
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const contacts = await db
+      .select({
+        userId: whatsappContacts.userId,
+        userType: whatsappContacts.userType,
+        waNumber: whatsappContacts.waNumber,
+        bsuid: whatsappContacts.bsuid,
+        lastInboundAt: whatsappContacts.lastInboundAt,
+      })
+      .from(whatsappContacts)
+      .where(gte(whatsappContacts.lastInboundAt, since))
+      .orderBy(desc(whatsappContacts.lastInboundAt))
+      .limit(50);
+
+    const oauthIds = [...new Set(contacts.filter((c) => c.userType === "oauth").map((c) => c.userId))];
+    const localIds = [...new Set(contacts.filter((c) => c.userType === "local").map((c) => c.userId))];
+    const [oauthNames, localNames] = await Promise.all([
+      oauthIds.length
+        ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, oauthIds))
+        : Promise.resolve([]),
+      localIds.length
+        ? db.select({ id: localUsers.id, name: localUsers.name, phone: localUsers.phone }).from(localUsers).where(inArray(localUsers.id, localIds))
+        : Promise.resolve([]),
+    ]);
+    const nameMap = new Map<string, string>();
+    const localPhoneMap = new Map<number, string>();
+    for (const u of oauthNames) nameMap.set(`oauth:${u.id}`, u.name);
+    for (const u of localNames) {
+      nameMap.set(`local:${u.id}`, u.name);
+      if (u.phone) localPhoneMap.set(u.id, u.phone);
+    }
+
+    return contacts
+      .filter((c) => c.lastInboundAt !== null)
+      .map((c) => {
+        const displayNumber = c.waNumber ?? (c.userType === "local" ? localPhoneMap.get(c.userId) ?? null : null);
+        return {
+          userId: c.userId,
+          userType: c.userType as "oauth" | "local",
+          name: nameMap.get(`${c.userType}:${c.userId}`) ?? "مستخدم",
+          maskedPhone: displayNumber ? phoneTail(displayNumber) : null,
+          canSend: Boolean(displayNumber || c.bsuid),
+          lastInboundAt: c.lastInboundAt!.toISOString(),
+          windowExpiresAt: new Date(c.lastInboundAt!.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+        };
+      });
+  }),
+
   sendDirectMessage: adminProcedure
     .input(
-      z.object({
-        phone: z.string().min(8),
-        text: z.string().min(1),
-      }),
+      z
+        .object({
+          phone: z.string().min(8).optional(),
+          userId: z.number().int().positive().optional(),
+          userType: z.enum(["oauth", "local"]).optional(),
+          text: z.string().trim().min(1),
+        })
+        .refine(
+          (value) => Boolean(value.phone) || (value.userId !== undefined && value.userType !== undefined),
+          { message: "اختار محادثة أو اكتب رقم." },
+        ),
     )
     .mutation(async ({ input, ctx }) => {
       const config = whatsAppConfig();
@@ -199,27 +258,78 @@ export const adminWhatsappRouter = router({
       }
 
       const db = getDb();
-      const local = localNumber(input.phone);
-      const [account] = await db
-        .select({ id: localUsers.id })
-        .from(localUsers)
-        .where(eq(localUsers.phone, local))
-        .limit(1);
-
+      let owner: { userId: number; userType: "oauth" | "local" } | null = null;
       let lastInboundAt: Date | null = null;
-      if (account) {
+      let recipient: string | null = input.phone ?? null;
+      let auditTail = input.phone ? phoneTail(input.phone) : "account";
+
+      if (input.userId !== undefined && input.userType !== undefined) {
         const [contact] = await db
-          .select({ lastInboundAt: whatsappContacts.lastInboundAt })
+          .select({
+            userId: whatsappContacts.userId,
+            userType: whatsappContacts.userType,
+            waNumber: whatsappContacts.waNumber,
+            bsuid: whatsappContacts.bsuid,
+            lastInboundAt: whatsappContacts.lastInboundAt,
+          })
           .from(whatsappContacts)
-          .where(and(eq(whatsappContacts.userId, account.id), eq(whatsappContacts.userType, "local")))
+          .where(and(eq(whatsappContacts.userId, input.userId), eq(whatsappContacts.userType, input.userType)))
           .limit(1);
-        lastInboundAt = contact?.lastInboundAt ?? null;
+        if (contact) {
+          owner = { userId: contact.userId, userType: contact.userType as "oauth" | "local" };
+          lastInboundAt = contact.lastInboundAt ?? null;
+          recipient = contact.waNumber ?? contact.bsuid ?? recipient;
+          if (!recipient && input.userType === "local") {
+            const [account] = await db
+              .select({ phone: localUsers.phone })
+              .from(localUsers)
+              .where(eq(localUsers.id, input.userId))
+              .limit(1);
+            recipient = account?.phone ?? null;
+          }
+          auditTail = contact.waNumber ? phoneTail(contact.waNumber) : contact.bsuid ? "bsuid" : auditTail;
+        }
+      } else if (input.phone) {
+        const intl = toWhatsAppNumber(input.phone);
+        const [linked] = await db
+          .select({
+            userId: whatsappContacts.userId,
+            userType: whatsappContacts.userType,
+            waNumber: whatsappContacts.waNumber,
+            lastInboundAt: whatsappContacts.lastInboundAt,
+          })
+          .from(whatsappContacts)
+          .where(eq(whatsappContacts.waNumber, intl))
+          .orderBy(desc(whatsappContacts.lastInboundAt))
+          .limit(1);
+        if (linked) {
+          owner = { userId: linked.userId, userType: linked.userType as "oauth" | "local" };
+          lastInboundAt = linked.lastInboundAt ?? null;
+          recipient = linked.waNumber ?? input.phone;
+        } else {
+          const local = localNumber(input.phone);
+          const [account] = await db
+            .select({ id: localUsers.id })
+            .from(localUsers)
+            .where(eq(localUsers.phone, local))
+            .limit(1);
+          if (account) {
+            owner = { userId: account.id, userType: "local" };
+            const [contact] = await db
+              .select({ lastInboundAt: whatsappContacts.lastInboundAt, waNumber: whatsappContacts.waNumber })
+              .from(whatsappContacts)
+              .where(and(eq(whatsappContacts.userId, account.id), eq(whatsappContacts.userType, "local")))
+              .limit(1);
+            lastInboundAt = contact?.lastInboundAt ?? null;
+            recipient = contact?.waNumber ?? input.phone;
+          }
+        }
       }
 
       const now = Date.now();
       const isWindowOpen = lastInboundAt && now - lastInboundAt.getTime() < 24 * 60 * 60 * 1000;
 
-      if (!isWindowOpen) {
+      if (!isWindowOpen || !recipient) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
@@ -228,11 +338,14 @@ export const adminWhatsappRouter = router({
       }
 
       try {
-        const { messageId } = await sendText(config, input.phone, input.text);
+        const { messageId } = await sendText(config, recipient, input.text);
+        const storedRecipient = /^[+\d\s()-]{8,20}$/.test(recipient)
+          ? toWhatsAppNumber(recipient).slice(0, 20)
+          : null;
         await db.insert(whatsappMessages).values({
-          userId: account?.id ?? null,
-          userType: account ? "local" : null,
-          recipient: input.phone,
+          userId: owner?.userId ?? null,
+          userType: owner?.userType ?? null,
+          recipient: storedRecipient,
           purpose: "admin_direct",
           status: "sent",
           attempts: 1,
@@ -243,11 +356,11 @@ export const adminWhatsappRouter = router({
           action: "SEND_WHATSAPP_DIRECT",
           targetType: "whatsapp_message",
           targetId: messageId,
-          details: { recipient: `***${phoneTail(input.phone)}` },
+          details: { recipient: auditTail, userType: owner?.userType ?? null },
         });
         return { success: true, message: "تم إرسال الرسالة بنجاح", messageId };
       } catch (err: any) {
-        log.error({ err, phone: phoneTail(input.phone) }, "Direct WhatsApp message failed");
+        log.error({ err, phone: auditTail }, "Direct WhatsApp message failed");
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: err.message || "فشل إرسال الرسالة",
@@ -293,7 +406,7 @@ export const adminWhatsappRouter = router({
 
       return rows.map((r) => ({
         ...r,
-        recipient: r.recipient ? `***${phoneTail(r.recipient)}` : null,
+        recipient: r.recipient ? phoneTail(r.recipient) : null,
       }));
     }),
 });

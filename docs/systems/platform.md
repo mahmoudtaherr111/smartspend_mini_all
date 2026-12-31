@@ -162,7 +162,9 @@ storage, the contracts shared with the web app, and the retention job that prune
 - `appConfig.get` (`api/app-config-router.ts`, public) tells a client the oldest mobile build the server works with,
   where to update, which AI features an admin stopped, where someone who cannot sign in writes to, and the Cairo date, so the app never works out a ledger month from the phone's clock.
   To the person signed in it also gives the version of their records (`ledgerVersion` in `api/lib/ledger-version.ts`, the
-  Redis generation their statistics are cached under): the app asks for them again on a return only when it moved. Whatever
+  Redis generation their statistics are cached under) and their unread in-app notification count (`unreadNotifications`,
+  computed over the same 50 personal / +30 admin window as `profile.getInAppNotifications`),
+  so the app asks for them again on a return only when they moved. Whatever
   changes an entry, an account, a person or a waiting question moves it (`invalidateFinanceUserCache`).
 - `system_settings` is read through `getSystemSettings()`, cached in the process for five minutes and cleared
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other
@@ -188,7 +190,7 @@ from bank messages to commitments (every ten; see [money](money.md#commitments-h
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
 backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
 behaviour snapshot (1st at 01:00) and report (1st at 02:00), the rollup reconciliation (04:00), data retention
-(05:00), renewal reminders (06:00), and subscription expiry every hour, which asks the app stores first. With crons on, boot also seeds the default
+(05:00), renewal reminders (09:00), and subscription expiry every hour, which asks the app stores first. With crons on, boot also seeds the default
 notification templates and the capture catalog, and runs the cashflow cutover once.
 
 ## Where to change what

@@ -5,7 +5,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { classificationLogs, pendingClarifications } from "../../../db/schema";
+import { classificationLogs, pendingClarifications, userAnalytics } from "../../../db/schema";
 import type { LlmAttempt } from "../../lib/llm-router";
 import { storedShape } from "../../lib/understanding/bridge";
 import { UnderstandingUnavailableError, VERSIONS, type Understanding, type UnderstandInput, type UnderstoodEvent } from "../../lib/understanding/engine";
@@ -164,7 +164,17 @@ describe("admission", () => {
     const d = deps(understanding());
     await expect(readSentence({ user, text: "x 5", channel: "text" }, d)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(h.order).toEqual(["settings"]);
-    expect(h.inserts).toEqual([]);
+    expect(h.inserts).toEqual([
+      {
+        table: userAnalytics,
+        values: {
+          userId: user.id,
+          userType: user.type,
+          event: "recording_refused",
+          metadata: { reason: "feature_parse" },
+        },
+      },
+    ]);
   });
 
   it("refuses at the daily limit with the plan's own limit, before reading", async () => {

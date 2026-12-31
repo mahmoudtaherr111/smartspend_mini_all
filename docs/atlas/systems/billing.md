@@ -152,7 +152,7 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 | `POST /api/webhooks/apple-asn` | webhook | `api/boot.ts` |
 | `POST /api/webhooks/google-play` | webhook | `api/boot.ts` |
 | `POST /api/webhooks/paymob` | webhook | `api/boot.ts` |
-| `renewal-reminders` | job, `0 6 * * *` | `api/boot.ts` |
+| `renewal-reminders` | job, `0 9 * * *` | `api/boot.ts` |
 | `subscription-expiry` | job, `20 * * * *` | `api/boot.ts` |
 
 ## Data

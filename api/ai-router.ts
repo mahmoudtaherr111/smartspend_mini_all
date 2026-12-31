@@ -36,7 +36,7 @@ import {
 } from "./services/finance-semantic-layer";
 import { recordAICostMetric, validateNumbersAgainstFacts } from "./services/ai-cost-policy";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
-import { chargedOnce, getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
+import { chargedOnce, getRecordingReply, getRecordingUsage, recordRefusalFromError, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
 import { admitVoiceNote, chargeVoiceSeconds, transcribeVoiceNote, voiceNoteTokens, type HeardVoiceNote } from "./services/recording/speech";
 import { planNumber } from "../contracts/plan-features";
 
@@ -249,13 +249,18 @@ export const aiRouter = router({
       assertSentenceAllowed(ctx.user, cfg);
 
       const speechAttemptBudget = voiceNoteTokens(voiceNote);
-      await assertAiBudget(
-        ctx.user,
-        "speech",
-        speechAttemptBudget,
-        cfg,
-        { recordingBudget: { limit: recordingLimits(cfg, ctx.user).tokens, used: 0 } },
-      );
+      try {
+        await assertAiBudget(
+          ctx.user,
+          "speech",
+          speechAttemptBudget,
+          cfg,
+          { recordingBudget: { limit: recordingLimits(cfg, ctx.user).tokens, used: 0 } },
+        );
+      } catch (error) {
+        await recordRefusalFromError(ctx.user, error);
+        throw error;
+      }
 
       const speechRoutes = resolveSpeechRoutes(cfg, ctx.user.plan);
       const speechAdmission = await reserveRecording(

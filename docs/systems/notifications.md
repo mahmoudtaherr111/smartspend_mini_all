@@ -51,6 +51,23 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   plan ending, a WhatsApp recording's receipt, bank capture stopping, a free voice line and `service_notice`. A
   templated notice that is switched off is not written to the bell either; an admin message and a reminder are, without
   the push.
+- **Quiet hours (Cairo time).** `sendPushBatch` holds non-urgent pushes between 22:00 and 08:59 Cairo time in a Redis
+  sorted set (`push:quiet_queue`, storing device row ids rather than tokens) and logs them as `queued` (both in
+  event/template sends and in `notification-sends`). If Redis is unavailable during quiet hours, non-urgent pushes are
+  skipped and logged as failed rather than waking users overnight. Urgent notices (`service_notice`, `account_security`,
+  `biometric_suggestion`, `bank_capture_stopped`, `voice_line_free`, `expense_receipt`, `support_reply`, and
+  security/auth alerts) always leave immediately. Once `!isQuietHours(now)`, `processNotificationSends` flushes waiting
+  entries through `flushDeferredQuietPushes` (dropping malformed queue entries, looking up live device rows so signed-out
+  devices never receive stale pushes, sending before batched removal from Redis, keeping only transient per-item
+  failures for bounded backoff retries via `itemOutcomes`, stopping early during shutdown, and reconciling each group's
+  queued `notification_logs` rows independently to `sent`, `in_app`, or `failed`). Queued non-urgent
+  admin broadcasts and scheduled messages stay in `notification_sends` until 09:00 Cairo, and `renewal-reminders` runs at
+  09:00 Cairo instead of 06:00.
+- **Daily reminder cap (Cairo day).** `sendPushBatch` limits non-urgent reminder-class pushes (`inactivity_reminder`,
+  `dormant_reactivation`, `commitment_due`) to at most 2 per `(userId, userType)` per Cairo business day via a Redis
+  counter (`push:daily_reminders:<day>:<userType>:<userId>`) expiring at next Cairo midnight (failing open only if Redis
+  is unreachable during daytime). Suppressed reminders stay in the bell (`in_app`); urgent, security, budget, plan, and
+  subscription alerts remain uncapped.
 - A template has an Arabic and an English title and body with `{{variables}}`; the text follows `preferences.language`
   in the user's profile, which the app keeps up to date (`api/lib/app-language-choice.ts`), and falls back to Arabic.
 - `sendPushToUser` given no language uses the saved one and translates a notice written in Arabic. A row of the bell is
@@ -100,7 +117,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | Trigger | When | Who gets it |
 | --- | --- | --- |
 | `budget_near_limit`, `budget_category_exceeded`, from `checkUserBudgetExceeded` | after an item is saved | a user with budgets: once per budget cycle when a budget reaches its alert threshold, and once when it passes its limit ([Money](money.md#budgets)) |
-| `subscription_ending`, from `runRenewalReminders` in the job `renewal-reminders` | daily at 06:00 | a subscriber whose plan ends in three days, and again on its last day, unless a paid renewal runs past it ([Plans and payments](billing.md)) |
+| `subscription_ending`, from `runRenewalReminders` in the job `renewal-reminders` | daily at 09:00 | a subscriber whose plan ends in three days, and again on its last day, unless a paid renewal runs past it ([Plans and payments](billing.md)) |
 | `budget_exceeded`, from `checkUserBudgetExceeded` | after an item is saved ([Recording spending](expense-capture.md)) | a user without budgets whose personal spending in their own month (payday to payday) passed its income: the one stated in the profile, or what was recorded so far when that is more; once a month |
 | `manual_scheduled` templates, from `processNotificationSends` in the job `scheduled-notifications` | every minute, for active templates whose send time has passed | one user, or every user filtered by plan and a minimum number of transactions; the template is then switched off |
 | `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily, spread over 20:00–21:59 Cairo time by account id (indexed on `last_streak_at`, catching up missed evening slots via shared state and ignoring backward clock skew) | users whose streak meets the template threshold (default 1) and whose last recorded Cairo day is yesterday; once a day |
@@ -131,22 +148,28 @@ runs; a stored template still holding the previous default title and body is upd
   Firebase token is requested with the app's own service worker. The prompt does not appear in a session where the
   passkey suggestion already did.
 - The bell (`profile.getInAppNotifications`) fetches the latest 50 personal in-app notifications every minute and shows
-  the unread count; operational alerts targeting `/admin` are never returned to non-admin users, while admins receive up
+  the unread count; `appConfig.get` also includes `unreadNotifications` computed over the same 50 personal (+ 30 admin
+  for admins) window so the mobile app keeps its bell badge current on resume and when returning to the More tab without
+  redundant refreshes. Operational alerts targeting `/admin` are never returned to non-admin users, while admins receive up
   to 30 `/admin` alerts alongside their 50 personal notifications so operational bursts never evict personal finance
-  notifications. The list is grouped Today / Yesterday / Earlier with an icon per kind (read from the destination, as
-  the table has no type), relative time and an unread dot. Opening one marks it read and goes to its destination;
-  "تعليم الكل كمقروء" marks all.
+  notifications. The list is grouped Today / Yesterday / Earlier using Cairo calendar days and Cairo clock times with an icon per kind (read from the destination, as
+  the table has no type), relative time and an unread dot. Opening one navigates immediately and marks it read in the
+  background so offline taps still open the destination; "تعليم الكل كمقروء" reports a network or server error if it fails.
 - Settings › Notifications shows whether this device gets them (on, off, blocked by the browser, or iPhone where
   only the Home-Screen app can) and one switch for the budget, due-date and recording notices
   together.
 
 ## Push in the Flutter app
 - Android 13 and newer install apps with notifications off, and iOS asks only once, so the app asks in context:
-  `offerPushAfterSave` (`push_permission_offer.dart`) runs a few seconds after a recording is saved (after the saved
-  notice and its undo), and only when the phone does not allow notifications yet. A sheet says what they bring
+  `offerPushAfterSave` (`push_permission_offer.dart`) runs after a saved recording, after linking WhatsApp, after
+  connecting bank capture when notification access is already granted or once the person returns from Android listener
+  settings with access granted, and after completing iOS bank-capture setup — and only when the phone does not allow
+  notifications yet. A sheet says what they bring
   (budget alerts, the evening reminder) with «فعّل الإشعارات», which lets the phone ask, and «مش دلوقتي». It comes back
   after a week, three times at most (`pushOfferCount`, `pushOfferedAt` in the phone's preferences). Settings ›
-  Notifications can turn them on any time.
+  Notifications can turn them on any time; when the phone refuses permission, the refusal is persisted
+  (`pushPermissionDenied`) so reopening Settings › Notifications offers «افتح إعدادات الإشعارات» right away through the
+  native notifications method channel (`MainActivity.kt` with fallback to app details settings, and `AppDelegate.swift`).
 - `PushNotificationService` (`mobile/app/lib/src/features/notifications/push_notification_service.dart`) starts once
   someone is signed in (`SmartSpendApp`) and only when the phone already allows notifications; it never asks at launch.
   When the app comes back to the foreground (`refreshOnResume`) it starts push if the person turned notifications on
@@ -181,6 +204,9 @@ runs; a stored template still holding the previous default title and body is upd
   notifications (iOS, and Android 13 and newer), an explanation and «متابعة», then how to turn them on in the phone's
   settings if it still says no. It reads the permission again when the app comes back to the foreground.
 - iOS clears the icon's badge whenever the app becomes active (`AppDelegate.swift`).
+- Release workflows validate Firebase configuration on store builds (`scripts/release/require-settings.sh` trims
+  whitespace, and `.github/workflows/android-release.yml` and `.github/workflows/ios-release.yml` verify the decoded
+  Android JSON and iOS plist files before building).
 - Delivery depends on the Firebase configuration of the build and the phone's permission; the tests use a fake
   service (`mobile/app/test/push_notifications_test.dart`), and delivery itself is checked on a phone.
 
@@ -219,7 +245,10 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   number, or a phone account whose number was proved (`phone_verified_at`), never an unproved phone account; explicit
   link commands are left to the link flow so they never bind a sender's identity to a prior account, and a different
   Meta identity (`bsuid`) writing from a known number is refused rather than overwriting the saved identity. The time
-  opens the 24-hour window. A sentence that means only stop (`consentAsk`: «STOP», «إلغاء الاشتراك», «إيقاف الرسايل» …)
+  opens the 24-hour window, which the console reads through `adminWhatsapp.getOpenConversations` and replies to through
+  `adminWhatsapp.sendDirectMessage` (by account or phone, matching `whatsapp_contacts.wa_number` and `bsuid` so linked
+  Google accounts and non-login numbers work; `phoneTail` masks numbers with a single `***` prefix, and only numeric
+  phone recipients are stored in `whatsapp_messages.recipient`). A sentence that means only stop (`consentAsk`: «STOP», «إلغاء الاشتراك», «إيقاف الرسايل» …)
   withdraws marketing consent alone; «إيقاف كل الرسايل» is answered with buttons and stops reports, reminders and offers
   once confirmed. Each is answered inside the window, and an everyday word such as «الغاء» goes to the assistant; while
   a draft waits, typing it cancels the draft, as the button does.
@@ -323,7 +352,9 @@ Checked against the code; each one names where it lives.
 1. **Gap.** No outbox for event pushes: each is sent by the code that caused it. A refused send is not retried (a busy
    Firebase loses it), and two sends of one event for one person are not stopped by a key. Planned: one notification
    outbox with a dedupe key and a dispatcher job, like the WhatsApp outbox.
-2. **Gap.** No limit per person per day and no quiet hours; reminders and admin messages are not held at night.
+2. **Gap.** Non-urgent reminder pushes are capped at 2 per user per Cairo day and held during quiet hours
+   (22:00–09:00 Cairo), while non-reminder pushes (such as multiple distinct budget alerts or admin messages) have no
+   combined daily cap yet.
 3. **Gap.** Devices not seen for a long time are never pruned (Firebase suggests a month for staleness; Android
    expires a token after 270 days); a dead token is removed only when a send finds it dead.
 4. **Gap.** Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.

@@ -301,7 +301,7 @@ scheduleProtectedJob("0 5 * * *", "data-retention-lifecycle", async () => {
 scheduleProtectedJob("20 * * * *", "subscription-expiry", async () => {
   return runSubscriptionExpiryJob();
 });
-scheduleProtectedJob("0 6 * * *", "renewal-reminders", async () => {
+scheduleProtectedJob("0 9 * * *", "renewal-reminders", async () => {
   return runRenewalReminders();
 });
 
