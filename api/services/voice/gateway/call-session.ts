@@ -236,8 +236,12 @@ export interface CallSessionDeps {
   checkpointMs?: number;
   graceMs?: number;
   inactiveMs?: number;
-  /** How long a call stays paused when another call or app holds the phone's audio (default 60 s). */
+  /** How long a single pause holds the call when another call or app takes the phone's audio (default 60 s). */
   pauseTimeoutMs?: number;
+  /** Cumulative pause time allowed across one call (default 180 s, or 2× pauseTimeoutMs when overridden). */
+  maxTotalPausedMs?: number;
+  /** Maximum pause cycles allowed in one call (default 5). */
+  maxPausesPerCall?: number;
   toolTimeoutMs?: number;
   /**
    * How long the screen shows "thinking" after the last tool answer before assuming the model will not speak (a
@@ -278,6 +282,12 @@ export interface StoredCall {
   modelSegments?: ModelSegment[];
   /** What each model response re-read (context-window.ts); absent in calls stored before decision 0075. */
   context?: ContextStats;
+  /** Cumulative milliseconds spent paused in this call, persisted across reconnects. */
+  totalPausedMs?: number;
+  /** Number of pauses taken in this call, persisted across reconnects. */
+  pauseCount?: number;
+  /** Timestamp when the call entered its current pause, if paused when saved. */
+  pausedAt?: number | null;
 }
 
 export interface ModelSegment {
@@ -304,6 +314,8 @@ export const EARLIER_REQUEST_NOTE =
   "النتيجة دي لطلب قبل كلام المستخدم الأخير. استخدمها بس لو لسه بترد على اللي طلبه دلوقتي.";
 const CONFIRMATION_GRACE_MS = 30_000;
 const PAUSE_TIMEOUT_MS = 60_000;
+const MAX_TOTAL_PAUSED_MS = 180_000;
+const MAX_PAUSES_PER_CALL = 5;
 const PAUSE_SEAT_RENEWAL_MS = 25_000;
 const TRANSCRIPT_MAX_CHARS = 24_000;
 
@@ -349,7 +361,7 @@ export class CallSession {
   private channel: ClientChannel | null = null;
   private state: VoiceCallState = "connecting";
   private stateDetail: VoiceWaitDetail | undefined;
-  private status: "starting" | "live" | "paused" | "reconnecting" | "ended" = "starting";
+  private status: "starting" | "live" | "paused" | "resuming" | "reconnecting" | "ended" = "starting";
   private resumeToken = "";
   private resumeTokenHash = "";
   private handle: string | null = null;
@@ -393,6 +405,10 @@ export class CallSession {
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
   private pauseTimer: ReturnType<typeof setTimeout> | null = null;
   private pauseRenewalTimer: ReturnType<typeof setInterval> | null = null;
+  private pausedAt: number | null = null;
+  private totalPausedMs = 0;
+  private pauseCount = 0;
+  private pauseGeneration = 0;
   /** Every tool answer is in and the model's spoken answer to them has not started yet. */
   private replyOwed = false;
   private audioIssues = 0;
@@ -491,6 +507,9 @@ export class CallSession {
     session.transcript = stored.transcript;
     session.warned = stored.warned;
     session.context = ContextMeter.restore(stored.context);
+    session.totalPausedMs = stored.totalPausedMs ?? 0;
+    session.pauseCount = stored.pauseCount ?? 0;
+    session.pausedAt = stored.pausedAt ?? null;
     session.status = "reconnecting";
     deps.brain.restore?.(stored.brain);
     return session;
@@ -535,6 +554,8 @@ export class CallSession {
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
     this.clearPauseTimers();
+    this.accruePause();
+    this.pauseGeneration += 1;
     if (this.channel && this.channel !== channel) this.channel.close(4001);
     // The app came back while this server still runs the call (a network switch it noticed before we did): bill the
     // time so far and close the provider session first, so it neither leaks nor reconnects on its own; the new
@@ -794,6 +815,8 @@ export class CallSession {
     this.clearPauseTimers();
     this.channel = null;
     this.accrue();
+    this.accruePause();
+    this.pauseGeneration += 1;
     this.status = "reconnecting";
     this.stopTicker();
     this.closeEngine();
@@ -836,6 +859,8 @@ export class CallSession {
   /** Forgets the call on this server without ending it, after another server took it over. */
   private releaseLocally(): void {
     this.status = "ended";
+    this.accruePause();
+    this.pauseGeneration += 1;
     this.clearPauseTimers();
     this.stopTicker();
     this.closeEngine();
@@ -939,41 +964,25 @@ export class CallSession {
         return;
       }
       case "pause": {
-        if (this.status !== "live") return;
-        this.accrue();
-        this.status = "paused";
-        this.stopTicker();
-        this.closeEngine();
-        this.setState("paused");
-        void this.persistState();
-        void this.checkpoint();
-        const epoch = this.epoch;
-        this.clearPauseTimers();
-        this.pauseTimer = setTimeout(
-          () => void this.onPauseExpired(epoch),
-          this.deps.pauseTimeoutMs ?? PAUSE_TIMEOUT_MS,
-        );
-        if (this.deps.seat) {
-          this.pauseRenewalTimer = setInterval(() => {
-            if (this.status !== "paused") return;
-            void this.deps.seat?.hold(this.options.model).then((held) => {
-              if (this.status !== "paused" || held === true) return;
-              this.clearPauseTimers();
-              this.send(
-                held === false
-                  ? { type: "notice", kind: "degraded", message: "مش قادرين نأمّن استمرار الاتصال دلوقتي. افتح مكالمة جديدة بعد شوية." }
-                  : this.seatRefusal(held),
-              );
-              void this.end("server");
-            }).catch(() => undefined);
-          }, PAUSE_SEAT_RENEWAL_MS);
-          this.pauseRenewalTimer.unref?.();
-        }
+        await this.enterPause();
         return;
       }
       case "resume": {
         if (this.status !== "paused") return;
-        this.attachChain = this.attachChain.then(() => this.resumeFromPause());
+        if (this.totalPausedNowMs() >= this.maxTotalPausedMs()) {
+          this.clearPauseTimers();
+          this.accruePause();
+          this.pauseGeneration += 1;
+          await this.end("inactive");
+          return;
+        }
+        this.status = "resuming";
+        this.pauseGeneration += 1;
+        const pauseGen = this.pauseGeneration;
+        this.clearPauseTimers();
+        this.attachChain = this.attachChain.then(() =>
+          this.resumeFromPause(pauseGen),
+        );
         await this.attachChain;
         return;
       }
@@ -1829,6 +1838,35 @@ export class CallSession {
 
   // ─── Pause / Resume ───────────────────────────────────────────────
 
+  private pauseTimeoutMs(): number {
+    return this.deps.pauseTimeoutMs ?? PAUSE_TIMEOUT_MS;
+  }
+
+  private maxTotalPausedMs(): number {
+    if (this.deps.maxTotalPausedMs !== undefined) return this.deps.maxTotalPausedMs;
+    return this.deps.pauseTimeoutMs !== undefined
+      ? this.deps.pauseTimeoutMs * 2
+      : MAX_TOTAL_PAUSED_MS;
+  }
+
+  private maxPausesPerCall(): number {
+    return this.deps.maxPausesPerCall ?? MAX_PAUSES_PER_CALL;
+  }
+
+  private totalPausedNowMs(now = Date.now()): number {
+    return (
+      this.totalPausedMs +
+      (this.pausedAt !== null ? Math.max(0, now - this.pausedAt) : 0)
+    );
+  }
+
+  private accruePause(now = Date.now()): void {
+    if (this.pausedAt !== null) {
+      this.totalPausedMs += Math.max(0, now - this.pausedAt);
+      this.pausedAt = null;
+    }
+  }
+
   private clearPauseTimers(): void {
     if (this.pauseTimer) clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
@@ -1836,21 +1874,108 @@ export class CallSession {
     this.pauseRenewalTimer = null;
   }
 
-  private async onPauseExpired(epoch: number): Promise<void> {
-    if (this.status !== "paused" || this.epoch !== epoch) return;
+  private async enterPause(): Promise<void> {
+    if (this.status !== "live" && this.status !== "resuming") return;
+    const wasResuming = this.status === "resuming";
+    const now = Date.now();
+    this.accrue();
+    this.accruePause(now);
+    this.pauseGeneration += 1;
+    this.stopTicker();
+    this.clearPauseTimers();
+    this.closeEngine();
+
+    const remainingPauseBudget = this.maxTotalPausedMs() - this.totalPausedMs;
+    if (this.pauseCount >= this.maxPausesPerCall() || remainingPauseBudget <= 0) {
+      await this.end("inactive");
+      return;
+    }
+
+    this.pauseCount += 1;
+    this.pausedAt = now;
+    this.status = "paused";
+    if (wasResuming && this.state === "paused" && this.stateDetail === undefined) {
+      this.send({ type: "state", state: "paused" });
+    } else {
+      this.setState("paused");
+    }
+    void this.persistState();
+    void this.checkpoint();
+    const epoch = this.epoch;
+    const pauseGen = this.pauseGeneration;
+    const timeoutMs = Math.min(this.pauseTimeoutMs(), remainingPauseBudget);
+    this.pauseTimer = setTimeout(
+      () => void this.onPauseExpired(epoch, pauseGen),
+      timeoutMs,
+    );
+    if (this.deps.seat) {
+      this.pauseRenewalTimer = setInterval(() => {
+        if (this.status !== "paused" || this.pauseGeneration !== pauseGen) return;
+        void this.deps.seat?.hold(this.options.model).then((held) => {
+          if (this.status !== "paused" || this.pauseGeneration !== pauseGen || held === true) return;
+          this.clearPauseTimers();
+          this.send(
+            held === false
+              ? { type: "notice", kind: "degraded", message: "مش قادرين نأمّن استمرار الاتصال دلوقتي. افتح مكالمة جديدة بعد شوية." }
+              : this.seatRefusal(held),
+          );
+          void this.end("server");
+        }).catch(() => undefined);
+      }, PAUSE_SEAT_RENEWAL_MS);
+      this.pauseRenewalTimer.unref?.();
+    }
+  }
+
+  private async onPauseExpired(epoch: number, pauseGen: number): Promise<void> {
+    if (
+      this.status !== "paused" ||
+      this.epoch !== epoch ||
+      this.pauseGeneration !== pauseGen
+    ) {
+      return;
+    }
     this.clearPauseTimers();
     await this.end("inactive");
   }
 
-  private async resumeFromPause(): Promise<void> {
-    if (this.status !== "paused" || !this.channel?.open) return;
+  private async resumeFromPause(pauseGen: number): Promise<void> {
+    if (
+      this.status !== "resuming" ||
+      this.pauseGeneration !== pauseGen ||
+      !this.channel?.open
+    ) {
+      return;
+    }
     this.clearPauseTimers();
-    if (!(await this.persistState())) return;
+    if (!(await this.persistState())) {
+      if (!this.ended && this.status === "resuming" && this.pauseGeneration === pauseGen) {
+        this.send({
+          type: "notice",
+          kind: "degraded",
+          message: "مش قادرين نرجّع الاتصال دلوقتي. افتح مكالمة جديدة بعد شوية.",
+        });
+        await this.end("server");
+      }
+      return;
+    }
+    if (
+      this.status !== "resuming" ||
+      this.pauseGeneration !== pauseGen ||
+      !this.channel?.open
+    ) {
+      return;
+    }
     this.setState("reconnecting");
     const seat = this.deps.seat
       ? await this.deps.seat.hold(this.options.model).catch(() => false as const)
       : true;
-    if (this.status !== "paused" || !this.channel?.open) return;
+    if (
+      this.status !== "resuming" ||
+      this.pauseGeneration !== pauseGen ||
+      !this.channel?.open
+    ) {
+      return;
+    }
     if (seat !== true) {
       this.send(this.seatRefusal(seat));
       await this.end(seat === false ? "provider" : "server");
@@ -1858,7 +1983,11 @@ export class CallSession {
     }
     const generation = this.connectionGeneration;
     const connected = await this.connectEngine(true);
-    if (this.status !== "paused" || !this.channel?.open) {
+    if (
+      this.status !== "resuming" ||
+      this.pauseGeneration !== pauseGen ||
+      !this.channel?.open
+    ) {
       if (generation === this.connectionGeneration) this.closeEngine();
       return;
     }
@@ -1874,6 +2003,7 @@ export class CallSession {
       await this.end("provider");
       return;
     }
+    this.accruePause();
     this.status = "live";
     this.connectedSince = Date.now();
     this.lastActivity = Date.now();
@@ -2114,6 +2244,9 @@ export class CallSession {
       brain: this.deps.brain.snapshot?.() ?? null,
       modelSegments: this.segmentsNow().map((segment) => ({ ...segment })),
       context: this.context.snapshot(),
+      totalPausedMs: this.totalPausedMs,
+      pauseCount: this.pauseCount,
+      pausedAt: this.pausedAt,
     };
   }
 
@@ -2182,6 +2315,8 @@ export class CallSession {
     }
     if (this.ended) return;
     this.accrue();
+    this.accruePause();
+    this.pauseGeneration += 1;
     const wasStarted = this.status !== "starting";
     this.status = "ended";
     if (this.taskTimer) clearTimeout(this.taskTimer);

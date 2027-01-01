@@ -169,10 +169,11 @@ class CallAudioEngine(
     fun resumeAudio(): Boolean {
         if (!running) return false
         if (!interrupted) return true
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         if (!requestFocus()) return false
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         interrupted = false
-        applyRoute(desiredRoute)
+        applyRoute(preferredActiveRoute())
+        emitRoute()
         emit(InterruptionEvent(began = false))
         return true
     }
@@ -278,11 +279,13 @@ class CallAudioEngine(
 
     private fun requestFocus(): Boolean {
         val listener = focusListener ?: AudioManager.OnAudioFocusChangeListener { change ->
+            if (!running) return@OnAudioFocusChangeListener
             when (change) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     interrupted = false
                     audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-                    applyRoute(desiredRoute)
+                    applyRoute(preferredActiveRoute())
+                    emitRoute()
                     emit(InterruptionEvent(began = false))
                 }
                 AudioManager.AUDIOFOCUS_LOSS,
@@ -486,6 +489,15 @@ class CallAudioEngine(
             }
         } catch (_: SecurityException) {
             // Bluetooth is listed only after the person allowed it; the route stays as it was.
+        }
+    }
+
+    private fun preferredActiveRoute(): CallAudioRoute {
+        val available = availableRoutes()
+        return when {
+            CallAudioRoute.WIRED in available -> CallAudioRoute.WIRED
+            CallAudioRoute.BLUETOOTH in available && config?.allowBluetooth == true -> CallAudioRoute.BLUETOOTH
+            else -> desiredRoute
         }
     }
 

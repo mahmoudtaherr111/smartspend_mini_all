@@ -12,7 +12,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-31 24686ec2 | 2026-12-31 24686ec2 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-29 3d72fff1 | 2026-12-29 c286fffd | 11 | — | — | 9 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-31 24686ec2 | 2026-12-31 24686ec2 | 13 | — | — | 8 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2027-01-01 fe66c382 | 2027-01-01 fe66c382 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-31 24686ec2 | 2026-12-31 24686ec2 | 14 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-30 036def78 | 2026-12-30 39deb1e0 | 12 | — | — | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-31 a30aaf22 | 2026-12-31 1d4806f6 | 17 | — | — | 8 | — |

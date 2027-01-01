@@ -15,11 +15,12 @@ import {
 } from "../../../../tests/helpers/fake-gemini-live";
 import { AppClient, until } from "../../../../tests/helpers/voice-app-client";
 import { GeminiLiveEngine } from "../engine/gemini-live";
-import type {
-  CallBrain,
-  CallSessionDeps,
-  StoredCall,
-  ToolRunOutcome,
+import {
+  CallSession,
+  type CallBrain,
+  type CallSessionDeps,
+  type StoredCall,
+  type ToolRunOutcome,
 } from "./call-session";
 import type { CallPersistence } from "./persistence";
 import type { ProjectFailure } from "./project-faults";
@@ -101,6 +102,12 @@ describe("a call's turns", () => {
   let assistantSpeechCheck: CallBrain["onAssistantWords"] | undefined;
   let draftStore: Map<string, Extract<VoiceCard, { kind: "draft" }>> | undefined;
   let pauseTimeoutMs: number | undefined;
+  let maxTotalPausedMs: number | undefined;
+  let maxPausesPerCall: number | undefined;
+  let wrapEngine:
+    | ((engine: GeminiLiveEngine, index: number) => GeminiLiveEngine)
+    | undefined;
+  let engineCount = 0;
   /** The projects a call may use, by key; empty means one key and no seats, as most tests need. */
   let projectKeys: string[] = [];
   const refusals: string[] = [];
@@ -115,14 +122,24 @@ describe("a call's turns", () => {
     assistantSpeechCheck = undefined;
     draftStore = undefined;
     pauseTimeoutMs = undefined;
+    maxTotalPausedMs = undefined;
+    maxPausesPerCall = undefined;
+    wrapEngine = undefined;
+    engineCount = 0;
     projectKeys = [];
     refusals.length = 0;
     failures.length = 0;
     moves = 0;
     fake = await FakeGeminiLive.start({ quotaKeys: ["full-key"], rejectKeys: ["bad-key"], brokenKeys: ["broken-key"] });
     const sessionDeps = (): CallSessionDeps => ({
-      createEngine: () =>
-        new GeminiLiveEngine({ apiKeys: [projectKeys[0] ?? "test-key"], url: fake.url }),
+      createEngine: () => {
+        const engine = new GeminiLiveEngine({
+          apiKeys: [projectKeys[0] ?? "test-key"],
+          url: fake.url,
+        });
+        const idx = engineCount++;
+        return wrapEngine ? wrapEngine(engine, idx) : engine;
+      },
       seat: {
         hold: async () => projectKeys.length > 0 || refusals.length === 0,
         release: async () => undefined,
@@ -148,6 +165,8 @@ describe("a call's turns", () => {
       replyWaitMs: 150,
       toolTimeoutMs: 250,
       ...(pauseTimeoutMs !== undefined ? { pauseTimeoutMs } : {}),
+      ...(maxTotalPausedMs !== undefined ? { maxTotalPausedMs } : {}),
+      ...(maxPausesPerCall !== undefined ? { maxPausesPerCall } : {}),
     });
     const handle = createVoiceSocketHandler({
       sessionDeps,
@@ -725,6 +744,214 @@ describe("a call's turns", () => {
 
     // Pausing again and not resuming ends the call as inactive without billing the paused stretch.
     app.send({ type: "pause" });
+    const ended = await app.waitFor("ended");
+    expect(ended.reason).toBe("inactive");
+    expect(ended.summary?.billedSeconds ?? 99).toBeLessThanOrEqual(2);
+  });
+
+  it("caps cumulative paused time across multiple pause/resume cycles and ends as inactive without billing pauses", async () => {
+    tools = {};
+    pauseTimeoutMs = 600;
+    maxTotalPausedMs = 450;
+    maxPausesPerCall = 10;
+    const { app, live } = await startCall();
+
+    // Pause 1: ~130 ms (well under single pauseTimeoutMs=600).
+    app.send({ type: "pause" });
+    await until(() => stateLog(app).at(-1) === "paused");
+    await until(() => live.socket.readyState >= 2);
+    await delay(130);
+
+    const session2 = fake.nextSession();
+    session2.catch(() => undefined);
+    app.send({ type: "resume" });
+    const live2 = await session2;
+    await until(() => stateLog(app).at(-1) === "listening");
+
+    // Pause 2: ~130 ms (cumulative ~280-340 ms, leaving ~110-170 ms in the 450 ms budget).
+    app.send({ type: "pause" });
+    await until(() => stateLog(app).at(-1) === "paused");
+    await until(() => live2.socket.readyState >= 2);
+    await delay(130);
+
+    const session3 = fake.nextSession();
+    session3.catch(() => undefined);
+    app.send({ type: "resume" });
+    const live3 = await session3;
+    await until(() => stateLog(app).at(-1) === "listening");
+
+    // Pause 3: capped by remaining cumulative budget, not a fresh 600 ms timer.
+    const thirdPauseAt = Date.now();
+    app.send({ type: "pause" });
+    const ended = await app.waitFor("ended");
+    const elapsedMs = Date.now() - thirdPauseAt;
+    expect(ended.reason).toBe("inactive");
+    expect(elapsedMs).toBeLessThan(400);
+    expect(ended.summary?.billedSeconds ?? 99).toBeLessThanOrEqual(2);
+    expect(live3.socket.readyState).toBeGreaterThanOrEqual(2);
+  });
+
+  it("caps pause/resume cycles per call and preserves pause counters across reconnect and restore", async () => {
+    tools = {};
+    pauseTimeoutMs = 500;
+    maxTotalPausedMs = 5_000;
+    maxPausesPerCall = 2;
+    const { app, live } = await startCall();
+    const ready = app.messages.find((m) => m.type === "ready");
+    if (!ready || ready.type !== "ready") throw new Error("expected ready");
+
+    // Pause 1 -> resume.
+    app.send({ type: "pause" });
+    await until(() => stateLog(app).at(-1) === "paused");
+    await until(() => live.socket.readyState >= 2);
+    await delay(40);
+    const session2 = fake.nextSession();
+    session2.catch(() => undefined);
+    app.send({ type: "resume" });
+    await session2;
+    await until(() => stateLog(app).at(-1) === "listening");
+
+    // Drop the socket and reconnect: pauseCount and totalPausedMs must persist in StoredCall.
+    app.ws.terminate();
+    await delay(50);
+    const storedAfterDrop = states.get(ready.callId);
+    expect(storedAfterDrop?.pauseCount).toBe(1);
+    expect(storedAfterDrop?.totalPausedMs ?? 0).toBeGreaterThanOrEqual(25);
+
+    const sessionAfterReconnect = fake.nextSession();
+    sessionAfterReconnect.catch(() => undefined);
+    const reconnected = await AppClient.connect(url);
+    reconnected.send({
+      type: "hello",
+      v: 2,
+      resume: { callId: ready.callId, token: ready.resumeToken },
+      codecs: ["pcm16"],
+      client: "android",
+    });
+    await reconnected.waitFor("ready");
+    const liveReconnected = await sessionAfterReconnect;
+    await liveReconnected.waitFor(
+      (m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[greet]",
+    );
+
+    // Pause 2 (hits maxPausesPerCall=2) -> resume.
+    reconnected.send({ type: "pause" });
+    await until(() => stateLog(reconnected).at(-1) === "paused");
+    await until(() => liveReconnected.socket.readyState >= 2);
+    await delay(30);
+    const session4 = fake.nextSession();
+    session4.catch(() => undefined);
+    reconnected.send({ type: "resume" });
+    await session4;
+    await until(() => stateLog(reconnected).at(-1) === "listening");
+
+    // Verify CallSession.restore also preserves pause counters across server handoff.
+    const storedAtCap = states.get(ready.callId);
+    expect(storedAtCap?.pauseCount).toBe(2);
+    expect(storedAtCap?.totalPausedMs ?? 0).toBeGreaterThanOrEqual(50);
+
+    // Pause 3 exceeds maxPausesPerCall=2 and ends cleanly as inactive.
+    reconnected.send({ type: "pause" });
+    const ended = await reconnected.waitFor("ended");
+    expect(ended.reason).toBe("inactive");
+
+    // Restoring a StoredCall that already reached the pause cap still enforces it on a new server.
+    const restoredMessages: Array<{ type: string; reason?: string; state?: string }> = [];
+    const restoredChannel = {
+      open: true,
+      sendJson(message: { type: string; reason?: string; state?: string }) {
+        restoredMessages.push(message);
+      },
+      sendAudio() {},
+      close() {
+        restoredChannel.open = false;
+      },
+    };
+    const restoredSession = CallSession.restore(
+      { ...storedAtCap!, owner: "other-server" },
+      {
+        createEngine: () => new GeminiLiveEngine({ apiKeys: ["test-key"], url: fake.url }),
+        brain: brainFor({}),
+        persistence,
+        saveState: async () => "saved",
+        loadState: async () => null,
+        deleteState: async () => undefined,
+        saveTranscript: async () => undefined,
+        pauseTimeoutMs: 500,
+        maxTotalPausedMs: 5_000,
+        maxPausesPerCall: 2,
+      },
+    );
+    const restoredLivePromise = fake.nextSession();
+    restoredLivePromise.catch(() => undefined);
+    await restoredSession.attach(restoredChannel, true);
+    await restoredLivePromise;
+    await restoredSession.onClientMessage({ type: "pause" });
+    expect(restoredMessages.some((m) => m.type === "ended" && m.reason === "inactive")).toBe(true);
+  });
+
+  it("cancels an in-flight resumeFromPause when pause arrives mid-connectEngine and stays paused", async () => {
+    tools = {};
+    pauseTimeoutMs = 250;
+    maxTotalPausedMs = 1_000;
+    maxPausesPerCall = 5;
+
+    let enteredResumeConnect!: () => void;
+    const resumeConnectStarted = new Promise<void>((resolve) => {
+      enteredResumeConnect = resolve;
+    });
+    let releaseResumeConnect!: () => void;
+    const resumeConnectGate = new Promise<void>((resolve) => {
+      releaseResumeConnect = resolve;
+    });
+    let resumeEngineClosed = false;
+
+    wrapEngine = (engine, idx) => {
+      if (idx !== 1) return engine;
+      const origConnect = engine.connect.bind(engine);
+      const origClose = engine.close.bind(engine);
+      engine.connect = async (setup) => {
+        await origConnect(setup);
+        enteredResumeConnect();
+        await resumeConnectGate;
+      };
+      engine.close = () => {
+        resumeEngineClosed = true;
+        origClose();
+      };
+      return engine;
+    };
+
+    const { app, live } = await startCall();
+
+    // Enter pause #1.
+    app.send({ type: "pause" });
+    await until(() => stateLog(app).at(-1) === "paused");
+    await until(() => live.socket.readyState >= 2);
+
+    // Trigger resume; hold connectEngine(true) mid-flight after the new provider socket connects.
+    const resumedSession = fake.nextSession();
+    resumedSession.catch(() => undefined);
+    app.send({ type: "resume" });
+    const live2 = await resumedSession;
+    await resumeConnectStarted;
+    await until(() => stateLog(app).at(-1) === "reconnecting");
+
+    // A second pause arrives while resumeFromPause() is awaiting connectEngine(true).
+    const statesBeforeSecondPause = stateLog(app).length;
+    app.send({ type: "pause" });
+    await until(() => stateLog(app).length > statesBeforeSecondPause);
+    expect(stateLog(app).at(-1)).toBe("paused");
+    expect(resumeEngineClosed).toBe(true);
+    await until(() => live2.socket.readyState >= 2);
+
+    // Unblock the cancelled connectEngine(true) promise: session must stay paused, never go live.
+    releaseResumeConnect();
+    await delay(80);
+    expect(stateLog(app).at(-1)).toBe("paused");
+    expect(stateLog(app).slice(statesBeforeSecondPause)).toEqual(["paused"]);
+
+    // Letting the pause timer expire ends cleanly as inactive with billing stopped.
     const ended = await app.waitFor("ended");
     expect(ended.reason).toBe("inactive");
     expect(ended.summary?.billedSeconds ?? 99).toBeLessThanOrEqual(2);

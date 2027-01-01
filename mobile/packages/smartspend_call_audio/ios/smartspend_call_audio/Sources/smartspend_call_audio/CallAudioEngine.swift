@@ -132,14 +132,18 @@ final class CallAudioEngine {
 
   func resumeAudio() -> Bool {
     guard running else { return false }
-    if !interrupted.value { return true }
+    if !interrupted.value {
+      return engine?.isRunning == true || restartEngine(rebuild: false)
+    }
     do {
       try AVAudioSession.sharedInstance().setActive(true)
     } catch {
       return false
     }
+    guard restartEngine(rebuild: false), engine?.isRunning == true else {
+      return false
+    }
     interrupted.value = false
-    restartEngine(rebuild: false)
     emit(InterruptionEvent(began: false))
     return true
   }
@@ -231,34 +235,59 @@ final class CallAudioEngine {
   }
 
   /// The engine stopped under us (a route or configuration change) or media services were reset: start again.
-  private func restartEngine(rebuild: Bool) {
-    guard running, !restarting, let config else { return }
+  @discardableResult
+  private func restartEngine(rebuild: Bool) -> Bool {
+    guard running, !restarting, let config else { return false }
     restarting = true
     defer { restarting = false }
-    do {
-      if rebuild {
-        teardownEngine()
-        try configureSession(config)
+    if !rebuild {
+      if let engine, engine.isRunning {
+        emitRoute()
+        return true
+      }
+      if let engine {
         do {
-          try buildEngine(voiceProcessing: !voiceProcessingOff)
+          try engine.start()
+          if engine.isRunning {
+            emitRoute()
+            emit(EngineRestartedEvent())
+            return true
+          }
         } catch {
-          teardownEngine()
-          try buildEngine(voiceProcessing: false)
-          voiceProcessingOff = true
+          // Fall back once to a full graph rebuild below when restarting the existing engine fails.
         }
-        generation += 1
-        scheduled = 0
-        queuedFrames = 0
-        playing = false
-        drainTimer?.invalidate()
-        drainTimer = nil
-      } else if let engine, !engine.isRunning {
-        try engine.start()
+      }
+    }
+    return rebuildEngineGraph(config: config)
+  }
+
+  private func rebuildEngineGraph(config: CallAudioConfig) -> Bool {
+    do {
+      teardownEngine()
+      try configureSession(config)
+      do {
+        try buildEngine(voiceProcessing: !voiceProcessingOff)
+      } catch {
+        teardownEngine()
+        try buildEngine(voiceProcessing: false)
+        voiceProcessingOff = true
+      }
+      generation += 1
+      scheduled = 0
+      queuedFrames = 0
+      playing = false
+      drainTimer?.invalidate()
+      drainTimer = nil
+      guard engine?.isRunning == true else {
+        emit(CallAudioErrorEvent(code: "engine-restart-failed:not-running"))
+        return false
       }
       emitRoute()
       emit(EngineRestartedEvent())
+      return true
     } catch {
       emit(CallAudioErrorEvent(code: "engine-restart-failed:\(CallAudioEngine.describe(error))"))
+      return false
     }
   }
 
@@ -501,9 +530,13 @@ final class CallAudioEngine {
           self.flushPlayback()
           self.emit(InterruptionEvent(began: true))
         case .ended:
+          do {
+            try AVAudioSession.sharedInstance().setActive(true)
+          } catch {
+            return
+          }
+          guard self.restartEngine(rebuild: false), self.engine?.isRunning == true else { return }
           self.interrupted.value = false
-          try? AVAudioSession.sharedInstance().setActive(true)
-          self.restartEngine(rebuild: false)
           self.emit(InterruptionEvent(began: false))
         default:
           break

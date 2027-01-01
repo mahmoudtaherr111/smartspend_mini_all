@@ -721,7 +721,7 @@
         "api/services/voice/engine/gemini-live.ts": "db3e7edfd73f",
         "api/services/voice/engine/types.ts": "f97b8c214023",
         "api/services/voice/gateway/admission.ts": "e8d85aa496af",
-        "api/services/voice/gateway/call-session.ts": "3853ae0eb969",
+        "api/services/voice/gateway/call-session.ts": "c189841232fc",
         "api/services/voice/gateway/context-window.ts": "0541bc45feb8",
         "api/services/voice/gateway/index.ts": "d71241120abb",
         "api/services/voice/gateway/line-stats.ts": "86e061d90ac2",
@@ -739,9 +739,9 @@
         "api/voice-router.ts": "4156be2ebd6f",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-31 24686ec2",
-      "arabic": "41fdae52ecbd",
-      "arabicChecked": "2026-12-31 24686ec2"
+      "checked": "2027-01-01 fe66c382",
+      "arabic": "d429311381db",
+      "arabicChecked": "2027-01-01 fe66c382"
     },
     "web-app": {
       "files": {
