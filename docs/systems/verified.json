@@ -70,7 +70,7 @@
     "admin": {
       "files": {
         "api/admin-console-router.ts": "2d545f2e2843",
-        "api/admin-router.ts": "2ea5ab1edd42",
+        "api/admin-router.ts": "ffc5f1f79d99",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
@@ -83,7 +83,7 @@
         "api/support-router.ts": "bd6e0ec5970a",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2027-01-01 7f4bc51d",
+      "checked": "2027-01-01 e22770fa",
       "arabic": "3fd4d8545aed",
       "arabicChecked": "2027-01-01 7f4bc51d"
     },
@@ -499,7 +499,7 @@
         "api/services/coach/matcher.ts": "5c59e2e7d938",
         "api/services/coach/plans.ts": "7a515f444d13",
         "api/services/coach/recording-narration.ts": "21924f74becb",
-        "api/services/coach/reminders.ts": "ba92b676d1ea",
+        "api/services/coach/reminders.ts": "b9de9d5134e9",
         "api/services/coach/schedule.ts": "f6e2c344098b",
         "api/services/debt-ledger.ts": "a160fb7d80ca",
         "api/services/expense-rollups.ts": "31fd7e408064",
@@ -540,7 +540,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-31 f221af72",
+      "checked": "2027-01-01 e22770fa",
       "arabic": "cb899910f685",
       "arabicChecked": "2026-12-31 f221af72"
     },
@@ -560,7 +560,7 @@
         "api/lib/whatsapp/outbox.ts": "7f97901f3f45",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "710d02b12fd0",
-        "api/notification-engine.ts": "fef009af1b3d",
+        "api/notification-engine.ts": "eeb818e7e888",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
@@ -571,7 +571,7 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-31 56f31553",
+      "checked": "2027-01-01 e22770fa",
       "arabic": "08e3dff235d6",
       "arabicChecked": "2026-12-31 6ce6a89d"
     },

@@ -53,8 +53,12 @@ void main() {
       expect(api.paths, isNot(contains('ai.parseExpense')));
 
       // «Not now» sends nothing and leaves the sentence in the box.
-      await tester.ensureVisible(find.text('مش دلوقتي'));
-      await tester.tap(find.text('مش دلوقتي'));
+      final sheetNotNow = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('مش دلوقتي'),
+      );
+      await tester.ensureVisible(sheetNotNow);
+      await tester.tap(sheetNotNow);
       await tester.pumpAndSettle();
       expect(find.text('قهوة 40'), findsOneWidget);
       expect(api.paths, isNot(contains('ai.parseExpense')));

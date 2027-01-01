@@ -440,7 +440,7 @@ void main() {
       expect(phone.app.container.read(currentMonthProvider).value, month);
       expect(phone.app.container.read(salaryDayProvider).value, 25);
       phone.api.offline = false;
-      await tester.tap(find.text('احفظ'), warnIfMissed: false);
+      expect(find.text('احفظ'), findsNothing);
       expect(
         await phone.asked(() => phone.pass(const Duration(seconds: 1))),
         isNot(contains('profile.updateSmartProfile')),

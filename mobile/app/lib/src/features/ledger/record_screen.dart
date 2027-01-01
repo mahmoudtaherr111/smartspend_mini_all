@@ -134,6 +134,9 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                         ),
                         const ActiveBusinessBanner(),
                         const MonthSummaryCard(),
+                        const CaptureNotices(),
+                        const OutboxSection(),
+                        const CommitmentsQuickCard(),
                         PaydayPromptCard(
                           hasEntries:
                               recent.value?.entries
@@ -143,9 +146,6 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                                   .isNotEmpty ??
                               false,
                         ),
-                        const CaptureNotices(),
-                        const OutboxSection(),
-                        const CommitmentsQuickCard(),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

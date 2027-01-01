@@ -882,7 +882,10 @@ export async function devicesOf(people: Array<{ userId: number; userType: string
 }
 
 /** Sends each person their own push, written in Arabic, in the language of their app. */
-export async function sendPushToPeople(items: Array<Omit<PushContent, "lang"> & { userId: number; userType: string }>): Promise<DeliveryReport> {
+export async function sendPushToPeople(
+  items: Array<Omit<PushContent, "lang"> & { userId: number; userType: string }>,
+  options: { now?: Date } = {},
+): Promise<DeliveryReport> {
   const devices = await devicesOf(items);
   const reachable = items.filter((item) => devices.has(`${item.userType}:${item.userId}`));
   if (!reachable.length) return emptyDeliveryReport();
@@ -891,7 +894,7 @@ export async function sendPushToPeople(items: Array<Omit<PushContent, "lang"> & 
     const lang = languages.get(`${userType}:${userId}`) ?? "ar";
     const words = translateNotice(item, lang);
     return devices.get(`${userType}:${userId}`)!.map((sub) => ({ ...words, lang, sub }));
-  }));
+  }), options);
 }
 
 async function triggerTemplateNotificationsBatch(
