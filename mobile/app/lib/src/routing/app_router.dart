@@ -27,7 +27,6 @@ import '../features/commitments/commitments_screen.dart';
 import '../features/contacts/contacts_screen.dart';
 import '../features/export/export_screen.dart';
 import '../features/goals/goals_screen.dart';
-import '../features/infrastructure/app_update_screen.dart';
 import '../features/infrastructure/data_stored_screen.dart';
 import '../features/infrastructure/terms_screen.dart';
 import '../features/ledger/record_screen.dart';
@@ -429,10 +428,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: NotificationSettingsScreen.path,
         builder: (context, state) => const NotificationSettingsScreen(),
-      ),
-      GoRoute(
-        path: AppUpdateScreen.path,
-        builder: (context, state) => const AppUpdateScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

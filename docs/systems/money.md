@@ -18,7 +18,7 @@ deals with, and the expense export. Saving a new item belongs to [Recording spen
 | Calendar tab | `src/components/dashboard/MonthlyCalendar.tsx` | Spending per day of the calendar month, and the items of a chosen day |
 | Ledger API | `api/expense-router.ts` (`expense.list`, `expense.searchTransactions`, `expense.getById`, `expense.update`, `expense.delete`, `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`) | Reads, edits and deletes items and computes the month and year figures |
 | Ledger writer | `api/services/ledger-writer.ts` | Adds, changes and removes a row with everything that moves with it (decision 0027) |
-| Shared entry contract & projection | `contracts/ledger-entry.ts`, `api/services/ledger-columns.ts` | One Zod definition of a ledger entry for create/update inputs and wire output, plus `entryColumns` / `entryExportColumns` (compact projection omitting `rawText`) / `entryStatsColumns` (compact projection for `expense.getMonthlyStats`) / `entryFullColumns` / `entrySearchColumnsOf` / `entryFreeTextValues` / `entrySearchTextValues` shared across list, search, stats, export, the finance semantic layer, explore and voice (including `placeHint` and `paymentMethod`); clarified items forward `placeHint` and `paymentMethod` too, and the mobile API and offline ledger store round-trip them alongside save/update while dropping stale cached read models without losing pending outbox or removal entries |
+| Shared entry contract & projection | `contracts/ledger-entry.ts`, `api/services/ledger-columns.ts` | One Zod definition of a ledger entry for create/update inputs and wire output, plus `entryColumns` / `entryExportColumns` (compact projection omitting `rawText`) / `entryFullColumns` / `entrySearchColumnsOf` / `entryFreeTextValues` / `entrySearchTextValues` shared across list, search, export, the finance semantic layer, explore and voice (including `placeHint` and `paymentMethod`); clarified items forward `placeHint` and `paymentMethod` too, and the mobile API and offline ledger store round-trip them alongside save/update while dropping stale cached read models without losing pending outbox or removal entries |
 | Daily rollups | `api/services/expense-rollups.ts`, `api/services/rollup-reconciliation.ts`, `api/jobs/rollup-reconciliation-job.ts#runRollupReconciliationJob` | Per-day totals kept in step with every write, and compared with the ledger every night |
 | Taxonomy migration | `api/jobs/taxonomy-migration-job.ts#runTaxonomyMigrationJob` | Moves stored rows still filed under an old category to the current taxonomy |
 | Financial month | `api/services/financial-month.ts#getFinancialMonthDayRange` | Month boundaries from a salary day, in Cairo business days |
@@ -120,20 +120,20 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   (`ledgerCacheTtl`); the year's figures likewise.
 - **Statistics** (`expense.getMonthlyStats`, cached the same way, for personal items or the active business):
   - totals and automated totals from the rollups, and the previous period's totals;
-  - category and subcategory breakdowns from the confirmed items, with their change from the previous period, and
-    likely recurring items (subscriptions, packages, instalments, internet, electricity);
+  - category breakdowns from the confirmed items (`categoryBreakdown` and `purposeBreakdown`), plus the most frequent
+    subcategory computed from the aggregated rows;
   - `purposeBreakdown` groups those same spending rows by stored purpose ids, with a group for each remaining
     legacy filing. Flutter uses it for the category list and passes its selector to `expense.list` for drilldown.
     The selector uses confirmed spending from the same personal or business ledger. The legacy breakdown is still
     available for clients using the original filing;
-  - spending per day, week of the month and weekday, and per Cairo hour from all of the month's items;
+  - spending per day and weekday from the daily rollups;
   - one comparison with the previous period (`compareWithMonthBefore` in `api/lib/month-comparison.ts`): a running month
     over the same number of days of both, a finished one whole, with both figures, which the mobile screen says in words;
-  - money sent to and received from each family member;
   - the daily average: the month's spending over the Cairo calendar days of the month so far, from its first day or
     from the user's first item when that is later (`dailyAverageDays` in `api/expense-router.ts`), so a clock change
     does not add a day;
-  - the month's items (the columns the charts read, up to `MONTH_ITEMS_BOUND`, 5,000).
+  - `count` mirrors `totalTxnCount` from the rollups; raw transaction rows and unused legacy breakdowns are not queried
+    or returned.
 - **Search** (`expense.searchTransactions`, `api/lib/ledger-search.ts`): standalone items of the user on which every word
   of the query is found, on the item or its linked bank fee: in the category, subcategory, description or original text,
   in the category's purpose name in Arabic or English, in the name of the person or wallet on it, or, for a number, as its

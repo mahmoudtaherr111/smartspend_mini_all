@@ -251,7 +251,7 @@ Then, per procedure:
   goals, contacts, sessions, staff second-step secrets (`staff_second_steps`), passkeys, the profile, logs, voice usage, live calls with their incidents and a wait for a free call line, the capture
   devices, consents, signals, events, monthly use, memory and pairs, the model's queue, the redacted message samples, a message an admin wrote to them alone, the cards and phrases it ignores, the
   WhatsApp messages sent to them, the messages they sent the assistant (`whatsapp_inbound`) and their WhatsApp link and consents, their commitments with their schedule items, overrides,
-  learned hints, sent reminders and questions, and referrals, and the assignments of their support
+  learned hints, sent reminders and questions, and referrals, the per-user token-limit and usage-reset rows in `system_settings` (invalidating the settings cache), and the assignments of their support
   tickets and, for a staff member, the tickets given to them; before migration 0049 there is no assignment table and
   that step is skipped)
   and then the identity row. `admin.deleteUser` and `profile.deleteMyAccount` call it, then

@@ -269,4 +269,64 @@ describe("mobile tRPC output contracts", () => {
     const recorded = JSON.parse(fs.readFileSync(fixturePath, "utf8")) as Record<string, unknown>;
     expect(Object.keys(recorded).sort()).toEqual(Object.keys(MOBILE_OUTPUT_PROCEDURES).sort());
   });
+
+  it("strips unread legacy fields from monthStatsOutputSchema", () => {
+    const parsed = monthStatsOutputSchema.parse({
+      totalExpense: 100,
+      totalIncome: 500,
+      dailyAverage: 10,
+      totalTxnCount: 2,
+      count: 2,
+      automatedExpense: 0,
+      automatedIncome: 0,
+      netFlow: 400,
+      firstEntryMonth: "2026-10",
+      categoryBreakdown: [],
+      purposeBreakdown: [],
+      dayTrend: [],
+      dayOfWeekTrend: [],
+      behavioralInsights: {
+        topSpendingDay: null,
+        mostRecurringExpense: null,
+        expenseChangePercent: null,
+        incomeChangePercent: null,
+        spendingIncreased: null,
+        comparison: { days: null, current: 100, previous: 0 },
+      },
+      comparativeAnalysis: {
+        previousMonth: { totalIncome: 0, totalExpense: 0, netFlow: 0 },
+        trend: "new",
+        categoryChanges: [],
+        subCategoryChanges: [],
+      },
+      items: [{ id: 1 }],
+      familyBreakdown: [{ person: "x" }],
+      subCategoryBreakdown: [],
+      hierarchicalBreakdown: [],
+      weekBreakdown: [],
+      hourTrend: [],
+      recurringBreakdown: [],
+      structuredMonthlyBreakdown: {},
+      purposePeriod: {},
+      topCategories: [],
+      highestDay: null,
+    });
+    for (const removed of [
+      "items",
+      "familyBreakdown",
+      "subCategoryBreakdown",
+      "hierarchicalBreakdown",
+      "weekBreakdown",
+      "hourTrend",
+      "recurringBreakdown",
+      "structuredMonthlyBreakdown",
+      "purposePeriod",
+      "topCategories",
+      "highestDay",
+    ]) {
+      expect(parsed).not.toHaveProperty(removed);
+    }
+    expect(parsed.comparativeAnalysis).not.toHaveProperty("categoryChanges");
+    expect(parsed.comparativeAnalysis).not.toHaveProperty("subCategoryChanges");
+  });
 });

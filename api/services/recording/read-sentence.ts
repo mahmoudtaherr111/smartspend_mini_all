@@ -45,7 +45,7 @@ import { recordAICostMetric } from "../ai-cost-policy";
 import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
-import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
+import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordRecordingRefusal, recordRefusalFromError, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
 import type { ParseDecision, ParseResponse, RecordedItem, UnderstandingTrace } from "./types";
 
 const log = createLogger("recording.read-sentence");
@@ -175,6 +175,7 @@ export function budgetReading(text: string, context: ReadingContext, settings: R
 /** Voice checks this switch before it pays for transcription. Count limits are checked while reserving. */
 export function assertSentenceAllowed(user: SentenceUser, settings: Record<string, string>): void {
   if (settings[`${planOf(user)}_ai_parse`] === "false") {
+    void recordRecordingRefusal(user, "feature_parse");
     throw new TRPCError({
       code: "FORBIDDEN",
       message: PARSE_OFF_MESSAGE,
@@ -391,15 +392,22 @@ async function readWithReservation(
   if (!input.gateChecked) assertSentenceAllowed(user, settings);
   const limits = recordingLimits(settings, user);
   if (input.captureContinuation && await countDailyAiRequests(user, "parse") >= limits.daily) {
+    await recordRecordingRefusal(user, "daily_recordings");
     throw new TRPCError({
       code: "FORBIDDEN",
       message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.`,
       cause: { limitKind: "daily_recordings" },
     });
   }
-  const budget = await assertAiBudget(user as AiUsageUser, "parse", estimateTokensFromText(text), settings, {
-    recordingQuality: true, ...(input.captureContinuation ? {} : { recordingBudget: { limit: limits.tokens, used: 0 } }),
-  });
+  let budget: AiBudget;
+  try {
+    budget = await assertAiBudget(user as AiUsageUser, "parse", estimateTokensFromText(text), settings, {
+      recordingQuality: true, ...(input.captureContinuation ? {} : { recordingBudget: { limit: limits.tokens, used: 0 } }),
+    });
+  } catch (error) {
+    if (!input.captureContinuation) await recordRefusalFromError(user, error);
+    throw error;
+  }
 
   const [context, businessId] = await Promise.all([contextLoad, businessLoad]);
   const resolvedRoutes = await resolveRoutes(planOf(user), settings);

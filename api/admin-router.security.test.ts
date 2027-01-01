@@ -299,6 +299,7 @@ describe("updateUserPlanV2 lock ordering", () => {
     const origTransaction = db.transaction;
     execute.mockImplementation(async (sql) => {
       if (!sql.startsWith("select ")) return { rows: [{ insertId: 1, affectedRows: 1 }] as unknown as unknown[][] };
+      if (sql.toLowerCase().includes("from `store_purchases`")) return { rows: [] };
       return { rows: [[42]] };
     });
     (db as unknown as { transaction: (fn: (tx: typeof db) => Promise<unknown>) => Promise<unknown> }).transaction =
@@ -314,5 +315,23 @@ describe("updateUserPlanV2 lock ordering", () => {
     } finally {
       db.transaction = origTransaction;
     }
+  });
+});
+
+describe("updateSettings mobile store URL guard", () => {
+  it("refuses enabling mobile_min_version without a valid https store URL", async () => {
+    const { invalidateSettingsCache } = await import("./lib/settings-cache");
+    invalidateSettingsCache();
+    execute.mockImplementation(async () => ({ rows: [] }));
+    const caller = adminRouter.createCaller(context("admin", "local"));
+    await expect(
+      caller.updateSettings({ mobile_min_version_android: "1.2.0" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      caller.updateSettings({ mobile_store_url_ios: "http://apps.apple.com/app/id1" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      caller.updateSettings({ mobile_min_version_android: "1.2.0", mobile_store_url_android: "not-a-url" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });

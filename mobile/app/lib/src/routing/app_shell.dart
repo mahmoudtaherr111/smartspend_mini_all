@@ -6,6 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../features/ai/voice/voice_call_bar.dart';
 import '../features/commitments/due_prompt.dart';
+import '../features/ledger/offline/outbox.dart';
 import '../features/limits/limits_api.dart';
 import '../features/more/more_screen.dart';
 import '../features/notifications/notification_providers.dart';
@@ -72,7 +73,9 @@ class AppShell extends ConsumerWidget {
     void Function(int) onSelected,
   ) {
     return Scaffold(
-      body: CommitmentPromptHost(child: navigationShell),
+      body: _OutboxSwitchNotice(
+        child: CommitmentPromptHost(child: navigationShell),
+      ),
       // A call the person went back from stays on a bar above the tabs.
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
@@ -109,5 +112,41 @@ class AppShell extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+/// Shows a one-time notice when signing in to a different account cleared unsent entries left by the previous one.
+class _OutboxSwitchNotice extends ConsumerStatefulWidget {
+  const _OutboxSwitchNotice({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_OutboxSwitchNotice> createState() =>
+      _OutboxSwitchNoticeState();
+}
+
+class _OutboxSwitchNoticeState extends ConsumerState<_OutboxSwitchNotice> {
+  int _shownCount = 0;
+
+  void _maybeShow(OutboxView? view) {
+    final dropped = view?.discardedFromOtherAccount ?? 0;
+    if (dropped <= 0 || dropped == _shownCount) return;
+    _shownCount = dropped;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      showSmartSpendNotice(context, l10n.outboxDiscardedOtherAccount(dropped));
+      ref.read(outboxProvider.notifier).acknowledgeDiscardedOtherAccount();
+      _shownCount = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(outboxProvider, (_, next) => _maybeShow(next.value));
+    final current = ref.watch(outboxProvider).value;
+    if ((current?.discardedFromOtherAccount ?? 0) > 0) _maybeShow(current);
+    return widget.child;
   }
 }

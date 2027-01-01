@@ -5,6 +5,13 @@ import { Button } from "@admin/kit/button";
 import { trpc } from "@admin/lib/trpc";
 import { LoadError, Loading, PageHeader } from "../ui/states";
 
+const REFUSAL_LABELS: Record<string, string> = {
+  daily_recordings: "حد اليوم",
+  monthly_recordings: "حد الشهر",
+  recording_tokens: "توكنز التسجيل",
+  feature_parse: "الميزة مقفولة",
+};
+
 const n = (value: number | null | undefined) => (value === null || value === undefined ? "—" : value.toLocaleString("en-US"));
 
 function ago(iso: string | null): string {
@@ -141,6 +148,23 @@ export function Today() {
         action={
           <Button asChild size="sm" variant="outline">
             <Link to="/ai/connectors">شوف الموصلات</Link>
+          </Button>
+        }
+      />,
+    );
+  }
+  if (d.recordingRefusalsDay && d.recordingRefusalsDay.total > 0) {
+    const breakdown = Object.entries(d.recordingRefusalsDay.byReason)
+      .map(([reason, total]) => `${REFUSAL_LABELS[reason] ?? reason}: ${n(total)}`)
+      .join("، ");
+    tasks.push(
+      <Task
+        key="recording-refusals"
+        icon={<CircleAlert className="size-5 text-amber-600" aria-hidden />}
+        text={`${n(d.recordingRefusalsDay.total)} تسجيل ذكي اترفض النهارده (${breakdown})`}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/people">افتح الناس</Link>
           </Button>
         }
       />,

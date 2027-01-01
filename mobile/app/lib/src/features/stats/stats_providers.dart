@@ -335,11 +335,12 @@ final debtsOverviewProvider = FutureProvider<DebtsOverview>((ref) async {
   );
 });
 
-/// Spending against the person's overall budget, or, without one, against their income (STA-04, GAP-15).
+/// Spending against the person's overall budget, or, without one, against their stated monthly income (STA-04, GAP-15).
 ///
 /// A budget describes only the cycle running now (`budget.list` takes no month), so it is compared only while the
-/// tab shows the current month; an earlier month is compared with income. A budget on one category is never taken
-/// for the overall one (`BudgetStatus.isOverall`), and a failure stays an error instead of a wrong fallback.
+/// tab shows the current month; an earlier month is compared with stated monthly income when present. A budget on one
+/// category is never taken for the overall one (`BudgetStatus.isOverall`), and recorded income is never used as a
+/// stand-in for a budget. A failure stays an error instead of a wrong fallback.
 final budgetComparisonProvider = FutureProvider<BudgetComparisonData>((
   ref,
 ) async {
@@ -377,10 +378,7 @@ final budgetComparisonProvider = FutureProvider<BudgetComparisonData>((
 
   final profile = await ref.watch(smartProfileSummaryProvider.future);
   final profileIncome = profile.monthlyIncome ?? 0;
-  final (num allocated, BudgetFallbackKind kind) = profileIncome > 0
-      ? (profileIncome, BudgetFallbackKind.profileIncome)
-      : (stats.income, BudgetFallbackKind.monthIncome);
-  if (allocated <= 0) {
+  if (profileIncome <= 0) {
     return BudgetComparisonData(
       allocated: 0,
       spent: spent,
@@ -391,12 +389,12 @@ final budgetComparisonProvider = FutureProvider<BudgetComparisonData>((
     );
   }
   return BudgetComparisonData(
-    allocated: allocated,
+    allocated: profileIncome,
     spent: spent,
-    remaining: allocated > spent ? allocated - spent : 0,
-    percentage: ((spent / allocated) * 100).round(),
-    isExceeded: spent > allocated,
-    fallbackKind: kind,
+    remaining: profileIncome > spent ? profileIncome - spent : 0,
+    percentage: ((spent / profileIncome) * 100).round(),
+    isExceeded: spent > profileIncome,
+    fallbackKind: BudgetFallbackKind.profileIncome,
   );
 });
 

@@ -101,18 +101,9 @@ export const previousMonthStatsOutputSchema = z.object({
   netFlow: moneyNumberSchema,
 });
 
-export const categoryChangeOutputSchema = z.object({
-  name: z.string(),
-  current: moneyNumberSchema,
-  previous: moneyNumberSchema,
-  changePercent: z.number().nullable(),
-});
-
 export const comparativeAnalysisOutputSchema = z.object({
   previousMonth: previousMonthStatsOutputSchema,
   trend: z.enum(["new", "up", "down", "flat"]).describe("smartspend:webOnly"),
-  categoryChanges: z.array(categoryChangeOutputSchema).describe("smartspend:webOnly"),
-  subCategoryChanges: z.array(categoryChangeOutputSchema).describe("smartspend:webOnly"),
 });
 
 export const monthStatsOutputSchema = z.object({
@@ -131,17 +122,6 @@ export const monthStatsOutputSchema = z.object({
   dayOfWeekTrend: z.array(weekdayTrendPointOutputSchema),
   behavioralInsights: behavioralInsightsOutputSchema,
   comparativeAnalysis: comparativeAnalysisOutputSchema,
-  structuredMonthlyBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
-  purposePeriod: z.unknown().optional().describe("smartspend:webOnly"),
-  subCategoryBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
-  topCategories: z.unknown().optional().describe("smartspend:webOnly"),
-  highestDay: z.unknown().optional().describe("smartspend:webOnly"),
-  weekBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
-  hourTrend: z.unknown().optional().describe("smartspend:webOnly"),
-  hierarchicalBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
-  familyBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
-  recurringBreakdown: z.unknown().optional().describe("smartspend:webOnly"),
-  items: z.unknown().optional().describe("smartspend:webOnly"),
 });
 
 export const yearlyMonthPointOutputSchema = z.object({

@@ -25,7 +25,7 @@ flowchart LR
     job_smart_activity_notifications["Job · smart-activity-notifications"]
     job_whatsapp_inbound["Job · whatsapp-inbound"]
     job_whatsapp_outbox["Job · whatsapp-outbox"]
-    router_adminWhatsapp["adminWhatsapp API · 7 procedures"]
+    router_adminWhatsapp["adminWhatsapp API · 8 procedures"]
     router_profile["profile API · 4 procedures"]
     router_whatsapp["whatsapp API · 4 procedures"]
   end
@@ -84,6 +84,7 @@ flowchart LR
   router_adminWhatsapp --> sys_accounts
   router_adminWhatsapp --> sys_platform
   router_adminWhatsapp -.-> tbl_local_users
+  router_adminWhatsapp -.-> tbl_users
   router_adminWhatsapp -.-> tbl_whatsapp_contacts
   router_adminWhatsapp ==> tbl_system_settings
   router_adminWhatsapp ==> tbl_whatsapp_messages
@@ -113,6 +114,7 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
+| `adminWhatsapp.getOpenConversations` | query | `adminProcedure` | `local_users`, `users`, `whatsapp_contacts` | — | `admin: WhatsApp` |
 | `adminWhatsapp.getOutboxLog` | query | `adminProcedure` | `whatsapp_messages` | — | `admin: WhatsApp` |
 | `adminWhatsapp.getSettings` | query | `adminProcedure` | — | — | `admin: WhatsApp` |
 | `adminWhatsapp.getStatus` | query | `adminProcedure` | `whatsapp_contacts`, `whatsapp_messages` | — | `admin: WhatsApp` |
@@ -148,15 +150,15 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
 | `in_app_notifications` | D | `notifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead` | `profile.getInAppNotifications` |
-| `local_users` | A | — | `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
+| `local_users` | A | — | `adminWhatsapp.getOpenConversations`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
 | `notification_logs` | E | `notifications` | `notifications` |
 | `notification_sends` | E | `notifications` | `notifications` |
 | `notification_templates` | A | `notifications` | `notifications` |
 | `push_subscriptions` | A | `notifications`, `profile.savePushSubscription` | `notifications`, `profile.savePushSubscription` |
 | `system_settings` | A | `adminWhatsapp.updateSettings` | — |
 | `user_profiles` | A | — | `notifications` |
-| `users` | A | — | `notifications` |
-| `whatsapp_contacts` | A | `whatsapp`, `whatsapp.setConsents` | `adminWhatsapp.getStatus`, `adminWhatsapp.sendDirectMessage`, `whatsapp`, `whatsapp.status` |
+| `users` | A | — | `adminWhatsapp.getOpenConversations`, `notifications` |
+| `whatsapp_contacts` | A | `whatsapp`, `whatsapp.setConsents` | `adminWhatsapp.getOpenConversations`, `adminWhatsapp.getStatus`, `adminWhatsapp.sendDirectMessage`, `whatsapp`, `whatsapp.status` |
 | `whatsapp_messages` | E | `adminWhatsapp.sendDirectMessage`, `whatsapp` | `adminWhatsapp.getOutboxLog`, `adminWhatsapp.getStatus`, `whatsapp` |
 
 ## Outside systems

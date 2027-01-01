@@ -124,6 +124,9 @@ class StatsScreen extends ConsumerWidget {
                 final MonthStats? value = stats.value;
                 if (value != null) {
                   if (value.isEmpty) {
+                    final currentYear = month != null
+                        ? month.split('-').first
+                        : ref.watch(cairoTodayProvider).year.toString();
                     return _Scrolling(
                       children: [
                         EmptyState(
@@ -135,6 +138,20 @@ class StatsScreen extends ConsumerWidget {
                           actionLabel: l10n.statsEmptyAction,
                           onAction: () => context.go(RecordScreen.path),
                         ),
+                        const SizedBox(height: SmartSpendSpacing.lg),
+                        GroupedSection(
+                          children: [
+                            GroupedRow(
+                              icon: Icons.wb_sunny_outlined,
+                              title: l10n.calSeasons,
+                              subtitle: l10n.calRamadanFeastsSchoolAndSummer,
+                              onTap: () => context.push(SeasonsScreen.path),
+                            ),
+                          ],
+                        ),
+                        const _DebtsOverviewSection(),
+                        _YearlyReviewSection(year: currentYear),
+                        const _SmartProfileSection(),
                       ],
                     );
                   }
@@ -548,9 +565,6 @@ class _BudgetComparisonSection extends ConsumerWidget {
       BudgetFallbackKind.profileIncome => AppLocalizations.of(
         context,
       ).monComparedWithYourRecordedMonthly,
-      BudgetFallbackKind.monthIncome => AppLocalizations.of(
-        context,
-      ).monComparedWithThisMonthS,
       BudgetFallbackKind.none => '',
     };
 

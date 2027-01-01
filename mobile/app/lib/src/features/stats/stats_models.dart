@@ -304,7 +304,7 @@ final class DebtsOverview {
 }
 
 /// Fallback source for budget comparison when no general budget exists (GAP-15).
-enum BudgetFallbackKind { budget, profileIncome, monthIncome, none }
+enum BudgetFallbackKind { budget, profileIncome, none }
 
 /// Month's spending vs budget or income fallback (STA-04, GAP-15).
 final class BudgetComparisonData {

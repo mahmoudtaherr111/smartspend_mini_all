@@ -25,7 +25,7 @@ flowchart LR
     job_cashflow_cutover["Job · cashflow-cutover"]
     job_cashflow_cutover_at_boot["Job · cashflow-cutover-at-boot"]
     job_seed_capture_catalog["Job · seed-capture-catalog"]
-    router_captureAdmin["captureAdmin API · 16 procedures"]
+    router_captureAdmin["captureAdmin API · 17 procedures"]
     router_capture["capture API · 24 procedures"]
   end
   subgraph g_modules["Code modules"]
@@ -193,6 +193,7 @@ flowchart LR
 | `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `admin: Subscriptions` |
 | `captureAdmin.simulate` | mutation | `adminProcedure` | — | — | `admin: MessageTest` |
 | `captureAdmin.syncSeed` | mutation | `adminProcedure` | — | — | `admin: Sources` |
+| `captureAdmin.timeline` | query | `adminProcedure` | — | — | `admin: Person` |
 | `captureAdmin.unknownSenders` | query | `adminProcedure` | `capture_signals` | — | `admin: UnknownSenders` |
 
 ## HTTP routes, WebSockets and scheduled jobs
