@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'remote_config.dart';
 
 /// App Info Sheet displaying version, build info, and update checks (FND-11, FND-13).
-class AppInfoSheet extends StatelessWidget {
+class AppInfoSheet extends ConsumerWidget {
   const AppInfoSheet({super.key});
 
   static Future<void> show(BuildContext context) {
@@ -17,10 +19,11 @@ class AppInfoSheet extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final version = ref.watch(installedVersionDisplayProvider).value;
 
     return Padding(
       padding: const EdgeInsets.all(SmartSpendSpacing.screen),
@@ -46,13 +49,15 @@ class AppInfoSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: SmartSpendSpacing.md),
                 Text(l10n.appTitle, style: textTheme.titleLarge),
-                const SizedBox(height: SmartSpendSpacing.xs),
-                Text(
-                  l10n.appInfoVersionValue('1.0.0+1'),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.mutedForeground,
+                if (version != null && version.isNotEmpty) ...[
+                  const SizedBox(height: SmartSpendSpacing.xs),
+                  Text(
+                    l10n.appInfoVersionValue(version),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -90,7 +95,7 @@ class AppInfoSheet extends StatelessWidget {
                     showLicensePage(
                       context: context,
                       applicationName: l10n.appTitle,
-                      applicationVersion: '1.0.0+1',
+                      applicationVersion: version,
                     );
                   },
                 ),

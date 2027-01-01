@@ -4988,12 +4988,6 @@ abstract class AppLocalizations {
   /// **'مقارنة بدخلك الشهري المسجل (مفيش ميزانية)'**
   String get monComparedWithYourRecordedMonthly;
 
-  /// No description provided for @monComparedWithThisMonthS.
-  ///
-  /// In ar, this message translates to:
-  /// **'مقارنة بدخل الشهر ده'**
-  String get monComparedWithThisMonthS;
-
   /// No description provided for @monBudgetAndSpending.
   ///
   /// In ar, this message translates to:
@@ -13789,6 +13783,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اتعدّلت العملية، واتظبط السداد المربوط على {count} التزامات (منهم «{title}» بـ {amount}).'**
   String editCommitmentsAdjusted(int count, String title, String amount);
+
+  /// Notice shown when another account signs in and unsent offline entries from the previous account are removed.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{شِلنا عملية واحدة كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} =2{شِلنا عمليتين كانوا مستنيين يتبعتوا على الحساب اللي قبله عشان مايتسجلوش هنا.} few{شِلنا {count} عمليات كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} many{شِلنا {count} عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} other{شِلنا {count} عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.}}'**
+  String outboxDiscardedOtherAccount(int count);
 }
 
 class _AppLocalizationsDelegate

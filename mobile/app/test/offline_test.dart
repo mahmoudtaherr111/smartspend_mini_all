@@ -1017,10 +1017,17 @@ void main() {
         ],
       );
       await app.pump(tester);
+      await tester.pumpAndSettle();
 
       expect(app.ledgerStore.ledger.outbox, isEmpty);
       expect(app.ledgerStore.ledger.accountKey, 'phone:42');
       expect(api.paths, isNot(contains('ai.parseExpense')));
+      expect(
+        find.text(
+          'شِلنا عملية واحدة كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

@@ -78,7 +78,7 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
-    tbl_more[("11 tables it only reads, listed under Data")]
+    tbl_more[("12 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_sends[("notification_sends")]
     tbl_notification_templates[("notification_templates")]
@@ -180,6 +180,7 @@ flowchart LR
   mod_api_routers -.-> tbl_capture_signals
   mod_api_routers -.-> tbl_more
   mod_api_routers -.-> tbl_notification_logs
+  mod_api_routers -.-> tbl_recording_requests
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -336,7 +337,7 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `appConfig.get` | query | `publicProcedure` | `in_app_notifications` | — | `app: AppUpdateScreen`, `app: DataStoredScreen`, `app: NetworkRetryBanner` |
+| `appConfig.get` | query | `publicProcedure` | `in_app_notifications` | — | `app: AppInfoSheet`, `app: AppUpdateScreen`, `app: DataStoredScreen` |
 | `clientReport.crash` | mutation | `publicProcedure` | — | — | `app: Bootstrap` |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -415,8 +416,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `profile_learning_events` | E | `jobs` | — |
 | `push_subscriptions` | A | `api-routers` | `api-routers`, `platform` |
 | `recording_activity_daily` | C | — | `api-routers` |
-| `recording_requests` | D | `jobs` | — |
+| `recording_requests` | D | `jobs` | `api-routers` |
 | `recording_source_daily` | C | — | `api-routers` |
+| `recording_usage_monthly` | C | — | `api-routers` |
 | `scheduled_cashflows` | C | `api-routers` | `api-routers` |
 | `scheduled_job_runs` | E | `jobs`, `platform` | `platform` |
 | `seo_pages` | A | — | `api-routers` |
@@ -427,7 +429,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `subscription_catalog` | A | `api-routers` | `api-routers` |
 | `support_assignments` | A | `api-routers` | `api-routers` |
 | `support_tickets` | A | `api-routers` | `api-routers` |
-| `system_settings` | A | `api-routers`, `jobs` | `api-routers`, `platform` |
+| `system_settings` | A | `api-routers`, `jobs` | `platform` |
 | `user_analytics` | E | `api-routers`, `jobs`, `platform` | `api-routers` |
 | `user_budgets` | C | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_businesses` | A | `api-routers` | `api-routers` |

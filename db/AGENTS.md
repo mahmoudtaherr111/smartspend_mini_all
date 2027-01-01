@@ -13,8 +13,9 @@ the pool and data retention.
 
 ## Adding or changing a table
 1. Define it in `schema.ts`. A user-owned table gets `user_id` (int) and `user_type` (`oauth` or `local`)
-   and an index that starts with both columns.
-2. Add its relations to `relations.ts`; user-owned tables relate to both `localUser` and `oauthUser`.
+   and an index that starts with both columns. (index on tables with both columns checked by
+   `tests/knowledge/architecture.test.ts` `user-tables-indexed`; marking a new user-owned table with both columns is unenforced)
+2. Add its relations to `relations.ts`; user-owned tables relate to both `localUser` and `oauthUser`. (unenforced)
 3. Give it a storage class in `table-classes.ts`; `tests/table-classes.test.ts` fails without one.
 4. If it holds user data, delete its rows in `api/services/user-purge-service.ts`. (checked by
    `tests/knowledge/architecture.test.ts` for tables with `user_id` and `user_type`)

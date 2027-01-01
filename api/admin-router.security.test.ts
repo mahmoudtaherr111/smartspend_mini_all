@@ -299,6 +299,7 @@ describe("updateUserPlanV2 lock ordering", () => {
     const origTransaction = db.transaction;
     execute.mockImplementation(async (sql) => {
       if (!sql.startsWith("select ")) return { rows: [{ insertId: 1, affectedRows: 1 }] as unknown as unknown[][] };
+      if (sql.toLowerCase().includes("from `store_purchases`")) return { rows: [] };
       return { rows: [[42]] };
     });
     (db as unknown as { transaction: (fn: (tx: typeof db) => Promise<unknown>) => Promise<unknown> }).transaction =

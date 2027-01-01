@@ -40,6 +40,13 @@ describe("release settings", () => {
     });
   }
 
+  it("keeps GOOGLE_IOS_CLIENT_ID optional until Sign in with Apple is enabled", () => {
+    const iosWorkflow = readFileSync(".github/workflows/ios-release.yml", "utf8");
+    expect(iosWorkflow).toContain("SIGN_IN_WITH_APPLE_ENABLED");
+    expect(iosWorkflow).toContain('if [ "$STORE_RUN" = "true" ] && [ -n "$GOOGLE_IOS_CLIENT_ID" ] && [ "$SIGN_IN_WITH_APPLE_ENABLED" != "true" ]');
+    expect(iosWorkflow).not.toMatch(/NAMES=\([^)]*GOOGLE_IOS_CLIENT_ID/);
+  });
+
   it("the server's proxy, certificate and address come from the same setting", () => {
     const compose = readFileSync("docker-compose.prod.yml", "utf8");
     expect(compose).toContain("APP_URL: https://${SMARTSPEND_DOMAIN:?");

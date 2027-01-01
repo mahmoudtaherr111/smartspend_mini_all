@@ -213,6 +213,14 @@ template. Decide these explicitly in production:
 | `SUPPORT_EMAIL` | The address shown on the public `/privacy` and `/delete-account` pages for someone who cannot sign in. Without it those pages name only the app. |
 | `SUPPORT_WHATSAPP` | A WhatsApp number (international digits, no `+`) shown with the address on the app's sign-in screen and password-reset sheet, and on the public pages. |
 | `SENTRY_DSN` | Error reporting: every error the server logs, a request or a job that fails, and the phone app's Dart errors (class, stack frames and screen only). Required by the production compose file. |
+| `WHATSAPP_CLOUD_ACCESS_TOKEN`, `WHATSAPP_CLOUD_PHONE_NUMBER_ID`, `WHATSAPP_CLOUD_WABA_ID`, `WHATSAPP_CLOUD_APP_SECRET`, `WHATSAPP_CLOUD_VERIFY_TOKEN`, `WHATSAPP_CLOUD_API_VERSION` | Meta WhatsApp Cloud API for verification codes, reports, reminders and the WhatsApp assistant. Without the token and phone number id nothing is sent; without the app secret and verify token the webhook refuses everything. Step-by-step setup (including Turnstile and `whatsapp_otp_enabled`): [whatsapp-owner-setup-ar.md](whatsapp-owner-setup-ar.md). |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_PUBSUB_AUDIENCE`, `GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT` | Google Play Developer API verification and Pub/Sub RTDN webhook authentication for Android subscriptions. |
+| `APPLE_STORE_BILLING_ENABLED`, `APPLE_BUNDLE_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_PRIVATE_KEY`, `STORE_TEST_ACCOUNTS` | Apple App Store Server API verification for iOS subscriptions and optional comma-separated sandbox/test accounts. |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Firebase Cloud Messaging (FCM) push notification delivery for mobile and web clients. |
+| `GROQ_API_KEY`, `FIREWORKS_API_KEY`, `NVIDIA_API_KEY` | Optional additional AI provider API keys alongside `GEMINI_API_KEY`. |
+| `ADMIN_ALLOWED_IPS`, `STAFF_SESSION_HOURS` | Optional IP/CIDR allowlist for `/admin` and staff procedures, and duration (1–24 h, default 8) of staff second-step verification. |
+| `SERVE_WEB_APP` | Default `false`. Set `true` only if serving a built parked website (`dist/public`). |
+| `LOG_SLOW_QUERIES`, `SLOW_QUERY_THRESHOLD_MS` | Logs SQL queries slower than the threshold (default `true`, `100` ms). |
 
 ## More than one instance
 State kept in process memory does not cross processes: the classification result cache, muscle memory and the

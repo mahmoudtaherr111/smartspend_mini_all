@@ -118,8 +118,13 @@ export function estimateTokensFromText(text: string): number {
   return arabicTokens + nonArabicTokens + Math.ceil(compact.split(/\s+/).length * 0.35);
 }
 
-function userLimitKey(user: AiUsageUser): string {
+export function userLimitKey(user: Pick<AiUsageUser, "id" | "type">): string {
   return `user_token_limit_${user.type}_${user.id}`;
+}
+
+/** Personal monthly token override for smart recording only (kept separate from the general AI budget). */
+export function userRecordingLimitKey(user: Pick<AiUsageUser, "id" | "type">): string {
+  return `user_recording_token_limit_${user.type}_${user.id}`;
 }
 
 /**
@@ -136,6 +141,38 @@ const OWN_ALLOWANCE_FAMILIES = ["voice", "chat", "whatsapp"] as const;
 /** The setting an admin's reset writes: `<Cairo month>:<last ledger id>`; only later rows of that month count. */
 export function generalUsageResetKey(user: Pick<AiUsageUser, "id" | "type">): string {
   return `user_token_reset_${user.type}_${user.id}`;
+}
+
+/**
+ * The setting an admin's reset writes for smart recording:
+ * `<Cairo month>:<Cairo day>:<requests>:<chargedTokens>:<dailyRequests>`.
+ * Only usage beyond that baseline counts for the rest of the month (and day for the daily floor).
+ */
+export function recordingUsageResetKey(user: Pick<AiUsageUser, "id" | "type">): string {
+  return `user_recording_reset_${user.type}_${user.id}`;
+}
+
+export function formatRecordingUsageReset(
+  month: string,
+  day: string,
+  usage: { requests: number; chargedTokens: number; daily: number },
+): string {
+  const safe = (value: number) => Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+  return `${month}:${day}:${safe(usage.requests)}:${safe(usage.chargedTokens)}:${safe(usage.daily)}`;
+}
+
+export function parseRecordingUsageReset(
+  value: string | undefined,
+  month: string,
+  day: string,
+): { requests: number; chargedTokens: number; daily: number } | null {
+  const match = /^(\d{4}-\d{2}):(\d{4}-\d{2}-\d{2}):(\d+):(\d+):(\d+)$/.exec(value ?? "");
+  if (!match || match[1] !== month) return null;
+  const requests = Number(match[3]);
+  const chargedTokens = Number(match[4]);
+  const daily = match[2] === day ? Number(match[5]) : 0;
+  if (![requests, chargedTokens, daily].every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
+  return { requests, chargedTokens, daily };
 }
 
 /** The ledger id after which this month's usage counts, when the admin reset it during this month. */

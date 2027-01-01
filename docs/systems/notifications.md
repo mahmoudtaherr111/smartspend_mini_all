@@ -245,7 +245,10 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   number, or a phone account whose number was proved (`phone_verified_at`), never an unproved phone account; explicit
   link commands are left to the link flow so they never bind a sender's identity to a prior account, and a different
   Meta identity (`bsuid`) writing from a known number is refused rather than overwriting the saved identity. The time
-  opens the 24-hour window. A sentence that means only stop (`consentAsk`: «STOP», «إلغاء الاشتراك», «إيقاف الرسايل» …)
+  opens the 24-hour window, which the console reads through `adminWhatsapp.getOpenConversations` and replies to through
+  `adminWhatsapp.sendDirectMessage` (by account or phone, matching `whatsapp_contacts.wa_number` and `bsuid` so linked
+  Google accounts and non-login numbers work; `phoneTail` masks numbers with a single `***` prefix, and only numeric
+  phone recipients are stored in `whatsapp_messages.recipient`). A sentence that means only stop (`consentAsk`: «STOP», «إلغاء الاشتراك», «إيقاف الرسايل» …)
   withdraws marketing consent alone; «إيقاف كل الرسايل» is answered with buttons and stops reports, reminders and offers
   once confirmed. Each is answered inside the window, and an everyday word such as «الغاء» goes to the assistant; while
   a draft waits, typing it cancels the draft, as the button does.

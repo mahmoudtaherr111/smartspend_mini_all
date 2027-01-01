@@ -9,12 +9,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "../atlas/lib/util";
+import { checkSettingDefaults } from "./setting-defaults";
 import type { RuleResult } from "./types";
 
-const AGENT_DOCS = ["AGENTS.md", "api/AGENTS.md", "api/lib/AGENTS.md", "src/AGENTS.md", "db/AGENTS.md"];
-const CLAUDE_FILES = ["CLAUDE.md", "api/CLAUDE.md", "api/lib/CLAUDE.md", "src/CLAUDE.md", "db/CLAUDE.md"];
+const AGENT_DOCS = [
+  "AGENTS.md",
+  "api/AGENTS.md",
+  "api/lib/AGENTS.md",
+  "src/AGENTS.md",
+  "db/AGENTS.md",
+  "mobile/AGENTS.md",
+];
+const CLAUDE_FILES = [
+  "CLAUDE.md",
+  "api/CLAUDE.md",
+  "api/lib/CLAUDE.md",
+  "src/CLAUDE.md",
+  "db/CLAUDE.md",
+  "mobile/CLAUDE.md",
+];
 const FIXED_DOCS = [
   "README.md",
+  "mobile/README.md",
   "docs/README.md",
   "docs/architecture/README.md",
   "docs/ar/README.md",
@@ -84,10 +100,15 @@ function symbolResolves(root: string, doc: string, reference: { file: string; sy
   return new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(fs.readFileSync(file, "utf8"));
 }
 
+/** Base directories for shorthand package-relative paths used in `mobile/` docs. */
+const MOBILE_SHORTHAND_ROOTS = ["mobile/app/lib/src", "mobile/packages/smartspend_ui"];
+
 function resolves(root: string, doc: string, reference: string): boolean {
-  return [path.join(root, path.dirname(doc), reference), path.join(root, reference)].some((candidate) =>
-    fs.existsSync(candidate),
-  );
+  const bases = [path.join(root, path.dirname(doc)), root];
+  if (doc.startsWith("mobile/")) {
+    for (const extra of MOBILE_SHORTHAND_ROOTS) bases.push(path.join(root, extra));
+  }
+  return bases.some((base) => fs.existsSync(path.join(base, reference)));
 }
 
 function checkDecisionsIndex(root: string): string[] {
@@ -231,6 +252,12 @@ export function checkDocs(root = REPO_ROOT): RuleResult[] {
       title: "mobile/README.md documents every workspace package listed in mobile/pubspec.yaml",
       fix: "Add the missing workspace member to the Layout table in mobile/README.md.",
       violations: checkMobileWorkspaceDocumented(root),
+    },
+    {
+      id: "system-setting-defaults",
+      title: "system pages state setting defaults that match api/lib/system-settings-registry.ts",
+      fix: "Update the stated default value in docs/systems/<id>.md (and docs/ar/systems/<id>.md) to match api/lib/system-settings-registry.ts, or remove the hard-coded default and point to the registry.",
+      violations: checkSettingDefaults(root),
     },
   ];
 }

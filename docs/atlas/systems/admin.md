@@ -40,7 +40,7 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
-    tbl_more[("18 tables it only reads, listed under Data")]
+    tbl_more[("20 tables it only reads, listed under Data")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
@@ -67,6 +67,7 @@ flowchart LR
   router_admin --> sys_accounts
   router_admin --> sys_ai_platform
   router_admin --> sys_bank_messages
+  router_admin --> sys_billing
   router_admin --> sys_money
   router_admin --> sys_notifications
   router_admin --> sys_platform
@@ -160,17 +161,17 @@ _None._
 | `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | `admin: Notifications` |
 | `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | `admin: Rules` |
 | `admin.getSettings` | query | `adminProcedure` | — | — | `admin: Operations`, `admin: SettingsEditor` |
-| `admin.resetUserTokens` | mutation | `adminProcedure` | `ai_token_ledgers` | `local_users`, `system_settings`, `users` | `admin: Person` |
+| `admin.resetUserTokens` | mutation | `adminProcedure` | `ai_token_ledgers`, `recording_requests`, `recording_usage_monthly` | `local_users`, `system_settings`, `users` | `admin: Person` |
 | `admin.resolveApiKeyError` | mutation | `adminProcedure` | — | — | `admin: Connectors` |
 | `admin.resolveClarification` | mutation | `adminProcedure` | — | `pending_clarifications` | `admin: Rules` |
 | `admin.revokeSession` | mutation | `adminProcedure` | — | — | `admin: Person` |
 | `admin.sendInstantNotification` | mutation | `adminProcedure` | — | — | `admin: Notifications` |
-| `admin.setUserTokenLimit` | mutation | `adminProcedure` | `system_settings` | `system_settings` | `admin: Person` |
+| `admin.setUserTokenLimit` | mutation | `adminProcedure` | — | `system_settings` | `admin: Person` |
 | `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
 | `admin.updateAiProvider` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | `admin: Connectors` |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `admin: Notifications` |
 | `admin.updateSettings` | mutation | `adminProcedure` | `capture_sources` | `system_settings` | `admin: Operations`, `admin: SettingsEditor` |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | `local_users`, `users` | `pro_subscriptions` | `admin: Person` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | `local_users`, `store_purchases`, `users` | `pro_subscriptions`, `system_settings` | `admin: Person` |
 | `admin.updateUserRole` | mutation | `adminProcedure` | — | — | `admin: Person` |
 | `admin.validateApiKey` | mutation | `adminProcedure` | — | — | `admin: Connectors` |
 | `adminConsole.aiCalls` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | `admin: AiCalls` |
@@ -183,7 +184,7 @@ _None._
 | `adminConsole.minVersionImpact` | query | `adminProcedure` | — | — | `admin: VersionGuard` |
 | `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | `admin: Money` |
 | `adminConsole.monthlyEconomics` | query | `adminProcedure` | `ai_cost_monthly`, `ai_token_ledgers`, `expense_daily_rollups`, `store_purchases`, `whatsapp_messages` | — | `admin: Money` |
-| `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | `admin: Person`, `admin: VoiceOverrides` |
+| `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `user_analytics`, `users` | — | `admin: Person`, `admin: VoiceOverrides` |
 | `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | `admin: Person` |
 | `adminConsole.planCounts` | query | `adminProcedure` | `local_users`, `users` | — | `admin: Plans` |
 | `adminConsole.promptCache` | query | `adminProcedure` | — | — | `admin: ClassificationTools` |
@@ -194,7 +195,7 @@ _None._
 | `adminConsole.settingsCatalog` | query | `adminProcedure` | — | — | `admin: AllSettings` |
 | `adminConsole.status` | query | `adminProcedure` | — | — | `admin: Status`, `admin: Today` |
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `users` | — | `admin: Support` |
-| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `local_users`, `recording_activity_daily`, `store_purchases`, `support_tickets`, `users` | — | `admin: Today` |
+| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `capture_ai_days`, `local_users`, `recording_activity_daily`, `store_purchases`, `support_tickets`, `user_analytics`, `users` | — | `admin: Person`, `admin: Today` |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | `classification_logs` | — | `admin: ClassificationTools` |
 | `ads.click` | mutation | `authedProcedure` | `ads` | `ad_clicks`, `ads` | `app: SponsoredCard` |
 | `ads.create` | mutation | `adminProcedure` | — | `ads` | `admin: Ads` |
@@ -260,16 +261,18 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
 | `pro_subscriptions` | A | `admin.updateUserPlanV2` | `adminConsole.money`, `adminConsole.person` |
 | `recording_activity_daily` | C | — | `adminConsole.growth`, `adminConsole.today` |
+| `recording_requests` | D | — | `admin.resetUserTokens` |
 | `recording_source_daily` | C | — | `adminConsole.growth` |
+| `recording_usage_monthly` | C | — | `admin.resetUserTokens` |
 | `seo_pages` | A | — | `seo.getPage` |
 | `sessions` | D | — | `adminConsole.person` |
 | `staff_second_steps` | A | `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.resetForStaff`, `staffAccess.verify` | `staffAccess.beginSetup`, `staffAccess.confirmSetup`, `staffAccess.status`, `staffAccess.verify` |
 | `store_events` | E | — | `adminConsole.money` |
-| `store_purchases` | A | — | `adminConsole.growth`, `adminConsole.money`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.today` |
+| `store_purchases` | A | — | `admin.updateUserPlanV2`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.monthlyEconomics`, `adminConsole.person`, `adminConsole.today` |
 | `support_assignments` | A | `support.assign` | `adminConsole.supportTeam`, `support.listAll` |
 | `support_tickets` | A | `support.close`, `support.create`, `support.respond` | `adminConsole.person`, `adminConsole.today`, `support.assign`, `support.close`, `support.listAll`, `support.listMine`, `support.respond` |
-| `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings` | `admin.setUserTokenLimit` |
-| `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth` |
+| `system_settings` | A | `admin.resetUserTokens`, `admin.setUserTokenLimit`, `admin.updateSettings`, `admin.updateUserPlanV2` | — |
+| `user_analytics` | E | `analytics.trackEvent` | `adminConsole.growth`, `adminConsole.person`, `adminConsole.today` |
 | `user_correction_rules` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `user_dictionaries` | F | `admin.deleteLearnedRule` | `admin.deleteLearnedRule`, `admin.getLearnedRules` |
 | `users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `admin.updateUserPlanV2`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.planCounts`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `export.allUsers`, `support.assign`, `support.listAll` |

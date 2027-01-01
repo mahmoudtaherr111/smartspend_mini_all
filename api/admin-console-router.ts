@@ -3,7 +3,7 @@ import { z } from "zod";
 import { promptCacheBreakEvenPerHour } from "../contracts/ai-models";
 import { BILLING_PLANS } from "../contracts/plans";
 import { APP_VERSION } from "../contracts/app-version";
-import { PAYING_STATES, RENEWAL_MARGIN_MS } from "./lib/store-billing/entitlement";
+import { PAYING_STATES, RENEWAL_MARGIN_MS, entitlementForStoreProduct, grantsAccess, type EntitlementState } from "./lib/store-billing/entitlement";
 import {
   aiCostMonthly,
   aiTokenLedgers,
@@ -25,11 +25,20 @@ import {
   users,
   whatsappMessages,
 } from "../db/schema";
+import { hasAiConsent } from "./lib/ai-consent";
 import { cachedInputShareSince, generalCostUsdSince, voiceCostUsdSince } from "./lib/ai-ledger";
 import { captureDailyCaps } from "./lib/capture/model-reader";
 import { arabicToEnglishNumbers } from "./lib/text-normalizer";
 import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
-import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import {
+  asPlan,
+  getMonthlyGeneralUsage,
+  parseSafeInt,
+  recordingOutputCap,
+  resolvePlanTokenLimit,
+  userLimitKey,
+  userRecordingLimitKey,
+} from "./lib/ai-usage-policy";
 import { changedAfterAutoSave } from "./services/recording/auto-save-watch";
 import { paceOf } from "./lib/understanding/pace";
 import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
@@ -289,7 +298,7 @@ export const adminConsoleRouter = router({
         voiceCostToday = null;
       }
 
-      const [openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors] = await Promise.all([
+      const [openTickets, oldestTicket, failedCallsHour, callsHour, unpricedCallsDay, keyErrors, recordingRefusalsDay] = await Promise.all([
         countOrNull(() => db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"))),
         db
           .select({ createdAt: supportTickets.createdAt })
@@ -313,6 +322,25 @@ export const adminConsoleRouter = router({
             .where(and(gte(aiTokenLedgers.createdAt, new Date(now.getTime() - DAY_MS)), aiCallUnpriced)),
         ),
         countOrNull(() => db.select({ count: count() }).from(apiKeyErrors).where(eq(apiKeyErrors.resolved, false))),
+        db
+          .select({
+            reason: sql<string>`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.reason')), 'unknown')`,
+            count: count(),
+          })
+          .from(userAnalytics)
+          .where(and(eq(userAnalytics.event, "recording_refused"), gte(userAnalytics.createdAt, today)))
+          .groupBy(sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.reason')), 'unknown')`)
+          .then((rows) => {
+            const byReason: Record<string, number> = {};
+            let total = 0;
+            for (const row of rows) {
+              const n = Number(row.count ?? 0);
+              total += n;
+              byReason[row.reason] = n;
+            }
+            return { total, byReason };
+          })
+          .catch(() => null),
       ]);
 
       const latestCall = await db
@@ -339,6 +367,7 @@ export const adminConsoleRouter = router({
         callsHour,
         unpricedCallsDay,
         unresolvedKeyErrors: keyErrors,
+        recordingRefusalsDay,
         latestAiCallAt: latestCall ? new Date(latestCall).toISOString() : null,
       };
     });
@@ -471,7 +500,9 @@ export const adminConsoleRouter = router({
     const monthStart = businessMonthRange().start;
 
     const recordingOwner = { id: input.id, type: input.type, plan: profile.plan ?? undefined };
-    const [recent, totals, monthCount, aiMonth, aiCalls, devices, captures, purchases, manualSubscriptions, tickets, recordingUsage, settings] = await Promise.all([
+    const now = new Date();
+    const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
+    const [recent, totals, monthCount, aiMonth, aiCalls, devices, captures, purchases, manualSubscriptions, tickets, settings, recentRefusals, aiConsentGranted] = await Promise.all([
       db
         .select({
           id: expenses.id,
@@ -523,7 +554,14 @@ export const adminConsoleRouter = router({
         .orderBy(desc(sessions.createdAt))
         .limit(20),
       db
-        .select({ platform: captureDevices.platform, appVersion: captureDevices.appVersion, lastSeenAt: captureDevices.lastSeenAt, health: captureDevices.health })
+        .select({
+          platform: captureDevices.platform,
+          appVersion: captureDevices.appVersion,
+          lastSeenAt: captureDevices.lastSeenAt,
+          lastHeartbeatAt: captureDevices.lastHeartbeatAt,
+          silentNoticeAt: captureDevices.silentNoticeAt,
+          health: captureDevices.health,
+        })
         .from(captureDevices)
         .where(and(mine(captureDevices), isNull(captureDevices.revokedAt))),
       db
@@ -550,14 +588,118 @@ export const adminConsoleRouter = router({
         .where(mine(supportTickets))
         .orderBy(desc(supportTickets.createdAt))
         .limit(10),
-      getRecordingUsage(recordingOwner),
       getSystemSettings().catch(() => ({} as Record<string, string>)),
+      db
+        .select({
+          createdAt: userAnalytics.createdAt,
+          reason: sql<string>`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.reason')), 'unknown')`,
+        })
+        .from(userAnalytics)
+        .where(and(mine(userAnalytics), eq(userAnalytics.event, "recording_refused"), gte(userAnalytics.createdAt, weekAgo)))
+        .orderBy(desc(userAnalytics.createdAt))
+        .limit(50)
+        .catch(() => [] as { createdAt: Date; reason: string }[]),
+      hasAiConsent({ id: input.id, type: input.type }),
     ]);
 
-    const overrideLimit = parseSafeInt(settings[`user_token_limit_${input.type}_${input.id}`], -1);
+    const recordingUsage = await getRecordingUsage(recordingOwner, now, settings);
+    const recLimits = recordingLimits(settings, recordingOwner);
+    const overrideLimit = parseSafeInt(settings[userLimitKey(recordingOwner)], -1);
+    const recordingOverrideLimit = parseSafeInt(settings[userRecordingLimitKey(recordingOwner)], -1);
+    const userPlan = asPlan(profile.plan ?? undefined);
     const effectiveTokenLimit =
-      overrideLimit >= 0 ? overrideLimit : resolvePlanTokenLimit(settings, asPlan(profile.plan));
-    const generalUsedThisMonth = await getMonthlyGeneralUsage({ id: input.id, type: input.type }, settings);
+      overrideLimit >= 0 ? overrideLimit : resolvePlanTokenLimit(settings, userPlan);
+    const generalUsedThisMonth = await getMonthlyGeneralUsage({ id: input.id, type: input.type }, settings, now);
+
+    const planRank: Record<"free" | "pro" | "ultra", number> = { free: 0, pro: 1, ultra: 2 };
+    let activeStoreSubscription: {
+      store: string;
+      product: string;
+      status: string;
+      plan: "pro" | "ultra";
+      expiresAt: Date;
+    } | null = null;
+    for (const purchase of purchases) {
+      if (purchase.isTest || !(purchase.expiresAt instanceof Date)) continue;
+      if (!grantsAccess(purchase.status as EntitlementState, purchase.expiresAt, now)) continue;
+      const storePlan = entitlementForStoreProduct(purchase.product);
+      if (!activeStoreSubscription || planRank[storePlan] > planRank[activeStoreSubscription.plan]) {
+        activeStoreSubscription = {
+          store: purchase.store,
+          product: purchase.product,
+          status: purchase.status,
+          plan: storePlan,
+          expiresAt: purchase.expiresAt,
+        };
+      }
+    }
+
+    const blockedReasons: { kind: string; label: string }[] = [];
+    if (!aiConsentGranted) {
+      blockedReasons.push({ kind: "ai_consent", label: "ما وافقش على قراءة الذكاء الاصطناعي لبياناته (الموافقة مقفولة)" });
+    }
+    if (settings.ai_off_parse === "true" || settings[`${userPlan}_ai_parse`] === "false" || recLimits.tokens === 0) {
+      blockedReasons.push({
+        kind: "feature_parse",
+        label:
+          settings.ai_off_parse === "true"
+            ? "التسجيل الذكي مقفول على مستوى النظام دلوقتي"
+            : "التسجيل الذكي مقفول على باقته دلوقتي",
+      });
+    }
+    if (recLimits.daily > 0 && recordingUsage.daily >= recLimits.daily) {
+      blockedReasons.push({ kind: "daily_recordings", label: `وصل لحد التسجيلات اليومية (${recordingUsage.daily} / ${recLimits.daily})` });
+    }
+    if (recLimits.monthly > 0 && recordingUsage.requests >= recLimits.monthly) {
+      blockedReasons.push({ kind: "monthly_recordings", label: `وصل لحد التسجيلات الشهرية (${recordingUsage.requests} / ${recLimits.monthly})` });
+    }
+    if (recLimits.tokens > 0 && recordingUsage.chargedTokens + recordingUsage.reservedTokens >= recLimits.tokens) {
+      blockedReasons.push({ kind: "recording_tokens", label: "خلص توكنز التسجيل الذكي الشهر ده" });
+    }
+    if (effectiveTokenLimit === 0 || (effectiveTokenLimit > 0 && generalUsedThisMonth >= effectiveTokenLimit)) {
+      blockedReasons.push({ kind: "ai_tokens", label: "خلص رصيد توكنز الذكاء العام الشهر ده (الإيصالات والأهداف والتقارير)" });
+    }
+    const captureDevicesWithState = captures.map((device) => {
+      const report =
+        device.health && typeof device.health === "object"
+          ? (device.health as { access?: unknown; listenerSeenAt?: unknown })
+          : null;
+      const listenerAt =
+        typeof report?.listenerSeenAt === "string" ? Date.parse(report.listenerSeenAt) : Number.NaN;
+      const asleep = Number.isFinite(listenerAt) && now.getTime() - listenerAt > DAY_MS;
+      const lastBeat = device.lastHeartbeatAt ?? device.lastSeenAt;
+      const silent =
+        Boolean(device.silentNoticeAt) ||
+        (device.platform === "android" && lastBeat instanceof Date && now.getTime() - lastBeat.getTime() > 2 * DAY_MS);
+      const healthState =
+        report?.access === false
+          ? "permission_lost"
+          : asleep
+            ? "asleep"
+            : silent
+              ? "silent"
+              : report?.access === true
+                ? "ok"
+                : "unknown";
+      return { ...device, healthState };
+    });
+    const problemDevice = captureDevicesWithState.find(
+      (d) => d.healthState === "permission_lost" || d.healthState === "asleep" || d.healthState === "silent",
+    );
+    if (problemDevice) {
+      blockedReasons.push({
+        kind: "capture_device_silent",
+        label:
+          problemDevice.healthState === "permission_lost"
+            ? "صلاحية قراءة إشعارات البنك اتشالت من الموبايل"
+            : problemDevice.healthState === "asleep"
+              ? "خدمة قراءة إشعارات البنك نايمة على الموبايل"
+              : "موبايل رسايل البنك ساكت ومش بيبعت تقارير",
+      });
+    }
+
+    const refusalByReason: Record<string, number> = {};
+    for (const r of recentRefusals) refusalByReason[r.reason] = (refusalByReason[r.reason] ?? 0) + 1;
 
     return {
       type: input.type,
@@ -577,6 +719,7 @@ export const adminConsoleRouter = router({
         used: generalUsedThisMonth,
         limit: effectiveTokenLimit,
         hasCustomLimit: overrideLimit >= 0,
+        customLimit: overrideLimit >= 0 ? overrideLimit : null,
       },
       aiThisMonth: {
         calls: Number(aiMonth[0]?.calls ?? 0),
@@ -584,11 +727,24 @@ export const adminConsoleRouter = router({
         output: Number(aiMonth[0]?.output ?? 0),
         usd: Number(aiMonth[0]?.usd ?? 0),
       },
-      recordingThisMonth: { ...recordingUsage, limits: recordingLimits(settings, recordingOwner) },
+      recordingThisMonth: {
+        ...recordingUsage,
+        limits: recLimits,
+        hasCustomLimit: recordingOverrideLimit >= 0,
+        customLimit: recordingOverrideLimit >= 0 ? recordingOverrideLimit : null,
+      },
+      activeStoreSubscription,
+      blockedReasons,
+      recordingRefusals: {
+        total: recentRefusals.length,
+        byReason: refusalByReason,
+        lastAt: recentRefusals[0]?.createdAt ?? null,
+        lastReason: recentRefusals[0]?.reason ?? null,
+      },
       recent,
       aiCalls,
       devices: devices.map((device) => ({ ...device, ...readClient(device.userAgent) })),
-      captureDevices: captures,
+      captureDevices: captureDevicesWithState,
       purchases,
       manualSubscriptions,
       tickets,

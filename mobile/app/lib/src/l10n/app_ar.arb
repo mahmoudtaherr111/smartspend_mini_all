@@ -1463,7 +1463,6 @@
   "monSetABudget": "حدد ميزانية",
   "monOverallMonthlyBudget": "الميزانية الشهرية العامة",
   "monComparedWithYourRecordedMonthly": "مقارنة بدخلك الشهري المسجل (مفيش ميزانية)",
-  "monComparedWithThisMonthS": "مقارنة بدخل الشهر ده",
   "monBudgetAndSpending": "الميزانية والصرف",
   "monSpentP02": "صرفت: {p0}",
   "@monSpentP02": {
@@ -4253,6 +4252,13 @@
       "count": { "type": "int" },
       "title": { "type": "String" },
       "amount": { "type": "String" }
+    }
+  },
+  "outboxDiscardedOtherAccount": "{count, plural, =1{شِلنا عملية واحدة كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} =2{شِلنا عمليتين كانوا مستنيين يتبعتوا على الحساب اللي قبله عشان مايتسجلوش هنا.} few{شِلنا {count} عمليات كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} many{شِلنا {count} عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} other{شِلنا {count} عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.}}",
+  "@outboxDiscardedOtherAccount": {
+    "description": "Notice shown when another account signs in and unsent offline entries from the previous account are removed.",
+    "placeholders": {
+      "count": { "type": "int" }
     }
   }
 }

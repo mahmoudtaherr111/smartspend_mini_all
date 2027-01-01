@@ -51,10 +51,17 @@ final outboxProvider = AsyncNotifierProvider<Outbox, OutboxView>(Outbox.new);
 
 /// The outbox as screens show it.
 final class OutboxView {
-  const OutboxView({this.items = const [], this.recoveredBooking});
+  const OutboxView({
+    this.items = const [],
+    this.recoveredBooking,
+    this.discardedFromOtherAccount = 0,
+  });
 
   final List<OutboxItem> items;
   final SubmitSaved? recoveredBooking;
+
+  /// How many unsent entries belonging to another account were removed when this account signed in.
+  final int discardedFromOtherAccount;
 }
 
 /// What happened to a sentence the person just sent.
@@ -253,6 +260,9 @@ class Outbox extends AsyncNotifier<OutboxView> {
   /// Entries the person is taking back: no drain sends them meanwhile.
   final _takingBack = <String>{};
 
+  /// How many unsent entries from a different account were removed on sign-in, until the notice is shown.
+  int _discardedFromOtherAccount = 0;
+
   /// How many entries in a row the server failed on: two are its trouble, not theirs.
   int _errorsInARow = 0;
   int _failures = 0;
@@ -289,7 +299,10 @@ class Outbox extends AsyncNotifier<OutboxView> {
     if (ledger.outbox.any((item) => item.state == OutboxState.queued)) {
       unawaited(Future.microtask(flush));
     }
-    return OutboxView(items: ledger.outbox);
+    return OutboxView(
+      items: ledger.outbox,
+      discardedFromOtherAccount: _discardedFromOtherAccount,
+    );
   }
 
   /// Deletes the audio of voice notes that waited a day. Each stays in the list saying so, for the person to dismiss.
@@ -325,6 +338,8 @@ class Outbox extends AsyncNotifier<OutboxView> {
         final key = accountKeyOf(user);
         final ledger = await _local.snapshot();
         if (ledger.accountKey != null && ledger.accountKey != key) {
+          final discarded = ledger.outbox.length;
+          if (discarded > 0) _discardedFromOtherAccount = discarded;
           await _voiceStore.clearAll();
           await _local.wipe();
           _publish(const []);
@@ -584,6 +599,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
           OutboxView(
             items: state.value?.items ?? const [],
             recoveredBooking: outcome,
+            discardedFromOtherAccount: _discardedFromOtherAccount,
           ),
         );
       }
@@ -1292,6 +1308,25 @@ class Outbox extends AsyncNotifier<OutboxView> {
     ],
   );
 
-  void _publish(List<OutboxItem> items) =>
-      state = AsyncData(OutboxView(items: items));
+  /// Clears the notice count after the UI has told the person about removed entries from another account.
+  void acknowledgeDiscardedOtherAccount() {
+    if (_discardedFromOtherAccount == 0) return;
+    _discardedFromOtherAccount = 0;
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData(
+        OutboxView(
+          items: current.items,
+          recoveredBooking: current.recoveredBooking,
+        ),
+      );
+    }
+  }
+
+  void _publish(List<OutboxItem> items) => state = AsyncData(
+    OutboxView(
+      items: items,
+      discardedFromOtherAccount: _discardedFromOtherAccount,
+    ),
+  );
 }

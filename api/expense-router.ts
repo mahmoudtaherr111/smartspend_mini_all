@@ -18,7 +18,6 @@ import {
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { economicKindSql, spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
-import { entryStatsColumns } from "./services/ledger-columns";
 import { beforeCursor, encodeExpenseCursor, ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, parseExpenseCursor, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -140,9 +139,6 @@ async function loadBusinessCategoriesForUser(
 }
 
 const transactionTypeSchema = ledgerEntryTypeSchema;
-
-/** The most items one month's statistics load: far above a real month, a guard against abuse. */
-const MONTH_ITEMS_BOUND = 5000;
 
 const PERSON_EXPENSE_CATEGORIES = new Set([
   "العائلة",
@@ -631,18 +627,6 @@ export function dailyAverageDays(periodStart: Date, periodEnd: Date, firstEntry:
   const dayNumber = (value: Date) => Date.parse(`${businessDateKey(value)}T00:00:00Z`) / 86_400_000;
   const days = dayNumber(last) - dayNumber(from) + 1;
   return Number.isFinite(days) && days > 0 ? days : 1;
-}
-
-const CAIRO_HOUR_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Africa/Cairo",
-  hour: "numeric",
-  hourCycle: "h23",
-});
-
-function getCairoHour(d: Date): number {
-  const parts = CAIRO_HOUR_FORMATTER.formatToParts(d);
-  const hourPart = parts.find((p) => p.type === "hour");
-  return hourPart ? parseInt(hourPart.value, 10) % 24 : d.getUTCHours();
 }
 
 function escapeRegex(str: string): string {
@@ -2297,8 +2281,6 @@ export const expenseRouter = router({
         let totalTxnCount = 0;
 
         const dayMap: Record<string, number> = {};
-        const weekMap: Record<string, number> = {};
-        const hourMap: Record<number, number> = {};
         const dayOfWeekMap: Record<string, number> = {};
 
         const dayNames = [
@@ -2329,10 +2311,6 @@ export const expenseRouter = router({
 
           const d = new Date(dayStr);
           if (isValidDate(d)) {
-            const weekNum = Math.ceil(d.getDate() / 7);
-            const weekKey = `الأسبوع ${weekNum}`;
-            weekMap[weekKey] = (weekMap[weekKey] || 0) + exp;
-
             const dow = dayNames[d.getDay()];
             dayOfWeekMap[dow] = (dayOfWeekMap[dow] || 0) + exp;
           }
@@ -2389,36 +2367,6 @@ export const expenseRouter = router({
           }
         }
 
-        // The month's items, for the hour heatmap here and the budget and electronic-payment
-        // tabs on the client. Only the columns they read are loaded, so the whole month fits:
-        // the latest 200 used to be taken, which under-counted any busy month. The bound is
-        // a safety net far above a real month.
-        const items = await db
-          .select(entryStatsColumns)
-          .from(expenses)
-          .where(
-            and(
-              eq(expenses.userId, userId),
-              eq(expenses.userType, userType),
-              gte(expenses.date, currentPeriod.startUtc),
-              lt(expenses.date, currentPeriod.endUtc),
-              bizFilter === null
-                ? sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`
-                : eq(expenses.businessId, bizFilter),
-              sql`(${expenses.status} IS NULL OR ${expenses.status} = 'confirmed')`,
-            ),
-          )
-          .orderBy(desc(expenses.date))
-          .limit(MONTH_ITEMS_BOUND);
-
-        items.forEach((item) => {
-          const d = safeDate(item.date, currentPeriod.startUtc);
-          if (isValidDate(d)) {
-            const hour = getCairoHour(d);
-            hourMap[hour] = (hourMap[hour] || 0) + Number(item.amount);
-          }
-        });
-
       const categoryBreakdown = Object.entries(categoryMap).map(
         ([name, data]) => ({
           name,
@@ -2432,55 +2380,9 @@ export const expenseRouter = router({
         }),
       );
 
-      const subCategoryBreakdown = Object.entries(subCategoryMap)
-        .map(([name, data]) => ({
-          name,
-          value: data.value,
-          count: data.count,
-          avg: data.count > 0 ? Math.round(data.value / data.count) : 0,
-          percentage:
-            totalExpense > 0
-              ? Math.round((data.value / totalExpense) * 100)
-              : 0,
-        }))
-        .sort((a, b) => b.value - a.value);
-
-      // Build children directly from SQL-aggregated categoryRows (§3.2 / Requirement 7)
-      const categoryToChildren = new Map<string, Map<string, { value: number; count: number }>>();
-      for (const row of categoryRows) {
-        if (!row.subCategory || row.subCategory === "عام") continue;
-        const catName = normalizeStatsCategory(row.category);
-        const children = categoryToChildren.get(catName) ?? new Map();
-        const child = children.get(row.subCategory) ?? { value: 0, count: 0 };
-        child.value += Number(row.totalAmount || 0);
-        child.count += Number(row.count || 0);
-        children.set(row.subCategory, child);
-        categoryToChildren.set(catName, children);
-      }
-
       const sortedCategories = [...categoryBreakdown].sort(
         (a, b) => b.value - a.value,
       );
-      const hierarchicalBreakdown = sortedCategories.map((main) => ({
-        name: main.name,
-        value: main.value,
-        count: main.count,
-        children: [...(categoryToChildren.get(main.name) ?? [])].map(([name, { value, count }]) => ({
-          name, value, count,
-          avg: count > 0 ? Math.round(value / count) : 0,
-          percentage: totalExpense > 0 ? Math.round((value / totalExpense) * 100) : 0,
-        })).sort((a, b) => b.value - a.value),
-      }));
-
-      const recurringHints = subCategoryBreakdown
-        .filter(
-          (s) =>
-            s.count >= 2 &&
-            ["اشتراك", "باقات", "قسط", "إنترنت", "كهرباء"].some((k) =>
-              s.name.includes(k),
-            ),
-        )
-        .slice(0, 8);
 
       // Day trend (Income vs Expense) from daily rollups
       const cashFlowMap: Record<string, { expense: number; income: number }> = {};
@@ -2555,148 +2457,41 @@ export const expenseRouter = router({
         )
         .groupBy(...statsCategoryGroup);
 
-      const previousCategoryMap: Record<string, number> = {};
-      const previousSubCategoryMap: Record<string, number> = {};
-      for (const row of prevCategoryRows) {
-        const amt = Number(row.totalAmount || 0);
-        const categoryName = normalizeStatsCategory(row.category);
-        previousCategoryMap[categoryName] =
-          (previousCategoryMap[categoryName] || 0) + amt;
-        if (row.subCategory) {
-          previousSubCategoryMap[row.subCategory] =
-            (previousSubCategoryMap[row.subCategory] || 0) + amt;
-        }
-      }
-      const categoryChanges = sortedCategories.map((cat) => {
-        const previous = previousCategoryMap[cat.name] || 0;
-        return {
-          name: cat.name,
-          current: cat.value,
-          previous,
-          changePercent:
-            previous > 0
-              ? Math.round(((cat.value - previous) / previous) * 100)
-              : null,
-        };
-      });
-      const subCategoryChanges = subCategoryBreakdown.map((sub) => {
-        const previous = previousSubCategoryMap[sub.name] || 0;
-        return {
-          name: sub.name,
-          current: sub.value,
-          previous,
-          changePercent:
-            previous > 0
-              ? Math.round(((sub.value - previous) / previous) * 100)
-              : null,
-        };
-      });
-      const mostRecurringExpense =
-        subCategoryBreakdown.slice().sort((a, b) => b.count - a.count)[0] ||
-        null;
-
-      // Calculate family/friends peer-to-peer tracking (both incoming and outgoing)
-      const familyItems = await db
-        .select()
-        .from(expenses)
-        .where(
-          and(
-            eq(expenses.userId, userId),
-            eq(expenses.userType, userType),
-            gte(expenses.date, currentPeriod.startUtc),
-            lt(expenses.date, currentPeriod.endUtc),
-            bizFilter === null
-              ? sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`
-              : eq(expenses.businessId, bizFilter),
-            sql`(${expenses.status} IS NULL OR ${expenses.status} = 'confirmed')`,
-            eq(expenses.category, "العائلة"),
-          ),
-        )
-        .orderBy(desc(expenses.date));
-
-      const familyMap: Record<
-        string,
-        { spent: number; received: number; transactions: any[] }
-      > = {};
-      familyItems.forEach((item) => {
-        const person =
-          item.subCategory && item.subCategory !== "عام"
-            ? item.subCategory
-            : "شخص آخر";
-        if (!familyMap[person])
-          familyMap[person] = { spent: 0, received: 0, transactions: [] };
-
-        const amt = Number(item.amount);
-        if (item.type === "expense") {
-          familyMap[person].spent += amt;
-        } else if (item.type === "income") {
-          familyMap[person].received += amt;
-        }
-        familyMap[person].transactions.push(item);
-      });
-
-      const familyBreakdown = Object.entries(familyMap)
-        .map(([person, data]) => ({
-          person,
-          spent: data.spent,
-          received: data.received,
-          netBalance: data.received - data.spent, // Positive means they owe us / we received more. Negative means we owe them / we spent more.
-          transactions: data.transactions.sort(
-            (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-          ),
+      const mostRecurringEntry = Object.entries(subCategoryMap)
+        .map(([name, data]) => ({
+          name,
+          value: data.value,
+          count: data.count,
+          avg: data.count > 0 ? Math.round(data.value / data.count) : 0,
+          percentage:
+            totalExpense > 0
+              ? Math.round((data.value / totalExpense) * 100)
+              : 0,
         }))
-        .sort((a, b) => Math.abs(b.netBalance) - Math.abs(a.netBalance));
+        .sort((a, b) => b.count - a.count || b.value - a.value)[0] || null;
 
       return {
-        structuredMonthlyBreakdown: {
-          totalIncome,
-          totalExpense,
-          netFlow: totalIncome - totalExpense,
-          previousTotalIncome,
-          previousTotalExpense,
-          previousNetFlow,
-        },
         totalExpense,
         totalIncome,
         automatedExpense,
         automatedIncome,
         netFlow: totalIncome - totalExpense,
         totalTxnCount,
-        count: items.length,
+        count: totalTxnCount,
         dailyAverage,
         firstEntryMonth,
         categoryBreakdown: sortedCategories,
         purposeBreakdown: spendingPurposeBreakdown(categoryRows, prevCategoryRows),
-        purposePeriod: {
-          startDate: startDate.toISOString(),
-          endDate: new Date(endDate.getTime() - 1).toISOString(),
-          businessId: bizFilter ?? undefined,
-        },
-        subCategoryBreakdown,
-        topCategories: sortedCategories.slice(0, 5),
-        highestDay: highestDay
-          ? { date: highestDay[0], amount: highestDay[1] }
-          : null,
-        weekBreakdown: Object.entries(weekMap).map(([name, amount]) => ({
-          name,
-          amount,
-        })),
         dayTrend,
-        hourTrend: Object.entries(hourMap)
-          .map(([hour, amount]) => ({ hour: parseInt(hour), amount }))
-          .sort((a, b) => a.hour - b.hour),
         dayOfWeekTrend: Object.entries(dayOfWeekMap).map(([name, amount]) => ({
           name,
           amount,
         })),
-        hierarchicalBreakdown,
-        familyBreakdown,
-        recurringBreakdown: recurringHints,
         behavioralInsights: {
           topSpendingDay: highestDay
             ? { date: highestDay[0], amount: highestDay[1] }
             : null,
-          mostRecurringExpense,
+          mostRecurringExpense: mostRecurringEntry,
           expenseChangePercent,
           incomeChangePercent,
           spendingIncreased:
@@ -2710,8 +2505,6 @@ export const expenseRouter = router({
             totalExpense: previousTotalExpense,
             netFlow: previousNetFlow,
           },
-          categoryChanges,
-          subCategoryChanges,
           trend:
             expenseChangePercent === null
               ? "new"
@@ -2721,7 +2514,6 @@ export const expenseRouter = router({
                   ? "down"
                   : "flat",
         },
-        items,
       };
       });
     }),

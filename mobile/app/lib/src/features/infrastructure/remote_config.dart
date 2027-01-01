@@ -143,6 +143,19 @@ final installedVersionProvider = FutureProvider<String?>((ref) async {
   }
 });
 
+/// Version and build number as shown in About and licenses (e.g. `1.2.3+4`).
+final installedVersionDisplayProvider = FutureProvider<String?>((ref) async {
+  try {
+    final info = await PackageInfo.fromPlatform();
+    if (info.version.isEmpty) return null;
+    return info.buildNumber.isEmpty
+        ? info.version
+        : '${info.version}+${info.buildNumber}';
+  } on Object {
+    return null;
+  }
+});
+
 /// The configuration when this build is too old to use, otherwise null.
 final updateRequiredProvider = Provider<RemoteConfig?>((ref) {
   final config = ref.watch(remoteConfigProvider).value;

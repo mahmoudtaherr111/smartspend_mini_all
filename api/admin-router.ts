@@ -23,6 +23,9 @@ import {
   aiModels,
   aiTokenLedgers,
   adminAuditLogs,
+  recordingRequests,
+  recordingUsageMonthly,
+  storePurchases,
 } from "../db/schema";
 import { logAdminAction } from "./lib/admin-audit";
 import { parsePausedSources } from "./lib/capture/intake";
@@ -60,7 +63,16 @@ import {
 } from "./lib/system-settings-registry";
 import { BUILTIN_BASE_URLS } from "./lib/llm-provider-chain";
 import { purgeUserData } from "./services/user-purge-service";
-import { generalUsageResetKey } from "./lib/ai-usage-policy";
+import {
+  formatRecordingUsageReset,
+  generalUsageResetKey,
+  recordingUsageResetKey,
+  userLimitKey,
+  userRecordingLimitKey,
+} from "./lib/ai-usage-policy";
+import { PAYING_STATES, entitlementForStoreProduct, grantsAccess, type EntitlementState } from "./lib/store-billing/entitlement";
+
+const PLAN_RANK: Record<"free" | "pro" | "ultra", number> = { free: 0, pro: 1, ultra: 2 };
 
 
 function isMissingTableError(err: unknown, table: string): boolean {
@@ -156,6 +168,7 @@ export const adminRouter = router({
         await assertOtherAdminRemains({ userType, userId }, tx);
         await purgeUserData(tx, userId, userType);
       });
+      invalidateSettingsCache();
       // The rows are gone, but a principal resolved a minute ago is still cached: without this the deleted
       // account keeps answering for up to fifteen minutes.
       await invalidatePrincipal(userType, userId);
@@ -390,18 +403,51 @@ export const adminRouter = router({
         userType: z.enum(["oauth", "local"]),
         plan: z.enum(["free", "pro", "ultra"]),
         durationDays: z.number().int().min(1).max(3650).optional(),
+        clearTokenOverrides: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const now = new Date();
       const days = input.durationDays ?? 365;
       let afterCommit: (() => Promise<void>) | undefined;
+      let clearedOverrides = false;
 
       await db.transaction(async (tx) => {
         if (input.userType === "oauth") {
           await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("update");
         } else {
           await tx.select({ id: localUsers.id }).from(localUsers).where(eq(localUsers.id, input.userId)).for("update");
+        }
+        const activeStoreRows = await tx
+          .select({
+            store: storePurchases.store,
+            storeProductId: storePurchases.storeProductId,
+            status: storePurchases.status,
+            expiresAt: storePurchases.expiresAt,
+          })
+          .from(storePurchases)
+          .where(
+            and(
+              eq(storePurchases.userId, input.userId),
+              eq(storePurchases.userType, input.userType),
+              eq(storePurchases.isTest, false),
+              inArray(storePurchases.status, [...PAYING_STATES]),
+            ),
+          );
+        let highestStorePlan: "pro" | "ultra" | null = null;
+        for (const row of activeStoreRows) {
+          if (!(row.expiresAt instanceof Date)) continue;
+          if (!grantsAccess(row.status as EntitlementState, row.expiresAt, now)) continue;
+          const storePlan = entitlementForStoreProduct(row.storeProductId);
+          if (!highestStorePlan || PLAN_RANK[storePlan] > PLAN_RANK[highestStorePlan]) {
+            highestStorePlan = storePlan;
+          }
+        }
+        if (highestStorePlan && PLAN_RANK[input.plan] < PLAN_RANK[highestStorePlan]) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `الشخص ده عنده اشتراك متجر شغال على ${highestStorePlan === "ultra" ? "Ultra" : "Pro"}، والمتجر هو اللي بيحدد الباقة لحد ما يخلص أو يتلغي من هناك.`,
+          });
         }
         if (input.plan === "free") {
           await tx
@@ -439,12 +485,20 @@ export const adminRouter = router({
             transactionId: `admin_grant:${input.userType}:${input.userId}:${now.getTime()}`,
           });
         }
+        if (input.clearTokenOverrides) {
+          const owner = { id: input.userId, type: input.userType };
+          await tx
+            .delete(systemSettings)
+            .where(inArray(systemSettings.key, [userLimitKey(owner), userRecordingLimitKey(owner)]));
+          clearedOverrides = true;
+        }
         const invalidate = await setPlan(input.userType, input.userId, input.plan, {
           tx,
           deferInvalidation: true,
         });
         if (invalidate) afterCommit = invalidate;
       });
+      if (clearedOverrides) invalidateSettingsCache();
       await afterCommit?.();
 
       await logAdminAction(ctx, {
@@ -454,6 +508,7 @@ export const adminRouter = router({
         details: {
           newPlan: input.plan,
           durationDays: input.plan === "free" ? 0 : days,
+          clearedOverrides,
           userType: input.userType,
           userId: input.userId,
         },
@@ -475,19 +530,71 @@ export const adminRouter = router({
         .update(table)
         .set({ aiTokensUsed: 0 })
         .where(eq(table.id, input.userId));
+      const day = businessDateKey();
+      const month = day.slice(0, 7);
+      const owner = { id: input.userId, type: input.userType };
       // The monthly budget reads the ledger: from now on this month only rows after the newest one count.
-      const [last] = await db.select({ id: sql<number>`COALESCE(MAX(${aiTokenLedgers.id}), 0)` }).from(aiTokenLedgers);
-      const key = generalUsageResetKey({ id: input.userId, type: input.userType });
-      const value = `${businessDateKey().slice(0, 7)}:${Number(last?.id ?? 0)}`;
-      await db.insert(systemSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
+      const [[last], [recRow]] = await Promise.all([
+        db.select({ id: sql<number>`COALESCE(MAX(${aiTokenLedgers.id}), 0)` }).from(aiTokenLedgers),
+        db
+          .select({
+            requests: recordingUsageMonthly.requests,
+            chargedTokens: recordingUsageMonthly.chargedTokens,
+            currentDay: recordingUsageMonthly.currentDay,
+            dailyRequests: recordingUsageMonthly.dailyRequests,
+          })
+          .from(recordingUsageMonthly)
+          .where(
+            and(
+              eq(recordingUsageMonthly.userId, owner.id),
+              eq(recordingUsageMonthly.userType, owner.type),
+              eq(recordingUsageMonthly.month, month),
+            ),
+          )
+          .limit(1),
+      ]);
+      let daily = 0;
+      if (recRow) {
+        if (recRow.currentDay === day) {
+          daily = Number(recRow.dailyRequests);
+        } else {
+          const [dayRow] = await db
+            .select({ daily: count() })
+            .from(recordingRequests)
+            .where(
+              and(
+                eq(recordingRequests.userId, owner.id),
+                eq(recordingRequests.userType, owner.type),
+                eq(recordingRequests.month, month),
+                eq(recordingRequests.day, day),
+              ),
+            );
+          daily = Number(dayRow?.daily ?? 0);
+        }
+      }
+      const key = generalUsageResetKey(owner);
+      const value = `${month}:${Number(last?.id ?? 0)}`;
+      const recordingKey = recordingUsageResetKey(owner);
+      const recordingValue = formatRecordingUsageReset(month, day, {
+        requests: Number(recRow?.requests ?? 0),
+        chargedTokens: Number(recRow?.chargedTokens ?? 0),
+        daily,
+      });
+      await Promise.all([
+        db.insert(systemSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } }),
+        db
+          .insert(systemSettings)
+          .values({ key: recordingKey, value: recordingValue })
+          .onDuplicateKeyUpdate({ set: { value: recordingValue } }),
+      ]);
       invalidateSettingsCache();
       await logAdminAction(ctx, {
         action: "RESET_USER_TOKENS",
         targetType: "user",
         targetId: `${input.userType}:${input.userId}`,
-        details: { userId: input.userId, userType: input.userType },
+        details: { userId: input.userId, userType: input.userType, resetRecording: true },
       });
-      return { success: true, message: "تم إعادة تعيين التوكنز" };
+      return { success: true, message: "تم إعادة تعيين استهلاك الذكاء والتسجيل الذكي" };
     }),
 
   getClassificationQuality: adminProcedure
@@ -539,34 +646,35 @@ export const adminRouter = router({
       z.object({
         userId: z.number(),
         userType: z.enum(["oauth", "local"]),
-        monthlyTokenLimit: z.number().min(0).max(10_000_000),
+        scope: z.enum(["general", "recording"]).default("general"),
+        monthlyTokenLimit: z.number().int().min(0).max(10_000_000).nullable(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const key = `user_token_limit_${input.userType}_${input.userId}`;
-      const existing = await db
-        .select()
-        .from(systemSettings)
-        .where(eq(systemSettings.key, key))
-        .limit(1);
-      if (existing[0]) {
-        await db
-          .update(systemSettings)
-          .set({ value: String(input.monthlyTokenLimit) })
-          .where(eq(systemSettings.key, key));
+      const owner = { id: input.userId, type: input.userType };
+      const key = input.scope === "recording" ? userRecordingLimitKey(owner) : userLimitKey(owner);
+      if (input.monthlyTokenLimit === null) {
+        await db.delete(systemSettings).where(eq(systemSettings.key, key));
       } else {
         await db
           .insert(systemSettings)
-          .values({ key, value: String(input.monthlyTokenLimit) });
+          .values({ key, value: String(input.monthlyTokenLimit) })
+          .onDuplicateKeyUpdate({ set: { value: String(input.monthlyTokenLimit) } });
       }
       invalidateSettingsCache();
       await logAdminAction(ctx, {
         action: "SET_USER_TOKEN_LIMIT",
         targetType: "user",
         targetId: `${input.userType}:${input.userId}`,
-        details: { limit: input.monthlyTokenLimit, userId: input.userId, userType: input.userType },
+        details: {
+          scope: input.scope,
+          limit: input.monthlyTokenLimit,
+          cleared: input.monthlyTokenLimit === null,
+          userId: input.userId,
+          userType: input.userType,
+        },
       });
-      return { success: true, key, limit: input.monthlyTokenLimit };
+      return { success: true, key, scope: input.scope, limit: input.monthlyTokenLimit };
     }),
 
   // ─── API Key Error Monitoring ───

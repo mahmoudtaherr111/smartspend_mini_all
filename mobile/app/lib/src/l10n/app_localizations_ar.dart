@@ -2857,9 +2857,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'مقارنة بدخلك الشهري المسجل (مفيش ميزانية)';
 
   @override
-  String get monComparedWithThisMonthS => 'مقارنة بدخل الشهر ده';
-
-  @override
   String get monBudgetAndSpending => 'الميزانية والصرف';
 
   @override
@@ -8029,5 +8026,22 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String editCommitmentsAdjusted(int count, String title, String amount) {
     return 'اتعدّلت العملية، واتظبط السداد المربوط على $count التزامات (منهم «$title» بـ $amount).';
+  }
+
+  @override
+  String outboxDiscardedOtherAccount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'شِلنا $count عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.',
+      many:
+          'شِلنا $count عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.',
+      few:
+          'شِلنا $count عمليات كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.',
+      two: 'شِلنا عمليتين كانوا مستنيين يتبعتوا على الحساب اللي قبله عشان مايتسجلوش هنا.',
+      one: 'شِلنا عملية واحدة كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.',
+    );
+    return '$_temp0';
   }
 }

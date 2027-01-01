@@ -2879,9 +2879,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Compared with your recorded monthly income (no budget set)';
 
   @override
-  String get monComparedWithThisMonthS => 'Compared with this month\'s income';
-
-  @override
   String get monBudgetAndSpending => 'Budget and spending';
 
   @override
@@ -8081,5 +8078,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String editCommitmentsAdjusted(int count, String title, String amount) {
     return 'Updated. Linked payments on $count commitments were adjusted ($title: $amount).';
+  }
+
+  @override
+  String outboxDiscardedOtherAccount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'We removed $count unsent entries from the previous account so they aren\'t recorded here.',
+      one: 'We removed 1 unsent entry from the previous account so it isn\'t recorded here.',
+    );
+    return '$_temp0';
   }
 }

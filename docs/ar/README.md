@@ -13,7 +13,7 @@
    والموديولات ومتغيرات البيئة. محدش بيكتبها بإيده؛ الأمر `npm run atlas` بيقرأ الكود ويكتبها من جديد.
 3. **خريطة LikeC4** في `docs/architecture/`. الجزء المتولّد منها في `docs/architecture/generated/`، وجنبه
    ملفات مكتوبة بإيد: السياق، والـviews، ومسارات السير، ووصف كل موديول في `docs/architecture/clusters.json`.
-4. **قواعد قصيرة للـagents** في `AGENTS.md`، ونسخة لكل فولدر في `api/` و`api/lib/` و`src/` و`db/`. كل قاعدة
+4. **قواعد قصيرة للـagents** في `AGENTS.md`، ونسخة لكل فولدر في `api/` و`api/lib/` و`src/` و`db/` و`mobile/`. كل قاعدة
    ليها فحص في `scripts/knowledge/` بيفشل لو القاعدة اتكسرت، ولو مفيش فحص مكتوب جنبها `unenforced`.
 
 ## إزاي كل ده بيتحدث لوحده
