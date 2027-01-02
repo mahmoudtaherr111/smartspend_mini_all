@@ -10,7 +10,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-31 24686ec2 | behind the English page | **none** | — | — | 3 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2027-01-02 9ba0b072 | behind the English page | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | 11 | — | — | 9 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2027-01-01 fe66c382 | 2027-01-01 fe66c382 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-31 24686ec2 | 2026-12-31 24686ec2 | 14 | — | — | 2 | 1 |
@@ -21,7 +21,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2027-01-01 e22770fa | 2026-12-31 6ce6a89d | 10 | — | — | 8 | — |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2027-01-01 e22770fa | 2027-01-01 7f4bc51d | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-31 56f31553 | 2026-12-31 a72d8595 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-31 24686ec2 | 2026-12-31 af62d2cb | 11 | — | — | — | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2027-01-02 9ba0b072 | 2026-12-31 af62d2cb | 11 | — | — | — | 5 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-26 132776d9 | 2026-12-26 132776d9 | 10 | — | — | 3 | 1 |
 
 

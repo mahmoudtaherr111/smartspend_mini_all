@@ -402,7 +402,7 @@
         "api/services/recording/auto-save-watch.ts": "aecd2dbfd21d",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "da1da9fea47a",
-        "api/services/recording/read-sentence.ts": "535a7da824c9",
+        "api/services/recording/read-sentence.ts": "e739d092860c",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "b79dda7802ba",
         "api/services/recording/speech.ts": "5a093bcde11f",
@@ -413,9 +413,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-31 24686ec2",
-      "arabic": "1f48095f4c14",
-      "arabicChecked": "2026-12-31 24686ec2"
+      "checked": "2027-01-02 9ba0b072",
+      "arabic": "c54535dcbfa7",
+      "arabicChecked": "2027-01-02 9ba0b072"
     },
     "insights": {
       "files": {
@@ -641,7 +641,7 @@
         "contracts/ledger-entry.ts": "3ea93eeb9f06",
         "contracts/ledger-movement.ts": "ec9f52ce671b",
         "contracts/market.ts": "a4620299ad38",
-        "contracts/mobile-outputs.ts": "94f2c4422d9d",
+        "contracts/mobile-outputs.ts": "8760183007f1",
         "contracts/notification-types.ts": "94a000f35fd2",
         "contracts/personas.ts": "db88c0f12f90",
         "contracts/plan-features.ts": "81311c018630",
@@ -660,7 +660,7 @@
         "db/sign-in.ts": "c2fd359309fb",
         "db/table-classes.ts": "3158af4e6226"
       },
-      "checked": "2026-12-31 24686ec2",
+      "checked": "2027-01-02 9ba0b072",
       "arabic": "bdbba3035f20",
       "arabicChecked": "2026-12-31 af62d2cb"
     },
