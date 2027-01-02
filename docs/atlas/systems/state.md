@@ -10,7 +10,7 @@ Bugs are what `npm run issues:sync` opens as GitHub issues by default (2 of 87 t
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2027-01-02 9ba0b072 | behind the English page | **none** | — | — | 3 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2027-01-02 9ba0b072 | 2027-01-02 9ba0b072 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-31 a72d8595 | 2026-12-31 a72d8595 | 11 | — | — | 9 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2027-01-01 fe66c382 | 2027-01-01 fe66c382 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-31 24686ec2 | 2026-12-31 24686ec2 | 14 | — | — | 2 | 1 |
