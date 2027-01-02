@@ -93,7 +93,12 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
 - «الدعم» (`admin/src/pages/Support.tsx`): the oldest waiting ticket first, how long each has waited, the person's
   message and any reply, and the reply box, 50 at a time with «هات كمان»; `support.listAll` orders the waiting ones from
   the oldest and every other view from the newest, and filters «اللي معايا» itself, so both reach every ticket; `support.listAll` and `support.respond` take `moderatorProcedure`, so
-  support moderators answer tickets and land on this page, while every other page stays with admins. An admin also
+  support moderators answer tickets and land on this page, while every other page stays with admins. Ticket owners can
+  append a follow-up on non-closed tickets with `support.followUp` (using a language-neutral `---` separator, keeping
+  earlier replies and reopening the ticket; closed tickets are rejected), and `support.respond` appends new replies
+  (capped at 5,000 characters per reply) instead of overwriting earlier ones; both `support.followUp` and
+  `support.respond` cap the accumulated UTF-8 text at 60,000 bytes before writing, and `support.create` trims input and
+  enforces minimum subject (3) and message (10) lengths with translated validation messages. An admin also
   closes a ticket (`support.close`, which refuses anyone but the ticket's owner or an admin).
 - «التشغيل» (`admin/src/pages/Operations.tsx`): the AI switches, the daily cost cap with what the active accounts would need of it (`adminConsole.aiCeilings`, kept ten minutes), and the mobile versions and store
   links, saved through `admin.updateSettings` from a bar that appears with the count of unsaved changes (and a

@@ -154,7 +154,7 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `capture.activity` | query | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: PendingCaptureSheet`, `app: RecordScreen` |
+| `capture.activity` | query | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: PendingCaptureSheet`, `app: RecordScreen` |
 | `capture.answer` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: PendingCaptureSheet` |
 | `capture.answerAtmCash` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
 | `capture.answerOwnPair` | mutation | `authedProcedure` | — | — | `app: TransactionDetailScreen` |
@@ -165,14 +165,14 @@ flowchart LR
 | `capture.ignore` | mutation | `authedProcedure` | — | — | `app: CaptureSettingsScreen` |
 | `capture.ignoreAccount` | mutation | `authedProcedure` | — | — | `app: NotMineSheet` |
 | `capture.ignoreTarget` | query | `authedProcedure` | — | — | `app: NotMineSheet` |
-| `capture.ignored` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
-| `capture.iosShortcuts` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: WalletDetailScreen` |
+| `capture.ignored` | query | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.iosShortcuts` | query | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: TransactionDetailScreen`, `app: WalletDetailScreen` |
 | `capture.nextQuestion` | mutation | `authedProcedure` | — | — | — |
-| `capture.pending` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
-| `capture.registerDevice` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
-| `capture.revokeDevice` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.pending` | query | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.registerDevice` | mutation | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.revokeDevice` | mutation | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
 | `capture.samePayments` | query | `authedProcedure` | — | — | `app: ReceiptReviewSheet`, `app: RecordScreen` |
-| `capture.setConsent` | mutation | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
+| `capture.setConsent` | mutation | `authedProcedure` | — | — | `app: AppUpdateScreen`, `app: BankCaptureCard`, `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: CaptureSettingsScreen`, `app: IosSetupScreen`, `app: NotMineSheet`, `app: PendingCaptureSheet`, `app: RecordScreen`, `app: WalletDetailScreen` |
 | `capture.setWalletKind` | mutation | `authedProcedure` | — | — | `app: CaptureOverviewCard`, `app: CaptureReviewScreen`, `app: PendingCaptureSheet` |
 | `capture.sources` | query | `authedProcedure` | — | — | `app: CaptureSettingsScreen`, `app: NotMineSheet`, `app: WalletDetailScreen`, `app: WalletForm` |
 | `capture.status` | query | `authedProcedure` | — | — | `app: BankCaptureCard`, `app: IosSetupScreen` |

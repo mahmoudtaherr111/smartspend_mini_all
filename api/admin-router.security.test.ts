@@ -317,3 +317,27 @@ describe("updateUserPlanV2 lock ordering", () => {
     }
   });
 });
+
+describe("updateSettings mobile store URL guard", () => {
+  it("refuses enabling mobile_min_version without a valid https store URL", async () => {
+    const { invalidateSettingsCache } = await import("./lib/settings-cache");
+    const clientPlatform = await import("./lib/client-platform");
+    const spy = vi.spyOn(clientPlatform, "minVersionImpact").mockResolvedValue({ platform: "android", newest: null, total: 0, stopped: 0 });
+    invalidateSettingsCache();
+    execute.mockImplementation(async () => ({ rows: [] }));
+    const caller = adminRouter.createCaller(context("admin", "local"));
+    try {
+      await expect(
+        caller.updateSettings({ mobile_min_version_android: "1.2.0" }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(
+        caller.updateSettings({ mobile_store_url_ios: "http://apps.apple.com/app/id1" }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(
+        caller.updateSettings({ mobile_min_version_android: "1.2.0", mobile_store_url_android: "not-a-url" }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

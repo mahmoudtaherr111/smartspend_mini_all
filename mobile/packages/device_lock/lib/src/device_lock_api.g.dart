@@ -560,4 +560,44 @@ class DeviceLockHostApi {
       isNullValid: true,
     );
   }
+
+  /// Milliseconds since boot including deep sleep, unaffected by wall-clock changes.
+  Future<int> elapsedRealtimeMs() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.device_lock.DeviceLockHostApi.elapsedRealtimeMs$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  /// Short hardware model label for telling devices apart in the signed-in devices list.
+  Future<String> deviceModel() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.device_lock.DeviceLockHostApi.deviceModel$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
+  }
 }

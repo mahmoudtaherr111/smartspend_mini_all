@@ -7,6 +7,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -168,6 +169,18 @@ class DeviceLockPlugin : FlutterPlugin, ActivityAware, DeviceLockHostApi {
 
     // The app allows no backup at all (android:allowBackup="false" in the app's manifest): nothing to exclude.
     override fun excludeFromBackup(paths: List<String>) {}
+
+    override fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()
+
+    override fun deviceModel(): String {
+        val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        if (model.isEmpty()) return manufacturer
+        if (manufacturer.isEmpty() || model.startsWith(manufacturer, ignoreCase = true)) {
+            return model
+        }
+        return "$manufacturer $model"
+    }
 
     private fun applyScreenProtection() {
         val activity = activity ?: return

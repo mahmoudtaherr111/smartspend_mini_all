@@ -70,7 +70,7 @@
     "admin": {
       "files": {
         "api/admin-console-router.ts": "2d545f2e2843",
-        "api/admin-router.ts": "4a919fcaf036",
+        "api/admin-router.ts": "ffc5f1f79d99",
         "api/ads-router.ts": "cb00922a2d9c",
         "api/ai-setup-router.ts": "3df4acb66acd",
         "api/analytics-router.ts": "530c55c52157",
@@ -80,12 +80,12 @@
         "api/export-router.ts#rest-of-file": "a420c0a006f2",
         "api/seo-router.ts": "6b05cb107991",
         "api/staff-access-router.ts": "14bd26871e55",
-        "api/support-router.ts": "37f4454a65bd",
+        "api/support-router.ts": "bd6e0ec5970a",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-31 56f31553",
-      "arabic": "65a94e706ffd",
-      "arabicChecked": "2026-12-31 56f31553"
+      "checked": "2027-01-01 e22770fa",
+      "arabic": "3fd4d8545aed",
+      "arabicChecked": "2027-01-01 7f4bc51d"
     },
     "ai-center": {
       "files": {
@@ -499,7 +499,7 @@
         "api/services/coach/matcher.ts": "5c59e2e7d938",
         "api/services/coach/plans.ts": "7a515f444d13",
         "api/services/coach/recording-narration.ts": "21924f74becb",
-        "api/services/coach/reminders.ts": "ba92b676d1ea",
+        "api/services/coach/reminders.ts": "b9de9d5134e9",
         "api/services/coach/schedule.ts": "f6e2c344098b",
         "api/services/debt-ledger.ts": "a160fb7d80ca",
         "api/services/expense-rollups.ts": "31fd7e408064",
@@ -540,7 +540,7 @@
         "src/pages/PlanPage.tsx": "f872697b68c0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-31 f221af72",
+      "checked": "2027-01-01 e22770fa",
       "arabic": "cb899910f685",
       "arabicChecked": "2026-12-31 f221af72"
     },
@@ -560,7 +560,7 @@
         "api/lib/whatsapp/outbox.ts": "7f97901f3f45",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "710d02b12fd0",
-        "api/notification-engine.ts": "fef009af1b3d",
+        "api/notification-engine.ts": "eeb818e7e888",
         "api/profile-router.ts#profile.getInAppNotifications": "0e7ee50f160f",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
@@ -571,7 +571,7 @@
         "api/whatsapp-router.ts": "a7f62e9670df",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-31 56f31553",
+      "checked": "2027-01-01 e22770fa",
       "arabic": "08e3dff235d6",
       "arabicChecked": "2026-12-31 6ce6a89d"
     },
@@ -602,7 +602,7 @@
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/ledger-version.ts": "7eb33c267af2",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "0cc996365b6a",
+        "api/lib/messages/english.ts": "09099755ebca",
         "api/lib/messages/translate.ts": "e986d73c49de",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",

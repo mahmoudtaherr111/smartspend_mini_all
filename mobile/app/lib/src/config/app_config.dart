@@ -24,7 +24,10 @@ final class AppConfig {
   /// Without `SMARTSPEND_API_URL`, a debug build calls the development server (`npm run dev`, port 3000) on the
   /// computer it runs from: 10.0.2.2 from the Android emulator, localhost from the iOS simulator. A release build
   /// without it refuses to start, so a store build can never point at a development machine.
-  factory AppConfig.fromEnvironment({String appVersion = ''}) {
+  factory AppConfig.fromEnvironment({
+    String appVersion = '',
+    String deviceModel = '',
+  }) {
     const environment = String.fromEnvironment(
       'SMARTSPEND_ENV',
       defaultValue: 'development',
@@ -41,6 +44,7 @@ final class AppConfig {
       googleIosClientId: const String.fromEnvironment('GOOGLE_IOS_CLIENT_ID'),
       turnstileSiteKey: const String.fromEnvironment('TURNSTILE_SITE_KEY'),
       appVersion: appVersion,
+      deviceModel: deviceModel,
     );
   }
 
@@ -54,6 +58,7 @@ final class AppConfig {
     String googleIosClientId = '',
     String turnstileSiteKey = '',
     String appVersion = '',
+    String deviceModel = '',
   }) {
     if (apiUrl.isEmpty && isReleaseBuild) {
       throw StateError(
@@ -67,13 +72,22 @@ final class AppConfig {
     if (isReleaseBuild && uri.scheme != 'https') {
       throw StateError('A release build talks to the API over HTTPS only.');
     }
+    final cleanModel = deviceModel
+        .replaceAll(RegExp(r'[^A-Za-z0-9._,\- ]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final boundedModel = cleanModel.length > 40
+        ? cleanModel.substring(0, 40).trim()
+        : cleanModel;
+    final baseAgent = appVersion.isEmpty
+        ? 'SmartSpend-Mobile ($platform; $environment)'
+        : 'SmartSpend-Mobile ($platform; $environment; $appVersion)';
     return AppConfig(
       environment: environment,
       apiBaseUri: uri,
-      // The server counts people by platform and version from this (api/lib/client-platform.ts).
-      userAgent: appVersion.isEmpty
-          ? 'SmartSpend-Mobile ($platform; $environment)'
-          : 'SmartSpend-Mobile ($platform; $environment; $appVersion)',
+      // The server counts people by platform and version from this (api/lib/client-platform.ts);
+      // the optional model suffix follows the closing parenthesis so version parsing stays exact.
+      userAgent: boundedModel.isEmpty ? baseAgent : '$baseAgent $boundedModel',
       googleServerClientId: googleServerClientId.trim(),
       googleIosClientId: googleIosClientId.trim(),
       turnstileSiteKey: turnstileSiteKey.trim(),

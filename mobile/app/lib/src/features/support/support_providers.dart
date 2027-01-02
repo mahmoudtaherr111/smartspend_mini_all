@@ -70,6 +70,13 @@ final class SupportRepository {
   Future<void> closeTicket(int id) async {
     await _client.mutate(Procedures.support.close, input: {'id': id});
   }
+
+  Future<void> followUp({required int id, required String message}) async {
+    await _client.mutate(
+      Procedures.support.followUp,
+      input: {'id': id, 'message': message},
+    );
+  }
 }
 
 final supportRepositoryProvider = Provider<SupportRepository>((ref) {

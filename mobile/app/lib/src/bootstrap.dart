@@ -24,7 +24,13 @@ Future<void> bootstrap() async {
   final version = await PackageInfo.fromPlatform()
       .then((info) => info.version)
       .catchError((Object _) => '');
-  final config = AppConfig.fromEnvironment(appVersion: version);
+  final deviceModel = await DeviceLock().deviceModel().catchError(
+    (Object _) => '',
+  );
+  final config = AppConfig.fromEnvironment(
+    appVersion: version,
+    deviceModel: deviceModel,
+  );
   final preferencesStore = FilePreferencesStore();
   var preferences = await preferencesStore.read();
   final installationId = await ensureDeviceInstallationId(

@@ -23,6 +23,8 @@ class HelpCenterScreen extends ConsumerStatefulWidget {
 class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
   final _subjectController = TextEditingController();
   final _messageController = TextEditingController();
+  String? _subjectError;
+  String? _messageError;
   bool _submitting = false;
   Timer? _draftTimer;
 
@@ -99,12 +101,24 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     final l10n = AppLocalizations.of(context);
     final subject = _subjectController.text.trim();
     final message = _messageController.text.trim();
-    if (subject.isEmpty || message.isEmpty) {
-      showSmartSpendNotice(context, l10n.supportMessageRequired);
+    final subjectShort = subject.length < 3;
+    final messageShort = message.length < 10;
+    if (subjectShort || messageShort) {
+      setState(() {
+        _subjectError = subjectShort ? l10n.helpTicketSubjectTooShort : null;
+        _messageError = messageShort ? l10n.helpTicketMessageTooShort : null;
+      });
+      if (subject.isEmpty || message.isEmpty) {
+        showSmartSpendNotice(context, l10n.supportMessageRequired);
+      }
       return;
     }
 
-    setState(() => _submitting = true);
+    setState(() {
+      _subjectError = null;
+      _messageError = null;
+      _submitting = true;
+    });
     try {
       await ref
           .read(supportRepositoryProvider)
@@ -168,6 +182,28 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     }
   }
 
+  Future<void> _followUpTicket(SupportTicket ticket) async {
+    final l10n = AppLocalizations.of(context);
+    final reply = await showDialog<String>(
+      context: context,
+      builder: (_) => const _FollowUpDialog(),
+    );
+    if (reply == null || !mounted) return;
+
+    try {
+      await ref
+          .read(supportRepositoryProvider)
+          .followUp(id: ticket.id, message: reply);
+      if (!mounted) return;
+      ref.invalidate(mySupportTicketsProvider);
+      showSmartSpendNotice(context, l10n.helpTicketFollowUpSent);
+    } on ApiException catch (e) {
+      if (mounted) showSmartSpendNotice(context, e.message);
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -221,18 +257,32 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
             const SizedBox(height: SmartSpendSpacing.sm),
             TextField(
               controller: _subjectController,
+              onChanged: (_) {
+                if (_subjectError != null) {
+                  setState(() => _subjectError = null);
+                }
+              },
               decoration: InputDecoration(
                 labelText: l10n.helpTicketSubject,
                 hintText: l10n.helpTicketSubject,
+                helperText: l10n.helpTicketSubjectHelper,
+                errorText: _subjectError,
               ),
             ),
             const SizedBox(height: SmartSpendSpacing.md),
             TextField(
               controller: _messageController,
               maxLines: 4,
+              onChanged: (_) {
+                if (_messageError != null) {
+                  setState(() => _messageError = null);
+                }
+              },
               decoration: InputDecoration(
                 labelText: l10n.helpTicketMessage,
                 hintText: l10n.helpTicketMessage,
+                helperText: l10n.helpTicketMessageHelper,
+                errorText: _messageError,
               ),
             ),
             const SizedBox(height: SmartSpendSpacing.md),
@@ -290,7 +340,8 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                         subtitle: Text(
                           [
                             switch (t.status) {
-                              'resolved' || 'closed' => l10n.helpTicketAnswered,
+                              'resolved' => l10n.helpTicketAnswered,
+                              'closed' => l10n.helpTicketClosed,
                               'in_progress' => l10n.helpTicketInProgress,
                               _ => l10n.helpTicketWaiting,
                             },
@@ -320,21 +371,33 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                             const SizedBox(height: SmartSpendSpacing.xs),
                             Text(reply, style: textTheme.bodyMedium),
                           ],
-                          if (t.status != 'closed' &&
-                              t.status != 'resolved') ...[
-                            const SizedBox(height: SmartSpendSpacing.sm),
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: TextButton.icon(
-                                icon: const Icon(
-                                  Icons.check_circle_outline_rounded,
-                                  size: 18,
+                          const SizedBox(height: SmartSpendSpacing.sm),
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: SmartSpendSpacing.sm,
+                            children: [
+                              if (t.status != 'closed' &&
+                                  (reply != null || t.status == 'resolved'))
+                                TextButton.icon(
+                                  icon: const Icon(
+                                    Icons.reply_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(l10n.helpTicketFollowUp),
+                                  onPressed: () => _followUpTicket(t),
                                 ),
-                                label: Text(l10n.supportCloseTicketAction),
-                                onPressed: () => _closeTicket(t),
-                              ),
-                            ),
-                          ],
+                              if (t.status != 'closed' &&
+                                  t.status != 'resolved')
+                                TextButton.icon(
+                                  icon: const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(l10n.supportCloseTicketAction),
+                                  onPressed: () => _closeTicket(t),
+                                ),
+                            ],
+                          ),
                         ],
                       );
                     },
@@ -345,6 +408,62 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FollowUpDialog extends StatefulWidget {
+  const _FollowUpDialog();
+
+  @override
+  State<_FollowUpDialog> createState() => _FollowUpDialogState();
+}
+
+class _FollowUpDialogState extends State<_FollowUpDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.helpTicketFollowUpTitle),
+      content: TextField(
+        controller: _controller,
+        maxLines: 4,
+        autofocus: true,
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        decoration: InputDecoration(
+          labelText: l10n.helpTicketMessage,
+          helperText: l10n.helpTicketMessageHelper,
+          errorText: _error,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.signOutCancel),
+        ),
+        TextButton(
+          onPressed: () {
+            final text = _controller.text.trim();
+            if (text.length < 10) {
+              setState(() => _error = l10n.helpTicketMessageTooShort);
+              return;
+            }
+            Navigator.of(context).pop(text);
+          },
+          child: Text(l10n.helpTicketSubmit),
+        ),
+      ],
     );
   }
 }

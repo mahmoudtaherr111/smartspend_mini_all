@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bank_capture/bank_capture.dart';
+import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:device_lock/device_lock.dart';
 import 'package:flutter/services.dart';
@@ -842,6 +843,24 @@ class FakeDeviceLock implements DeviceLock {
   @override
   Future<void> excludeFromBackup(List<String> paths) async =>
       excludedFromBackup.addAll(paths);
+
+  /// Optional monotonic elapsed-time source in ms; defaults to the active test clock.
+  int Function()? elapsedMs;
+
+  /// Optional async monotonic elapsed-time override for testing in-flight calls or failures.
+  Future<int> Function()? elapsedMsAsync;
+
+  /// Hardware model returned by [deviceModel].
+  String deviceModelValue = 'Google Pixel 8';
+
+  @override
+  Future<int> elapsedRealtimeMs() async {
+    if (elapsedMsAsync != null) return elapsedMsAsync!();
+    return elapsedMs?.call() ?? clock.now().millisecondsSinceEpoch;
+  }
+
+  @override
+  Future<String> deviceModel() async => deviceModelValue;
 }
 
 /// A store that sells nothing: the tests that buy pass their own.

@@ -4254,6 +4254,26 @@
       "amount": { "type": "String" }
     }
   },
+  "moneyPrefsInvalidIncome": "اكتب المبلغ بالأرقام بس، زي 15000.",
+  "paydayPromptTitle": "بتقبض يوم كام في الشهر؟",
+  "paydayPromptBody": "شهرك في الإحصائيات والتقويم هيبدأ من يوم القبض لحد اللي بعده.",
+  "paydayPromptDay": "يوم {day}",
+  "@paydayPromptDay": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "paydayPromptNoFixed": "مافيش يوم ثابت",
+  "paydayPromptSkip": "مش دلوقتي",
+  "helpTicketSubjectHelper": "3 حروف على الأقل",
+  "helpTicketMessageHelper": "10 حروف على الأقل",
+  "helpTicketSubjectTooShort": "الموضوع قصير أوي. اكتب 3 حروف على الأقل.",
+  "helpTicketMessageTooShort": "التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.",
+  "helpTicketClosed": "مقفولة",
+  "helpTicketFollowUp": "رد",
+  "helpTicketFollowUpTitle": "ابعت متابعة على الطلب",
+  "helpTicketFollowUpSent": "اتبعتت متابعتك على الطلب.",
+  "appUpdateStoreUnavailable": "رابط المتجر مش متاح دلوقتي. افتح المتجر وحدّث التطبيق من هناك.",
   "outboxDiscardedOtherAccount": "{count, plural, =1{شِلنا عملية واحدة كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} =2{شِلنا عمليتين كانوا مستنيين يتبعتوا على الحساب اللي قبله عشان مايتسجلوش هنا.} few{شِلنا {count} عمليات كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} many{شِلنا {count} عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.} other{شِلنا {count} عملية كانت مستنية تتبعت على الحساب اللي قبله عشان ماتتسجلش هنا.}}",
   "@outboxDiscardedOtherAccount": {
     "description": "Notice shown when another account signs in and unsent offline entries from the previous account are removed.",

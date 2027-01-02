@@ -13784,6 +13784,96 @@ abstract class AppLocalizations {
   /// **'اتعدّلت العملية، واتظبط السداد المربوط على {count} التزامات (منهم «{title}» بـ {amount}).'**
   String editCommitmentsAdjusted(int count, String title, String amount);
 
+  /// No description provided for @moneyPrefsInvalidIncome.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب المبلغ بالأرقام بس، زي 15000.'**
+  String get moneyPrefsInvalidIncome;
+
+  /// No description provided for @paydayPromptTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بتقبض يوم كام في الشهر؟'**
+  String get paydayPromptTitle;
+
+  /// No description provided for @paydayPromptBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'شهرك في الإحصائيات والتقويم هيبدأ من يوم القبض لحد اللي بعده.'**
+  String get paydayPromptBody;
+
+  /// No description provided for @paydayPromptDay.
+  ///
+  /// In ar, this message translates to:
+  /// **'يوم {day}'**
+  String paydayPromptDay(int day);
+
+  /// No description provided for @paydayPromptNoFixed.
+  ///
+  /// In ar, this message translates to:
+  /// **'مافيش يوم ثابت'**
+  String get paydayPromptNoFixed;
+
+  /// No description provided for @paydayPromptSkip.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش دلوقتي'**
+  String get paydayPromptSkip;
+
+  /// No description provided for @helpTicketSubjectHelper.
+  ///
+  /// In ar, this message translates to:
+  /// **'3 حروف على الأقل'**
+  String get helpTicketSubjectHelper;
+
+  /// No description provided for @helpTicketMessageHelper.
+  ///
+  /// In ar, this message translates to:
+  /// **'10 حروف على الأقل'**
+  String get helpTicketMessageHelper;
+
+  /// No description provided for @helpTicketSubjectTooShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'الموضوع قصير أوي. اكتب 3 حروف على الأقل.'**
+  String get helpTicketSubjectTooShort;
+
+  /// No description provided for @helpTicketMessageTooShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'التفاصيل قصيرة أوي. اكتب 10 حروف على الأقل.'**
+  String get helpTicketMessageTooShort;
+
+  /// No description provided for @helpTicketClosed.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقفولة'**
+  String get helpTicketClosed;
+
+  /// No description provided for @helpTicketFollowUp.
+  ///
+  /// In ar, this message translates to:
+  /// **'رد'**
+  String get helpTicketFollowUp;
+
+  /// No description provided for @helpTicketFollowUpTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابعت متابعة على الطلب'**
+  String get helpTicketFollowUpTitle;
+
+  /// No description provided for @helpTicketFollowUpSent.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتبعتت متابعتك على الطلب.'**
+  String get helpTicketFollowUpSent;
+
+  /// No description provided for @appUpdateStoreUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'رابط المتجر مش متاح دلوقتي. افتح المتجر وحدّث التطبيق من هناك.'**
+  String get appUpdateStoreUnavailable;
+
   /// Notice shown when another account signs in and unsent offline entries from the previous account are removed.
   ///
   /// In ar, this message translates to:

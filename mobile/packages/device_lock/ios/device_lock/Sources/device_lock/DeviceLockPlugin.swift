@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Flutter
 import LocalAuthentication
 import Security
@@ -168,6 +169,27 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
       values.isExcludedFromBackup = true
       try url.setResourceValues(values)
     }
+  }
+
+  func elapsedRealtimeMs() throws -> Int64 {
+    var info = mach_timebase_info_data_t()
+    guard mach_timebase_info(&info) == KERN_SUCCESS, info.denom > 0 else { return 0 }
+    let ticks = mach_continuous_time()
+    let numer = UInt64(info.numer)
+    let denom = UInt64(info.denom)
+    let q = ticks / denom
+    let r = ticks % denom
+    let nanos = q * numer + (r * numer) / denom
+    return Int64(nanos / 1_000_000)
+  }
+
+  func deviceModel() throws -> String {
+    var systemInfo = utsname()
+    uname(&systemInfo)
+    let raw = withUnsafeBytes(of: &systemInfo.machine) { bytes in
+      String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
+    return raw.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// A protected screen is covered whenever the screen is recorded or mirrored, with or without the app lock, as

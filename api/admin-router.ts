@@ -304,18 +304,47 @@ export const adminRouter = router({
       const before = await getSystemSettings();
 
       // A wrong "oldest version allowed" locks people out of an app they cannot update, so it is checked before
-      // anything is written.
-      for (const [platform, key] of Object.entries(MIN_VERSION_SETTINGS) as ["android" | "ios", string][]) {
-        const value = input[key];
-        if (!value || value === before[key]) continue;
-        if (!APP_VERSION.test(value)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "رقم الإصدار لازم يبقى بالشكل 1.2.3" });
+      // anything is written (including requiring a valid https:// store link whenever forced update is enabled).
+      const storeUrlSettings: Record<"android" | "ios", string> = {
+        android: "mobile_store_url_android",
+        ios: "mobile_store_url_ios",
+      };
+      const isHttpsStoreUrl = (raw: string | undefined) => {
+        if (!raw) return false;
+        try {
+          const parsed = new URL(raw);
+          return parsed.protocol === "https:" && Boolean(parsed.hostname);
+        } catch {
+          return false;
         }
-        const { newest } = await minVersionImpact(platform, value);
-        if (newest && compareVersions(value, newest) > 0) {
+      };
+      for (const [platform, minKey] of Object.entries(MIN_VERSION_SETTINGS) as ["android" | "ios", string][]) {
+        const storeKey = storeUrlSettings[platform];
+        const nextStoreUrl = input[storeKey] !== undefined ? input[storeKey].trim() : before[storeKey];
+        if (input[storeKey] !== undefined && input[storeKey].trim() !== "" && !isHttpsStoreUrl(nextStoreUrl)) {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: `أحدث إصدار ${platform === "ios" ? "آيفون" : "أندرويد"} شوفناه عند الناس ${newest}. لو طلبت ${value} محدش هيعرف يفتح التطبيق.`,
+            message: "رابط المتجر لازم يبدأ بـ https:// ويكون رابط صحيح.",
+          });
+        }
+        const value = input[minKey];
+        if (value && value !== before[minKey]) {
+          if (!APP_VERSION.test(value)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "رقم الإصدار لازم يبقى بالشكل 1.2.3" });
+          }
+          const { newest } = await minVersionImpact(platform, value);
+          if (newest && compareVersions(value, newest) > 0) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `أحدث إصدار ${platform === "ios" ? "آيفون" : "أندرويد"} شوفناه عند الناس ${newest}. لو طلبت ${value} محدش هيعرف يفتح التطبيق.`,
+            });
+          }
+        }
+        const nextMinVersion = input[minKey] !== undefined ? input[minKey] : before[minKey];
+        if (nextMinVersion && (input[minKey] !== undefined || input[storeKey] !== undefined) && !isHttpsStoreUrl(nextStoreUrl)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "حط رابط المتجر الصحيح (https://) الأول قبل ما تفعّل أقل إصدار مسموح.",
           });
         }
       }

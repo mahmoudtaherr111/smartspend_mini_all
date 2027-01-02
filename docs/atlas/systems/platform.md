@@ -337,7 +337,7 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `appConfig.get` | query | `publicProcedure` | `in_app_notifications` | — | `app: AppInfoSheet`, `app: AppUpdateScreen`, `app: DataStoredScreen` |
+| `appConfig.get` | query | `publicProcedure` | `in_app_notifications` | — | `app: AppUpdateScreen` |
 | `clientReport.crash` | mutation | `publicProcedure` | — | — | `app: Bootstrap` |
 
 ## HTTP routes, WebSockets and scheduled jobs

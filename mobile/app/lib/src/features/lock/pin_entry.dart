@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../ledger/offline/outbox.dart';
 import 'app_lock.dart';
 import 'pin_rules.dart';
 
@@ -85,17 +86,23 @@ class PinEntryState extends ConsumerState<PinEntry> {
   Duration _wait = Duration.zero;
   Timer? _ticker;
   late final DeviceLock _deviceLock;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _deviceLock = ref.read(deviceLockProvider);
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_refreshWait()),
+    );
     unawaited(_deviceLock.setScreenProtected(true));
     _followWait(ref.read(appLockProvider.notifier).waitLeft);
+    unawaited(_refreshWait());
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_deviceLock.setScreenProtected(false));
     _ticker?.cancel();
     super.dispose();
@@ -110,17 +117,34 @@ class PinEntryState extends ConsumerState<PinEntry> {
     if (message != null) announceForAccessibility(context, message);
   }
 
+  Future<void> _refreshWait() async {
+    final now = await ref.read(appLockProvider.notifier).refreshWaitLeft();
+    if (!mounted) return;
+    if (now <= Duration.zero) {
+      if (_wait > Duration.zero || _ticker != null) {
+        _ticker?.cancel();
+        _ticker = null;
+        setState(() {
+          _wait = Duration.zero;
+          _message = null;
+        });
+      }
+      return;
+    }
+    if (_ticker == null || !_ticker!.isActive) {
+      setState(() => _followWait(now));
+    } else if (_wait != now) {
+      setState(() => _wait = now);
+    }
+  }
+
   void _followWait(Duration left) {
     _ticker?.cancel();
+    _ticker = null;
     _wait = left;
     if (left <= Duration.zero) return;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      final now = ref.read(appLockProvider.notifier).waitLeft;
-      setState(() => _wait = now);
-      if (now <= Duration.zero) {
-        _ticker?.cancel();
-        setState(() => _message = null);
-      }
+      unawaited(_refreshWait());
     });
   }
 
@@ -156,9 +180,14 @@ class PinEntryState extends ConsumerState<PinEntry> {
       case PinRejected(:final triesLeft, :final wait):
         unawaited(SmartSpendHaptics.error());
         _followWait(wait);
-        // The warning before signing out, and under it the wait, if any; the wait line counts down by itself.
+        // The warning before signing out, including any unsent offline entries that sign-out would remove,
+        // and under it the wait, if any; the wait line counts down by itself.
+        final unsent = ref.read(outboxProvider).value?.items.length ?? 0;
         final warning = triesLeft <= PinRules.warnWhenLeft
-            ? l10n.lockWrongWarning(triesLeft)
+            ? [
+                l10n.lockWrongWarning(triesLeft),
+                if (unsent > 0) l10n.lockForgotUnsent(unsent),
+              ].join('\n')
             : (wait == Duration.zero ? l10n.lockWrong : null);
         say(warning, error: true);
         if (warning == null) {
@@ -186,6 +215,7 @@ class PinEntryState extends ConsumerState<PinEntry> {
       if (blocked) l10n.lockWait(waitText(_wait)),
     ].join('\n');
     final lock = ref.watch(appLockProvider);
+    ref.watch(outboxProvider.select((s) => s.value?.items.length ?? 0));
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -204,20 +234,25 @@ class PinEntryState extends ConsumerState<PinEntry> {
             PinRules.length,
           ),
         ),
-        SizedBox(
-          height: 72,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
           child: Center(
-            child: message.isEmpty
-                ? null
-                : Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: _error || blocked
-                          ? colors.danger
-                          : colors.mutedForeground,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: SmartSpendSpacing.xs,
+              ),
+              child: message.isEmpty
+                  ? null
+                  : Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: _error || blocked
+                            ? colors.danger
+                            : colors.mutedForeground,
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
         PinPad(

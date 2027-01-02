@@ -361,7 +361,9 @@ export async function deliverCommitmentReminders(now = new Date(), batchSize = 3
   const handOver = async () => {
     const { sendPushToPeople } = await import("../../notification-engine");
     const { destination } = notificationType("commitment_due");
-    failed += await deliverQueued("push", now, (items) => sendPushToPeople(items.map((item) => ({ ...item, actionUrl: destination, type: "commitment_due" }))));
+    failed += await deliverQueued("push", now, (items) =>
+      sendPushToPeople(items.map((item) => ({ ...item, actionUrl: destination, type: "commitment_due" })), { now }),
+    );
     failed += await deliverQueued("whatsapp", now, async (items) => {
       const { enqueueMessage } = await import("../../lib/whatsapp/outbox");
       for (const item of items) {

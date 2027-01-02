@@ -27,6 +27,7 @@ class _MoneyPreferencesScreenState
   String _currency = 'EGP';
   bool _saving = false;
   bool _initialized = false;
+  String? _incomeError;
 
   @override
   void dispose() {
@@ -36,18 +37,27 @@ class _MoneyPreferencesScreenState
   }
 
   Future<void> _save() async {
+    if (!_initialized) return;
     final l10n = AppLocalizations.of(context);
     final rawIncome = _incomeController.text.trim();
-    final parsedIncome = rawIncome.isEmpty ? null : parseAmount(rawIncome);
-    setState(() => _saving = true);
+    num? parsedIncome;
+    if (rawIncome.isNotEmpty) {
+      parsedIncome = parseAmount(rawIncome);
+      if (parsedIncome == null || parsedIncome <= 0) {
+        setState(() => _incomeError = l10n.moneyPrefsInvalidIncome);
+        return;
+      }
+    }
+    setState(() {
+      _incomeError = null;
+      _saving = true;
+    });
     try {
       final repo = ref.read(accountRepositoryProvider);
       await repo.updateMoneyPreferences(
         hasFixedSalary: _hasFixedSalary,
         salaryDay: _hasFixedSalary ? _salaryDay : null,
-        monthlyIncome: parsedIncome != null && parsedIncome > 0
-            ? parsedIncome.toDouble()
-            : null,
+        monthlyIncome: parsedIncome?.toDouble(),
         currency: _currency,
       );
       refreshAfterPaydayChange(ref);
@@ -92,145 +102,169 @@ class _MoneyPreferencesScreenState
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.moneyPrefsTitle)),
-      body: SmartSpendKeyboardAccessory(
-        focusNodes: [_incomeFocusNode],
-        doneLabel: l10n.keyboardDone,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(SmartSpendSpacing.screen),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              GroupedSection(
-                title: l10n.moneyPrefsSalaryDay,
-                children: [
-                  SwitchListTile.adaptive(
-                    value: _hasFixedSalary,
-                    onChanged: _saving
-                        ? null
-                        : (enabled) =>
-                              setState(() => _hasFixedSalary = enabled),
-                    title: Text(
-                      l10n.moneyPrefsFixedPaydayToggle,
-                      style: textTheme.titleSmall,
+      body: !_initialized
+          ? profileAsync.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : profileAsync.hasError
+                ? Center(
+                    child: ErrorState(
+                      message: l10n.genericActionFailed,
+                      retryLabel: l10n.retry,
+                      onRetry: () => ref.invalidate(userProfileProvider),
                     ),
-                    subtitle: Text(
-                      _hasFixedSalary
-                          ? l10n.moneyPrefsSalaryDayBody
-                          : l10n.moneyPrefsCalendarMonthHint,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.mutedForeground,
-                        height: 1.45,
-                      ),
+                  )
+                : const Center(child: CircularProgressIndicator())
+          : SmartSpendKeyboardAccessory(
+              focusNodes: [_incomeFocusNode],
+              doneLabel: l10n.keyboardDone,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(SmartSpendSpacing.screen),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    GroupedSection(
+                      title: l10n.moneyPrefsSalaryDay,
+                      children: [
+                        SwitchListTile.adaptive(
+                          value: _hasFixedSalary,
+                          onChanged: _saving
+                              ? null
+                              : (enabled) =>
+                                    setState(() => _hasFixedSalary = enabled),
+                          title: Text(
+                            l10n.moneyPrefsFixedPaydayToggle,
+                            style: textTheme.titleSmall,
+                          ),
+                          subtitle: Text(
+                            _hasFixedSalary
+                                ? l10n.moneyPrefsSalaryDayBody
+                                : l10n.moneyPrefsCalendarMonthHint,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.mutedForeground,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                        if (_hasFixedSalary)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              SmartSpendSpacing.md,
+                              0,
+                              SmartSpendSpacing.md,
+                              SmartSpendSpacing.md,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Divider(height: 1),
+                                const SizedBox(height: SmartSpendSpacing.md),
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: SmartSpendSpacing.sm,
+                                  children: [
+                                    Text(
+                                      l10n.appDayP0OfTheMonth('$_salaryDay'),
+                                      style: textTheme.titleMedium?.copyWith(
+                                        color: colors.accent,
+                                      ),
+                                    ),
+                                    Text(
+                                      _salaryDay == 1
+                                          ? l10n.appStartOfMonth
+                                          : l10n.moneyPrefsCyclePreview(
+                                              '$_salaryDay',
+                                              '${_salaryDay - 1}',
+                                            ),
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: colors.mutedForeground,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Slider(
+                                  value: _salaryDay.toDouble(),
+                                  min: 1,
+                                  max: 31,
+                                  divisions: 30,
+                                  label: '$_salaryDay',
+                                  onChanged: _saving
+                                      ? null
+                                      : (val) => setState(
+                                          () => _salaryDay = val.round(),
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  if (_hasFixedSalary)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        SmartSpendSpacing.md,
-                        0,
-                        SmartSpendSpacing.md,
-                        SmartSpendSpacing.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Divider(height: 1),
-                          const SizedBox(height: SmartSpendSpacing.md),
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: SmartSpendSpacing.sm,
+                    const SizedBox(height: SmartSpendSpacing.lg),
+                    GroupedSection(
+                      title: l10n.moneyPrefMonthlyIncomeLabel,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(SmartSpendSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                l10n.appDayP0OfTheMonth('$_salaryDay'),
-                                style: textTheme.titleMedium?.copyWith(
-                                  color: colors.accent,
+                              TextField(
+                                controller: _incomeController,
+                                focusNode: _incomeFocusNode,
+                                enabled: !_saving,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                onChanged: (_) {
+                                  if (_incomeError != null) {
+                                    setState(() => _incomeError = null);
+                                  }
+                                },
+                                decoration: InputDecoration(
+                                  labelText: l10n.moneyPrefMonthlyIncomeLabel,
+                                  helperText: l10n.moneyPrefMonthlyIncomeHint,
+                                  errorText: _incomeError,
+                                  prefixIcon: const Icon(
+                                    Icons.payments_outlined,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      SmartSpendRadii.md,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              Text(
-                                _salaryDay == 1
-                                    ? l10n.appStartOfMonth
-                                    : l10n.moneyPrefsCyclePreview(
-                                        '$_salaryDay',
-                                        '${_salaryDay - 1}',
-                                      ),
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: colors.mutedForeground,
+                              const SizedBox(height: SmartSpendSpacing.md),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(
+                                  Icons.currency_exchange_rounded,
+                                ),
+                                title: Text(l10n.moneyPrefCurrencyLabel),
+                                trailing: Text(
+                                  _currency,
+                                  style: textTheme.titleSmall?.copyWith(
+                                    color: colors.accent,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                          Slider(
-                            value: _salaryDay.toDouble(),
-                            min: 1,
-                            max: 31,
-                            divisions: 30,
-                            label: '$_salaryDay',
-                            onChanged: _saving
-                                ? null
-                                : (val) =>
-                                      setState(() => _salaryDay = val.round()),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: SmartSpendSpacing.lg),
-              GroupedSection(
-                title: l10n.moneyPrefMonthlyIncomeLabel,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(SmartSpendSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _incomeController,
-                          focusNode: _incomeFocusNode,
-                          enabled: !_saving,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: l10n.moneyPrefMonthlyIncomeLabel,
-                            helperText: l10n.moneyPrefMonthlyIncomeHint,
-                            prefixIcon: const Icon(Icons.payments_outlined),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                SmartSpendRadii.md,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: SmartSpendSpacing.md),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.currency_exchange_rounded),
-                          title: Text(l10n.moneyPrefCurrencyLabel),
-                          trailing: Text(
-                            _currency,
-                            style: textTheme.titleSmall?.copyWith(
-                              color: colors.accent,
-                            ),
-                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: SmartSpendSpacing.xl),
+                    SmartSpendButton(
+                      label: l10n.profileSave,
+                      busy: _saving,
+                      // A save sends every field, so it waits for what they are now.
+                      onPressed: _initialized ? _save : null,
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: SmartSpendSpacing.xl),
-              SmartSpendButton(
-                label: l10n.profileSave,
-                busy: _saving,
-                // A save sends every field, so it waits for what they are now.
-                onPressed: _initialized ? _save : null,
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }

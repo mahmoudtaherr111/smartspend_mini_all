@@ -29,7 +29,7 @@ const admin = () =>
     req: new Request("http://localhost/api/trpc"),
     ip: "127.0.0.1",
   } as never);
-const SETTINGS_TOUCHED = ["usd_to_egp_rate", "groq_api_key", "mobile_min_version_android", "mobile_min_version_ios"];
+const SETTINGS_TOUCHED = ["usd_to_egp_rate", "groq_api_key", "mobile_min_version_android", "mobile_min_version_ios", "mobile_store_url_android"];
 
 async function clean() {
   await db.delete(supportAssignments).where(inArray(supportAssignments.staffId, ids));
@@ -157,7 +157,10 @@ describeWithDatabase("the admin console", () => {
     expect(await admin().adminConsole.minVersionImpact({ platform: "android", version: "1.4.0" })).toEqual({
       platform: "android", newest: "1.4.0", total: 2, stopped: 1,
     });
-    await admin().admin.updateSettings({ mobile_min_version_android: "1.4.0" });
+    await admin().admin.updateSettings({
+      mobile_min_version_android: "1.4.0",
+      mobile_store_url_android: "https://play.google.com/store/apps/details?id=com.smartspend.app",
+    });
     await admin().admin.updateSettings({ mobile_min_version_android: "" });
   });
 
